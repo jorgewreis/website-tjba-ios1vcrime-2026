@@ -4,5 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(cartas): preservar historico ao reiniciar** `[204050f6]`
+- **test(ui): resolve installed Playwright runtime and browser cache** `[d97b86dd]`
 
