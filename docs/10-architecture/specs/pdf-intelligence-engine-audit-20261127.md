@@ -30,6 +30,8 @@ Uma página paralela autenticada foi registrada em `skillspdfintelligence`, mant
 
 As quotas do cliente limitam páginas já carregadas, saída estruturada acumulada e exportações; não limitam o custo transitório de descompressão/parsing do PDF.js antes de conhecer `numPages`, nem o pico de uma única página antes da medição do texto extraído. Não são sandbox de parser nem garantia contra PDFs de consumo excessivo; medição de RAM/pico e teste adversarial ainda são gates pendentes.
 
+O acesso à ferramenta experimental exige perfil interno e a configuração `PDF_INTELLIGENCE_ENABLED=1`; qualquer outro valor, inclusive a ausência da variável, mantém a rota e o cartão indisponíveis. A ferramenta original continua independente dessa configuração. A ativação no ambiente de implantação depende de homologação; o runner de autenticação habilita a flag somente no servidor isolado de testes.
+
 O adaptador OXR em `pdf-intelligence-oxr.js` usa um contrato de gateway same-origin, permanece desabilitado por flag e não expõe chave ao navegador. O gateway esperado (`/api/internal/pdf-intelligence/oxr`) ainda não existe; o adaptador só é estrutural e não pode operar até que um endpoint interno autenticado implemente health check e encaminhamento ao serviço privado. A API oficial documenta `POST /api/v1/parse/sync` e transmite `api_key` em multipart/form-data; portanto qualquer segredo precisa permanecer no servidor privado. Nenhum documento é encaminhado pelo adaptador diretamente ao domínio público.
 
 O OXR não foi invocado; o backend gateway não existe. O benchmark de OCR ainda não foi medido em PDFs jurídicos de referência nem com gabaritos revisados por pessoa.

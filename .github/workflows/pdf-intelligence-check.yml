@@ -26,4 +26,6 @@ jobs:
       - name: Run synthetic core and Markdown rendering tests
         run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-render.test.js
       - name: Check route and access contract
-        run: php tests/skills/pdf-intelligence-access.test.php
+        run: |
+          php tests/skills/pdf-intelligence-access.test.php
+          php tests/skills/pdf-intelligence-frame.test.php

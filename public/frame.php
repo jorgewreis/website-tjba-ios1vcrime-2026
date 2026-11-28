@@ -178,6 +178,12 @@ do {
         break;
     }
 
+    if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '0') !== '1') {
+        $validationStatus = 404;
+        $validationMessage = 'Página não encontrada';
+        break;
+    }
+
     if ($page === 'consultapjepublicoteste') {
         $allowPjePublicTest = strtolower((string) envValue('PJE_PUBLIC_TEST_PAGE_ENABLED', '0'));
         if (!in_array($allowPjePublicTest, ['1', 'true', 'yes', 'on'], true)) {

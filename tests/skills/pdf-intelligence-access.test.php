@@ -18,6 +18,35 @@ $dependencyLicenses = $root . '/public/assets/pdf-intelligence/LICENSES.md';
 $route = PageAccessRegistry::ruleForPage('skillspdfintelligence');
 $originalRoute = PageAccessRegistry::ruleForPage('skillspdfmarkdown');
 
+// Exercise the real views in separate PHP processes: the disabled view exits early.
+function renderFlaggedView(string $path, ?string $flag): string
+{
+    $code = 'class Security { static function requireAuthentication(): void {} } '
+        . 'function envValue(string $key, mixed $default = null): mixed { $v = getenv($key); return $v === false || trim($v) === "" ? $default : trim($v); } '
+        . 'putenv(' . var_export($flag === null ? 'PDF_INTELLIGENCE_ENABLED' : 'PDF_INTELLIGENCE_ENABLED=' . $flag, true) . '); '
+        . 'http_response_code(200); register_shutdown_function(static function() { echo "|HTTP:" . http_response_code(); }); '
+        . 'require ' . var_export($path, true) . ';';
+    $process = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('Subprocesso PHP indisponível.');
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    $err = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    if (proc_close($process) !== 0) throw new RuntimeException('Falha no fixture: ' . $err);
+    return $out;
+}
+foreach ([null, '0', 'true', '1'] as $flag) {
+    $enabled = $flag === '1';
+    $menu = renderFlaggedView($root . '/app/views/internal/skills.php', $flag);
+    $page = renderFlaggedView($root . '/app/views/internal/skills-pdf-intelligence.php', $flag);
+    if (str_contains($menu, 'id="skills-intelligence-title"') !== $enabled || !str_contains($menu, 'id="skills-markdown-title"')) {
+        throw new RuntimeException('O menu deve respeitar a flag e manter a ferramenta original.');
+    }
+    if ($enabled ? !str_contains($page, 'id="pdfi-input"') || !str_ends_with($page, '|HTTP:200') : $page !== '|HTTP:404') {
+        throw new RuntimeException('A view deve exigir a flag explícita.');
+    }
+}
+
 if (!is_array($route) || ($route['kind'] ?? null) !== 'all_internal') {
     throw new RuntimeException('A rota experimental deve exigir acesso interno.');
 }

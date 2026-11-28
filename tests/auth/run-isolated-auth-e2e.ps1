@@ -325,7 +325,7 @@ try {
     Run-AppTest 'smtp-capture.test.php'
     if (-not $Browser) { Run-AppTest 'login-rate-limit.fixture.php' @('seed') }
     $token=(App @('php','/workspace/tests/auth/http-reset-token.fixture.php')|Select-Object -Last 1).Trim(); if($token -notmatch '^[a-f0-9]{64}$'){throw 'Token sintético inválido.'}
-    D @('exec','-d','--env','PHP_CLI_SERVER_WORKERS=4',$app,'sh','-c','cd /workspace && exec php -S 0.0.0.0:8080 -t public >/tmp/auth-e2e-app.log 2>&1')|Out-Null
+    D @('exec','-d','--env','PHP_CLI_SERVER_WORKERS=4','--env','PDF_INTELLIGENCE_ENABLED=1',$app,'sh','-c','cd /workspace && exec php -S 0.0.0.0:8080 -t public >/tmp/auth-e2e-app.log 2>&1')|Out-Null
     for($i=0; $i -lt 30; $i++) {
         New-SandboxAttestation $client
         $probe = Start-Process -FilePath 'docker' -ArgumentList (@('--context', $dockerContext, 'exec') + @(Get-SandboxProcessEnv) + @($client, 'php', '/workspace/tests/auth/http-ready.test.php')) -Wait -PassThru -NoNewWindow

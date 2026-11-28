@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 header('Content-Type: text/html; charset=UTF-8');
 Security::requireAuthentication();
+if (envValue('PDF_INTELLIGENCE_ENABLED', '0') !== '1') {
+    http_response_code(404);
+    exit;
+}
 $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
 ?>
 <!DOCTYPE html>

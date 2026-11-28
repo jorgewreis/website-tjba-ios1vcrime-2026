@@ -40,6 +40,7 @@ Security::requireAuthentication();
             <div><h2 id="skills-tools-title">Ferramentas disponíveis</h2><p>Confira como funciona e acesse a ferramenta desejada.</p></div>
         </div>
         <div class="skills-list">
+            <?php if (envValue('PDF_INTELLIGENCE_ENABLED', '0') === '1'): ?>
             <article class="skills-item" aria-labelledby="skills-intelligence-title">
                 <div class="skills-item-heading">
                     <span class="skills-icon" aria-hidden="true">OCR</span>
@@ -55,6 +56,7 @@ Security::requireAuthentication();
                 </div>
                 <div class="skills-item-footer"><button type="button" class="btn btn-primary height-md" data-nav-href="/frame.php?page=skillspdfintelligence" aria-label="Abrir ferramenta experimental PDF Intelligence Engine">Abrir versão experimental</button></div>
             </article>
+            <?php endif; ?>
             <article class="skills-item" aria-labelledby="skills-markdown-title">
                 <div class="skills-item-heading">
                     <span class="skills-icon" aria-hidden="true">MD</span>
