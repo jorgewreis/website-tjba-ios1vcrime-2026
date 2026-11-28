@@ -4,8 +4,8 @@ const { spawn } = require('node:child_process');
 const http = require('node:http');
 const pdfFixtures = require('/tmp/pdf-intelligence-fixtures.js');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function eventually(fn, message) {
-  for (let i = 0; i < 100; i++) { try { const value = await fn(); if (value) return value; } catch {} await sleep(100); }
+async function eventually(fn, message, attempts = 100) {
+  for (let i = 0; i < attempts; i++) { try { const value = await fn(); if (value) return value; } catch {} await sleep(100); }
   throw new Error(message);
 }
 let phase = 'init';
@@ -104,15 +104,35 @@ async function main() {
       return true;
     })()`);
     await eventually(async () => await evaluate("!document.getElementById('pdfi-results').hidden && document.getElementById('pdfi-markdown').textContent.includes('PROCESSO FICTICIO 0000000-00.2026.8.05.0001')"), 'PDF sintético não foi processado pela rota autenticada');
+    await eventually(() => evaluate("document.getElementById('pdfi-original-canvas')?.dataset.pageNumber === '1'"), 'prévia do PDF sintético não foi renderizada');
     const pdfResult = JSON.parse(await evaluate(`(async()=>{
       const markdown = document.getElementById('pdfi-markdown').textContent;
       const status = document.querySelector('.pdfi-file-info')?.textContent || '';
-      const preview = document.getElementById('pdfi-original').src;
+      const preview = document.getElementById('pdfi-original-canvas');
       const report = document.getElementById('pdfi-report').textContent;
-      return JSON.stringify({markdownHasSyntheticCase:markdown.includes('PROCESSO FICTICIO 0000000-00.2026.8.05.0001'), selectedNativeEngine:status.includes('pdf.js'), markdownValid:report.includes('Canônico estrutural válido'), originalPreviewAttached:preview.startsWith('blob:')});
+      return JSON.stringify({markdownHasSyntheticCase:markdown.includes('PROCESSO FICTICIO 0000000-00.2026.8.05.0001'), selectedNativeEngine:status.includes('pdf.js'), markdownValid:report.includes('Canônico estrutural válido'), originalPreviewAttached:preview.dataset.pageNumber === '1' && preview.width > 0 && preview.height > 0});
     })()`));
     if (!pdfResult.markdownHasSyntheticCase || !pdfResult.selectedNativeEngine || !pdfResult.markdownValid || !pdfResult.originalPreviewAttached) throw new Error('resultado sintético da rota PDF Intelligence não corresponde à fixture');
     console.log('PASS navegador: rota PHP autenticada, assets locais e processamento PDF fictício');
+
+    phase = 'pdf-intelligence-authenticated-ocr';
+    const jpegBase64 = await evaluate(`(()=>{
+      const canvas = document.createElement('canvas'); canvas.width = 1100; canvas.height = 240;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 48px Arial'; ctx.textBaseline = 'top';
+      ctx.fillText('CERTIDAO FICTICIA 2026', 24, 24); ctx.fillText('VALOR R$ 200,00', 24, 112);
+      return canvas.toDataURL('image/jpeg', 0.96).split(',')[1];
+    })()`);
+    const scannedPdf = Buffer.from(pdfFixtures.createJpegImagePdf(Buffer.from(jpegBase64, 'base64'), 1100, 240)).toString('base64');
+    await evaluate(`(()=>{
+      document.querySelector('input[name=pdfi-mode][value=ocr]').click();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob('${scannedPdf}'), c => c.charCodeAt(0))], 'Digitalizacao Ficticia.pdf', {type:'application/pdf', lastModified:2}));
+      const input = document.getElementById('pdfi-input'); input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles:true})); return true;
+    })()`);
+    await eventually(() => evaluate("document.getElementById('pdfi-result-file').textContent === 'Digitalizacao Ficticia.pdf' && document.getElementById('pdfi-markdown').textContent.includes('CERTIDAO FICTICIA 2026') && document.getElementById('pdfi-markdown').textContent.includes('VALOR R$ 200,00') && [...document.querySelectorAll('.pdfi-file-info')].some(el => el.textContent.includes('Digitalizacao Ficticia.pdf') && el.textContent.includes('tesseract.js'))"), 'OCR da digitalização fictícia não concluiu pela rota autenticada', 500);
+    console.log('PASS navegador: OCR local de digitalização fictícia na rota autenticada');
 
     phase = 'pdf-intelligence-unauthenticated-denial';
     await send('Network.clearBrowserCookies');
