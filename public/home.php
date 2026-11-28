@@ -102,7 +102,7 @@ foreach ($userPerfisDb as $p) {
 }
 $defaultHomePage = $isUsuarioExterno ? 'dashboardexterno' : 'dashboard';
 $dashboard2Enabled = in_array(
-    strtolower((string) envValue('DASHBOARD2_ENABLED', '0')),
+    strtolower((string) envValue('DASHBOARD2_ENABLED', '1')),
     ['1', 'true', 'yes', 'on'],
     true
 );

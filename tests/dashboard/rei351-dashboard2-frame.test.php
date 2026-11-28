@@ -24,7 +24,7 @@ $copy = [
 
 function runRoute(string $tmp, array $profiles, ?string $flag): string
 {
-    $runner = 'putenv(' . var_export('DASHBOARD2_ENABLED=' . ($flag ?? ''), true) . '); '
+    $runner = 'putenv(' . var_export($flag === null ? 'DASHBOARD2_ENABLED' : 'DASHBOARD2_ENABLED=' . $flag, true) . '); '
         . '$_GET=["page"=>"dashboard2"]; $_SESSION=["token"=>"synthetic","profiles"=>' . var_export($profiles, true) . ']; '
         . 'http_response_code(200); register_shutdown_function(static function(){echo "|HTTP:" . http_response_code();}); '
         . 'require ' . var_export($tmp . '/public/frame.php', true) . ';';
@@ -44,7 +44,8 @@ try {
         if (!is_dir(dirname($target))) mkdir(dirname($target), 0700, true);
         file_put_contents($target, $contents);
     }
-    if (runRoute($tmp, ['SERVIDOR-CARTORIO'], null) !== 'NOT-FOUND|HTTP:404') throw new RuntimeException('A flag fechada deveria ocultar dashboard2.');
+    if (runRoute($tmp, ['SERVIDOR-CARTORIO'], null) !== 'SYNTHETIC-DASHBOARD2|HTTP:200') throw new RuntimeException('O Dashboard 2 deveria estar disponível por padrão.');
+    if (runRoute($tmp, ['SERVIDOR-CARTORIO'], '0') !== 'NOT-FOUND|HTTP:404') throw new RuntimeException('A flag explicitamente fechada deveria ocultar dashboard2.');
     if (runRoute($tmp, ['SERVIDOR-CARTORIO'], '1') !== 'SYNTHETIC-DASHBOARD2|HTTP:200') throw new RuntimeException('Perfil interno autorizado não acessou a página.');
     if (runRoute($tmp, ['ESTUDANTE'], '1') !== 'DENIED|HTTP:403') throw new RuntimeException('Perfil externo não deveria acessar dashboard2.');
 } finally {

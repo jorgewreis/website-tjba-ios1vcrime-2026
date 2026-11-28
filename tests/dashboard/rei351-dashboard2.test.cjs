@@ -14,13 +14,13 @@ const home = fs.readFileSync(path.join(root, 'public/home.php'), 'utf8');
 
 assert.match(frame, /'dashboard'\s+=>\s+\$PAGES\s*\.\s*'\/dashboard\.php'/);
 assert.match(frame, /'dashboard2'\s+=>\s+\$PAGES\s*\.\s*'\/dashboard-2\.php'/);
-assert.match(frame, /DASHBOARD2_ENABLED',\s*'0'/);
+assert.match(frame, /DASHBOARD2_ENABLED',\s*'1'/);
 assert.match(api, /AccessEvaluator::canAccessPage\('dashboard2'/);
 assert.match(api, /new DashboardResumoService\(Conection::getInstance\(\)->getConnection\(\),\s*true\)/, 'v2 usa métrica estrita; dashboard atual conserva o padrão');
 assert.match(summaryService, /private bool \$strictDashboard2Metrics/);
 assert.match(summaryService, /if \(\$this->strictDashboard2Metrics\) \{\s*\$lettersRegistered\[\$kind\] = null;\s*\$last30DaysLetters\[\$kind\] = array_fill\(0, 30, null\);/);
 assert.match(access, /'dashboard2'\s*=>\s*\['kind'\s*=>\s*'all_internal'\]/);
-assert.match(home, /DASHBOARD2_ENABLED',\s*'0'/);
+assert.match(home, /DASHBOARD2_ENABLED',\s*'1'/);
 assert.match(home, /AccessEvaluator::canAccessPage\('dashboard2',\s*\$userPerfisEfectivos\)/);
 assert.match(home, /appendDashboard2TestLink\(\);[\s\S]*appendLogoutItem\(\);/);
 assert.match(home, /link\.dataset\.target\s*=\s*'dashboard2'/);

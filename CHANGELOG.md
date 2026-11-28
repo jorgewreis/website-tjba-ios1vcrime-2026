@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0072
+
+**Data:** 2026-11-28 17:57:44 | **Commit:** `b0056979` | **Tipo:** `patch`
+
+- fix(dashboard2): enable internal dashboard by default
+
 ## V. 1.88.0071
 
 **Data:** 2026-11-28 15:24:41 | **Commit:** `e4e580a6` | **Tipo:** `patch`
@@ -7961,6 +7967,7 @@
 
 
 \n
+
 
 
 
