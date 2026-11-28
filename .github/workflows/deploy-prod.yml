@@ -389,6 +389,10 @@ jobs:
               php scripts/migrate-dashboard-conclusoes.php
             fi
 
+            if [ -f scripts/migrate-cartas-reinicio-historico.php ]; then
+              php scripts/migrate-cartas-reinicio-historico.php
+            fi
+
             if [ -f scripts/migrate-processo-datajud-sync-queue.php ]; then
               php scripts/migrate-processo-datajud-sync-queue.php
               bash scripts/install-cron-processos-datajud.sh

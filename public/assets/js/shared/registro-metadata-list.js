@@ -107,7 +107,11 @@
                 if (!id || !endpoint || deleteBtn.disabled) {
                     return;
                 }
-                if (!global.confirm('Remover este registro? Esta ação deve ser usada apenas em cadastro indevido ou incorreto.')) {
+                const label = deleteBtn.getAttribute('data-title') || deleteBtn.getAttribute('title') || '';
+                const confirmText = deleteBtn.getAttribute('data-delete-confirm') || (/carta/i.test(label)
+                    ? 'Excluir definitivamente esta carta e o histórico de reinícios preservado? Use esta ação apenas para cadastro indevido ou incorreto.'
+                    : 'Remover este registro? Esta ação deve ser usada apenas em cadastro indevido ou incorreto.');
+                if (!global.confirm(confirmText)) {
                     return;
                 }
 

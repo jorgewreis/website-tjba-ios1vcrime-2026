@@ -4,7 +4,49 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const chromium = process.env.RENDER_ONLY === '1' ? null : require(process.env.PLAYWRIGHT_MODULE || 'playwright').chromium;
+const loadPlaywright = () => {
+  const candidates = [process.env.PLAYWRIGHT_MODULE, 'playwright'].filter(Boolean);
+  // Codex desktop ships Playwright with its Node runtime rather than in the
+  // application checkout. Resolve that installed copy without adding it to the
+  // product's npm dependencies (which also include unrelated private packages).
+  if (process.env.CODEX_MCP_NODE_PATH && fs.existsSync(process.env.CODEX_MCP_NODE_PATH)) {
+    const nodeDir = fs.statSync(process.env.CODEX_MCP_NODE_PATH).isDirectory()
+      ? process.env.CODEX_MCP_NODE_PATH
+      : path.dirname(process.env.CODEX_MCP_NODE_PATH);
+    candidates.push(path.join(nodeDir, 'node_modules', 'playwright'));
+  }
+  let lastError;
+  for (const candidate of candidates) {
+    try { return require(candidate); } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND' && error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
+      lastError = error;
+    }
+  }
+  throw new Error(`Playwright não encontrado. Defina PLAYWRIGHT_MODULE ou instale o pacote no ambiente Node. ${lastError?.message || ''}`);
+};
+const findInstalledChromium = playwright => {
+  if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
+  const expected = playwright.chromium.executablePath();
+  if (fs.existsSync(expected)) return undefined;
+  const cacheRoot = process.env.PLAYWRIGHT_BROWSERS_PATH ||
+    (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'ms-playwright')) ||
+    (process.env.HOME && path.join(process.env.HOME, '.cache', 'ms-playwright'));
+  if (!cacheRoot || !fs.existsSync(cacheRoot)) return undefined;
+  const names = fs.readdirSync(cacheRoot).filter(name => /^chromium-\d+$/.test(name));
+  names.sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
+  const executable = process.platform === 'win32'
+    ? path.join('chrome-win64', 'chrome.exe')
+    : process.platform === 'darwin' ? path.join('chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium')
+      : path.join('chrome-linux', 'chrome');
+  for (const name of names) {
+    const candidate = path.join(cacheRoot, name, executable);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+};
+const playwright = process.env.RENDER_ONLY === '1' ? null : loadPlaywright();
+const chromium = playwright?.chromium || null;
+const chromiumExecutable = chromium ? findInstalledChromium(playwright) : undefined;
 const root = path.resolve(__dirname,'../..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(),'rei345-fixture-'));
 const put = (name,contents) => {
@@ -82,7 +124,14 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.ok(body.includes('<dt>Sigilo</dt><dd>'+rotulo+'</dd>'),'nível oficial no resumo do ícone');
       assert.ok(body.includes('<span>Sigilo</span><span>'+rotulo+'</span>'),'nível nos detalhes continua igual');
       assert.ok(body.includes('<dt>Prioridade</dt><dd>Violência doméstica</dd>'));
+      assert.match(body,/data-ce-history="C1" data-ce-module="expedidas"/,'histórico de reinícios disponível na carta');
     }
+    const pilotSource=fs.readFileSync(path.join(root,'public/assets/js/modules/cartorio/cartas-expedidas/piloto.js'),'utf8');
+    const legacyRestartSource=fs.readFileSync(path.join(root,'public/assets/js/shared/cartas-reiniciar.js'),'utf8');
+    assert.match(pilotSource,/formulários da nova rodada ficarão em branco[\s\S]*preservados no histórico/,'confirmação piloto explica preservação e nova rodada');
+    assert.match(pilotSource,/historico-reinicios\.php/,'piloto consulta histórico protegido');
+    assert.match(legacyRestartSource,/formulários da nova rodada ficarão em branco[\s\S]*preservados no histórico/,'confirmação legada explica preservação e nova rodada');
+    assert.match(legacyRestartSource,/historico-reinicios\.php/,'fluxo legado consulta histórico protegido');
     const frameSource = fs.readFileSync(path.join(root,'public/frame.php'),'utf8');
     const homeSource = fs.readFileSync(path.join(root,'public/home.php'),'utf8');
     for (const route of ['cartasexpedidas','cartasexpedidasnova']) {
@@ -104,13 +153,13 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       return;
     }
     const roleMap=new Map();
-    browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,headless:true});
+    browser=await chromium.launch({executablePath:chromiumExecutable,headless:true});
     for(const [width,role,mayDelete] of [[1640,'ADMIN',true],[1440,'ADMIN',true],[900,'CHEFIA',true],[767,'CHEFIA',true],[390,'DIRETORA',false],[320,'SERVIDOR-CARTORIO',false]]) {
       const p=await browser.newPage({viewport:{width,height:900},hasTouch:width<=420});
       p.setDefaultTimeout(5000);
       if(width===1640) await p.clock.install();
       await p.addInitScript(()=>{Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});});
-      let cityCalls=0, createCalls=0, editCalls=0, nestedListRequests=0, listReloads=0;
+      let cityCalls=0, createCalls=0, editCalls=0, historyCalls=0, nestedListRequests=0, listReloads=0;
       const createKeys=[];
       let releaseCreate;
       await p.route('**/*',async r=>{
@@ -137,6 +186,10 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
           assert.equal(r.request().postDataJSON().prioridade_tarefa,'urgente');
           if(editCalls===1) return r.fulfill({status:500,json:{error:'Falha temporária de edição sintética'}});
           return r.fulfill({json:{success:true}});
+        }
+        if(u.pathname==='/api/cartorio-cartas/historico-reinicios.php') {
+          historyCalls++;
+          return r.fulfill({json:{data:[{reiniciada_em:'2026-11-28 10:00:00',reiniciada_por_nome:'Pessoa Sintética',dados:{subtasks:[{tipo:'aguardando_envio',status:'concluida',dados_especificos:'resultado anterior sintético'}]}}]}});
         }
         if(u.pathname==='/frame.php') {
           if(u.searchParams.get('page')==='cartasexpedidas') {
@@ -241,6 +294,16 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overflow at '+width);
       await p.getByRole('tab',{name:'Histórico (1)'}).click();
       assert.match(await p.getByRole('tabpanel',{name:'Histórico (1)'}).textContent(),/Carta cadastrada/);
+      if(width===1640) {
+        await p.getByRole('button',{name:'Histórico de reinícios'}).click();
+        const history=p.getByRole('dialog',{name:'Histórico de reinícios'});
+        assert.match(await history.textContent(),/Pessoa Sintética/);
+        assert.match(await history.textContent(),/resultado anterior sintético/);
+        assert.equal(historyCalls,1);
+        await p.getByRole('button',{name:'Fechar painel'}).click();
+        await p.locator('.ce-entry').first().locator('.ce-dropdown summary').click();
+        await p.getByRole('button',{name:'Ver detalhes'}).first().click();
+      }
       await p.getByRole('link',{name:'Editar',exact:true}).click();
       const edit=p.frameLocator('#ce-panel iframe');
       assert.equal(await edit.locator('#filter-tipo').inputValue(),'Intimação de Decisão Interlocutória');
@@ -283,6 +346,14 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       await p.locator('.ce-entry').last().locator('.ce-dropdown summary').click();
       await p.locator('.ce-entry').last().getByRole('button',{name:'Ver detalhes'}).click();
       assert.equal(await p.getByRole('button',{name:'Reiniciar envio'}).count(),1);
+      if(width===1640) {
+        let confirmation='';
+        p.once('dialog',async dialog=>{confirmation=dialog.message();await dialog.dismiss();});
+        await p.getByRole('button',{name:'Reiniciar envio'}).click();
+        assert.match(confirmation,/formulários da nova rodada ficarão em branco/);
+        assert.match(confirmation,/preservados no histórico/);
+        assert.equal(await p.getByRole('button',{name:'Reiniciar envio'}).isEnabled(),true);
+      }
       assert.match(await p.getByRole('tabpanel',{name:'Resumo'}).textContent(),/Responsável pelo cumprimentoNoa Teste/);
       assert.deepEqual(await p.locator('#ce-panel .ce-process-secrecy span').allTextContents(),['Sigilo','Segredo de Justiça']);
       assert.equal(await p.getByRole('link',{name:'Editar',exact:true}).count(),0);
