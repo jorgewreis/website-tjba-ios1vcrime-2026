@@ -53,6 +53,7 @@ jobs:
           node tests/processos-partes/responsible-sector-ui.test.js
           php tests/instituicoes-publicas/access-policy.test.php
           php tests/guias/conclusao-atomicidade.test.php
+          python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php
           node tests/dashboard/rei167-guide-counters.test.js
           RENDER_ONLY=1 node tests/ui/rei345-cartas-piloto.test.cjs
