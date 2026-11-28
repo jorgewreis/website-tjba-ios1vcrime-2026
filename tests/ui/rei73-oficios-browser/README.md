@@ -9,8 +9,13 @@ produto nem integração automática com CI.
 - Node.js, PHP com suporte às classes do projeto, checkout Git.
 - Playwright instalado e Chromium já disponível. O teste não baixa pacotes ou
   navegadores e não instala dependências.
-- Resolução normal de `require('playwright')`, ou variável explícita
-  `REI73_PLAYWRIGHT_MODULE` apontando ao pacote local aprovado.
+- O carregador compartilhado `tests/helpers/playwright-runtime.cjs` aceita
+  `REI73_PLAYWRIGHT_MODULE` ou `PLAYWRIGHT_MODULE`; também procura o pacote
+  junto ao Node do Codex indicado por `CODEX_MCP_NODE_PATH`. Caminhos relativos
+  dos overrides são tentados em relação à raiz do checkout e à pasta do teste.
+- Se a revisão de Chromium esperada pela versão do pacote não estiver no cache,
+  reutiliza a revisão já instalada em `PLAYWRIGHT_BROWSERS_PATH` ou no cache do
+  usuário. `CHROMIUM_BIN` pode selecionar um executável explicitamente.
 - `REI73_PHP` opcional seleciona o executável PHP; padrão `php` no PATH.
 
 Na raiz do checkout:
@@ -19,8 +24,9 @@ Na raiz do checkout:
 node tests/ui/rei73-oficios-browser/run.cjs
 ```
 
-Ausência do Playwright: saída 2, mensagem `PREREQUISITE FAILED`. Ausência de
-Chromium ou falha funcional: saída não zero. Não há skip silencioso.
+Ausência do Playwright ou Chromium: saída 2, mensagem `PREREQUISITE FAILED`.
+Falha funcional: saída não zero. Não há skip silencioso, instalação ou download
+automático de dependências/navegadores.
 Cada execução cria diretório único `rei73-oficios-ui-evidence-*` no TEMP do
 sistema e imprime o caminho. Preserva JSON, screenshots e dados de procedência.
 

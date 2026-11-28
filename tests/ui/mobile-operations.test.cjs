@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = path.resolve(__dirname, '../..');
 const render = require('./mobile-operations-fixture.cjs');
 const setup = {

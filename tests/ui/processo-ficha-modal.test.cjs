@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium} = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = path.resolve(__dirname,'../..');
 const ficha = '/frame.php?page=consultaprocessosedit&id=PROC-FICTICIO';
 const modalAssets = '<link rel="stylesheet" href="/assets/css/shared/painel-deslizante.css"><script src="/assets/js/shared/painel-deslizante.js" defer></script><link rel="stylesheet" href="/assets/css/shared/processo-ficha-modal.css"><script src="/assets/js/shared/processo-ficha-modal.js" defer></script>';

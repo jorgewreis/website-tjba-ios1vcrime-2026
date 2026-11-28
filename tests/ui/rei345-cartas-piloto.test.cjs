@@ -4,49 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const loadPlaywright = () => {
-  const candidates = [process.env.PLAYWRIGHT_MODULE, 'playwright'].filter(Boolean);
-  // Codex desktop ships Playwright with its Node runtime rather than in the
-  // application checkout. Resolve that installed copy without adding it to the
-  // product's npm dependencies (which also include unrelated private packages).
-  if (process.env.CODEX_MCP_NODE_PATH && fs.existsSync(process.env.CODEX_MCP_NODE_PATH)) {
-    const nodeDir = fs.statSync(process.env.CODEX_MCP_NODE_PATH).isDirectory()
-      ? process.env.CODEX_MCP_NODE_PATH
-      : path.dirname(process.env.CODEX_MCP_NODE_PATH);
-    candidates.push(path.join(nodeDir, 'node_modules', 'playwright'));
-  }
-  let lastError;
-  for (const candidate of candidates) {
-    try { return require(candidate); } catch (error) {
-      if (error.code !== 'MODULE_NOT_FOUND' && error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
-      lastError = error;
-    }
-  }
-  throw new Error(`Playwright não encontrado. Defina PLAYWRIGHT_MODULE ou instale o pacote no ambiente Node. ${lastError?.message || ''}`);
-};
-const findInstalledChromium = playwright => {
-  if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
-  const expected = playwright.chromium.executablePath();
-  if (fs.existsSync(expected)) return undefined;
-  const cacheRoot = process.env.PLAYWRIGHT_BROWSERS_PATH ||
-    (process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'ms-playwright')) ||
-    (process.env.HOME && path.join(process.env.HOME, '.cache', 'ms-playwright'));
-  if (!cacheRoot || !fs.existsSync(cacheRoot)) return undefined;
-  const names = fs.readdirSync(cacheRoot).filter(name => /^chromium-\d+$/.test(name));
-  names.sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
-  const executable = process.platform === 'win32'
-    ? path.join('chrome-win64', 'chrome.exe')
-    : process.platform === 'darwin' ? path.join('chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium')
-      : path.join('chrome-linux', 'chrome');
-  for (const name of names) {
-    const candidate = path.join(cacheRoot, name, executable);
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return undefined;
-};
-const playwright = process.env.RENDER_ONLY === '1' ? null : loadPlaywright();
+const {loadPlaywright, findInstalledChromium} = require('../helpers/playwright-runtime.cjs');
+const playwright = process.env.RENDER_ONLY === '1' ? null : loadPlaywright({baseDir:__dirname});
 const chromium = playwright?.chromium || null;
-const chromiumExecutable = chromium ? findInstalledChromium(playwright) : undefined;
+const chromiumExecutable = chromium ? findInstalledChromium(chromium) : undefined;
 const root = path.resolve(__dirname,'../..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(),'rei345-fixture-'));
 const put = (name,contents) => {

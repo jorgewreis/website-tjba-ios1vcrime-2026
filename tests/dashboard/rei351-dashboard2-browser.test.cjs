@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 
 const base = process.env.REI351_PREVIEW_URL || 'http://127.0.0.1:8173';
 const evidence = process.env.REI351_EVIDENCE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'rei351-ui-evidence-'));

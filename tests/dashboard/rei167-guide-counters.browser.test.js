@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { chromium } = require(process.env.REI167_PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({moduleEnv:'REI167_PLAYWRIGHT_MODULE',baseDir:__dirname});
 const root = path.resolve(__dirname, '../..');
 const payloadFile = process.env.REI167_PAYLOAD_FILE;
 assert.ok(payloadFile, 'REI167_PAYLOAD_FILE is required; fabricated fallback payloads are forbidden');

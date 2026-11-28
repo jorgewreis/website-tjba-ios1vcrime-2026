@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium} = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = path.resolve(__dirname,'../../public');
 const css = name => '<link rel="stylesheet" href="/assets/css/' + name + '.css">';
 const js = name => '<script defer src="/assets/js/' + name + '.js"></script>';
