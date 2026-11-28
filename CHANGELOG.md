@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0068
+
+**Data:** 2026-11-28 14:55:35 | **Commit:** `1bd83fd2` | **Tipo:** `patch`
+
+- test(ui): compatibilizar headless shell antigo do Playwright
+
 ## V. 1.88.0067
 
 **Data:** 2026-11-28 14:48:18 | **Commit:** `d97b86dd` | **Tipo:** `patch`
@@ -7937,6 +7943,7 @@
 
 
 \n
+
 
 
 

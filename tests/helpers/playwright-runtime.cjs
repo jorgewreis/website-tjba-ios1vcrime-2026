@@ -64,7 +64,7 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd() } = {}) {
   return playwright;
 }
 
-function findInstalledChromium(chromium, { headless = true } = {}) {
+function findInstalledChromium(chromium, { headless = true, platform = process.platform } = {}) {
   if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
   const expected = chromium.executablePath();
   if (fs.existsSync(expected)) return expected;
@@ -74,16 +74,23 @@ function findInstalledChromium(chromium, { headless = true } = {}) {
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'ms-playwright'),
     process.env.HOME && path.join(process.env.HOME, '.cache', 'ms-playwright')
   ].filter(Boolean);
-  const executablePaths = process.platform === 'win32'
+  const executablePaths = platform === 'win32'
     ? [path.join('chrome-win64', 'chrome.exe'), path.join('chrome-win', 'chrome.exe')]
-    : process.platform === 'darwin'
+    : platform === 'darwin'
       ? [path.join('chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium')]
       : [path.join('chrome-linux', 'chrome'), path.join('chrome-linux64', 'chrome')];
-  const headlessShellPaths = process.platform === 'win32'
+  const headlessShellPaths = platform === 'win32'
     ? [path.join('chrome-headless-shell-win64', 'chrome-headless-shell.exe')]
-    : process.platform === 'darwin'
+    : platform === 'darwin'
       ? [path.join('chrome-headless-shell-mac-arm64', 'chrome-headless-shell'), path.join('chrome-headless-shell-mac-x64', 'chrome-headless-shell')]
       : [path.join('chrome-headless-shell-linux64', 'chrome-headless-shell')];
+  // Older Playwright releases package headless_shell alongside Chromium,
+  // rather than in a separate chromium_headless_shell-* cache directory.
+  const legacyHeadlessShellPaths = platform === 'win32'
+    ? [path.join('chrome-win', 'headless_shell.exe')]
+    : process.platform === 'darwin'
+      ? [path.join('chrome-mac', 'headless_shell')]
+      : [path.join('chrome-linux', 'headless_shell')];
 
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;
@@ -94,6 +101,12 @@ function findInstalledChromium(chromium, { headless = true } = {}) {
       for (const executable of executablePaths) {
         const candidate = path.join(root, revision, executable);
         if (fs.existsSync(candidate)) return candidate;
+      }
+      if (headless) {
+        for (const executable of legacyHeadlessShellPaths) {
+          const candidate = path.join(root, revision, executable);
+          if (fs.existsSync(candidate)) return candidate;
+        }
       }
     }
     if (headless) {
