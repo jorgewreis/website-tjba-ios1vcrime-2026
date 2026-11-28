@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0069
+
+**Data:** 2026-11-28 15:05:48 | **Commit:** `d1e93083` | **Tipo:** `patch`
+
+- test(security): sondar bloqueio geografico na borda DEV
+
 ## V. 1.88.0068
 
 **Data:** 2026-11-28 14:55:35 | **Commit:** `1bd83fd2` | **Tipo:** `patch`
@@ -7943,6 +7949,7 @@
 
 
 \n
+
 
 
 

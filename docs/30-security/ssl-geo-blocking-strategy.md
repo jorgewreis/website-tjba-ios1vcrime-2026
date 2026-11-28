@@ -59,7 +59,17 @@ Confirme certificado, renovação, redirecionamento HTTPS e HSTS no ambiente de 
 
 Registre configuração sintética, versão do candidato, passos, resultados e limites. Inclua testes tanto na borda como na origem quando esses caminhos existirem e um plano de recuperação de acesso antes de propor qualquer mudança operacional.
 
-## 4. FAQ
+## 4. Evidência de topologia DEV — 28/11/2026
+
+Consulta somente leitura à zona ativa do Cloudflare encontrou a regra `Restrict to Brazil Only` habilitada, ação `block`, expressão `(ip.src.country ne "BR")` e sem predicado de rota. Há também regra separada de `managed_challenge` para CN/RU. Apex, `www` e `dev` estão proxied no DNS; isso não impede acesso quando o endereço público da origem é chamado diretamente. A regra de país é uma decisão da borda e não comprova que a origem esteja inacessível diretamente.
+
+O vhost HTTPS de `dev.ios1vcrime.com.br` encaminha para o container DEV em rede Docker interna, sem porta publicada no container. Ainda assim, GETs somente de leitura enviados diretamente ao endereço público da origem com SNI/Host DEV responderam HTTP 200 para `/` e para a rota pública `/api/config/toast-messages.php`. As duas rotas também responderam 200 pela borda. Não foram enviados cookies, credenciais ou dados judiciais; o corpo foi descartado e nenhum estado foi alterado. `curl -k` foi usado, então os resultados documentam roteamento/HTTP e não atestam a validação do certificado TLS.
+
+Na borda, os dois caminhos responderam 200 sem `CF-IPCountry` e com os valores fornecidos pelo cliente `BR` e `CN`; o trace da própria borda informou `loc=BR`. Portanto, essa origem de teste não demonstra o bloqueio de um cliente estrangeiro: a regra consulta `ip.src.country`, e um cabeçalho HTTP forjado não simula outra origem de rede. Direto à origem, as mesmas duas rotas responderam 200 sem esse cabeçalho e com `BR`/`CN`, o que demonstra bypass da regra de borda por acesso direto, não que a aplicação esteja usando o cabeçalho (a busca no código atual não encontrou leitura de `CF-IPCountry`).
+
+Isso confirma que a homologação DEV é isolada no nível de app/banco, mas não isolada da origem pública da borda para fins de política geográfica. Nenhuma exceção por país foi verificada além do ruleset consultado; não foi feita busca independente por permissões em outros produtos ou camadas. Nenhuma regra, vhost, firewall ou configuração foi alterada. A negação por país não foi testada a partir de uma rede estrangeira; a revisão deve manter essa limitação explícita. Antes de qualquer ativação ou mudança, o responsável operacional deve decidir como restringir a origem à borda confiável, avaliar caminhos e exceções e aprovar o comportamento para localização ausente/desconhecida. Não confiar no cabeçalho recebido diretamente.
+
+## 5. FAQ
 
 Esta seção aborda dúvidas recorrentes sobre o impacto e a manutenção das políticas de segurança descritas acima. O objetivo é fornecer respostas rápidas para as equipes de suporte técnico e desenvolvimento, esclarecendo dúvidas comuns que podem surgir durante a operação do sistema ou no diagnóstico de problemas de conectividade.
 
