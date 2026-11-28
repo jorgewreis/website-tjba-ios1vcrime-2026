@@ -117,9 +117,9 @@
   }
   const actions = {
     continuar: ['/api/cartorio-cartas-expedidas/concluir-subtarefa.php', id => ({subtarefa_id:id,dados_especificos:null})],
-    reiniciar: ['/api/cartorio-cartas/reiniciar.php', id => ({carta_id:id,modulo:'expedidas'}), 'Reiniciar esta carta e voltar para Aguardando envio?'],
+    reiniciar: ['/api/cartorio-cartas/reiniciar.php', id => ({carta_id:id,modulo:'expedidas'}), 'A carta voltará para Aguardando envio e os formulários da nova rodada ficarão em branco. Os dados atuais serão preservados no histórico, com autor e data, e poderão ser consultados por usuários autorizados. Deseja continuar?'],
     cancelar: ['/api/cartorio-cartas-expedidas/cancel.php', id => ({id}), 'Cancelar esta carta? O registro não será excluído.'],
-    excluir: ['/api/cartorio-cartas-expedidas/delete.php', id => ({id}), 'Excluir definitivamente esta carta e suas subtarefas?']
+    excluir: ['/api/cartorio-cartas-expedidas/delete.php', id => ({id}), 'Excluir definitivamente esta carta, suas subtarefas e todo o histórico de reinícios preservado?']
   };
   async function act(button) {
     const action = actions[button.dataset.ceAction];
@@ -139,10 +139,39 @@
       busy = button.disabled = false;
     }
   }
+  async function showRestartHistory(button) {
+    const cartaId = button.dataset.ceHistory;
+    const module = button.dataset.ceModule;
+    if (!cartaId || !module || busy) return;
+    button.disabled = true;
+    try {
+      const query = new URLSearchParams({carta_id:cartaId,modulo:module});
+      const response = await fetch('/api/cartorio-cartas/historico-reinicios.php?' + query,{credentials:'same-origin',headers:{'Accept':'application/json'}});
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result.data)) throw new Error(result.error || 'Não foi possível consultar o histórico.');
+      const section = document.createElement('section');
+      if (result.data.length === 0) {
+        const empty = document.createElement('p'); empty.textContent = 'Nenhum reinício anterior registrado.'; section.appendChild(empty);
+      }
+      result.data.forEach((entry,index) => {
+        const heading = document.createElement('h3'); heading.textContent = 'Rodada encerrada ' + (result.data.length-index); section.appendChild(heading);
+        const meta = document.createElement('p'); meta.textContent = 'Reiniciada em ' + String(entry.reiniciada_em||'') + ' por ' + String(entry.reiniciada_por_nome||'Usuário indisponível'); section.appendChild(meta);
+        ((entry.dados||{}).subtasks||[]).forEach(task => {
+          const details = document.createElement('details'); const summary = document.createElement('summary');
+          summary.textContent = String(task.tipo||'Etapa') + ' — ' + String(task.status||''); details.appendChild(summary);
+          if (task.dados_especificos !== null && task.dados_especificos !== '') { const pre = document.createElement('pre'); pre.textContent = typeof task.dados_especificos === 'string' ? task.dados_especificos : JSON.stringify(task.dados_especificos,null,2); details.appendChild(pre); }
+          section.appendChild(details);
+        });
+      });
+      show('Histórico de reinícios',button,section);
+    } catch (error) { notify(error.message || 'Não foi possível consultar o histórico.'); }
+    finally { button.disabled = false; }
+  }
   document.addEventListener('click', async event => {
     const target = event.target.closest('a,button,summary');
     document.querySelectorAll(':is(.ce-dropdown,.ce-process-indicators)[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
     if (!target) return;
+    if (target.matches('[data-ce-history]')) { await showRestartHistory(target); return; }
     if (target.matches('[data-ce-frame]')) { event.preventDefault(); showFrame(target); }
     else if (target.matches('[data-ce-close]')) exit();
     else if (target.matches('[data-ce-print]')) window.print();

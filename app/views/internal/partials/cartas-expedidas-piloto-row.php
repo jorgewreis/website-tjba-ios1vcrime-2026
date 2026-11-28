@@ -111,6 +111,7 @@ $nomeCurtoResponsavelPiloto = match (count($partesResponsavel ?: [])) {
       <?php if ($podeGerenciarCarta): ?><a href="?page=cartasexpedidasedit&amp;id=<?= rawurlencode($idCarta) ?>&amp;piloto=1" class="ce-button" data-ce-frame data-title="Editar carta">Editar</a>
       <?php else: ?><button type="button" class="ce-button" disabled title="<?= $e($restricaoGerenciarCarta) ?>">Editar</button><?php endif; ?>
     <?php endif; ?>
+    <button class="ce-button" type="button" data-ce-history="<?= $e($idCarta) ?>" data-ce-module="expedidas">Histórico de reinícios</button>
     <?php if ($mostrarReiniciar && !$fluxoInconsistente): ?><button class="ce-button" type="button" <?php if ($podeGerenciarCarta): ?>data-ce-action="reiniciar" data-id="<?= $e($idCarta) ?>"<?php else: ?>disabled title="<?= $e($restricaoGerenciarCarta) ?>"<?php endif; ?>>Reiniciar envio</button><?php endif; ?>
     <?php if ($canCancel): ?><button class="ce-button danger" type="button" <?php if ($podeGerenciarCarta): ?>data-ce-action="cancelar" data-id="<?= $e($idCarta) ?>"<?php else: ?>disabled title="<?= $e($restricaoGerenciarCarta) ?>"<?php endif; ?>>Cancelar carta</button><?php endif; ?>
     <?php if ($canDelete): ?><button class="ce-button danger" type="button" data-ce-action="excluir" data-id="<?= $e($idCarta) ?>">Excluir carta</button><?php endif; ?>

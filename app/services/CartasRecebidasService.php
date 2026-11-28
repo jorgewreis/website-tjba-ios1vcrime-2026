@@ -471,6 +471,8 @@ final class CartasRecebidasService
             $lock->closeCursor();
             $messages = [];
             if ($exists) {
+                require_once __DIR__ . '/CartasReinicioService.php';
+                CartasReinicioService::excluirHistorico($this->connection, 'recebidas', $id);
                 foreach ($this->subtarefasRepository->findByCartaId($id) as $subtask) {
                     $type = trim((string) ($subtask['tipo'] ?? 'subtarefa'));
                     if ($type !== '') $messages[] = 'Subtarefa excluída: ' . str_replace('_', ' ', $type) . '.';

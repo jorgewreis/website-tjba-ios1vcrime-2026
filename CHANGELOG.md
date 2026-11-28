@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0066
+
+**Data:** 2026-11-28 14:03:11 | **Commit:** `204050f6` | **Tipo:** `patch`
+
+- fix(cartas): preservar historico ao reiniciar
+
 ## V. 1.88.0065
 
 **Data:** 2026-11-28 10:01:27 | **Commit:** `e95d997e` | **Tipo:** `patch`
@@ -7925,4 +7931,5 @@
 
 
 \n
+
 
