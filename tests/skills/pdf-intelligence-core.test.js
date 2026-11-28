@@ -734,6 +734,60 @@ test('adaptador OCR respeita cancelamento antes de rasterizar a página', async 
     );
 });
 
+test('OCR cancela inicialização pendente e descarta worker criado depois', async () => {
+    const oldDocument = globalThis.document, oldTesseract = globalThis.Tesseract;
+    let finishInitialization, initialized;
+    const started = new Promise(resolve => { initialized = resolve; });
+    let terminated = 0;
+    globalThis.document = { createElement() { return { getContext() { return { fillRect() {} }; } }; } };
+    globalThis.Tesseract = { createWorker() { initialized(); return new Promise(resolve => { finishInitialization = resolve; }); } };
+    const adapter = tesseractAdapter.createAdapter();
+    const page = { getViewport({ scale }) { return { width: 100 * scale, height: 100 * scale }; }, render() { return { promise: Promise.resolve(), cancel() {} }; } };
+    try {
+        const controller = new AbortController();
+        const result = adapter.recognizePage(page, 1, { signal: controller.signal });
+        await started;
+        controller.abort();
+        await assert.rejects(Promise.race([result, new Promise((_, reject) => setTimeout(() => reject(new Error('cancelamento bloqueado')), 500))]), { name: 'AbortError' });
+        await adapter.terminate();
+        let newWorkerTerminated = 0;
+        globalThis.Tesseract = { async createWorker() { return { async recognize() { return { data: { lines: [{ text: 'NOVO OCR', confidence: 95 }] } }; }, terminate() { newWorkerTerminated++; } }; } };
+        const next = await adapter.recognizePage(page, 2);
+        assert.equal(next.blocks[0].text, 'NOVO OCR');
+        finishInitialization({ terminate() { terminated++; } });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(terminated, 1);
+        assert.equal(newWorkerTerminated, 0);
+        await adapter.terminate();
+        assert.equal(newWorkerTerminated, 1);
+    } finally {
+        if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+        if (oldTesseract === undefined) delete globalThis.Tesseract; else globalThis.Tesseract = oldTesseract;
+    }
+});
+
+test('OCR cancela reconhecimento pendente mesmo se o worker não responder', async () => {
+    const oldDocument = globalThis.document, oldTesseract = globalThis.Tesseract;
+    let recognitionStarted, terminated = 0;
+    const started = new Promise(resolve => { recognitionStarted = resolve; });
+    globalThis.document = { createElement() { return { getContext() { return { fillRect() {} }; } }; } };
+    globalThis.Tesseract = { async createWorker() { return { recognize() { recognitionStarted(); return new Promise(() => {}); }, terminate() { terminated++; return new Promise(() => {}); } }; } };
+    const adapter = tesseractAdapter.createAdapter();
+    const page = { getViewport({ scale }) { return { width: 100 * scale, height: 100 * scale }; }, render() { return { promise: Promise.resolve(), cancel() {} }; } };
+    try {
+        const controller = new AbortController();
+        const result = adapter.recognizePage(page, 1, { signal: controller.signal });
+        await started;
+        controller.abort();
+        await assert.rejects(Promise.race([result, new Promise((_, reject) => setTimeout(() => reject(new Error('cancelamento bloqueado')), 500))]), { name: 'AbortError' });
+        await adapter.terminate();
+        assert.equal(terminated, 1);
+    } finally {
+        if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+        if (oldTesseract === undefined) delete globalThis.Tesseract; else globalThis.Tesseract = oldTesseract;
+    }
+});
+
 test('adaptador OCR recusa página gigante antes de alocar canvas', async () => {
     const originalDocument = globalThis.document;
     let canvasCreated = false;

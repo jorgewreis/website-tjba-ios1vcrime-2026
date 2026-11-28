@@ -205,6 +205,36 @@
         var workerPromise = null;
         var worker = null;
         var activeRender = null;
+        var workerGeneration = 0;
+
+        function disposeWorker(instance) {
+            if (!instance || typeof instance.terminate !== 'function') return;
+            try { Promise.resolve(instance.terminate()).catch(function () {}); } catch (_error) { /* limpeza de melhor esforço */ }
+        }
+
+        function resetWorker() {
+            workerGeneration += 1;
+            var current = worker;
+            worker = null;
+            workerPromise = null;
+            disposeWorker(current);
+        }
+
+        function awaitWithAbort(promise, signal) {
+            if (!signal) return Promise.resolve(promise);
+            return new Promise(function (resolve, reject) {
+                if (isAborted(signal)) { Promise.resolve(promise).catch(function () {}); reject(abortError()); return; }
+                var abort = function () { signal.removeEventListener('abort', abort); reject(abortError()); };
+                signal.addEventListener('abort', abort, { once: true });
+                Promise.resolve(promise).then(function (value) {
+                    signal.removeEventListener('abort', abort);
+                    resolve(value);
+                }, function (error) {
+                    signal.removeEventListener('abort', abort);
+                    reject(error);
+                });
+            });
+        }
 
         async function getWorker(onProgress) {
             if (worker) return worker;
@@ -212,7 +242,8 @@
             if (!root.Tesseract || typeof root.Tesseract.createWorker !== 'function') {
                 throw new Error('OCR indisponível: a biblioteca local Tesseract.js não carregou.');
             }
-            workerPromise = root.Tesseract.createWorker('por', 1, {
+            var generation = workerGeneration;
+            var initialization = root.Tesseract.createWorker('por', 1, {
                 workerPath: basePath + 'worker.min.js',
                 corePath: basePath + 'core/tesseract-core-lstm.wasm.js',
                 langPath: languagePath,
@@ -224,13 +255,15 @@
                     }
                 }
             }).then(function (instance) {
+                if (generation !== workerGeneration) { disposeWorker(instance); throw abortError(); }
                 worker = instance;
-                workerPromise = null;
+                if (workerPromise === initialization) workerPromise = null;
                 return instance;
             }).catch(function (error) {
-                workerPromise = null;
+                if (workerPromise === initialization) workerPromise = null;
                 throw error;
             });
+            workerPromise = initialization;
             return workerPromise;
         }
 
@@ -253,11 +286,7 @@
             var canvas = null;
             var abortListener = function () {
                 if (activeRender && typeof activeRender.cancel === 'function') activeRender.cancel();
-                if (worker && typeof worker.terminate === 'function') {
-                    var currentWorker = worker;
-                    worker = null;
-                    currentWorker.terminate();
-                }
+                resetWorker();
             };
             try {
                 canvas = root.document.createElement('canvas');
@@ -269,11 +298,11 @@
                 context.fillRect(0, 0, canvas.width, canvas.height);
                 activeRender = pdfPage.render({ canvasContext: context, viewport: viewport });
                 if (signal) signal.addEventListener('abort', abortListener, { once: true });
-                await activeRender.promise;
+                await awaitWithAbort(activeRender.promise, signal);
                 if (isAborted(signal)) throw abortError();
-                var currentWorker = await getWorker(settings.onProgress);
+                var currentWorker = await awaitWithAbort(getWorker(settings.onProgress), signal);
                 if (isAborted(signal)) throw abortError();
-                var recognition = await currentWorker.recognize(canvas, {}, { blocks: true });
+                var recognition = await awaitWithAbort(currentWorker.recognize(canvas, {}, { blocks: true }), signal);
                 if (isAborted(signal)) throw abortError();
                 var data = recognition && recognition.data || {};
                 var lines = extractLines(data);
@@ -389,7 +418,7 @@
                     occurrences: occurrences
                 });
             } catch (error) {
-                if (isAborted(signal) || error && error.name === 'AbortError') throw abortError();
+                if (isAborted(signal) || error && error.name === 'AbortError') { resetWorker(); throw abortError(); }
                 throw new Error('Falha ao processar OCR local na página ' + pageNumber + '.');
             } finally {
                 if (signal) signal.removeEventListener('abort', abortListener);
@@ -403,12 +432,7 @@
 
         async function terminate() {
             if (activeRender && typeof activeRender.cancel === 'function') activeRender.cancel();
-            if (!worker && workerPromise) {
-                try { worker = await workerPromise; } catch (error) { workerPromise = null; }
-            }
-            if (worker && typeof worker.terminate === 'function') await worker.terminate();
-            worker = null;
-            workerPromise = null;
+            resetWorker();
         }
 
         return {

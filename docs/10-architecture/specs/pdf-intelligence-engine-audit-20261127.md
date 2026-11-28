@@ -34,6 +34,8 @@ O acesso à ferramenta experimental exige perfil interno e a configuração `PDF
 
 Em 28/11/2026, o E2E local com PowerShell 7 e sandbox Docker descartável terminou com `PASS auth-test-runner`: o navegador autenticado processou um PDF nativo e uma digitalização fictícia com OCR, e a rota recusou acesso após remover a sessão. Os recursos etiquetados de contêiner e rede foram removidos. A chave de teste local foi renovada e sua chave pública atualizada no candidato; a atualização coordenada do secret protegido do GitHub e a execução do CI remoto permanecem pendentes. A evidência local não constitui homologação formal nem implantação.
 
+Após identificar travamento no cancelamento com workers sintéticos pendentes, o adaptador passou a interromper as esperas de inicialização e reconhecimento e a encerrar workers que inicializem após o cancelamento. Os 66 testes Node, o smoke de OCR real no navegador e o E2E autenticado repetido passaram. Se a biblioteca não concluir a própria inicialização, o cancelamento não pode provar o encerramento interno de um worker que ela ainda não entregou; o adaptador descarta e encerra a instância caso ela seja entregue posteriormente.
+
 ### Integração e retorno da versão paralela
 
 1. Revisar o candidato e as licenças/notices ainda pendentes, confirmar a infraestrutura e completar a homologação formal antes de integrar. O push em `main` aciona o workflow de produção; suas migrações e efeitos estão em [deploy de produção](../../90-releases/deploy-producao.md). Um PR ou teste local não prova que o deploy executou ou que o host publicado corresponde ao esperado.
