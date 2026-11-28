@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0073
+
+**Data:** 2026-11-28 | **Tipo:** `patch`
+
+- feat(dashboard2): integrate approved visual layout
+
 ## V. 1.88.0072
 
 **Data:** 2026-11-28 17:57:44 | **Commit:** `b0056979` | **Tipo:** `patch`
