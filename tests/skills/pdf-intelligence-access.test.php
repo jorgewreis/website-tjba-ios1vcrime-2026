@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+
+$root = dirname(__DIR__, 2);
+require_once $root . '/app/access/PageAccessRegistry.php';
+
+$frame = file_get_contents($root . '/public/frame.php');
+$htaccess = file_get_contents($root . '/.htaccess');
+$view = file_get_contents($root . '/app/views/internal/skills-pdf-intelligence.php');
+$originalView = file_get_contents($root . '/app/views/internal/skills-pdf-markdown.php');
+$oxrAdapter = file_get_contents($root . '/public/assets/js/modules/skills/pdf-intelligence-oxr.js');
+$processor = file_get_contents($root . '/public/assets/js/modules/skills/pdf-intelligence.js');
+$originalProcessor = file_get_contents($root . '/public/assets/js/modules/skills/pdf-markdown.js');
+$integrationSmoke = file_get_contents($root . '/tests/skills/pdf-intelligence-integration-smoke.html');
+$authenticatedBrowserSmoke = file_get_contents($root . '/tests/auth/rei73-browser-cdp.cjs');
+$authRunner = file_get_contents($root . '/tests/auth/run-isolated-auth-e2e.ps1');
+$dependencyLicenses = $root . '/public/assets/pdf-intelligence/LICENSES.md';
+$route = PageAccessRegistry::ruleForPage('skillspdfintelligence');
+$originalRoute = PageAccessRegistry::ruleForPage('skillspdfmarkdown');
+
+if (!is_array($route) || ($route['kind'] ?? null) !== 'all_internal') {
+    throw new RuntimeException('A rota experimental deve exigir acesso interno.');
+}
+if ($route !== $originalRoute) {
+    throw new RuntimeException('A rota experimental deve preservar a política da ferramenta atual.');
+}
+if (!is_string($frame) || !str_contains($frame, "'skillspdfintelligence' => \$PAGES . '/skills-pdf-intelligence.php'")) {
+    throw new RuntimeException('A rota experimental precisa resolver para sua view própria.');
+}
+if (!is_string($view) || !str_contains($view, 'Security::requireAuthentication();')) {
+    throw new RuntimeException('A view experimental deve exigir autenticação.');
+}
+if (!is_string($view) || !str_contains($view, "getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1'")) {
+    throw new RuntimeException('OXR só pode ser ativado por uma feature flag de ambiente explícita.');
+}
+if (!is_string($oxrAdapter) || !str_contains($oxrAdapter, "var GATEWAY = '/api/internal/pdf-intelligence/oxr'")) {
+    throw new RuntimeException('OXR só pode apontar para o gateway privado da aplicação.');
+}
+if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_contains($view, 'type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"') || !str_contains($view, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
+    throw new RuntimeException('A ferramenta experimental deve carregar PDF.js ESM e JSZip localmente, sem CDN público.');
+}
+if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
+    throw new RuntimeException('Worker, CMaps e fontes do PDF.js experimental devem permanecer locais e versionados com a API.');
+}
+if (!is_string($htaccess) || !str_contains($htaccess, 'AddType text/javascript .mjs') || !str_contains($htaccess, 'AddType application/wasm .wasm')) {
+    throw new RuntimeException('O servidor Apache deve declarar MIME para módulos ESM e decodificadores WASM do PDF.js.');
+}
+if (!is_string($processor) || !str_contains($processor, 'isEvalSupported: false') || str_contains($processor, 'enableScripting: false')) {
+    throw new RuntimeException('O PDF.js experimental deve desabilitar avaliação dinâmica sem depender de opção de scripting não suportada.');
+}
+if (!is_file($dependencyLicenses)) {
+    throw new RuntimeException('Os assets locais de terceiros devem incluir inventário de licenças.');
+}
+if (!is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/wasm/LICENSE_PDFJS_QUICKJS')) {
+    throw new RuntimeException('O bundle PDF.js 6 e os avisos de licença do WASM devem estar instalados localmente.');
+}
+if (!is_string($integrationSmoke) || !str_contains($integrationSmoke, '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs') || !str_contains($integrationSmoke, '/assets/js/modules/skills/pdf-intelligence.js') || !str_contains($integrationSmoke, '/assets/ocr/tesseract/7.0.0/tesseract.min.js')) {
+    throw new RuntimeException('O smoke integrado deve exercitar o bootstrap ESM e os módulos reais da interface experimental.');
+}
+if (!is_string($authenticatedBrowserSmoke) || !str_contains($authenticatedBrowserSmoke, 'frame.php?page=skillspdfintelligence') || !str_contains($authenticatedBrowserSmoke, 'pdfFixtures.createTextPdf') || !str_contains($authenticatedBrowserSmoke, 'pdfi-markdown') || !str_contains($authenticatedBrowserSmoke, 'Network.clearBrowserCookies') || !str_contains($authenticatedBrowserSmoke, 'pdfRouteStatus === 401')) {
+    throw new RuntimeException('O E2E autenticado deve processar fixture PDF pela rota real e recusar acesso sem sessão.');
+}
+if (!is_string($authRunner) || !str_contains($authRunner, "tests/skills/pdf-intelligence-fixtures.js") || !str_contains($authRunner, "tests/auth/rei73-browser-cdp.cjs")) {
+    throw new RuntimeException('O runner isolado de autenticação deve disponibilizar a fixture ao navegador.');
+}
+foreach (['pdfi-input', 'pdfi-dropzone', 'pdfi-cancel', 'pdfi-zip', 'pdfi-overall', 'pdfi-progress', 'pdfi-progress-label', 'pdfi-announcement', 'pdfi-count', 'pdfi-list', 'pdfi-results', 'pdfi-result-file', 'pdfi-download-md', 'pdfi-download-json', 'pdfi-report', 'pdfi-page-report', 'pdfi-warnings', 'pdfi-original', 'pdfi-original-canvas', 'pdfi-preview-page', 'pdfi-preview-page-count', 'pdfi-preview-status', 'pdfi-preview-prev', 'pdfi-preview-next', 'pdfi-markdown'] as $elementId) {
+    if (!str_contains($view, 'id="' . $elementId . '"') || !str_contains($integrationSmoke, 'id="' . $elementId . '"')) {
+        throw new RuntimeException('O contrato de elementos do smoke integrado divergiu da view: ' . $elementId);
+    }
+}
+if (str_contains($view, '<iframe id="pdfi-original"') || str_contains($integrationSmoke, '<iframe id="pdfi-original"')) {
+    throw new RuntimeException('A prévia original deve ser rasterizada em canvas local, sem viewer PDF nativo no iframe.');
+}
+if (!is_string($originalView) || str_contains($originalView, 'cdnjs.cloudflare.com') || !str_contains($originalView, '/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js') || !str_contains($originalView, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
+    throw new RuntimeException('A ferramenta PDF para Markdown atual deve manter dependências locais, sem CDN público.');
+}
+if (!is_string($originalProcessor) || !str_contains($originalProcessor, "'/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js'")) {
+    throw new RuntimeException('A ferramenta atual deve carregar o worker PDF.js local.');
+}
+if (!is_string($originalProcessor) || !str_contains($originalProcessor, 'isEvalSupported: false') || str_contains($originalProcessor, 'enableScripting: false')) {
+    throw new RuntimeException('O PDF.js original deve desabilitar avaliação dinâmica sem depender de opção de scripting não suportada.');
+}
+
+echo "PASS PDF Intelligence access policy\n";

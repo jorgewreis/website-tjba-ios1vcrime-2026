@@ -173,9 +173,15 @@
     }
     async function extractMarkdownFromPdf(file, onProgress) {
         if (!window.pdfjsLib) throw new Error('A biblioteca de PDF não carregou. Verifique sua conexão e atualize a página.');
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js';
         var data = await file.arrayBuffer(); cancelled();
-        activeTask = window.pdfjsLib.getDocument({ data: data });
+        activeTask = window.pdfjsLib.getDocument({
+            data: data,
+            isEvalSupported: false,
+            cMapUrl: '/assets/pdf-intelligence/pdfjs/3.11.174/cmaps/',
+            cMapPacked: true,
+            standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/3.11.174/standard_fonts/'
+        });
         var loadingTask = activeTask;
         try {
             var pdf = await loadingTask.promise; cancelled();

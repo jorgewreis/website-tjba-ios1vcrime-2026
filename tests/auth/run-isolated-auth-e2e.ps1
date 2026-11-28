@@ -18,8 +18,8 @@ if ($QaImageId -ne '') {
 }
 function Assert-AttestationKeyOutsideTree {
     $key = [string]$env:AUTH_TEST_ATTESTATION_KEY
-    if ([string]::IsNullOrWhiteSpace($key)) { throw 'Chave de atestação ausente; sandbox descartável não comprovado.' }
-    if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Chave de atestação indisponível; sandbox descartável não comprovado.' }
+    if ([string]::IsNullOrWhiteSpace($key)) { throw 'AUTH_TEST_ATTESTATION_KEY ausente. Aponte para arquivo externo de teste Ed25519 com 64 bytes; sandbox isolado nao comprovado.' }
+    if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Arquivo indicado por AUTH_TEST_ATTESTATION_KEY indisponivel; sandbox isolado nao comprovado.' }
     $item = Get-Item -LiteralPath $key -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Chave de atestação em reparse point recusada.' }
     $ancestor = $item.Directory
@@ -240,6 +240,17 @@ try {
     $required=@('app','config','public','vendor','services','tests/auth')
     foreach($item in $required) { if(-not(Test-Path -LiteralPath (Join-Path $root $item))) { throw "Fonte exigida ausente: $item" } }
     if(-not(Test-Path -LiteralPath (Join-Path $root 'vendor/autoload.php'))) { throw 'Dependências PHP ausentes: execute composer install a partir do composer.lock antes da suíte E2E.' }
+    if ($Browser) {
+        # Validate all files copied into the browser before any Docker resource is created.
+        foreach ($relative in @('tests/auth', 'tests/skills')) {
+            $source = Join-Path $root $relative
+            if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Fonte exigida ausente: $relative" }
+            Assert-SafeTree $source
+        }
+        foreach ($relative in @('tests/auth/rei73-browser-cdp.cjs', 'tests/skills/pdf-intelligence-fixtures.js')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Fixture de navegador exigida ausente: $relative" }
+        }
+    }
     $my=@((D @('image','inspect',$mysqlImage))|ConvertFrom-Json)[0]; $qa=@((D @('image','inspect',$qaImage))|ConvertFrom-Json)[0]; $mp=@((D @('image','inspect',$mailpitImage))|ConvertFrom-Json)[0]
     if ($Browser) { $br=@((D @('image','inspect',$browserImage))|ConvertFrom-Json)[0]; if (-not $br.Id) { throw 'Imagem local do navegador ausente.' } }
     if(-not $my.Id -or -not $qa.Id -or -not $mp.Id) { throw 'Imagens locais exigidas não estão disponíveis.' }
@@ -327,6 +338,8 @@ try {
         Write-Output 'STEP navegador'
         Assert-ActiveTopology
         D @('cp',(Join-Path $root 'tests/auth/rei73-browser-cdp.cjs'),"${browserContainer}:/tmp/rei73-browser-cdp.cjs") | Out-Null
+        $pdfFixtureSource = Join-Path $root 'tests/skills/pdf-intelligence-fixtures.js'
+        D @('cp',$pdfFixtureSource,"${browserContainer}:/tmp/pdf-intelligence-fixtures.js") | Out-Null
         Assert-ActiveTopology
         D @('exec',$browserContainer,'node','/tmp/rei73-browser-cdp.cjs') | Write-Output
         Assert-ActiveTopology

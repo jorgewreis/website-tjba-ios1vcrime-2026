@@ -2,6 +2,7 @@
 // Runs only in the isolated browser container provisioned by run-isolated-auth-e2e.ps1.
 const { spawn } = require('node:child_process');
 const http = require('node:http');
+const pdfFixtures = require('/tmp/pdf-intelligence-fixtures.js');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function eventually(fn, message) {
   for (let i = 0; i < 100; i++) { try { const value = await fn(); if (value) return value; } catch {} await sleep(100); }
@@ -33,12 +34,17 @@ async function main() {
     if (!page || !page.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:9222/')) throw new Error('Alvo CDP invalido');
     phase = 'websocket';
     const ws = new WebSocket(page.webSocketDebuggerUrl); await Promise.race([new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }), sleep(10000).then(() => { throw new Error('timeout'); })]);
-    let sequence = 0; let homeStatus = null; let loginStatus = null; let exceptions = 0; const pending = new Map();
+    let sequence = 0; let homeStatus = null; let loginStatus = null; let pdfRouteStatus = null; let exceptions = 0; const pdfAssets = new Map(); const pending = new Map();
     ws.onmessage = event => {
       const message = JSON.parse(event.data);
       if (message.id && pending.has(message.id)) { const p = pending.get(message.id); pending.delete(message.id); message.error ? p.reject(new Error('CDP: ' + message.error.message)) : p.resolve(message.result); }
       if (message.method === 'Network.responseReceived' && message.params.type === 'Document' && message.params.response.url === 'http://auth-sandbox.test:8080/home.php') homeStatus = message.params.response.status;
       if (message.method === 'Network.responseReceived' && message.params.response.url === 'http://auth-sandbox.test:8080/login.php') loginStatus = message.params.response.status;
+      if (message.method === 'Network.responseReceived' && message.params.type === 'Document' && message.params.response.url === 'http://auth-sandbox.test:8080/frame.php?page=skillspdfintelligence') pdfRouteStatus = message.params.response.status;
+      if (message.method === 'Network.responseReceived' && message.params.response.url.startsWith('http://auth-sandbox.test:8080/assets/')) {
+        const assetPath = new URL(message.params.response.url).pathname;
+        pdfAssets.set(assetPath, message.params.response.status);
+      }
       if (message.method === 'Runtime.exceptionThrown') exceptions++;
       if (message.method === 'Fetch.requestPaused') {
         const u = new URL(message.params.request.url);
@@ -64,6 +70,56 @@ async function main() {
     await evaluate("(()=>{const d=document.querySelector('#login-iframe').contentDocument; d.querySelector('#senha').value='Ativo!12345'; d.querySelector('#loginForm').requestSubmit(); return true;})()");
     await eventually(async () => homeStatus === 200 && await evaluate("location.pathname === '/home.php' && document.readyState === 'complete' && document.documentElement.outerHTML.includes('USR-11111111111111111111111111')"), 'home validation failed');
     console.log('PASS navegador: home 200 com marcador sintetico');
+
+    phase = 'pdf-intelligence-authenticated-route';
+    const pdfRouteUrl = 'http://auth-sandbox.test:8080/frame.php?page=skillspdfintelligence';
+    const pdfNavigation = await send('Page.navigate', {url:pdfRouteUrl});
+    if (pdfNavigation.errorText) throw new Error('navegação para PDF Intelligence falhou');
+    await eventually(async () => pdfRouteStatus === 200 && await evaluate("!!document.getElementById('pdfi-input') && !!document.querySelector('input[name=pdfi-mode][value=hybrid]') && window.pdfjsLib?.version === '6.5.438'"), 'rota PDF Intelligence autenticada não carregou view e PDF.js locais');
+    const modeState = JSON.parse(await evaluate("JSON.stringify({fast:!!document.querySelector('input[name=pdfi-mode][value=fast]'),ocr:!!document.querySelector('input[name=pdfi-mode][value=ocr]'),hybrid:!!document.querySelector('input[name=pdfi-mode][value=hybrid]'),oxrDisabled:!!document.querySelector('input[name=pdfi-mode][value=oxr]')?.disabled})"));
+    if (!modeState.fast || !modeState.ocr || !modeState.hybrid || !modeState.oxrDisabled) throw new Error('modalidades da view autenticada divergiram da configuração experimental');
+    const requiredAssets = [
+      '/assets/css/shared/skills-pdf-intelligence.css',
+      '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js',
+      '/assets/ocr/tesseract/7.0.0/tesseract.min.js',
+      '/assets/js/modules/skills/pdf-intelligence-core.js',
+      '/assets/js/modules/skills/pdf-intelligence.js',
+      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs'
+    ];
+    const missingAssets = requiredAssets.filter(asset => pdfAssets.get(asset) !== 200);
+    if (missingAssets.length) throw new Error('assets locais da view autenticada não carregaram');
+
+    phase = 'pdf-intelligence-synthetic-processing';
+    const pdfFixtureBase64 = Buffer.from(pdfFixtures.createTextPdf([{lines:[
+      {text:'FICHA FICTICIA 2026',x:72,y:720},
+      {text:'PROCESSO FICTICIO 0000000-00.2026.8.05.0001',x:72,y:700}
+    ]}])).toString('base64');
+    await evaluate(`(()=>{
+      const bytes = Uint8Array.from(atob('${pdfFixtureBase64}'), character => character.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'Ficha Ficticia.pdf', {type:'application/pdf', lastModified:1}));
+      const input = document.getElementById('pdfi-input');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+      return true;
+    })()`);
+    await eventually(async () => await evaluate("!document.getElementById('pdfi-results').hidden && document.getElementById('pdfi-markdown').textContent.includes('PROCESSO FICTICIO 0000000-00.2026.8.05.0001')"), 'PDF sintético não foi processado pela rota autenticada');
+    const pdfResult = JSON.parse(await evaluate(`(async()=>{
+      const markdown = document.getElementById('pdfi-markdown').textContent;
+      const status = document.querySelector('.pdfi-file-info')?.textContent || '';
+      const preview = document.getElementById('pdfi-original').src;
+      const report = document.getElementById('pdfi-report').textContent;
+      return JSON.stringify({markdownHasSyntheticCase:markdown.includes('PROCESSO FICTICIO 0000000-00.2026.8.05.0001'), selectedNativeEngine:status.includes('pdf.js'), markdownValid:report.includes('Canônico estrutural válido'), originalPreviewAttached:preview.startsWith('blob:')});
+    })()`));
+    if (!pdfResult.markdownHasSyntheticCase || !pdfResult.selectedNativeEngine || !pdfResult.markdownValid || !pdfResult.originalPreviewAttached) throw new Error('resultado sintético da rota PDF Intelligence não corresponde à fixture');
+    console.log('PASS navegador: rota PHP autenticada, assets locais e processamento PDF fictício');
+
+    phase = 'pdf-intelligence-unauthenticated-denial';
+    await send('Network.clearBrowserCookies');
+    pdfRouteStatus = null;
+    await send('Page.navigate', {url:pdfRouteUrl});
+    await eventually(async () => pdfRouteStatus === 401 && await evaluate("location.pathname === '/index.php'"), 'rota PDF Intelligence não recusou a sessão removida');
+    console.log('PASS navegador: rota PDF Intelligence recusada sem sessão');
     ws.close();
   } finally { if (browser.exitCode === null && browser.signalCode === null) { const exited = new Promise(resolve => browser.once('exit', resolve)); browser.kill('SIGTERM'); await Promise.race([exited, sleep(3000)]); if (browser.exitCode === null && browser.signalCode === null) { browser.kill('SIGKILL'); await Promise.race([exited, sleep(3000)]); } if (browser.exitCode === null && browser.signalCode === null) throw new Error('Chromium ainda ativo'); } }
 }

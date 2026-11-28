@@ -55,8 +55,8 @@ Security::requireAuthentication();
     </section>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+<script src="/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js" defer></script>
+<script src="/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js" defer></script>
 <script src="/assets/js/modules/skills/pdf-markdown.js?v=<?php echo @filemtime(__DIR__ . '/../../../public/assets/js/modules/skills/pdf-markdown.js') ?: time(); ?>" defer></script>
 </body>
 </html>
