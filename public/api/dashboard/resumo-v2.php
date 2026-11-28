@@ -22,7 +22,7 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
     echo json_encode(['error' => 'Método não permitido.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-if (!in_array(strtolower((string) envValue('DASHBOARD2_ENABLED', '0')), ['1', 'true', 'yes', 'on'], true)) {
+if (!in_array(strtolower((string) envValue('DASHBOARD2_ENABLED', '1')), ['1', 'true', 'yes', 'on'], true)) {
     http_response_code(404);
     echo json_encode(['error' => 'Recurso não encontrado.'], JSON_UNESCAPED_UNICODE);
     exit;

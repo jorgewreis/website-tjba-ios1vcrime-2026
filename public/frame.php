@@ -187,7 +187,7 @@ do {
     }
 
     if ($page === 'dashboard2'
-        && !in_array(strtolower((string) envValue('DASHBOARD2_ENABLED', '0')), ['1', 'true', 'yes', 'on'], true)) {
+        && !in_array(strtolower((string) envValue('DASHBOARD2_ENABLED', '1')), ['1', 'true', 'yes', 'on'], true)) {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
         break;
