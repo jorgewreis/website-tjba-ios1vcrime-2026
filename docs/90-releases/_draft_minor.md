@@ -4,5 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(cejusc): ensure priorities on process changes** `[e95d997e]`
+- **fix(cartas): preservar historico ao reiniciar** `[204050f6]`
 
