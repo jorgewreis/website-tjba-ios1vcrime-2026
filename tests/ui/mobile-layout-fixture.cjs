@@ -3,7 +3,8 @@ module.exports=(src)=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vara-mobile-fixture-'));
  const put=(f,t)=>{const q=path.join(tmp,f);fs.mkdirSync(path.dirname(q),{recursive:true});fs.writeFileSync(q,t)};
  const copy=f=>put(f,fs.readFileSync(path.join(src,f)));
- for (const name of ['alterar-dados-pessoais','sala-audiencias-painel-estudantes','_processo_bloco_listagem','_internal_head_styles','_internal_head_css','_theme_script','_toast_script','_copy_process_script'])copy('app/views/internal/'+name+'.php');
+ for (const name of ['alterar-dados-pessoais','sala-audiencias-painel-estudantes','_processo_bloco_listagem','_internal_head_styles','_internal_head_css','_processo_ficha_modal_assets','_theme_script','_toast_script','_copy_process_script'])copy('app/views/internal/'+name+'.php');
+ for(const f of ['public/assets/css/shared/painel-deslizante.css','public/assets/js/shared/painel-deslizante.js','public/assets/css/shared/processo-ficha-modal.css','public/assets/js/shared/processo-ficha-modal.js'])copy(f);
  for(const f of ['helpers/UserAccessHelper','helpers/SexoHelper','helpers/SalaAudienciasEstudantePrivacidade','access/ProfileNormalizer'])copy('app/'+f+'.php');
  put('app/helpers/Conection.php','<?php class Conection {static function getInstance(){return new self;} function getConnection(){return null;}}');
  put('app/models/Usuario.php',`<?php class Usuario {

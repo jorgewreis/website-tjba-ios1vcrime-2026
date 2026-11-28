@@ -5,11 +5,10 @@ const root=path.resolve(__dirname,'../../..'),out=fs.mkdtempSync(path.join(os.tm
 console.log('Evidence directory:',out);
 let playwright,playwrightEntry;
 try {
- playwrightEntry=require.resolve(process.env.REI73_PLAYWRIGHT_MODULE||'playwright');
- playwright=require(playwrightEntry);
- assert.ok(playwright.chromium,'Playwright Chromium API unavailable');
+ playwright=require('../../helpers/playwright-runtime.cjs').loadPlaywright({moduleEnv:'REI73_PLAYWRIGHT_MODULE',baseDir:__dirname});
+ playwrightEntry=playwright.__repoResolvedPath;
 } catch(error) {
- console.error('PREREQUISITE FAILED: supply installed playwright via normal Node resolution or REI73_PLAYWRIGHT_MODULE. No dependency/browser downloads are performed. '+error.message);
+ console.error('PREREQUISITE FAILED: Playwright package or installed Chromium unavailable. Set REI73_PLAYWRIGHT_MODULE or PLAYWRIGHT_MODULE. No dependency/browser downloads are performed. '+error.message);
  process.exit(2);
 }
 const {chromium}=playwright;

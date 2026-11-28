@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium}=require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const render=require('./mobile-layout-fixture.cjs');
 const current=path.resolve(__dirname,'../..');
 const roots=[...(process.env.MOBILE_BASELINE?[path.resolve(process.env.MOBILE_BASELINE)]:[]),current];

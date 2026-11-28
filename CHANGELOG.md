@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0067
+
+**Data:** 2026-11-28 14:48:18 | **Commit:** `d97b86dd` | **Tipo:** `patch`
+
+- test(ui): resolve installed Playwright runtime and browser cache
+
 ## V. 1.88.0066
 
 **Data:** 2026-11-28 14:03:11 | **Commit:** `204050f6` | **Tipo:** `patch`
@@ -7931,5 +7937,6 @@
 
 
 \n
+
 
 
