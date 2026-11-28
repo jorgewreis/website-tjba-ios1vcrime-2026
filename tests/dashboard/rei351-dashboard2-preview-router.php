@@ -14,6 +14,7 @@ for ($offset = 29; $offset >= 0; $offset--) {
     $syntheticLettersReceived[] = ($offset % 4) + 1;
 }
 $synthetic = [
+    'visual_demo' => true,
     'geral' => [
         'tarefas_abertas' => 0,
         'filas' => [],
@@ -46,7 +47,7 @@ if ($path === '/preview-dashboard' || $path === '/preview-dashboard2') {
     ob_start();
     require $root . '/app/views/internal/' . ($path === '/preview-dashboard' ? 'dashboard.php' : 'dashboard-2.php');
     $html = ob_get_clean();
-    $banner = '<style>.synthetic-preview-banner{position:sticky;top:0;z-index:9999;padding:8px;text-align:center;background:#fff2cc;color:#523b00;font:bold 13px sans-serif;border:2px solid #d29b00}</style><aside class="synthetic-preview-banner" role="status">DADOS SINTÉTICOS · PRÉVIA VISUAL LOCAL · NÃO É HOMOLOGAÇÃO</aside>';
+    $banner = '<style>.synthetic-preview-banner{position:sticky;top:0;z-index:9999;padding:8px;text-align:center;background:#fff2cc;color:#523b00;font:bold 13px sans-serif;border:2px solid #d29b00}</style><div class="synthetic-preview-banner" role="status">DADOS SINTÉTICOS · PRÉVIA VISUAL LOCAL · NÃO É HOMOLOGAÇÃO</div>';
     echo str_replace('</body>', $banner . '</body>', $html);
     return true;
 }
