@@ -1,0 +1,62 @@
+name: REI-142 — sondagem geográfica da borda DEV
+
+on:
+  pull_request:
+    paths:
+      - 'docs/30-security/ssl-geo-blocking-strategy.md'
+      - '.github/workflows/rei142-geo-edge-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rei142-geo-edge-probe-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirmar localização real do runner
+        id: location
+        shell: bash
+        run: |
+          set -euo pipefail
+          country="$(curl --fail --silent --show-error --max-time 20 https://www.cloudflare.com/cdn-cgi/trace | sed -n 's/^loc=//p')"
+          if [[ ! "$country" =~ ^[A-Z]{2}$ ]]; then
+            echo 'Não foi possível confirmar o código de país do runner.' >&2
+            exit 1
+          fi
+          if [[ "$country" == 'BR' ]]; then
+            echo 'Runner localizado no Brasil; a sonda estrangeira é inconclusiva.' >&2
+            exit 1
+          fi
+          echo "country=$country" >> "$GITHUB_OUTPUT"
+          echo "Runner confirmado fora do Brasil (loc=$country)."
+
+      - name: Verificar bloqueio por país em rotas DEV sem credenciais
+        env:
+          RUNNER_COUNTRY: ${{ steps.location.outputs.country }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://dev.ios1vcrime.com.br'
+          routes=(
+            '/'
+            '/api/config/toast-messages.php'
+          )
+          headers=('' 'CF-IPCountry: BR' 'CF-IPCountry: CN')
+          for route in "${routes[@]}"; do
+            for header in "${headers[@]}"; do
+              args=(--silent --show-error --connect-timeout 10 --max-time 20 --output /dev/null --write-out '%{http_code}')
+              if [[ -n "$header" ]]; then args+=(--header "$header"); fi
+              status="$(curl "${args[@]}" "$base$route")"
+              if [[ "$status" != '403' ]]; then
+                echo "Esperado 403 para GET $route (CF-IPCountry=${header:-ausente}); recebido HTTP $status. Runner loc=$RUNNER_COUNTRY." >&2
+                exit 1
+              fi
+              echo "PASS GET $route (CF-IPCountry=${header:-ausente}) -> HTTP 403; runner loc=$RUNNER_COUNTRY"
+            done
+          done
