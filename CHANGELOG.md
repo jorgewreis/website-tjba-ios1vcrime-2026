@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0070
+
+**Data:** 2026-11-28 15:12:54 | **Commit:** `2bb4d8c4` | **Tipo:** `patch`
+
+- docs(security): registrar resultado geo estrangeiro DEV
+
 ## V. 1.88.0069
 
 **Data:** 2026-11-28 15:05:48 | **Commit:** `d1e93083` | **Tipo:** `patch`
@@ -7949,6 +7955,7 @@
 
 
 \n
+
 
 
 
