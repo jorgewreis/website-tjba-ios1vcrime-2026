@@ -8,6 +8,7 @@ if (function_exists('mb_internal_encoding')) {
 
 require_once __DIR__ . '/../../helpers/Conection.php';
 require_once __DIR__ . '/../../helpers/UsuarioPerfisAutorizacao.php';
+require_once __DIR__ . '/../../helpers/GabineteReusPresosEmailAuthorization.php';
 require_once __DIR__ . '/../../services/GabineteReusPresosService.php';
 
 $connection = Conection::getInstance()->getConnection();
@@ -16,7 +17,7 @@ $currentUserId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 $podeVerEmailResumoReusPresos = false;
 if ($currentUserId !== '') {
     $perfisUsuario = UsuarioPerfisAutorizacao::perfisDoUsuario($currentUserId);
-    $podeVerEmailResumoReusPresos = count(array_intersect($perfisUsuario, ['ADMIN', 'MAGISTRADA'])) > 0;
+    $podeVerEmailResumoReusPresos = GabineteReusPresosEmailAuthorization::canSendSummary($perfisUsuario);
 }
 
 $routePage = (($_GET['page'] ?? '') === 'reuspresossubstituto') ? 'reuspresossubstituto' : 'reuspresos';

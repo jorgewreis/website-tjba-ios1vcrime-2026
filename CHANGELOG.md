@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0071
+
+**Data:** 2026-11-28 15:24:41 | **Commit:** `e4e580a6` | **Tipo:** `patch`
+
+- fix(gabinete): align summary email access policy
+
 ## V. 1.88.0070
 
 **Data:** 2026-11-28 15:12:54 | **Commit:** `2bb4d8c4` | **Tipo:** `patch`
@@ -7955,6 +7961,7 @@
 
 
 \n
+
 
 
 

@@ -13,6 +13,7 @@ $basePath = dirname(__DIR__, 3);
 require_once $basePath . '/app/helpers/Conection.php';
 require_once $basePath . '/app/helpers/BootstrapHelper.php';
 require_once $basePath . '/app/helpers/UsuarioPerfisAutorizacao.php';
+require_once $basePath . '/app/helpers/GabineteReusPresosEmailAuthorization.php';
 require_once $basePath . '/app/services/GabineteReusPresosRevisaoEmailService.php';
 
 if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -23,11 +24,11 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
 
 $userId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 $perfisUsuario = $userId !== '' ? UsuarioPerfisAutorizacao::perfisDoUsuario($userId) : [];
-if (count(array_intersect($perfisUsuario, ['ADMIN', 'MAGISTRADA'])) === 0) {
+if (!GabineteReusPresosEmailAuthorization::canSendSummary($perfisUsuario)) {
     http_response_code(403);
     echo json_encode([
         'success' => false,
-        'message' => 'Sem permissão para enviar o resumo por e-mail. Apenas admin ou magistrada.',
+        'message' => 'Sem permissão para enviar o resumo por e-mail. Apenas admin, chefia ou magistrada.',
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
