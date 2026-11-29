@@ -226,9 +226,10 @@ async function executeDashboard(payload, responseOk = true) {
   const { elements: urgencyPending } = await executeDashboard({ pendencias_cartorio: {
     escopo: 'cartorio', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 3, guias_expedicao: 5, guias_envio: 7, editais_publicacao: 10 },
     detalhes: {
+      cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] },
       cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: '  Moacir Bastos Facundo de Almeida  ', proprio: true, vinculo: 'regra_envio' }, { nome: '  Ana   Maria Silva ', proprio: false }, { nome: '  João  ', proprio: false }] },
-      guias_expedicao: { tempo_fila_dias: 3, tempo_fila_cobertura: 'completa', prazo_dias: 2 },
-      guias_envio: { tempo_fila_dias: 30, tempo_fila_cobertura: 'completa', prazo_dias: 20 },
+      guias_expedicao: { tempo_fila_dias: 3, tempo_fila_cobertura: 'completa', prazo_dias: 2, responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] },
+      guias_envio: { tempo_fila_dias: 30, tempo_fila_cobertura: 'completa', prazo_dias: 20, responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }, { nome: 'Pedro Nome Envio', proprio: false }] },
     },
   }, setor: {}, alertas: [] });
   const urgencyRows = urgencyPending.get('d2-pending-list').children;
@@ -237,6 +238,15 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(badge(urgencyRows[2]).textContent, 'Alto', 'maior urgência considera prazo');
   assert.equal(badge(urgencyRows[3]).textContent, 'Crítico', 'trinta dias na fila é vermelho');
   assert.match(badge(urgencyRows[4]).textContent, /^Crítico/, 'dez pendências são vermelhas');
+  assert.equal(urgencyRows[0].children[1].children[0].textContent, 'Indisponível', 'prazo vencido continua fail-closed');
+  assert.equal(urgencyRows[0].children[3].children[0].children[1].textContent, 'Pessoa Vencidas');
+  assert.equal(urgencyRows[0].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[2].children[3].children[0].children[1].textContent, 'Maria Expedição');
+  assert.equal(urgencyRows[2].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[3].children[3].children[0].children[1].textContent, 'Maria Expedição');
+  assert.equal(urgencyRows[3].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[3].children[3].children[2].children[1].textContent, 'Pedro Envio');
+  assert.equal(urgencyRows[3].children[3].children[2].children.length, 2, 'não marca outro usuário como Você');
   assert.equal(urgencyRows[1].children[3].children[0].children[1].textContent, 'Moacir Almeida');
   assert.equal(urgencyRows[1].children[3].children[0].children[2].textContent, 'Você');
   assert.equal(urgencyRows[1].children[3].children[0].children[0].textContent, 'MA');

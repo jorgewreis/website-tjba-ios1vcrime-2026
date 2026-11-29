@@ -260,7 +260,7 @@ async function prepare(page) {
     let alerts = [];
     let readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 39, partes_cumpridas: 34, partes_nao_concluidas: 5, percentual_cumprido: 87.2 };
     let readinessRequestFails = false;
-    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] } } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] }, cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] }, guias_expedicao: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] }, guias_envio: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }, { nome: 'Pedro Nome Envio', proprio: false }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
@@ -335,6 +335,15 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
     assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
+    const pendingRows = liveLike.locator('#d2-pending-list tr');
+    assert.match(await pendingRows.nth(0).innerText(), /Indisponível/);
+    assert.match(await pendingRows.nth(0).innerText(), /Pessoa Vencidas\s+Você/);
+    assert.match(await pendingRows.nth(2).innerText(), /Maria Expedição\s+Você/);
+    assert.match(await pendingRows.nth(3).innerText(), /Maria Expedição\s+Você/);
+    assert.match(await pendingRows.nth(3).innerText(), /Pedro Envio/);
+    assert.equal(await pendingRows.nth(3).locator('.dashboard2-pending-self-badge').count(), 1);
+    assert.doesNotMatch(await pendingRows.nth(0).innerText(), /regra/);
+
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Atenção/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /7 dias/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Moacir Almeida\s+Você/);
