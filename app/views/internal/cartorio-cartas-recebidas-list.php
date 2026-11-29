@@ -156,7 +156,7 @@ foreach (['user-context.js', 'page-helpers.js', 'toast-catalog.js', 'list-search
             <button class="ce-button" type="submit">Filtrar</button>
             <details class="ce-dropdown"><summary>Exportar</summary><div><a href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">PDF</a><a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">CSV</a><button type="button" data-cr-print>Imprimir</button></div></details>
         </form>
-        <div class="ce-columns cr-grid" aria-hidden="true"><span>Processo</span><span>Origem</span><span>Finalidade</span><span>Prazo</span><span>Recebida em</span><span>Tempo na etapa</span><span>Ações</span></div>
+        <div class="ce-columns ce-grid cr-grid cr-columns" aria-hidden="true"><span>Processo</span><span>Origem</span><span>Finalidade</span><span>Prazo</span><span>Recebida em</span><span>Tempo na etapa</span><span>Ações</span></div>
         <?php if ($rows === []): ?><p class="ce-empty"><?= $statusFilter !== '' || $finalidadeFilter !== '' || $processoFilter !== '' ? 'Nenhuma carta encontrada com esses filtros.' : 'Nenhuma carta aguardando providências.' ?></p><?php endif; ?>
         <?php foreach ($groups as $groupKey => [$label, $items]): ?>
             <?php if ($items === []) continue; ?>
