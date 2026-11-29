@@ -280,7 +280,11 @@ $pdo->exec("INSERT INTO dashboard_conclusoes VALUES
     ('outro','oficios',CURDATE())");
 $d = (new DashboardResumoService($pdo))->resumo('U',['CARTORIO'],'CARTORIO');
 $fixtureStage = 'dashboard_strict_monthly';
-if ($d['geral']['cadastros_mensais']['values'][4] !== 1 || $d['geral']['cadastros_mensais']['values'][5] !== 2) throw new RuntimeException('Agrupamento mensal incorreto.');
+$monthlyValues = array_map(static fn($value): string => is_int($value) ? (string)$value : 'null', $d['geral']['cadastros_mensais']['values'] ?? []);
+if (($monthlyValues[4] ?? null) !== '1' || ($monthlyValues[5] ?? null) !== '2') {
+    fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=dashboard_monthly values=' . implode(',', $monthlyValues) . "\n");
+    throw new RuntimeException('Agrupamento mensal incorreto.');
+}
 $fixtureStage = 'dashboard_strict_global_weekly';
 if ($d['geral']['conclusoes_semanais'][5] !== 1 || $d['geral']['conclusoes_semanais'][6] !== 3) throw new RuntimeException('Agrupamento semanal global incorreto.');
 $fixtureStage = 'dashboard_strict_user_weekly';

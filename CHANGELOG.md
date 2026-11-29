@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0015
+
+**Data:** 2026-11-29 18:53:51 | **Commit:** `0b1f7509` | **Tipo:** `patch`
+
+- test(pauta): report dashboard fixture series values
+
 ## V. 1.89.0014
 
 **Data:** 2026-11-29 18:49:18 | **Commit:** `627d1221` | **Tipo:** `patch`
@@ -8271,4 +8277,5 @@
 
 
 \n
+
 
