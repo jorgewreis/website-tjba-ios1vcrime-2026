@@ -315,7 +315,10 @@ function bootstrapSession(bool $forceStart = false): void
     // Resolve o diretório de sessões da aplicação:
     // 1ª opção: tmp/sessions/ na raiz do projeto (quando o servidor permitir).
     // 2ª opção: subdiretório exclusivo dentro do temp do sistema (sempre gravável pelo processo PHP).
-    $sessionPath = dirname(__DIR__) . '/tmp/sessions';
+    $configuredSessionPath = getenv('APP_SESSION_PATH');
+    $sessionPath = is_string($configuredSessionPath) && trim($configuredSessionPath) !== ''
+        ? trim($configuredSessionPath)
+        : dirname(__DIR__) . '/tmp/sessions';
     if (!is_dir($sessionPath)) {
         @mkdir($sessionPath, 0750, true);
     }
