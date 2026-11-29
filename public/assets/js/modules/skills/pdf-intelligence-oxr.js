@@ -138,11 +138,15 @@
             form.append('file', file, file.name);
             var response;
             try {
+                var csrf = root.document && root.document.querySelector('meta[name="csrf-token"]');
                 response = await fetcher(gateway.href + '/parse', {
                     method: 'POST',
                     credentials: 'same-origin',
                     cache: 'no-store',
-                    headers: { Accept: 'application/json' },
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-Token': csrf && csrf.content ? csrf.content : ''
+                    },
                     body: form,
                     signal: signal
                 });

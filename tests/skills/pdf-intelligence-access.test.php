@@ -17,6 +17,9 @@ $authRunner = file_get_contents($root . '/tests/auth/run-isolated-auth-e2e.ps1')
 $dependencyLicenses = $root . '/public/assets/pdf-intelligence/LICENSES.md';
 $route = PageAccessRegistry::ruleForPage('skillspdfintelligence');
 $originalRoute = PageAccessRegistry::ruleForPage('skillspdfmarkdown');
+$oxrHealthApi = $root . '/public/api/internal/pdf-intelligence/oxr/health.php';
+$oxrParseApi = $root . '/public/api/internal/pdf-intelligence/oxr/parse.php';
+$oxrGateway = file_get_contents($root . '/app/services/PdfIntelligenceOXRGateway.php');
 
 // Exercise the real views in separate PHP processes: the disabled view exits early.
 function renderFlaggedView(string $path, ?string $flag, ?string $oxrFlag = null): string
@@ -70,6 +73,16 @@ if (!is_string($view) || !str_contains($view, 'Security::requireAuthentication()
 }
 if (!is_string($view) || !str_contains($view, "getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1'")) {
     throw new RuntimeException('OXR só pode ser ativado por uma feature flag de ambiente explícita.');
+}
+if (!is_file($oxrHealthApi) || !is_file($oxrParseApi)
+    || !str_contains((string) file_get_contents($oxrHealthApi), "requireAccess(['skillspdfintelligence'], false)")
+    || !str_contains((string) file_get_contents($oxrParseApi), "requireAccess(['skillspdfintelligence'], true)")
+    || !str_contains((string) file_get_contents($oxrParseApi), 'Security::verifyCSRFToken')
+    || !str_contains((string) $oxrGateway, 'CURLOPT_FOLLOWLOCATION => false')
+    || !str_contains((string) $oxrGateway, "CURLOPT_PROXY => ''")
+    || !str_contains((string) $oxrGateway, "CURLOPT_NOPROXY => '*'")
+    || !str_contains((string) $oxrGateway, 'isPrivateBaseUrl')) {
+    throw new RuntimeException('O gateway OXR deve existir, exigir acesso interno/CSRF e bloquear destinos públicos e redirects.');
 }
 if (!is_string($oxrAdapter) || !str_contains($oxrAdapter, "var GATEWAY = '/api/internal/pdf-intelligence/oxr'")) {
     throw new RuntimeException('OXR só pode apontar para o gateway privado da aplicação.');

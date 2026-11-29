@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0002
+
+**Data:** 2026-11-29 17:27:40 | **Commit:** `a057340b` | **Tipo:** `patch`
+
+- feat(pdf): add private OXR gateway
+
 ## V. 1.89.0001
 
 **Data:** 2026-11-29 16:41:42 | **Commit:** `55f01155` | **Tipo:** `patch`
@@ -8194,3 +8200,4 @@
 
 
 \n
+
