@@ -104,5 +104,6 @@ if ($inst === null) { header('Location: /frame.php?page=instituicoespublicas'); 
             App.InstituicoesPublicasEdit.initialize();
         })();
     </script>
+<?php $dashboardConsultaTipo = 'instituicao'; require __DIR__ . '/_dashboard-consulta-evento.php'; ?>
 </body>
 </html>

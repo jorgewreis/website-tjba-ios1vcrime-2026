@@ -258,10 +258,16 @@ async function executeDashboard(payload, responseOk = true) {
         coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
       },
       audiencias_cadastradas: unavailablePersonalSeries,
-      consultas_realizadas: unavailablePersonalSeries,
+      consultas_realizadas: {
+        labels: guideLabels, values: guideValues, total: 2,
+        coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
+      },
     },
   } }, setor: {}, alertas: [] });
   const workRows = partialWork.get('d2-work-real').children;
+  assert.equal(workRows[8].children[1].textContent, '2');
+  assert.match(partialWork.get('d2-work-footnote').textContent, /Consultas: aberturas registradas desde/);
+  assert.match(partialWork.get('d2-work-footnote').textContent, /pode haver falhas de registro/);
   const guideWorkRow = workRows[5];
   assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
   assert.equal(guideWorkRow.children[1].children[0].textContent, 'desde 28/11/2026', 'partial count declares when coverage began');

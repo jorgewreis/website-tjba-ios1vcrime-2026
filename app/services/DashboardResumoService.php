@@ -452,6 +452,15 @@ final class DashboardResumoService
      */
     private function strictGuideExpeditionSeries(int $periodDays = 30, ?string $userId = null): array
     {
+        return $this->strictRecordedEventSeries('guias_expedidas', $periodDays, $userId);
+    }
+
+    /** Séries prospectivas; somente tabelas desta lista podem integrar a consulta SQL. */
+    private function strictRecordedEventSeries(string $metric, int $periodDays, ?string $userId): array
+    {
+        $tables = ['guias_expedidas' => 'guias_expedicao_historico', 'consultas_realizadas' => 'dashboard2_consultas_eventos'];
+        if (!isset($tables[$metric])) throw new InvalidArgumentException('Métrica desconhecida.');
+        $table = $tables[$metric];
         $timezone = new DateTimeZone('America/Bahia');
         $today = new DateTimeImmutable('today', $timezone);
         $dates = [];
@@ -470,13 +479,13 @@ final class DashboardResumoService
         ];
 
         try {
-            if (!$this->tableExists('guias_expedicao_historico') || !$this->tableExists('dashboard2_metric_coverage')) {
+            if (!$this->tableExists($table) || !$this->tableExists('dashboard2_metric_coverage')) {
                 return $unavailable;
             }
             $coverageQuery = $this->pdo->prepare(
                 'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
             );
-            $coverageQuery->execute([':metric' => 'guias_expedidas']);
+            $coverageQuery->execute([':metric' => $metric]);
             $coverageUtcRaw = $coverageQuery->fetchColumn();
             if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') return $unavailable;
 
@@ -489,7 +498,7 @@ final class DashboardResumoService
             $actorFilter = $userId === null ? '' : ' AND usuario_id = :user_id';
             $statement = $this->pdo->prepare(
                 "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total "
-                . 'FROM guias_expedicao_historico WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc '
+                . "FROM `{$table}` WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc "
                 . $actorFilter . ' '
                 . "GROUP BY DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset_group))"
             );
@@ -521,7 +530,8 @@ final class DashboardResumoService
             }
 
             $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
-            $complete = $coverageLocal <= $fromLocal;
+            // Aberturas registradas pelo navegador podem sofrer falhas de rede.
+            $complete = $metric !== 'consultas_realizadas' && $coverageLocal <= $fromLocal;
             return [
                 'labels' => $labels,
                 'values' => $values,
@@ -649,7 +659,7 @@ final class DashboardResumoService
                 'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
                 'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
                 'audiencias_cadastradas' => $hearings,
-                'consultas_realizadas' => $unavailable,
+                'consultas_realizadas' => $userId === '' ? $unavailable : $this->strictRecordedEventSeries('consultas_realizadas', $periodDays, $userId),
             ],
             'comparativo_unidade' => null,
         ];

@@ -732,6 +732,7 @@
     const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
+    const partialConsultCoverage = partialCoverageFor('consultas_realizadas');
     const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(value));
@@ -768,7 +769,7 @@
 
       const value = document.createElement('strong');
       value.textContent = available ? format(series.total) : unavailable;
-      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas')
+      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas' || key === 'consultas_realizadas')
         && series.complete === false && typeof series.coverage_started_at === 'string'
         && !Number.isNaN(new Date(series.coverage_started_at).getTime());
       const coverageLabel = partialCoverage ? formatCoverageDate(series.coverage_started_at) : null;
@@ -817,9 +818,10 @@
       const partialNotes = [
         partialGuideCoverage ? `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}` : '',
         partialPeopleCoverage ? `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}` : '',
+        partialConsultCoverage ? `Consultas: aberturas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade e consultas permanecem indisponíveis sem fonte completa.`;
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade permanece indisponível sem fonte completa.`;
       footnote.hidden = false;
     }
   }
