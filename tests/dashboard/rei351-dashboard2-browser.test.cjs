@@ -287,7 +287,7 @@ async function prepare(page) {
           audiencias_cadastradas: { periodo: hearings },
         },
         usuario: { dashboard2: { periodo_dias: days, metricas: { pessoas_cadastradas: { labels, values: labels.map((_, i) => i === 0 ? 2 : null), total: 2, coverage_started_at: '2026-01-01T00:00:00Z', complete: false, identified_partial: true } } } },
-        agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 1, dias: agendaDates.map((data, index) => ({ data, eventos: index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [] })) },
+        agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 2, dias: agendaDates.map((data, index) => ({ data, eventos: index === 1 ? [{ time: '10:30', title: 'Audiência restrita', detail: '', tag: 'designada', processo: { sigilo: 'sigiloso', numero: 'NUMERO-PRIVADO', classe: 'CLASSE-PRIVADA', assuntos: ['ASSUNTO-PRIVADO'], prioridades: [] }, detalhes: { alocados: [{ nome: 'NOME-PRIVADO' }], partes: [] } }] : index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple', processo: { numero: '8000123-45.2025.8.05.0103', classe: 'Classe sintética', sigilo: 'publico', assuntos: ['Assunto sintético'], prioridades: ['Prioritária'] }, detalhes: { alocados: [{ nome: 'Pessoa sintética' }], partes: [{ nome: 'Parte sintética', papel: 'Autor', cumprimento: 'Cumprido' }, { nome: 'Parte pendente', papel: 'Réu', cumprimento: 'Pendente' }, { nome: 'Parte não cumprida', papel: 'Testemunha', cumprimento: 'Não cumprido' }, { nome: 'Parte parcial', papel: 'Parte', cumprimento: 'Parcial' }, { nome: 'Parte sem estado', papel: 'Parte', cumprimento: null }] } }] : [] })) },
         setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: alerts, pendencias_cartorio: pending,
       } });
     });
@@ -358,6 +358,35 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
     assert.equal(await liveLike.locator('#d2-agenda-demo').isVisible(), true, 'agenda semanal renderiza eventos reais do contrato');
     assert.match(await liveLike.locator('#d2-agenda-demo').innerText(), /Audiência sintética/);
+    const hearing = liveLike.locator('.dashboard2-agenda-event').first();
+    assert.match(await hearing.innerText(), /8000123-45.2025.8.05.0103/);
+    assert.match(await hearing.innerText(), /Classe sintética/);
+    await hearing.hover();
+    const details = liveLike.locator('#d2-agenda-details');
+    await details.waitFor({ state: 'visible' });
+    assert.match(await details.innerText(), /Pessoa sintética/);
+    assert.match(await details.innerText(), /Parte sintética/);
+    assert.match(await details.innerText(), /Cumprido/);
+    for (const kind of ['done', 'pending', 'not-done', 'partial', 'unknown']) assert.equal(await details.locator(`.dashboard2-agenda-fulfilment--${kind}`).count(), 1, `indicador ${kind} preserva estado textual`);
+    assert.deepEqual(await details.locator('h4').allTextContents(), ['◇Detalhes', '♙Alocados', '♧Partes']);
+    assert.equal(await details.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }), true, 'detalhes permanecem dentro do viewport');
+    await liveLike.screenshot({ path: path.join(evidence, 'agenda-detalhes-desktop.png') });
+    await hearing.focus();
+    await liveLike.keyboard.press('Enter');
+    assert.equal(await liveLike.locator('.dashboard2-agenda-details-close').evaluate(el => el === document.activeElement), true, 'detalhes acessíveis pelo teclado');
+    await liveLike.keyboard.press('Escape');
+    assert.equal(await details.isVisible(), false, 'Escape fecha os detalhes');
+    assert.equal(await hearing.evaluate(el => el === document.activeElement), true, 'foco retorna ao evento');
+    await liveLike.locator('.dashboard2-agenda-day').nth(1).click();
+    const restricted = liveLike.locator('.dashboard2-agenda-event').first();
+    assert.match(await restricted.innerText(), /Sigiloso/);
+    assert.doesNotMatch(await restricted.innerText(), /PRIVADO/);
+    await restricted.click();
+    assert.doesNotMatch(await details.innerText(), /PRIVADO/, 'nenhum detalhe sigiloso é exibido');
+    await liveLike.keyboard.press('Escape');
+    await liveLike.locator('.dashboard2-agenda-day').first().click();
+
+
     alerts = [
       { key: 'prazos_proximos', label: 'Prazo sintético próximo', value: 25, unit: 'count' },
       { key: 'cumprimento_expedido_excedido', label: 'Prazo sintético excedido', value: 10, unit: 'days' },
@@ -392,6 +421,13 @@ async function prepare(page) {
     await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-desktop.png'), fullPage: true });
     await liveLike.setViewportSize({ width: 390, height: 844 });
     await checkKpiTypography();
+    await hearing.click();
+    assert.equal(await details.isVisible(), true, 'toque abre detalhes');
+    assert.equal(await details.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }), true, 'detalhes cabem no celular');
+    await liveLike.screenshot({ path: path.join(evidence, 'agenda-detalhes-mobile.png') });
+    await liveLike.locator('.dashboard2-agenda-details-close').click();
+    await liveLike.evaluate(() => window.scrollTo(0, 0));
+
     assert.equal(await liveLike.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'dados reais não causam overflow horizontal no celular');
     const mobileTopbar = await liveLike.evaluate(() => {
       const bar = document.createElement('div');
