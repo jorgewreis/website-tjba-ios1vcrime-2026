@@ -306,6 +306,12 @@ final class DashboardResumoService
                 }
             } catch(Throwable $e) { error_log('dashboard resumo [prazos vencidos recebidas]: '.$e->getMessage()); }
         }
+        // O total agregado não pode ocultar cartas sem data nem usar o dia de um fuso divergente.
+        if ($this->strictDashboard2Metrics && (!$registrationTimezoneAligned || !is_int($deadlinesSoon))) {
+            $overdueDeadlines = ['expedidas' => null, 'recebidas' => null];
+            $mostOverdueExpedidaDays = null;
+            $mostOverdueRecebidaDays = null;
+        }
         $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
             ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
             : null;
@@ -364,6 +370,17 @@ final class DashboardResumoService
                     'vinculo' => 'regra_envio',
                 ]],
             ];
+            $pendingCartorio['detalhes']['cartas_prazos_vencidos'] = $pendingCartorio['detalhes']['cartas_expedidas_envio'];
+        }
+        if (isset($responsaveisRegras['guias'])) {
+            $pendingCartorio['detalhes']['guias_expedicao'] = [
+                'responsaveis' => [[
+                    'nome' => $responsaveisRegras['guias'],
+                    'proprio' => $responsaveisProprios['guias'] ?? false,
+                    'vinculo' => 'regra_alocacao',
+                ]],
+            ];
+            $pendingCartorio['detalhes']['guias_envio'] = $pendingCartorio['detalhes']['guias_expedicao'];
         }
         if ($includeCartorio && $this->strictDashboard2Metrics) {
             $pendingCartorio['detalhes']['editais_publicacao'] = $this->tempoFilaEditaisPublicacao($pendingCartorioItems['editais_publicacao']);

@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0105
+
+**Data:** 2026-11-29 15:21:39 | **Commit:** `13ab7ca8` | **Tipo:** `patch`
+
+- fix: preservar responsáveis das pendências do dashboard
+
 ## V. 1.88.0104
 
 **Data:** 2026-11-29 14:47:34 | **Commit:** `df2a25ec` | **Tipo:** `patch`
@@ -8164,6 +8170,7 @@
 
 
 \n
+
 
 
 
