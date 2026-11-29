@@ -153,6 +153,13 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(radarElements.get('d2-radar-week').textContent, '4 (31%)');
   assert.equal(radarCharts.length, 1);
   assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 2, 3, 4]);
+  const { elements: outgoingRadar, renderedCharts: outgoingCharts } = await executeDashboard({ geral: {
+    radar_prazos_cartas: { disponivel: false },
+    radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 1, vence_hoje: 1, proximas_48_horas: 2, apos_48_horas_ate_7_dias: 1, proximos_7_dias: 4, total_monitorado: 5 },
+  }, setor: {}, alertas: [] });
+  assert.equal(outgoingRadar.get('d2-radar-total').textContent, '5');
+  assert.match(outgoingRadar.get('d2-radar-real-chart')['aria-label'], /cartas expedidas; recebidas indisponíveis/);
+  assert.deepEqual(Array.from(outgoingCharts[0].spec.datasets[0].data), [1, 1, 2, 1]);
   const { elements: realPending } = await executeDashboard({
     pendencias_cartorio: {
       disponivel: true,

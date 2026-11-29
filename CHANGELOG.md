@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0094
+## V. 1.88.0095
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -12,6 +12,12 @@
 - test(pdf): make OCR model comparison reproducible
 - feat(pdf): support manual rotation for scanned OCR
 - feat(pdf): reprocess individual OCR pages with selected rotation
+
+## V. 1.88.0094
+
+**Data:** 2026-11-29 12:18:58 | **Commit:** `f52cc1e4` | **Tipo:** `patch`
+
+- fix: show verified outgoing letter deadline radar
 
 ## V. 1.88.0093
 
@@ -8107,6 +8113,7 @@
 
 
 \n
+
 
 
 

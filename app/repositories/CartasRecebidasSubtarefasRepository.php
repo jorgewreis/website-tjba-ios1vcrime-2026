@@ -102,6 +102,52 @@ final class CartasRecebidasSubtarefasRepository
         return $rows;
     }
 
+    /**
+     * Busca as subtarefas de várias cartas em uma única consulta para as filas.
+     *
+     * @param list<string> $cartaIds
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function findByCartaIds(array $cartaIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn ($id): string => trim((string) $id),
+            $cartaIds
+        ), static fn (string $id): bool => $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $index => $id) {
+            $key = ':carta_' . $index;
+            $placeholders[] = $key;
+            $params[$key] = $id;
+        }
+
+        $sql = sprintf(
+            'SELECT `id`, `carta_recebida_id`, `tipo`, `ordem`, `status`, `dados_especificos`, `created_at`, `updated_at` FROM `%s` WHERE `carta_recebida_id` IN (%s) ORDER BY `carta_recebida_id`, `ordem`, `updated_at` DESC',
+            $this->table,
+            implode(', ', $placeholders)
+        );
+        $statement = $this->connection->prepare($sql);
+        foreach ($params as $key => $value) {
+            $statement->bindValue($key, $value);
+        }
+        $statement->execute();
+
+        $result = [];
+        while (($row = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
+            $cartaId = trim((string) ($row['carta_recebida_id'] ?? ''));
+            if ($cartaId !== '') {
+                $result[$cartaId][] = $row;
+            }
+        }
+
+        return $result;
+    }
+
     public function deleteByCartaId(string $cartaId): void
     {
         $cartaId = trim($cartaId);
