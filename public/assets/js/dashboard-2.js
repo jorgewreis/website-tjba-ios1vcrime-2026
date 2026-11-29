@@ -827,6 +827,10 @@
   function renderUnitMetrics(data) {
     lastUnitPayload = data;
     const demo = data.visual_demo === true;
+    const days = demo ? selectedPeriod : data.periodo_dias;
+    if ([7, 30, 90].includes(days)) {
+      document.querySelectorAll?.('.dashboard2-unit-period').forEach(node => { node.textContent = `Últimos ${days} dias`; });
+    }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
     const protectionTitle = document.getElementById('d2-unit-protection-title');
@@ -1025,25 +1029,20 @@
     if (data.visual_demo === true) return;
     const canvas = document.getElementById('d2-unit-protection-chart');
     const recent = data.geral?.medidas_cejusc_cadastradas?.periodo;
-    const monthly = data.geral?.medidas_cejusc_cadastradas?.ultimos_6_meses;
     const periodDays = data.periodo_dias;
     const validDaily = [7, 30, 90].includes(periodDays) && Array.isArray(recent?.labels) && recent.labels.length === periodDays
       && Array.isArray(recent?.values) && recent.values.length === periodDays
       && recent.values.every(value => safeCount(value) !== null)
       && safeCount(recent?.total) !== null
       && recent.values.reduce((sum, value) => sum + value, 0) === recent.total;
-    const validMonthly = Array.isArray(monthly?.labels) && monthly.labels.length === 6
-      && monthly.labels.every(label => typeof label === 'string' && label.length > 0)
-      && Array.isArray(monthly?.values) && monthly.values.length === 6
-      && monthly.values.every(value => safeCount(value) !== null)
-      && safeCount(monthly?.total) !== null
-      && monthly.values.reduce((sum, value) => sum + value, 0) === monthly.total;
-    if (!canvas || !window.Dashboard2Charts || !validDaily || !validMonthly) return;
+    if (!canvas || !window.Dashboard2Charts || !validDaily) return;
+    const buckets = bucketSeries(recent.labels, recent.values, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9);
+    if (!buckets) return;
     setText('d2-unit-protection-value', format(recent.total));
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(recent.total)} medidas protetivas cadastradas no CEJUSC. Evolução mensal nos últimos seis meses: ${monthly.labels.map((month, index) => `${month}: ${format(monthly.values[index])}`).join(', ')}.`);
-    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: monthly.labels, datasets: [
-      { label: 'Medidas protetivas cadastradas no CEJUSC', data: monthly.values, color: '#6726e5' },
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(recent.total)} medidas protetivas cadastradas no CEJUSC, agrupadas em ${buckets.labels.length} intervalos.`);
+    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: buckets.labels, datasets: [
+      { label: 'Medidas protetivas cadastradas no CEJUSC', data: buckets.values, color: '#6726e5' },
     ], options: { hideAxes: true } });
   }
 
@@ -1125,6 +1124,7 @@
       const data = await response.json();
       if (requestId !== latestLoad) return;
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os indicadores.');
+      if (error) { error.hidden = true; error.textContent = ''; }
 
       renderUnitMetrics(data);
       renderDemoPanels(data);
