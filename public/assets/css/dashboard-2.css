@@ -304,6 +304,10 @@
 .dashboard2-ageing-row strong { color: #2e2140; font-size: 11px; white-space: nowrap; }
 .dashboard2-readiness-body { display: grid; grid-template-columns: minmax(98px,.86fr) minmax(0,1.14fr); align-items: center; gap: 8px; }
 .dashboard2-readiness-body .dashboard2-donut { max-width: 128px; }
+.dashboard2-readiness-copy { display: grid; min-width: 0; gap: 7px; color: #392c4a; font-size: 11px; line-height: 1.35; }
+.dashboard2-readiness-copy strong { color: #302143; font-size: 12px; }
+.dashboard2-readiness-copy span { font-weight: 700; }
+.dashboard2-readiness-copy small { color: #716580; font-size: 10px; }
 .dashboard2-readiness-body > ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .dashboard2-readiness-body > ul li { display: grid; grid-template-columns: 13px minmax(0,1fr) auto; align-items: center; gap: 5px; color: #392c4a; font-size: 10px; white-space: nowrap; }
 .dashboard2-readiness-body > ul li::before { display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; content: "✓"; color: #fff; background: #16a34a; font-size: 8px; font-weight: 800; line-height: 12px; }

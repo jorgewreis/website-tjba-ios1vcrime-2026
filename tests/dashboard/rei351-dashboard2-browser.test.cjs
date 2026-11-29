@@ -258,12 +258,15 @@ async function prepare(page) {
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
     let alerts = [];
+    let readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 39, partes_cumpridas: 34, partes_nao_concluidas: 5, percentual_cumprido: 87.2 };
+    let readinessRequestFails = false;
     let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
     const agendaDates = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day) + index)).toISOString().slice(0, 10));
     await liveLike.route('**/api/dashboard/resumo-v2.php*', route => {
+      if (readinessRequestFails) return route.fulfill({ status: 403, json: { error: 'Acesso indisponível' } });
       const requestedDays = Number(new URL(route.request().url()).searchParams.get('dias') || 30);
       const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
       const labels = Array.from({ length: days }, (_, i) => String(i + 1));
@@ -287,7 +290,7 @@ async function prepare(page) {
           audiencias_cadastradas: { periodo: hearings },
         },
         usuario: { dashboard2: { periodo_dias: days, metricas: { pessoas_cadastradas: { labels, values: labels.map((_, i) => i === 0 ? 2 : null), total: 2, coverage_started_at: '2026-01-01T00:00:00Z', complete: false, identified_partial: true } } } },
-        agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 2, dias: agendaDates.map((data, index) => ({ data, eventos: index === 1 ? [{ time: '10:30', title: 'Audiência restrita', detail: '', tag: 'designada', processo: { sigilo: 'sigiloso', numero: 'NUMERO-PRIVADO', classe: 'CLASSE-PRIVADA', assuntos: ['ASSUNTO-PRIVADO'], prioridades: [] }, detalhes: { alocados: [{ nome: 'NOME-PRIVADO' }], partes: [] } }] : index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple', processo: { numero: '8000123-45.2025.8.05.0103', classe: 'Classe sintética', sigilo: 'publico', assuntos: ['Assunto sintético'], prioridades: ['Prioritária'] }, detalhes: { alocados: [{ nome: 'Pessoa sintética' }], partes: [{ nome: 'Parte sintética', papel: 'Autor', cumprimento: 'Cumprido' }, { nome: 'Parte pendente', papel: 'Réu', cumprimento: 'Pendente' }, { nome: 'Parte não cumprida', papel: 'Testemunha', cumprimento: 'Não cumprido' }, { nome: 'Parte parcial', papel: 'Parte', cumprimento: 'Parcial' }, { nome: 'Parte sem estado', papel: 'Parte', cumprimento: null }] } }] : [] })) },
+        agenda: { prontidao: readiness, disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 2, dias: agendaDates.map((data, index) => ({ data, eventos: index === 1 ? [{ time: '10:30', title: 'Audiência restrita', detail: '', tag: 'designada', processo: { sigilo: 'sigiloso', numero: 'NUMERO-PRIVADO', classe: 'CLASSE-PRIVADA', assuntos: ['ASSUNTO-PRIVADO'], prioridades: [] }, detalhes: { alocados: [{ nome: 'NOME-PRIVADO' }], partes: [] } }] : index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple', processo: { numero: '8000123-45.2025.8.05.0103', classe: 'Classe sintética', sigilo: 'publico', assuntos: ['Assunto sintético'], prioridades: ['Prioritária'] }, detalhes: { alocados: [{ nome: 'Pessoa sintética' }], partes: [{ nome: 'Parte sintética', papel: 'Autor', cumprimento: 'Cumprido' }, { nome: 'Parte pendente', papel: 'Réu', cumprimento: 'Pendente' }, { nome: 'Parte não cumprida', papel: 'Testemunha', cumprimento: 'Não cumprido' }, { nome: 'Parte parcial', papel: 'Parte', cumprimento: 'Parcial' }, { nome: 'Parte sem estado', papel: 'Parte', cumprimento: null }] } }] : [] })) },
         setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: alerts, pendencias_cartorio: pending,
       } });
     });
@@ -356,6 +359,33 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-letters-chart').evaluate(el => !!Chart.getChart(el)), true);
     assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 6, 'cartas mostram seis pares agregados no formato aprovado');
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
+    assert.equal(await liveLike.locator('#d2-readiness-percent').innerText(), '87,2%');
+    assert.equal(await liveLike.locator('#d2-readiness-count').innerText(), '34 de 39 partes');
+    assert.match(await liveLike.locator('#d2-readiness-real-chart').getAttribute('aria-label'), /34 de 39.*audiências futuras/);
+    assert.equal(await liveLike.locator('#d2-readiness-real-chart-data-table tbody tr').count(), 2, 'rosca tem dados acessíveis');
+    const changePeriodForReadiness = async label => {
+      await liveLike.locator('#d2-period-toggle').click();
+      await Promise.all([liveLike.waitForResponse(response => response.url().includes('/api/dashboard/resumo-v2.php')), liveLike.getByRole('option', { name: label }).click()]);
+      await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    };
+    readiness = { disponivel: false, escopo: 'partes_audiencias_futuras', total_partes: null, partes_cumpridas: null, partes_nao_concluidas: null, percentual_cumprido: null };
+    await changePeriodForReadiness('Últimos 7 dias');
+    assert.equal(await liveLike.locator('#d2-readiness-real').isVisible(), false);
+    assert.match(await liveLike.locator('#d2-readiness-unavailable').innerText(), /indisponíveis/);
+    assert.equal(await liveLike.locator('#d2-readiness-real-chart-data-table').count(), 0, 'transição elimina dados anteriores');
+    readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 0, partes_cumpridas: 0, partes_nao_concluidas: 0, percentual_cumprido: null };
+    await changePeriodForReadiness('Últimos 30 dias');
+    assert.match(await liveLike.locator('#d2-readiness-unavailable').innerText(), /Sem partes cadastradas nas audiências futuras/);
+    assert.equal(await liveLike.locator('#d2-readiness-real').isVisible(), false, 'zero partes não resulta em 0%');
+    readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 39, partes_cumpridas: 34, partes_nao_concluidas: 5, percentual_cumprido: 87.2 };
+    await changePeriodForReadiness('Últimos 7 dias');
+    readinessRequestFails = true;
+    await changePeriodForReadiness('Últimos 30 dias');
+    assert.equal(await liveLike.locator('#d2-readiness-real').isVisible(), false, 'erro de autorização remove valor anterior');
+    assert.match(await liveLike.locator('#d2-readiness-unavailable').innerText(), /indisponíveis/);
+    readinessRequestFails = false;
+    await changePeriodForReadiness('Últimos 7 dias');
+    await changePeriodForReadiness('Últimos 30 dias');
     assert.equal(await liveLike.locator('#d2-agenda-demo').isVisible(), true, 'agenda semanal renderiza eventos reais do contrato');
     assert.match(await liveLike.locator('#d2-agenda-demo').innerText(), /Audiência sintética/);
     const hearing = liveLike.locator('.dashboard2-agenda-event').first();
@@ -420,6 +450,8 @@ async function prepare(page) {
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '30 / 60');
     await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-desktop.png'), fullPage: true });
     await liveLike.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await liveLike.locator('#d2-readiness-percent').innerText(), '87,2%', 'prontidão real também aparece no celular');
+    await liveLike.locator('.dashboard2-readiness').screenshot({ path: path.join(evidence, 'prontidao-mobile.png') });
     await checkKpiTypography();
     await hearing.click();
     assert.equal(await details.isVisible(), true, 'toque abre detalhes');

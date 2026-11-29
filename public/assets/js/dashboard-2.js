@@ -754,6 +754,7 @@
     const shell = document.getElementById('dashboard2');
     if (!shell?.querySelectorAll) return;
     const demo = data.visual_demo === true;
+    if (demo) { const realReadiness = document.getElementById('d2-readiness-real'); if (realReadiness) realReadiness.hidden = true; }
     shell.querySelectorAll('.dashboard2-demo').forEach(node => { node.hidden = !demo; });
     shell.querySelectorAll('.dashboard2-card .dashboard2-unavailable').forEach(node => { node.hidden = demo; });
     const realPending = document.getElementById('d2-pending-real');
@@ -1338,6 +1339,41 @@
     document.getElementById('d2-radar-real-chart-data-table')?.remove?.();
   }
 
+  function renderReadiness(readiness) {
+    const region = document.getElementById('d2-readiness-real');
+    const fallback = document.getElementById('d2-readiness-unavailable');
+    const canvas = document.getElementById('d2-readiness-real-chart');
+    if (!region || !fallback || !canvas) return;
+    region.hidden = true;
+    fallback.hidden = false;
+    fallback.textContent = 'Dados de cumprimento indisponíveis.';
+    window.Dashboard2Charts?.destroyAll(region);
+    document.getElementById('d2-readiness-real-chart-data-table')?.remove?.();
+    setText('d2-readiness-percent', null);
+    setText('d2-readiness-count', null);
+    canvas.setAttribute('aria-label', 'Dados de cumprimento indisponíveis.');
+    const total = safeCount(readiness?.total_partes);
+    const completed = safeCount(readiness?.partes_cumpridas);
+    const remaining = safeCount(readiness?.partes_nao_concluidas);
+    if (readiness?.disponivel !== true || readiness?.escopo !== 'partes_audiencias_futuras'
+      || total === null || completed === null || remaining === null || completed + remaining !== total) return;
+    if (total === 0) {
+      if (readiness.percentual_cumprido !== null) return;
+      fallback.textContent = 'Sem partes cadastradas nas audiências futuras.';
+      return;
+    }
+    const percentage = readiness.percentual_cumprido;
+    if (typeof percentage !== 'number' || !Number.isFinite(percentage)
+      || percentage !== Math.round(completed / total * 1000) / 10) return;
+    const displayPercentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(percentage);
+    setText('d2-readiness-percent', `${displayPercentage}%`);
+    setText('d2-readiness-count', `${format(completed)} de ${format(total)} partes`);
+    canvas.setAttribute('aria-label', `${displayPercentage}%: ${format(completed)} de ${format(total)} partes com cumprimento concluído nas audiências futuras cadastradas.`);
+    fallback.hidden = true;
+    region.hidden = false;
+    window.Dashboard2Charts?.render(canvas, { type: 'doughnut', labels: ['Cumprimento concluído', 'Não concluído'], datasets: [{ label: 'Partes', data: [completed, remaining], color: '#7b20e8' }], options: { segmentColors: ['#7b20e8', '#ded5eb'] } });
+  }
+
   function renderGuideExpeditionChart(data) {
     if (data.visual_demo === true) return;
     const canvas = document.getElementById('d2-unit-guides-chart');
@@ -1409,7 +1445,7 @@
       renderQueues(data);
       renderAlerts(data.alertas);
       renderPending(data.pendencias_cartorio);
-      if (data.visual_demo !== true) renderRealAgenda(data.agenda);
+      if (data.visual_demo !== true) { renderRealAgenda(data.agenda); renderReadiness(data.agenda?.prontidao); }
     } catch (cause) {
       if (requestId !== latestLoad) return;
       if (error) {
@@ -1417,6 +1453,7 @@
         error.hidden = false;
       }
       if (typeof window !== 'undefined') window.Dashboard2Charts?.destroyAll(document.getElementById('dashboard2'));
+      renderReadiness(null);
       Object.keys(unitDemoMetrics).forEach(key => {
         setText(`d2-unit-${key}-value`, null);
         setText(`d2-unit-${key}-delta`, null);

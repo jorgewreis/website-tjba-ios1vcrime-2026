@@ -373,6 +373,7 @@ final class DashboardResumoService
         $result = ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>$officeSeries],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
         if ($this->strictDashboard2Metrics) {
             $result['agenda'] = $this->strictAgendaWeek(in_array('AUDIENCIAS', $activeAreas, true));
+            $result['agenda']['prontidao'] = $this->strictHearingReadiness(in_array('AUDIENCIAS', $activeAreas, true) && $this->agendaDetailsAuthorized);
             $result['usuario']['dashboard2'] = $this->strictPersonalMetrics($userId, $periodDays);
             $result['geral']['editais_cadastrados'] = ['ultimos_30_dias' => $editalSeries];
             $result['geral']['audiencias_cadastradas'] = ['ultimos_30_dias' => $audienciaSeries];
@@ -799,6 +800,45 @@ final class DashboardResumoService
         $total = $first['total'] + $second['total'];
         if ($total < 0 || $total > PHP_INT_MAX || array_sum($values) !== $total) return $unavailable;
         return ['labels' => $first['labels'], 'values' => $values, 'total' => $total];
+    }
+
+    /** Percentual de partes com cumprimento concluído em audiências futuras ativas. */
+    private function strictHearingReadiness(bool $authorized): array
+    {
+        $unavailable = ['disponivel' => false, 'escopo' => 'partes_audiencias_futuras', 'total_partes' => null, 'partes_cumpridas' => null, 'partes_nao_concluidas' => null, 'percentual_cumprido' => null];
+        if (!$authorized) return $unavailable;
+        $now = new DateTimeImmutable('now', new DateTimeZone('America/Bahia'));
+        try {
+            $stmt = $this->pdo->prepare("SELECT a.ativo AS audiencia_ativa, a.data_audiencia, a.hora_audiencia, a.status, p.ativo AS parte_ativa, p.cumprimento, COUNT(p.id_parte) AS partes FROM sala_audiencias_pauta a LEFT JOIN sala_audiencias_pauta_parte p ON p.pauta=a.id_pauta AND (p.ativo=1 OR p.ativo IS NULL) WHERE (a.ativo=1 OR a.ativo IS NULL) AND (a.data_audiencia>=? OR a.data_audiencia IS NULL OR CAST(a.data_audiencia AS CHAR) LIKE '0000%') GROUP BY a.ativo, a.data_audiencia, a.hora_audiencia, a.status, p.ativo, p.cumprimento");
+            $stmt->execute([$now->format('Y-m-d')]);
+            $total = 0;
+            $completed = 0;
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $status = strtolower(trim((string) ($row['status'] ?? '')));
+                if (in_array($status, ['cancelada', 'redesignada', 'adiada', 'finalizada', 'realizada'], true)) continue;
+                $date = (string) ($row['data_audiencia'] ?? '');
+                $time = (string) ($row['hora_audiencia'] ?? '');
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D', $time)) return $unavailable;
+                $dateTime = $date . ' ' . (strlen($time) === 5 ? $time . ':00' : $time);
+                $scheduled = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $dateTime, $now->getTimezone());
+                if (!$scheduled || $scheduled->format('Y-m-d H:i:s') !== $dateTime) return $unavailable;
+                if ($scheduled <= $now) continue;
+                if ((string) ($row['audiencia_ativa'] ?? '') !== '1') return $unavailable;
+                // Em andamento só é permitido no dia designado, inclusive antes do horário previsto.
+                if (!in_array($status, ['designada', 'agendada', 'em_andamento'], true) || ($status === 'em_andamento' && $date !== $now->format('Y-m-d'))) return $unavailable;
+                $count = (int) $row['partes'];
+                if ($count === 0) continue;
+                if ((string) ($row['parte_ativa'] ?? '') !== '1') return $unavailable;
+                $fulfilment = strtolower(trim((string) ($row['cumprimento'] ?? '')));
+                if (!in_array($fulfilment, ['cumprido', 'pendente', 'nao_cumprido', 'parcial'], true)) return $unavailable;
+                $total += $count;
+                if ($fulfilment === 'cumprido') $completed += $count;
+            }
+            return ['disponivel' => true, 'escopo' => 'partes_audiencias_futuras', 'total_partes' => $total, 'partes_cumpridas' => $completed, 'partes_nao_concluidas' => $total - $completed, 'percentual_cumprido' => $total > 0 ? round(100 * $completed / $total, 1) : null];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [prontidão das audiências]: falha interna.');
+            return $unavailable;
+        }
     }
 
     /** Agenda semanal da Vara; detalhes exigem autorização específica. */
