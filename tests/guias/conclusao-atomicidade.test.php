@@ -14,10 +14,13 @@ final class GuiasTestePDO extends PDO
         $this->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->sqliteCreateFunction('NOW', static fn (): string => '2026-01-01 00:00:00', 0);
         $this->sqliteCreateFunction('UUID', static fn (): string => bin2hex(random_bytes(16)), 0);
+        $this->sqliteCreateFunction('UTC_TIMESTAMP', static fn (int $precision = 0): string => '2026-01-01 00:00:00.000000', 1);
         $this->exec('CREATE TABLE guias (id TEXT PRIMARY KEY, numero_processo TEXT, processo_id TEXT, parte_id TEXT, denunciado TEXT, tipo TEXT, status TEXT, data_fato TEXT, dias_multa INTEGER, valor_multa REAL, updated_at TEXT)');
         $this->exec('CREATE TABLE guias_subtarefas (id TEXT PRIMARY KEY, guia_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE dashboard_conclusoes (id TEXT PRIMARY KEY, usuario_id TEXT, modulo TEXT, area TEXT, referencia_interna TEXT, concluido_em TEXT)');
         $this->exec('CREATE TABLE guias_alocados (id TEXT PRIMARY KEY, guia_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
+        $this->exec('CREATE TABLE dashboard2_metric_coverage (metric_key TEXT PRIMARY KEY, coverage_started_at_utc TEXT)');
+        $this->exec('CREATE TABLE guias_expedicao_historico (id TEXT PRIMARY KEY, guia_id TEXT, subtarefa_id TEXT, usuario_id TEXT, ocorrido_em_utc TEXT)');
         $this->exec("INSERT INTO guias (id, numero_processo, denunciado, tipo, status) VALUES ('G1', 'synthetic', 'Sintético', 'Guia', 'em_andamento')");
     }
 
@@ -26,6 +29,7 @@ final class GuiasTestePDO extends PDO
         $this->sqlOriginal[] = $query;
         $this->sqlInTransaction[] = $this->inTransaction();
         $query = preg_replace('/\s+FOR\s+UPDATE\s*$/i', '', $query);
+        $query = preg_replace('/^\s*INSERT\s+IGNORE\s+INTO\s+/i', 'INSERT OR IGNORE INTO ', $query);
         if (preg_match('/^\s*(UPDATE|DELETE)\b/i', $query)) {
             $query = preg_replace('/\s+LIMIT\s+1\s*$/i', '', $query);
         }
@@ -68,6 +72,8 @@ function estado(PDO $db): string
         $db->query('SELECT * FROM guias_subtarefas ORDER BY ordem')->fetchAll(PDO::FETCH_ASSOC),
         $db->query('SELECT * FROM dashboard_conclusoes ORDER BY referencia_interna')->fetchAll(PDO::FETCH_ASSOC),
         $db->query('SELECT * FROM guias_alocados ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        $db->query('SELECT * FROM guias_expedicao_historico ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        $db->query('SELECT * FROM dashboard2_metric_coverage ORDER BY metric_key')->fetchAll(PDO::FETCH_ASSOC),
     ], JSON_THROW_ON_ERROR);
 }
 
@@ -113,7 +119,7 @@ if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST7'")->fetchColum
 $db = guiasFixture(3);
 $service = new GuiasService($db);
 $db->sqlOriginal = [];
-$service->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}');
+$service->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
 $lock = $write = null;
 foreach ($db->sqlOriginal as $index => $sql) {
     if ($lock === null && preg_match('/^\s*SELECT\b.*\bFROM\s+`?guias`?\b.*\bFOR\s+UPDATE\s*$/is', $sql)) $lock = $index;
@@ -128,7 +134,7 @@ if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST3'")->fetchColum
     throw new RuntimeException('Conclusão válida não avançou a etapa e o tipo.');
 }
 $antesRepeticao = estado($db);
-$service->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Recolhimento Definitiva"}');
+$service->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Recolhimento Definitiva"}', 'USR-TESTE');
 if ($db->inTransaction() || estado($db) !== $antesRepeticao) {
     throw new RuntimeException('Retentativa alterou uma etapa já concluída.');
 }
@@ -168,7 +174,7 @@ $db = guiasFixture(3);
 $antes = estado($db);
 $db->exec("CREATE TRIGGER falha_etapa BEFORE UPDATE ON guias WHEN NEW.tipo = 'Guia de Execução Definitiva' BEGIN SELECT RAISE(ABORT, 'falha induzida'); END");
 try {
-    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}');
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
     throw new RuntimeException('Falha induzida não ocorreu.');
 } catch (PDOException $exception) {
     if (!str_contains($exception->getMessage(), 'falha induzida') || $db->inTransaction() || estado($db) !== $antes) {
@@ -180,7 +186,7 @@ $db = guiasFixture(3);
 $antes = estado($db);
 $db->exec("CREATE TRIGGER falha_alocacao BEFORE INSERT ON guias_alocados BEGIN SELECT RAISE(ABORT, 'falha de alocação induzida'); END");
 try {
-    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva","usuario_id":"USR-TESTE"}');
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva","usuario_id":"USR-TESTE"}', 'USR-TESTE');
     throw new RuntimeException('Falha induzida de alocação não ocorreu.');
 } catch (PDOException $exception) {
     if (!str_contains($exception->getMessage(), 'falha de alocação induzida') || $db->inTransaction() || estado($db) !== $antes) {

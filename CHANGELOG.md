@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0076
+
+**Data:** 2026-11-28 21:55:04 | **Commit:** `e90830d8` | **Tipo:** `patch`
+
+- test(guias): autenticar fixture de expedição
+
 ## V. 1.88.0075
 
 **Data:** 2026-11-28 21:49:55 | **Commit:** `0071e648` | **Tipo:** `patch`
@@ -7985,6 +7991,7 @@
 
 
 \n
+
 
 
 
