@@ -340,6 +340,9 @@
         var lines = ['# ' + escapeExtractedText(title), ''];
         pages.forEach(function (page) {
             lines.push('## Página ' + page.pageNumber, '');
+            if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'ocr-human-review-required'; })) {
+                lines.push('[Texto produzido por OCR; confira caracteres e campos no PDF original.]', '');
+            }
             (page.occurrences || []).filter(function (occurrence) { return occurrence.code === 'ocr-manual-rotation'; }).forEach(function (occurrence) {
                 lines.push('[Orientação do OCR: ' + escapeExtractedText(occurrence.message) + ']', '');
             });

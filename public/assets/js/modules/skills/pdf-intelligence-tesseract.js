@@ -466,6 +466,10 @@
                     code: 'ocr-word-confidence-unavailable', severity: 'warning', pageNumber: pageNumber, engines: [ENGINE],
                     message: 'O OCR não forneceu confiança válida para todas as palavras. Confira o texto na página original.'
                 });
+                occurrences.push({
+                    code: 'ocr-human-review-required', severity: 'warning', pageNumber: pageNumber, engines: [ENGINE],
+                    message: 'O OCR pode alterar ou omitir caracteres mesmo com confiança alta. Confira o texto e os campos no PDF original.'
+                });
                 if (!blocks.length) {
                     occurrences.push({ code: 'ocr-no-text', severity: 'warning', message: 'O OCR não identificou texto nesta página; confira o PDF original.' });
                 }

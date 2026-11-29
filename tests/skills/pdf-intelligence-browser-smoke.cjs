@@ -204,6 +204,13 @@ async function main() {
         if (!served.includes('/tests/skills/pdf-intelligence-metrics.js') || !result.metrics) {
             errors.push('O cálculo CER/WER do corpus não foi carregado ou não produziu métricas.');
         }
+        if (!served.includes('/tests/skills/pdf-intelligence-legal-benchmark.js') || !result.metrics || !Array.isArray(result.metrics.legalBenchmark) || result.metrics.legalBenchmark.length !== 9) {
+            errors.push('O benchmark jurídico sintético não foi carregado ou não produziu as nove amostras.');
+        }
+        if (result.metrics && Array.isArray(result.metrics.legalBenchmark)) {
+            const clean = result.metrics.legalBenchmark.filter(sample => ['limpo', 'nomes_2_limpo', 'nomes_3_limpo'].includes(sample.name));
+            if (clean.length !== 3 || clean.some(sample => Object.keys(sample.exactFields).length !== 5 || Object.values(sample.exactFields).some(value => value !== true))) errors.push('Uma amostra jurídica sintética limpa perdeu campo crítico.');
+        }
         if (result.metrics && (result.metrics.native.length !== 3 || result.metrics.native.some(metric => !Number.isFinite(metric.cer) || !Number.isFinite(metric.wer)) || !Number.isFinite(result.metrics.ocr.cer) || !Number.isFinite(result.metrics.ocr.wer) || !Number.isFinite(result.metrics.lowResolution.cer) || !Number.isFinite(result.metrics.lowResolution.wer))) {
             errors.push('O benchmark retornou métricas ausentes ou inválidas.');
         }
@@ -620,8 +627,8 @@ async function main() {
         if (hybridPreview.sourceName !== 'Lote Ficticio.pdf' || hybridPreview.canvasPage !== '1' || hybridPreview.canvasSize.some(size => size <= 0) || !hybridPreview.canvasHasInk || hybridPreview.pageCount !== 'de 2' || hybridPreview.hasIframe || !hybridPreview.markdown.includes('## Página 1') || !hybridPreview.markdown.includes('## Página 2') || !hybridPreview.markdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !/CERTIDAO\s+FICTICIA\s+2026/i.test(hybridPreview.markdown) || !hybridPreview.markdown.includes('R$ 200,00') || !hybridPreview.report.includes('Canônico estrutural válido') || !hybridPreview.report.includes('pdf.js, tesseract.js') || !hybridPreview.pageReport.includes('tesseract.js')) {
             errors.push('A prévia rasterizada híbrida não preservou página, pixels, conteúdo, motores ou relatório de qualidade: ' + JSON.stringify(hybridPreview));
         }
-        if (hybridPreview.reportValues['Sem texto'] !== '0' || hybridPreview.reportValues['Problemas Markdown'] !== '0' || hybridPreview.reportValues['Alertas'] !== '0') {
-            errors.push('O relatório deve mostrar explicitamente contagens iguais a zero: ' + JSON.stringify(hybridPreview.reportValues));
+        if (hybridPreview.reportValues['Sem texto'] !== '0' || hybridPreview.reportValues['Problemas Markdown'] !== '0' || Number(hybridPreview.reportValues['Alertas']) < 1 || !hybridPreview.markdown.includes('Texto produzido por OCR; confira caracteres e campos no PDF original')) {
+            errors.push('O relatório híbrido deve manter os zeros e exigir conferência do OCR: ' + JSON.stringify(hybridPreview.reportValues));
         }
         await integrationPage.locator('#pdfi-preview-next').click();
         await integrationPage.waitForFunction(() => document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '2', null, { timeout: 30_000 });
@@ -659,11 +666,13 @@ async function main() {
             canvasSize: [document.querySelector('#pdfi-original-canvas').width, document.querySelector('#pdfi-original-canvas').height],
             markdown: document.querySelector('#pdfi-markdown').textContent,
             report: document.querySelector('#pdfi-report').textContent,
+            reportValues: Object.fromEntries(Array.from(document.querySelectorAll('#pdfi-report > div'), row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent])),
             pageReport: document.querySelector('#pdfi-page-report').textContent
         }));
         if (nativePreview.sourceName !== 'Lote Ficticio.pdf' || nativePreview.canvasPage !== '1' || nativePreview.canvasSize.some(size => size <= 0) || nativePreview.canvasSize[0] <= nativePreview.canvasSize[1] || !nativePreview.markdown.includes('AUDIENCIA FICTICIA 2026') || !nativePreview.markdown.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002') || !nativePreview.markdown.includes('18/12/2026') || nativePreview.markdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !nativePreview.report.includes('Canônico estrutural válido') || !nativePreview.pageReport.includes('pdf.js')) {
             errors.push('A prévia PDF.js não preservou o conteúdo ou a geometria horizontal do segundo documento rotacionado do lote: ' + JSON.stringify(nativePreview));
         }
+        if (nativePreview.reportValues['Sem texto'] !== '0' || nativePreview.reportValues['Problemas Markdown'] !== '0' || nativePreview.reportValues['Alertas'] !== '0') errors.push('O relatório nativo deve exibir contagens zero: ' + JSON.stringify(nativePreview.reportValues));
         const nativeJsonPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
         await integrationRows.nth(1).locator('button[data-action="json"]').click();
         const nativeJsonDownload = await nativeJsonPromise;
@@ -938,6 +947,42 @@ async function main() {
             scannedMultiPageUi: { pages: scanPages, durationMs: scanUiDurationMs, criticalFieldsPreserved: scanPages.filter(page => page.criticalFieldPreserved).length, markdownValid: scanJson.validation.valid, processMemory: scanMemoryResult },
             localResources: integrationServed.length
         };
+        const zipRace = await integrationPage.evaluate(async () => {
+            const originalZip = window.JSZip;
+            const originalCreate = URL.createObjectURL;
+            const pending = [];
+            let urlCount = 0;
+            window.JSZip = function () {
+                this.file = function () {};
+                this.generateAsync = function () { return new Promise((resolve, reject) => pending.push({ resolve, reject })); };
+            };
+            URL.createObjectURL = function () { urlCount += 1; return 'blob:synthetic-zip'; };
+            try {
+                document.querySelector('#pdfi-zip').click();
+                if (pending.length !== 1) throw new Error('ZIP sintético não iniciou.');
+                document.querySelector('.pdfi-file button[data-action="remove"]').click();
+                pending.shift().resolve(new Blob(['ZIP fictício']));
+                await Promise.resolve(); await Promise.resolve();
+                const afterRemoval = { urls: urlCount, notice: document.querySelector('#pdfi-announcement').textContent };
+                document.querySelector('#pdfi-zip').click();
+                if (pending.length !== 1) throw new Error('Segundo ZIP sintético não iniciou.');
+                pending.shift().reject(new Error('Falha sintética do ZIP'));
+                await Promise.resolve(); await Promise.resolve();
+                const afterFailure = { urls: urlCount, notice: document.querySelector('#pdfi-announcement').textContent };
+                document.querySelector('#pdfi-zip').click();
+                if (pending.length !== 1) throw new Error('Terceiro ZIP sintético não iniciou.');
+                window.dispatchEvent(new PageTransitionEvent('pagehide'));
+                pending.shift().resolve(new Blob(['ZIP fictício']));
+                await Promise.resolve(); await Promise.resolve();
+                return { afterRemoval, afterFailure, afterPagehide: { urls: urlCount, rows: document.querySelectorAll('.pdfi-file').length } };
+            } finally {
+                window.JSZip = originalZip;
+                URL.createObjectURL = originalCreate;
+            }
+        });
+        if (zipRace.afterRemoval.urls !== 0 || !zipRace.afterRemoval.notice.includes('mudaram durante') || zipRace.afterFailure.urls !== 0 || !zipRace.afterFailure.notice.includes('Não foi possível gerar o ZIP') || zipRace.afterPagehide.urls !== 0 || zipRace.afterPagehide.rows !== 0) {
+            errors.push('O ZIP em geração não foi descartado após alteração da fila ou saída da página: ' + JSON.stringify(zipRace));
+        }
         await integrationPage.close();
 
         const legacyPage = await context.newPage({ acceptDownloads: true });

@@ -25,6 +25,12 @@ async function recognize(data, settings) {
 const box = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
 const word = (text, confidence, bbox) => ({ text, confidence, bbox });
 
+test('OCR exige conferência mesmo quando informa alta confiança', async () => {
+    const page = await recognize({ lines: [{ text: 'REU FICTICIO', confidence: 99 }], words: [word('REU', 99), word('FICTICIO', 99)] });
+    assert.ok(page.occurrences.some(item => item.code === 'ocr-human-review-required' && item.severity === 'warning'));
+    assert.match(core.normalizeMarkdown({ pages: [page] }), /Texto produzido por OCR; confira caracteres e campos no PDF original/);
+});
+
 test('palavra com confiança baixa marca apenas a linha correspondente', async () => {
     const page = await recognize({
         lines: [

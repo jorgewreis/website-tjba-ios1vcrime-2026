@@ -620,6 +620,7 @@
         if (!window.JSZip) { say('Biblioteca ZIP indisponível.'); return; }
         var converted = state.filter(function (item) { return item.markdownBlob; });
         if (!converted.length) return;
+        var versions = converted.map(function (item) { return item.markdownBlob; });
         var zip = new window.JSZip();
         var filenames = window.App.PdfIntelligenceCore.uniqueFilenames(converted.map(function (item) { return fileStem(item.file.name); }), '.md');
         var markdownBytes = converted.reduce(function (total, item) { return total + Number(item.markdownBlob && item.markdownBlob.size || 0); }, 0);
@@ -628,7 +629,15 @@
             return;
         }
         converted.forEach(function (item, index) { zip.file(filenames[index], item.markdown); });
-        download('pdf-intelligence-markdown.zip', await zip.generateAsync({ type: 'blob' }));
+        var result;
+        try { result = await zip.generateAsync({ type: 'blob' }); }
+        catch (_error) { if (state.length) say('Não foi possível gerar o ZIP. Tente novamente.'); return; }
+        var current = state.filter(function (item) { return item.markdownBlob; });
+        if (current.length !== converted.length || converted.some(function (item, index) { return current[index] !== item || item.markdownBlob !== versions[index] || item.converting; })) {
+            if (state.length) say('Os arquivos mudaram durante a geração do ZIP. Baixe o lote novamente.');
+            return;
+        }
+        download('pdf-intelligence-markdown.zip', result);
     }
 
     function removeItem(id) {

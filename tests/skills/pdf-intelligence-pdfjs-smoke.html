@@ -12,6 +12,7 @@
 <script src="/assets/js/modules/skills/pdf-intelligence-pipeline.js"></script>
 <script src="/tests/skills/pdf-intelligence-fixtures.js"></script>
 <script src="/tests/skills/pdf-intelligence-metrics.js"></script>
+<script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script>
 <script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script>
 <script type="module">
 var pdfjsLib = window.pdfjsLib;
@@ -228,6 +229,8 @@ document.addEventListener('DOMContentLoaded', function () {
             meanConfidence: lowResolutionResult.blocks.filter(function (block) { return Number.isFinite(block.confidence); }).reduce(function (total, block, _index, confidenceBlocks) { return total + block.confidence / confidenceBlocks.length; }, 0)
         };
         if (!Number.isFinite(lowResolutionMetrics.cer) || !Number.isFinite(lowResolutionMetrics.wer) || lowResolutionMetrics.cer > 0.15 || lowResolutionMetrics.wer > 0.25) throw new Error('O OCR da fixture de baixa resolução excedeu os limites de regressão CER 0,15 / WER 0,25.');
+        var legalBenchmark = await PdfIntelligenceLegalBenchmark.run({ pdfjsLib: pdfjsLib, ocr: ocr, fixtures: PdfIntelligenceFixtures, metrics: PdfIntelligenceMetrics });
+        if (legalBenchmark.length !== 9 || legalBenchmark.some(function (sample) { return !Number.isFinite(sample.cer) || !Number.isFinite(sample.wer) || Object.keys(sample.exactFields).length !== 5; })) throw new Error('Benchmark jurídico fictício incompleto.');
         var rotatedScanExpected = ['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'];
         var rotatedSource = document.createElement('canvas'); rotatedSource.width = 1500; rotatedSource.height = 320;
         var rotatedContext = rotatedSource.getContext('2d');
@@ -445,7 +448,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var zip = await new JSZip().file('fixture.md', extracted.join('\n')).generateAsync({ type: 'uint8array' });
         if (!zip.length) throw new Error('O ZIP local não gerou bytes.');
         output.textContent = 'PASS · PDF.js ' + pdfjsLib.version + ' · JSZip ' + JSZip.version + ' · CER/WER nativo por página ' + nativeMetrics.map(function (metric) { return metric.cer.toFixed(4) + '/' + metric.wer.toFixed(4); }).join(', ') + ' · campos críticos ' + nativeCriticalMetrics.preserved + '/' + nativeCriticalMetrics.total + ' · tabela multilinha CER/WER ' + multirowTableMetrics.cer.toFixed(4) + '/' + multirowTableMetrics.wer.toFixed(4) + ' · OCR comum CER/WER ' + ocrMetrics.cer.toFixed(4) + '/' + ocrMetrics.wer.toFixed(4) + ' · baixa resolução CER/WER ' + lowResolutionMetrics.cer.toFixed(4) + '/' + lowResolutionMetrics.wer.toFixed(4) + ' · tabela OCR campos ' + scannedTableMetrics.criticalFields.preserved + '/' + scannedTableMetrics.criticalFields.total + ' com alerta estrutural · WinAnsi, OCR pt-BR, multipágina, rotação, tabela, colunas e truncamento';
-        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, rotatedScans: rotatedScanMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
+        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, legalBenchmark: legalBenchmark, rotatedScans: rotatedScanMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
         output.dataset.status = 'pass';
     } catch (error) {
         output.textContent = 'FAIL · ' + (error && error.message ? error.message : String(error));
