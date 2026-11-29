@@ -835,12 +835,14 @@
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) {
-      lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
+      lettersTitle.textContent = 'Cartas expedidas / recebidas';
+      lettersTitle.setAttribute('aria-label', 'Cartas expedidas e recebidas cadastradas');
       lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
     }
     const protectionTitle = document.getElementById('d2-unit-protection-title');
     if (protectionTitle && !demo) {
-      protectionTitle.textContent = 'Medidas protetivas cadastradas (CEJUSC)';
+      protectionTitle.textContent = 'Medidas CEJUSC';
+      protectionTitle.setAttribute('aria-label', 'Medidas protetivas cadastradas no CEJUSC');
       protectionTitle.title = 'Medidas protetivas cadastradas no CEJUSC';
     }
     const periodControl = document.getElementById('d2-period-toggle');
@@ -933,6 +935,7 @@
       const ageRank = n => n >= 30 ? 4 : n >= 15 ? 3 : n >= 7 ? 2 : n >= 3 ? 1 : 0;
       const deadlineRank = n => n < 0 ? 4 : n <= 3 ? 3 : n <= 7 ? 2 : n <= 15 ? 1 : 0;
       const levels = ['roxo', 'verde', 'amarelo', 'laranja', 'vermelho'];
+      const priorityLabels = ['Baixo', 'Normal', 'Atenção', 'Alto', 'Crítico'];
       const scores = [];
       if (count !== null && count > 0) scores.push(rank(count));
       if (age !== null) scores.push(ageRank(age));
@@ -954,7 +957,7 @@
       const badge = document.createElement('span');
       const knownPriority = priority !== null && (coverage || priority === 4);
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? priorityLabels[priority] : `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais`;
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -983,7 +986,9 @@
         if (index) ownerCell.append(document.createTextNode(', '));
         const owner = document.createElement('span');
         owner.className = person.proprio === true ? 'dashboard2-pending-owner--self' : '';
-        owner.textContent = `${person.proprio === true ? `Você (${person.nome})` : person.nome}${person.vinculo === 'regra_envio' ? ' · regra de envio' : ''}`;
+        const nameParts = person.nome.trim().split(/\s+/u);
+        const shortName = nameParts.length === 1 ? nameParts[0] : `${nameParts[0]} ${nameParts[nameParts.length - 1]}`;
+        owner.textContent = person.proprio === true ? `Você (${shortName})` : shortName;
         ownerCell.append(owner);
         if (person.proprio === true) row.classList.add('is-own');
       });

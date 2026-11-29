@@ -53,6 +53,7 @@ async function executeDashboard(payload, responseOk = true) {
   const document = {
     getElementById,
     createElement: () => new Element(),
+    createTextNode: text => ({ textContent: text }),
     querySelector: selector => selector === '.dashboard2-work-footnote' ? getElementById('d2-work-footnote') : null,
     addEventListener: (_name, callback) => { onReady = callback; },
   };
@@ -217,28 +218,32 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(guideRows[2].children[1].children[0].textContent, '≥ 3', 'contagem comprovada é identificada como mínimo');
   assert.match(guideRows[2].children[1].children[0]['aria-label'], /2 guias com situação desconhecida/);
   assert.equal(guideRows[2].children[1].children[1].textContent, 'dados parciais');
+  assert.equal(guideRows[2].children[0].children[0].children[1].children[1].textContent, 'No mínimo normal · dados parciais');
+  assert.match(guideRows[2].children[0].children[0].children[1].children[1].className, /--unknown$/, 'urgência parcial tem cor neutra');
   assert.equal(guideRows[3].children[1].children[0].textContent, '≥ 0', 'mínimo zero não afirma ausência de pendências');
   assert.equal(guideRows[3].children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
 
   const { elements: urgencyPending } = await executeDashboard({ pendencias_cartorio: {
     escopo: 'cartorio', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 3, guias_expedicao: 5, guias_envio: 7, editais_publicacao: 10 },
     detalhes: {
-      cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] },
+      cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: '  Moacir Bastos Facundo de Almeida  ', proprio: true, vinculo: 'regra_envio' }, { nome: '  Ana   Maria Silva ', proprio: false }, { nome: '  João  ', proprio: false }] },
       guias_expedicao: { tempo_fila_dias: 3, tempo_fila_cobertura: 'completa', prazo_dias: 2 },
       guias_envio: { tempo_fila_dias: 30, tempo_fila_cobertura: 'completa', prazo_dias: 20 },
     },
   }, setor: {}, alertas: [] });
   const urgencyRows = urgencyPending.get('d2-pending-list').children;
   const badge = row => row.children[0].children[0].children[1].children[1];
-  assert.equal(badge(urgencyRows[1]).textContent, 'amarelo', 'maior urgência considera tempo na fila');
-  assert.equal(badge(urgencyRows[2]).textContent, 'laranja', 'maior urgência considera prazo');
-  assert.equal(badge(urgencyRows[3]).textContent, 'vermelho', 'trinta dias na fila é vermelho');
-  assert.match(badge(urgencyRows[4]).textContent, /^vermelho/, 'dez pendências são vermelhas');
-  assert.match(urgencyRows[1].children[3].children[0].textContent, /Você \(Pessoa Exemplo\).*regra de envio/, 'responsável próprio e vínculo ficam explícitos');
+  assert.equal(badge(urgencyRows[1]).textContent, 'Atenção', 'maior urgência considera tempo na fila');
+  assert.equal(badge(urgencyRows[2]).textContent, 'Alto', 'maior urgência considera prazo');
+  assert.equal(badge(urgencyRows[3]).textContent, 'Crítico', 'trinta dias na fila é vermelho');
+  assert.match(badge(urgencyRows[4]).textContent, /^Crítico/, 'dez pendências são vermelhas');
+  assert.equal(urgencyRows[1].children[3].children[0].textContent, 'Você (Moacir Almeida)');
+  assert.equal(urgencyRows[1].children[3].children[2].textContent, 'Ana Silva');
+  assert.equal(urgencyRows[1].children[3].children[4].textContent, 'João');
   for (const [count, age, deadline, expected] of [
-    [2, 0, 16, 'roxo'], [3, 0, 16, 'verde'], [5, 0, 16, 'amarelo'], [7, 0, 16, 'laranja'], [10, 0, 16, 'vermelho'],
-    [1, 3, 16, 'verde'], [1, 7, 16, 'amarelo'], [1, 15, 16, 'laranja'], [1, 30, 16, 'vermelho'],
-    [1, 0, 15, 'verde'], [1, 0, 7, 'amarelo'], [1, 0, 3, 'laranja'], [1, 0, -1, 'vermelho'],
+    [2, 0, 16, 'Baixo'], [3, 0, 16, 'Normal'], [5, 0, 16, 'Atenção'], [7, 0, 16, 'Alto'], [10, 0, 16, 'Crítico'],
+    [1, 3, 16, 'Normal'], [1, 7, 16, 'Atenção'], [1, 15, 16, 'Alto'], [1, 30, 16, 'Crítico'],
+    [1, 0, 15, 'Normal'], [1, 0, 7, 'Atenção'], [1, 0, 3, 'Alto'], [1, 0, -1, 'Crítico'],
   ]) {
     const { elements } = await executeDashboard({ pendencias_cartorio: { escopo: 'cartorio', itens: { guias_envio: count }, detalhes: { guias_envio: { tempo_fila_dias: age, tempo_fila_cobertura: 'completa', prazo_dias: deadline } } }, setor: {}, alertas: [] });
     assert.equal(badge(elements.get('d2-pending-list').children[3]).textContent, expected, `faixas de urgência: quantidade ${count}, idade ${age}, prazo ${deadline}`);
