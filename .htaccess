@@ -27,6 +27,11 @@
     Options -Indexes
 </IfModule>
 
+<IfModule mod_mime.c>
+    AddType text/javascript .mjs
+    AddType application/wasm .wasm
+</IfModule>
+
 <IfModule mod_headers.c>
     # --- 6. Cabeçalhos de Segurança ---
 

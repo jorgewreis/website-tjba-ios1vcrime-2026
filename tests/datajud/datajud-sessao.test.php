@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../../app/helpers/ProcessoDataJudSessao.php';
+session_start();
+$_SESSION['id_usuario'] = 'fixture';
+$check = static function (bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); };
+$id='P1'; $num='8007726-45.2026.8.05.0103';
+ProcessoDataJudSessao::abrir('fixture');
+$token=ProcessoDataJudSessao::iniciar($id,$num);
+$check(ProcessoDataJudSessao::bloqueado($id,'80077264520268050103'), 'consulta pendente bloqueia');
+$check(!ProcessoDataJudSessao::bloqueado('P2',$num), 'outro processo independente');
+ProcessoDataJudSessao::registrar($id,$num,'restrito',microtime(true)-1);
+ProcessoDataJudSessao::concluir($token);
+$check(ProcessoDataJudSessao::bloqueado($id,$num), 'restrição permanece após consulta');
+ProcessoDataJudSessao::registrar($id,$num,'disponivel',microtime(true)-1);
+$check(ProcessoDataJudSessao::bloqueado($id,$num), 'consulta iniciada anteriormente não limpa restrição');
+ProcessoDataJudSessao::registrar($id,$num,'indisponivel',microtime(true)+1);
+$check(ProcessoDataJudSessao::bloqueado($id,$num), 'indisponibilidade não limpa restrição');
+ProcessoDataJudSessao::registrar($id,$num,'disponivel',microtime(true)+1);
+$check(!ProcessoDataJudSessao::bloqueado($id,$num), 'confirmação posterior libera');
+for ($i=0; $i<101; $i++) ProcessoDataJudSessao::registrar('R'.$i,$num,'restrito',microtime(true));
+$check(ProcessoDataJudSessao::bloqueado('outro',$num), 'capacidade excedida bloqueia sem descartar restrições');
+session_write_close();
+echo "Estado DataJud na sessão: PASS\n";

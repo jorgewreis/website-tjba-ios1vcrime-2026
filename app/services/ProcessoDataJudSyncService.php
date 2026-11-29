@@ -43,7 +43,9 @@ final class ProcessoDataJudSyncService
         ?array $assuntos,
         bool $verifiedEmptySubjects = false,
         ?callable $beforeWrite = null,
-        array $orgao = []
+        array $orgao = [],
+        bool $somenteVazios = false,
+        array $camposPermitidos = []
     ): array
     {
         $numero = CnjValidator::digits20OrThrow($numero);
@@ -79,6 +81,14 @@ final class ProcessoDataJudSyncService
         if ($classe === null && $assuntos === null && $orgao === []) {
             throw new InvalidArgumentException('Nenhum dado DataJud sincronizável.');
         }
+        if ($somenteVazios) {
+            if (!array_is_list($camposPermitidos) || $camposPermitidos === [] || count($camposPermitidos) > 3) throw new InvalidArgumentException('Campos inválidos.');
+            $vistos = [];
+            foreach ($camposPermitidos as $campo) {
+                if (!is_string($campo) || !in_array($campo, ['classe','vara','assuntos'], true) || isset($vistos[$campo])) throw new InvalidArgumentException('Campos inválidos.');
+                $vistos[$campo] = true;
+            }
+        }
         if ($this->db->inTransaction()) throw new RuntimeException('Sincronização requer transação própria.');
         if (!$this->db->beginTransaction()) throw new RuntimeException('Não foi possível iniciar a sincronização.');
         try {
@@ -92,7 +102,7 @@ final class ProcessoDataJudSyncService
             }
             // Confira o sigilo do cadastro sob lock; pode ter mudado
             // enquanto a API pública respondia.
-            $sql = 'SELECT numero_processo, sigiloso FROM processos WHERE id = :id';
+            $sql = 'SELECT numero_processo, sigiloso' . ($somenteVazios ? ', classe_id, classe_origem, vara_nome, vara_nome_datajud, orgao_municipio_ibge_datajud' : '') . ' FROM processos WHERE id = :id';
             if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sql .= ' FOR UPDATE';
             $row = $this->db->prepare($sql);
             $row->execute([':id' => (string) $processo['id']]);
@@ -102,6 +112,23 @@ final class ProcessoDataJudSyncService
                 throw new InvalidArgumentException('O processo mudou antes da sincronização.');
             }
             if (!empty($local['sigiloso'])) throw new DataJudLocalSigiloException();
+
+            if ($somenteVazios) {
+                if (!in_array('classe', $camposPermitidos, true) || trim((string)($local['classe_id'] ?? '')) !== ''
+                    || ($local['classe_origem'] ?? null) !== null) $classe = null;
+                if (!in_array('vara', $camposPermitidos, true) || trim((string)($local['vara_nome'] ?? '')) !== ''
+                    || trim((string)($local['vara_nome_datajud'] ?? '')) !== '') $orgao = [];
+                if (trim((string)($local['orgao_municipio_ibge_datajud'] ?? '')) !== '') unset($orgao['municipio_ibge']);
+                if (!in_array('assuntos', $camposPermitidos, true) || $assuntos === []) $assuntos = null;
+                if ($assuntos !== null) {
+                    $sqlVinculos = 'SELECT 1 FROM processo_assuntos WHERE processo_id = :id LIMIT 1';
+                    if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sqlVinculos .= ' FOR UPDATE';
+                    $vinculos = $this->db->prepare($sqlVinculos);
+                    $vinculos->execute([':id'=>(string)$processo['id']]);
+                    if ($vinculos->fetchColumn() !== false) $assuntos = null;
+                    $vinculos->closeCursor();
+                }
+            }
 
             $resultadoOrgao = null;
             if ($orgao !== []) {
@@ -114,10 +141,28 @@ final class ProcessoDataJudSyncService
             }
             $resultadoClasse = $classe === null ? null : ($this->classeSync)($numero, $codigo, $descricao);
             $resultadoAssuntos = $assuntos === null ? null : ($this->assuntoSync)($numero, $assuntos, $verifiedEmptySubjects);
+            $efetivos = null;
+            if ($somenteVazios) {
+                $sqlAtual = 'SELECT c.nome AS classe, p.vara_nome, p.vara_nome_datajud FROM processos p LEFT JOIN classes c ON c.id=p.classe_id WHERE p.id=:id';
+                if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sqlAtual .= ' FOR UPDATE';
+                $atual = $this->db->prepare($sqlAtual);
+                $atual->execute([':id'=>(string)$processo['id']]);
+                $valores = $atual->fetch(PDO::FETCH_ASSOC);
+                $atual->closeCursor();
+                if (!$valores) throw new RuntimeException('Processo indisponível.');
+                $sqlVinculados = 'SELECT a.descricao FROM processo_assuntos pa INNER JOIN assuntos a ON a.id=pa.assunto_id WHERE pa.processo_id=:id ORDER BY a.codigo, a.descricao';
+                if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sqlVinculados .= ' FOR UPDATE';
+                $vinculados = $this->db->prepare($sqlVinculados);
+                $vinculados->execute([':id'=>(string)$processo['id']]);
+                $lista = $vinculados->fetchAll(PDO::FETCH_COLUMN);
+                $vinculados->closeCursor();
+                $efetivos = ['classe'=>$valores['classe'] ?? null, 'vara'=>trim((string)($valores['vara_nome_datajud'] ?? '')) !== '' ? $valores['vara_nome_datajud'] : ($valores['vara_nome'] ?? null), 'assuntos'=>$lista];
+            }
             if (!$this->db->inTransaction()) throw new RuntimeException('Transação de sincronização interrompida.');
             if (!$this->db->commit()) throw new RuntimeException('Resultado da confirmação da sincronização é incerto; descarte a conexão.');
             return ['classe' => $resultadoClasse, 'assuntos' => $resultadoAssuntos]
-                + ($resultadoOrgao === null ? [] : ['orgao' => $resultadoOrgao]);
+                + ($resultadoOrgao === null ? [] : ['orgao' => $resultadoOrgao])
+                + ($efetivos === null ? [] : ['efetivos'=>$efetivos]);
         } catch (Throwable $erro) {
             if ($this->db->inTransaction()) {
                 try { if (!$this->db->rollBack()) throw new RuntimeException('Rollback recusado.'); }

@@ -1,16 +1,52 @@
 # Changelog
 
-## V. 1.88.0106
+## V. 1.89.0004
 
-**Data:** 2026-11-29 17:40:40 | **Commit:** `0e7d556e` | **Tipo:** `patch`
+**Data:** 2026-11-29 17:42:08 | **Commit:** `5f7e8035` | **Tipo:** `patch`
 
-- feat(dashboard2): integrar métricas operacionais e trilha de tarefas
+- merge: integrar main antes da publicação do Dashboard 2
+
+## V. 1.89.0003
+
+**Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
+
+- fix(pdf): call OXR PHP routes directly
+
+## V. 1.89.0002
+
+**Data:** 2026-11-29 17:27:40 | **Commit:** `a057340b` | **Tipo:** `patch`
+
+- feat(pdf): add private OXR gateway
+
+## V. 1.89.0001
+
+**Data:** 2026-11-29 16:41:42 | **Commit:** `55f01155` | **Tipo:** `patch`
+
+- fix(pdf): preserve quotas and reading order
 
 ## V. 1.88.0105
 
-**Data:** 2026-11-29 15:21:39 | **Commit:** `13ab7ca8` | **Tipo:** `patch`
+**Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
-- fix: preservar responsáveis das pendências do dashboard
+- fix(pdf): preserve focus during queue updates
+- fix(pdf): show zero counts in quality report
+- fix(pdf): preserve text across extraction fragments
+- fix(pdf): flag low-confidence OCR words
+- fix(pdf): bound native fragments and cancel page waits
+- test(pdf): make OCR model comparison reproducible
+- feat(pdf): support manual rotation for scanned OCR
+- feat(pdf): reprocess individual OCR pages with selected rotation
+- fix(pdf): require OCR review and protect ZIP snapshots
+- fix(pdf): flag unread images in fast extraction
+- fix(pdf): alert for vector graphics requiring review
+- fix(pdf): surface annotations and document release gates
+- fix(pdf): clarify OXR privacy and document OCR attribution
+- fix(pdf): detect critical format differences and strengthen OCR metrics
+- fix(pdf): preserve native alternatives in OXR reconciliation
+- fix(pdf): preserve table order and isolate OCR model cache
+- feat(pdf): use traceable official Portuguese OCR model
+- test(pdf): verify recognized document actions remain inactive
+- docs(pdf): assess bundled OCR risks and verify embedded WASM
 
 ## V. 1.88.0104
 
@@ -8176,38 +8212,6 @@
 
 
 \n
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

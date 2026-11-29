@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Smoke UI local · PDF Intelligence</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/assets/css/shared/skills-pdf-intelligence.css">
+<body class="page-internal skills-tool-page skills-intelligence-page">
+<div class="spacing-top-page"></div>
+<header class="header-page"><div class="location">Interno - Ferramentas - Skills -</div><h1 class="title-page">PDF Intelligence Engine <span>Experimental</span></h1></header>
+<main class="container-full card-page intelligence-shell">
+<div class="intelligence-toolbar"><strong>Fluxo sintético de teste</strong><div class="intelligence-toolbar-actions"><button class="btn btn-danger-outline" id="pdfi-cancel" hidden>Cancelar</button><button class="btn btn-secondary-outline" id="pdfi-zip" disabled>Baixar ZIP</button></div></div>
+<section class="intelligence-intro"><h2>Extração documental em avaliação</h2><p>Fixtures fictícias verificam processamento local, limites de lote e descarte de recursos temporários.</p></section>
+<input id="pdfi-input" type="file" multiple hidden>
+<button type="button" class="pdfi-dropzone" id="pdfi-dropzone"><span class="pdfi-dropzone-icon">PDF</span><span class="pdfi-dropzone-title">Selecione ou arraste PDFs</span><span class="pdfi-dropzone-hint">Até 20 MB por arquivo; lote de até 10 PDFs e 100 MB.</span></button>
+<p class="pdfi-privacy">Arquivos sintéticos locais; nenhum dado processual é usado.</p>
+<div id="pdfi-overall" hidden><progress id="pdfi-progress" max="100"></progress><span id="pdfi-progress-label"></span></div>
+<p id="pdfi-announcement" role="status"></p>
+<section class="pdfi-files"><div class="pdfi-section-head"><div><h2>Arquivos de teste</h2><p>Fila sequencial sintética.</p></div><span id="pdfi-count"></span></div><div class="pdfi-list" id="pdfi-list"></div></section>
+<section class="pdfi-results" id="pdfi-results" hidden><div class="pdfi-section-head"><div><h2>Prévia e qualidade</h2><p id="pdfi-result-file"></p></div><div class="pdfi-downloads"><button class="btn btn-secondary-outline" id="pdfi-download-md">Baixar .md</button><button class="btn btn-secondary-outline" id="pdfi-download-json">Baixar JSON</button></div></div><dl class="pdfi-report" id="pdfi-report"></dl><details class="pdfi-page-report" id="pdfi-page-report"></details><div class="pdfi-warnings" id="pdfi-warnings" hidden></div><div class="pdfi-compare"><section><h3>PDF original</h3><div id="pdfi-original" class="pdfi-original-preview"><div class="pdfi-original-controls"><button type="button" id="pdfi-preview-prev" disabled>Anterior</button><label for="pdfi-preview-page">Página</label><input id="pdfi-preview-page" type="number" min="1" value="1" inputmode="numeric" disabled><span id="pdfi-preview-page-count">de 0</span><button type="button" id="pdfi-preview-next" disabled>Próxima</button></div><p id="pdfi-preview-status" role="status" aria-live="polite">A prévia renderiza uma página por vez no navegador.</p><div class="pdfi-original-canvas-wrap"><canvas id="pdfi-original-canvas" aria-label="Página sintética original"></canvas></div></div></section><section><h3>Markdown normalizado</h3><pre id="pdfi-markdown"></pre></section></div></section>
+<input type="radio" name="pdfi-mode" value="fast" checked>
+<script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-pipeline.js"></script>
+<script>
+window.PDF_INTELLIGENCE_OXR_ENABLED = false;
+window.App = {
+    PdfIntelligenceCore: window.App.PdfIntelligenceCore,
+    PdfIntelligencePipeline: window.App.PdfIntelligencePipeline,
+    PdfIntelligencePdfJs: {
+        extractNativePage: async function (_page, pageNumber) {
+            return window.App.PdfIntelligenceCore.createPageResult({
+                pageNumber: pageNumber,
+                engine: 'pdf.js',
+                blocks: [{ type: 'text', text: window.__pdfiPageText || 'Conteúdo sintético da página ' + pageNumber }],
+                occurrences: window.__pdfiTableWarning && pageNumber === 1 ? [{
+                    code: 'ocr-table-reconstructed-review',
+                    severity: 'warning',
+                    pageNumber: pageNumber,
+                    engines: ['tesseract.js'],
+                    message: 'A tabela foi reconstruída por cabeçalho e alinhamento de palavras reconhecidas. Confira todas as células no PDF original.'
+                }] : []
+            });
+        }
+    }
+};
+window.pdfjsLib = {
+    GlobalWorkerOptions: {},
+    AnnotationMode: { DISABLE: 0, ENABLE: 1 },
+    getDocument: function (options) {
+        window.__pdfiGetDocumentOptions.push({
+            isEvalSupported: options && options.isEvalSupported,
+        });
+        var resolveDocument;
+        var rejectDocument;
+        var promise = window.__pdfiDelayDocument
+            ? new Promise(function (resolve, reject) { resolveDocument = resolve; rejectDocument = reject; })
+            : Promise.resolve({
+                numPages: 2,
+                getPage: async function (pageNumber) {
+                    if (window.__pdfiDelayPage) return new Promise(function (_resolve, reject) { window.__pdfiRejectPage = reject; });
+                    return {
+                        getViewport: function (viewportOptions) { return { width: 612 * viewportOptions.scale, height: 792 * viewportOptions.scale }; },
+                        render: function (renderOptions) {
+                            if (window.__pdfiCanvasRenderActive) {
+                                window.__pdfiCanvasOverlap = true;
+                                throw new Error('PDF.js canvas was reused before the previous render settled');
+                            }
+                            window.__pdfiRenderStarts = (window.__pdfiRenderStarts || 0) + 1;
+                            var draw = function () {
+                                renderOptions.canvasContext.fillStyle = pageNumber === 1 ? '#222' : '#555';
+                                renderOptions.canvasContext.fillRect(20, 20, 10, 10);
+                                window.__pdfiRenderedPage = pageNumber;
+                            };
+                            if (!window.__pdfiDelayRender) {
+                                draw();
+                                return { promise: Promise.resolve(), cancel: function () {} };
+                            }
+                            window.__pdfiCanvasRenderActive = true;
+                            var finish;
+                            var fail;
+                            var settled = false;
+                            var cancellationTimer = null;
+                            var timer = window.setTimeout(function () {
+                                if (settled) return;
+                                settled = true;
+                                window.__pdfiCanvasRenderActive = false;
+                                draw();
+                                finish();
+                            }, 250);
+                            var promise = new Promise(function (resolve, reject) { finish = resolve; fail = reject; });
+                            return {
+                                promise: promise,
+                                cancel: function () {
+                                    if (settled || cancellationTimer !== null) return;
+                                    window.clearTimeout(timer);
+                                    cancellationTimer = window.setTimeout(function () {
+                                        settled = true;
+                                        window.__pdfiCanvasRenderActive = false;
+                                        var error = new Error('synthetic rendering cancelled');
+                                        error.name = 'RenderingCancelledException';
+                                        fail(error);
+                                    }, 40);
+                                }
+                            };
+                        },
+                        cleanup: function () {}
+                    };
+                }
+            });
+        window.__pdfiPendingDocument = promise;
+        window.__pdfiRejectDocument = rejectDocument || null;
+        return {
+            promise: promise,
+            destroy: async function () {
+                window.__pdfiDestroyCalls = (window.__pdfiDestroyCalls || 0) + 1;
+                if (rejectDocument) rejectDocument(new Error('synthetic destroy'));
+                else if (resolveDocument) resolveDocument({ numPages: 0 });
+            }
+        };
+    }
+};
+window.__pdfiDelayDocument = false;
+window.__pdfiDelayPage = false;
+window.__pdfiDelayRender = false;
+window.__pdfiCanvasRenderActive = false;
+window.__pdfiCanvasOverlap = false;
+window.__pdfiRenderStarts = 0;
+window.__pdfiRenderedPage = null;
+window.__pdfiGetDocumentOptions = [];
+window.__pdfiPageText = null;
+window.__pdfiDestroyCalls = 0;
+window.__pdfiRevokedUrls = [];
+window.__pdfiCreatedObjectUrls = 0;
+var nativeCreateObjectURL = URL.createObjectURL.bind(URL);
+var nativeRevokeObjectURL = URL.revokeObjectURL.bind(URL);
+URL.createObjectURL = function (value) {
+    window.__pdfiCreatedObjectUrls += 1;
+    return nativeCreateObjectURL(value instanceof Blob ? value : new Blob(['PDF sintético para teste de preview'], { type: 'text/plain' }));
+};
+URL.revokeObjectURL = function (url) { window.__pdfiRevokedUrls.push(url); nativeRevokeObjectURL(url); };
+window.__pdfiDispatchFiles = function (files) {
+    var input = document.getElementById('pdfi-input');
+    Object.defineProperty(input, 'files', { configurable: true, value: files });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+};
+window.__pdfiFiles = function (count, size, prefix) {
+    return Array.from({ length: count }, function (_, index) {
+        var name = (prefix || 'ficticio') + '-' + (index + 1) + '.pdf';
+        return {
+            name: name,
+            type: 'application/pdf',
+            size: size,
+            lastModified: index + 1,
+            arrayBuffer: async function () { return new ArrayBuffer(8); }
+        };
+    });
+};
+</script>
+<script src="/assets/js/modules/skills/pdf-intelligence.js"></script>
+<script>
+if (new URLSearchParams(window.location.search).get('race') === '1') {
+    var raceResult = document.createElement('output');
+    raceResult.id = 'pdfi-race-result';
+    raceResult.setAttribute('role', 'status');
+    raceResult.textContent = 'RUNNING · testes sintéticos de concorrência da prévia';
+    document.querySelector('main').appendChild(raceResult);
+    document.addEventListener('DOMContentLoaded', function () {
+        var waitFor = async function (predicate, label) {
+            var deadline = Date.now() + 10000;
+            while (Date.now() < deadline) {
+                if (predicate()) return;
+                await new Promise(function (resolve) { window.setTimeout(resolve, 20); });
+            }
+            throw new Error('timeout: ' + label);
+        };
+        (async function () {
+            window.__pdfiDispatchFiles(window.__pdfiFiles(2, 1024, 'corrida'));
+            await waitFor(function () {
+                return document.querySelector('#pdfi-count').textContent === '2 arquivos'
+                    && Array.from(document.querySelectorAll('.pdfi-file-info')).every(function (row) { return row.textContent.includes('Concluído'); });
+            }, 'fila concluída');
+            await waitFor(function () { return document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '1'; }, 'prévia inicial');
+
+            window.__pdfiDelayRender = true;
+            var input = document.querySelector('#pdfi-preview-page');
+            input.value = '2';
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            await waitFor(function () { return window.__pdfiCanvasRenderActive; }, 'primeiro render pendente');
+            var rapidMarkerCleared = !document.querySelector('#pdfi-original-canvas').hasAttribute('data-page-number');
+            input.value = '1';
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            input.value = '2';
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            window.__pdfiDelayRender = false;
+            await waitFor(function () {
+                return document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '2'
+                    && window.__pdfiRenderedPage === 2 && !window.__pdfiCanvasRenderActive;
+            }, 'última navegação prevaleceu');
+
+            var renderStartsBeforeSwitch = window.__pdfiRenderStarts;
+            var destroyCallsBeforeSwitch = window.__pdfiDestroyCalls;
+            window.__pdfiDelayRender = true;
+            input.value = '1';
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            await waitFor(function () { return window.__pdfiCanvasRenderActive; }, 'render antes da troca');
+            var switchMarkerCleared = !document.querySelector('#pdfi-original-canvas').hasAttribute('data-page-number');
+            document.querySelector('button[data-action="preview"][aria-label="Prévia de corrida-1.pdf"]').click();
+            window.__pdfiDelayRender = false;
+            await waitFor(function () {
+                var canvas = document.querySelector('#pdfi-original-canvas');
+                return document.querySelector('#pdfi-result-file').textContent === 'corrida-1.pdf'
+                    && canvas.dataset.pageNumber === '1' && window.__pdfiRenderedPage === 1
+                    && window.__pdfiRenderStarts > renderStartsBeforeSwitch + 1
+                    && !window.__pdfiCanvasRenderActive;
+            }, 'troca de documento renderizada');
+
+            var outcome = {
+                finalSource: document.querySelector('#pdfi-result-file').textContent,
+                finalPage: document.querySelector('#pdfi-original-canvas').dataset.pageNumber,
+                renderedPage: window.__pdfiRenderedPage,
+                rapidMarkerCleared: rapidMarkerCleared,
+                switchMarkerCleared: switchMarkerCleared,
+                canvasOverlap: window.__pdfiCanvasOverlap,
+                priorDocumentDestroyed: window.__pdfiDestroyCalls > destroyCallsBeforeSwitch
+            };
+            if (!outcome.rapidMarkerCleared || !outcome.switchMarkerCleared || outcome.canvasOverlap || !outcome.priorDocumentDestroyed) {
+                throw new Error(JSON.stringify(outcome));
+            }
+            raceResult.textContent = 'PASS · ' + JSON.stringify(outcome);
+        }()).catch(function (error) {
+            raceResult.textContent = 'FAIL · ' + String(error && error.message || error);
+        });
+    }, { once: true });
+}
+</script>
+</main>
+</body>
+</html>

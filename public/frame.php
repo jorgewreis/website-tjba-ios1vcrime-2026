@@ -76,6 +76,7 @@ $allowed_pages = [
     'feriadosedit'          => $PAGES . '/feriados-edit.php',
     'skills'                => $PAGES . '/skills.php',
     'skillspdfmarkdown'     => $PAGES . '/skills-pdf-markdown.php',
+    'skillspdfintelligence' => $PAGES . '/skills-pdf-intelligence.php',
     'skillspdfsplit'        => $PAGES . '/skills-pdf-split.php',
     'alterardados'          => $PAGES . '/alterar-dados-pessoais.php',
     'consultapartes'        => $PAGES . '/consulta-partes-list.php',
@@ -172,6 +173,12 @@ do {
     }
 
     if (!isset($allowed_pages[$page])) {
+        $validationStatus = 404;
+        $validationMessage = 'Página não encontrada';
+        break;
+    }
+
+    if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '1') !== '1') {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
         break;
