@@ -612,31 +612,39 @@ final class DashboardResumoService
             $coverageRaw = $coverageQuery->fetchColumn();
             if (!is_string($coverageRaw) || trim($coverageRaw) === '') return $unavailable;
 
-            $coverageUtc = new DateTimeImmutable($coverageRaw, new DateTimeZone('UTC'));
+            $coverageUtc = self::strictUtcTimestamp($coverageRaw);
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($coverageUtc === null || $databaseNow === null || $coverageUtc > $databaseNow
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || $databaseNow->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
             $coverageLocal = $coverageUtc->setTimezone($timezone);
             $coverageDate = $coverageLocal->format('Y-m-d');
-            $fromDate = max($dates[0], $coverageDate);
             $until = $today->modify('+1 day')->format('Y-m-d 00:00:00');
             $statement = $this->pdo->prepare(
-                'SELECT DATE(created_at) dia, COUNT(*) total FROM partes '
-                . 'WHERE criado_por = :user_id AND created_at >= :from_date AND created_at < :until '
+                'SELECT DATE(created_at) dia, COUNT(*) total, MAX(created_at > NOW(6)) futuro FROM partes '
+                . 'WHERE criado_por = :user_id AND created_at >= :from_date AND created_at > :coverage_at AND created_at < :until '
                 . 'GROUP BY DATE(created_at)'
             );
             $statement->execute([
                 ':user_id' => $userId,
-                ':from_date' => $fromDate . ' 00:00:00',
+                ':from_date' => $dates[0] . ' 00:00:00',
+                // created_at pode ter apenas segundos. A igualdade com o marco
+                // não prova se o registro precede ou sucede a instrumentação.
+                ':coverage_at' => $coverageLocal->format('Y-m-d H:i:s.u'),
                 ':until' => $until,
             ]);
 
-            $values = [];
-            foreach ($dates as $date) $values[] = $date < $coverageDate ? null : 0;
+            // Ausência de linhas não prova zero: a autoria pode não ter sido
+            // capturada e exclusões físicas removem a evidência do cadastro.
+            $values = array_fill(0, $periodDays, null);
             $seen = [];
             foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $day = (string) ($row['dia'] ?? '');
                 $index = array_search($day, $dates, true);
                 $count = $row['total'] ?? null;
                 if ($index === false || $day < $coverageDate || isset($seen[$day])
-                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count <= 0
+                    || (int) ($row['futuro'] ?? 1) !== 0) {
                     throw new RuntimeException('Série de pessoas cadastradas inconsistente.');
                 }
                 $seen[$day] = true;
@@ -644,13 +652,14 @@ final class DashboardResumoService
             }
 
             $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
-            $periodStart = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
+            if ($coveredValues === []) return $unavailable;
             return [
                 'labels' => $labels,
                 'values' => $values,
                 'total' => array_sum($coveredValues),
                 'coverage_started_at' => $coverageLocal->format(DateTimeInterface::ATOM),
-                'complete' => $coverageLocal <= $periodStart,
+                'complete' => false,
+                'identified_partial' => true,
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [histórico de cadastro de pessoas]: falha interna.');
