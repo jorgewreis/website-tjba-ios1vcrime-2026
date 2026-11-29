@@ -467,9 +467,18 @@ jobs:
             bash scripts/install-cron-inactive-external-users.sh
 
             sudo systemctl reload nginx 2>/dev/null || true
-            sudo systemctl reload php8.2-fpm 2>/dev/null || true
-            sudo systemctl reload php8.1-fpm 2>/dev/null || true
-            sudo systemctl reload php8.0-fpm 2>/dev/null || true
+            php_version="$(awk -F/ '{print $4}' <<< "$pool_config")"
+            if [[ ! "$php_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              echo "Versão PHP inválida no pool de ios1vcrime.com.br." >&2
+              exit 1
+            fi
+            php_fpm_unit="php${php_version}-fpm.service"
+            if ! sudo systemctl is-active --quiet "$php_fpm_unit"; then
+              echo "Unidade PHP-FPM do pool de ios1vcrime.com.br não está ativa." >&2
+              exit 1
+            fi
+            sudo systemctl reload "$php_fpm_unit"
+            sudo systemctl is-active --quiet "$php_fpm_unit"
 
             # Registre o horário só depois que sincronização, migrations e tarefas
             # pós-deploy terminaram; uma falha anterior mantém o último deploy válido.
