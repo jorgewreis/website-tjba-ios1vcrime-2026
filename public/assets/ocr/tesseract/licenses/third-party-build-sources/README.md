@@ -10,6 +10,7 @@ These files are copies from revisions referenced by the `tesseract.js-core` 7.0.
 | `openlibm.md` | [OpenLibm licenses](https://github.com/JuliaMath/openlibm/blob/ae2d91698508701c83cab83714d42a1146dccf85/LICENSE.md) | `b1843fbf5b03f519a5f0a44fce751bdd1022ae7148614923f9d6293e17a18b17` |
 | `zlib-readme.txt` | [zlib README and license](https://github.com/madler/zlib/blob/21767c654d31d2dccdde4330529775c6c5fd5389/README) | `fc2c3368901700f0acdeb1d8afeaca5923296768ec6824ecdf627aac396001fd` |
 | `libwebp.txt` | [libwebp COPYING](https://github.com/webmproject/libwebp/blob/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/COPYING) | `5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf` |
+| `libwebp-PATENTS` | [libwebp PATENTS](https://github.com/webmproject/libwebp/blob/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/PATENTS) | `cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c` |
 | `libjpeg-readme.txt` | [libjpeg README](https://github.com/LuaDist/libjpeg/blob/6c0fcb8ddee365e7abc4d332662b06900612e923/README) | `c791da525733040e622ed257c7b096b8f5191b332604ead0c6bc2b54cbd8e0d1` |
 | `libpng.txt` | [libpng LICENSE](https://github.com/pnggroup/libpng/blob/a37d4836519517bdce6cb9d956092321eca3e73b/LICENSE) | `33ba4e187d8b0c8d7ab2bc2e522bb095219e03089e9aa0122b4fb9eb2b7de82b` |
 | `libtiff-mirror.txt` | [libtiff COPYRIGHT at pinned commit, public mirror](https://github.com/libsdl-org/libtiff/blob/b51bb157123264e26d34c09cc673d213aea61fc7/COPYRIGHT) | `fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7` |

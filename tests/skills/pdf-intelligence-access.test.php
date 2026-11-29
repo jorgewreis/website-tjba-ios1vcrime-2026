@@ -19,11 +19,12 @@ $route = PageAccessRegistry::ruleForPage('skillspdfintelligence');
 $originalRoute = PageAccessRegistry::ruleForPage('skillspdfmarkdown');
 
 // Exercise the real views in separate PHP processes: the disabled view exits early.
-function renderFlaggedView(string $path, ?string $flag): string
+function renderFlaggedView(string $path, ?string $flag, ?string $oxrFlag = null): string
 {
     $code = 'class Security { static function requireAuthentication(): void {} } '
         . 'function envValue(string $key, mixed $default = null): mixed { $v = getenv($key); return $v === false || trim($v) === "" ? $default : trim($v); } '
         . 'putenv(' . var_export($flag === null ? 'PDF_INTELLIGENCE_ENABLED' : 'PDF_INTELLIGENCE_ENABLED=' . $flag, true) . '); '
+        . 'putenv(' . var_export($oxrFlag === null ? 'PDF_INTELLIGENCE_OXR_ENABLED' : 'PDF_INTELLIGENCE_OXR_ENABLED=' . $oxrFlag, true) . '); '
         . 'http_response_code(200); register_shutdown_function(static function() { echo "|HTTP:" . http_response_code(); }); '
         . 'require ' . var_export($path, true) . ';';
     $process = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -34,6 +35,14 @@ function renderFlaggedView(string $path, ?string $flag): string
     fclose($pipes[1]); fclose($pipes[2]);
     if (proc_close($process) !== 0) throw new RuntimeException('Falha no fixture: ' . $err);
     return $out;
+}
+$oxrView = renderFlaggedView($root . '/app/views/internal/skills-pdf-intelligence.php', '1', '1');
+$localView = renderFlaggedView($root . '/app/views/internal/skills-pdf-intelligence.php', '1', '0');
+if (!str_contains($oxrView, 'o arquivo é enviado ao gateway da aplicação') || !str_contains($oxrView, 'disponibilidade do gateway será verificada') || str_contains($oxrView, 'gateway privado habilitado')) {
+    throw new RuntimeException('O modo OXR deve informar o envio e não presumir disponibilidade do gateway.');
+}
+if (str_contains($localView, 'o arquivo é enviado ao gateway da aplicação') || !str_contains($localView, 'integração privada desabilitada') || !str_contains($localView, 'o PDF é lido no navegador')) {
+    throw new RuntimeException('A privacidade das modalidades locais e a flag OXR desligada devem ser informadas.');
 }
 foreach ([null, '0', 'true', '1'] as $flag) {
     $enabled = $flag === '1';

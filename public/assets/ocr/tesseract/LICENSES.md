@@ -21,3 +21,5 @@ The [core v7.0.0 build recipe](https://github.com/naptha/tesseract.js-core/blob/
 Upstream sources: [Tesseract.js](https://github.com/naptha/tesseract.js), [Tesseract.js core](https://github.com/naptha/tesseract.js-core), [Tesseract.js language data](https://github.com/naptha/tessdata), [tesseract-ocr tessdata](https://github.com/tesseract-ocr/tessdata).
 
 The worker bundle's abbreviated notices name four additional dependency families; source-map inspection identified five more. Full license texts from versions in the upstream v7.0.0 lockfile are indexed under [worker-build-candidates](licenses/worker-build-candidates/README.md). Relevant source files in the published map matched those packages; completeness of the build and notice inventory remains unverified.
+
+This software is based in part on the work of the Independent JPEG Group. The selected WASM contains the JPEG copyright string from the libjpeg revision referenced by the upstream build; the corresponding [source README](licenses/third-party-build-sources/libjpeg-readme.txt) describes this attribution. This does not resolve the complete WASM notice inventory.

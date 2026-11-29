@@ -37,7 +37,7 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
 
     <section class="intelligence-intro" aria-labelledby="pdfi-intro-title">
         <h2 id="pdfi-intro-title">Extração documental em avaliação</h2>
-        <p>Esta versão experimental mantém seus arquivos no navegador e não substitui a ferramenta PDF para Markdown.</p>
+        <p>Esta versão experimental não substitui a ferramenta PDF para Markdown.</p>
         <p>PDF.js e OCR local em português brasileiro ficam no dispositivo. OCR pode errar nomes, identificadores, datas e valores; confira sempre o resultado contra a página original.</p>
     </section>
 
@@ -46,7 +46,7 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
         <label><input type="radio" name="pdfi-mode" value="fast" checked> Rápida <small>PDF.js, texto nativo</small></label>
         <label><input type="radio" name="pdfi-mode" value="ocr"> OCR <small>Tesseract.js local, português</small></label>
         <label><input type="radio" name="pdfi-mode" value="hybrid"> Híbrida inteligente <small>seleção por página</small></label>
-        <label class="<?php echo $oxrEnabled ? '' : 'pdfi-disabled-mode'; ?>"><input type="radio" name="pdfi-mode" value="oxr" <?php echo $oxrEnabled ? '' : 'disabled'; ?>> OXR avançada <small><?php echo $oxrEnabled ? 'gateway privado habilitado' : 'indisponível: integração privada desabilitada'; ?></small></label>
+        <label class="<?php echo $oxrEnabled ? '' : 'pdfi-disabled-mode'; ?>"><input type="radio" name="pdfi-mode" value="oxr" <?php echo $oxrEnabled ? '' : 'disabled'; ?>> OXR avançada <small><?php echo $oxrEnabled ? 'disponibilidade do gateway será verificada' : 'indisponível: integração privada desabilitada'; ?></small></label>
     </fieldset>
 
     <div class="pdfi-rotation">
@@ -66,7 +66,7 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
         <span class="pdfi-dropzone-title">Selecione ou arraste PDFs</span>
         <span class="pdfi-dropzone-hint">Até 20 MB e 500 páginas por arquivo; lote de até 10 PDFs, 100 MB, 1.000 páginas e 2 milhões de caracteres extraídos. Cada PDF tem limite de 1 milhão de caracteres; arquivos excedentes são interrompidos sem exportar resultado parcial.</span>
     </button>
-    <p id="pdfi-privacy" class="pdfi-privacy">O PDF é lido no navegador. PDF.js, OCR e ZIP são servidos localmente por esta aplicação; nenhum conteúdo do PDF é enviado a serviços externos nesta modalidade.</p>
+    <p id="pdfi-privacy" class="pdfi-privacy">Nas modalidades Rápida, OCR e Híbrida, o PDF é lido no navegador; PDF.js, OCR e ZIP são servidos pela aplicação.<?php if ($oxrEnabled): ?> Na modalidade OXR, o arquivo é enviado ao gateway da aplicação. Consulte o administrador sobre destino, acesso e retenção antes de usar.<?php endif; ?></p>
 
     <div class="pdfi-overall" id="pdfi-overall" hidden>
         <label for="pdfi-progress">Progresso geral</label>
