@@ -185,5 +185,5 @@
     }
     tentar.addEventListener('click', consultar);
     djenTentar?.addEventListener('click', consultarDjen);
-    consultarBotao?.addEventListener('click', () => { consultar(); consultarDjen(); });
+    consultarBotao?.addEventListener('click', () => Promise.all([consultar(), consultarDjen()]));
 })();
