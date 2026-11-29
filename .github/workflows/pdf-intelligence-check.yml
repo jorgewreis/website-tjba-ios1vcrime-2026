@@ -29,6 +29,8 @@ jobs:
         run: |
           php tests/skills/pdf-intelligence-access.test.php
           php tests/skills/pdf-intelligence-frame.test.php
+          php tests/skills/pdf-intelligence-oxr-gateway.test.php
+          php tests/skills/pdf-intelligence-oxr-http.test.php
 
   browser-synthetic:
     runs-on: ubuntu-24.04
