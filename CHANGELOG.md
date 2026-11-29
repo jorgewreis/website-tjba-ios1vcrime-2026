@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0016
+
+**Data:** 2026-11-29 18:56:54 | **Commit:** `981a3900` | **Tipo:** `patch`
+
+- test(pauta): model complete guide markers in dashboard series
+
 ## V. 1.89.0015
 
 **Data:** 2026-11-29 18:53:51 | **Commit:** `0b1f7509` | **Tipo:** `patch`
@@ -8277,5 +8283,6 @@
 
 
 \n
+
 
 

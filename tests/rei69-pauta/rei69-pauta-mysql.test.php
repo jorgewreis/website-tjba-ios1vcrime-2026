@@ -272,9 +272,13 @@ $fixtureStage = 'dashboard_strict_query';
 require_once '/repo/app/services/DashboardResumoService.php';
 $pdo->exec("SET SESSION sql_mode=CONCAT(@@sql_mode,',ONLY_FULL_GROUP_BY')");
 $pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
-$pdo->exec('CREATE TABLE guias_subtarefas (guia_id VARCHAR(40), ordem INT, tipo VARCHAR(40), status VARCHAR(40), updated_at DATETIME) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40), ordem INT, tipo VARCHAR(40), status VARCHAR(40), updated_at DATETIME) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE dashboard_conclusoes (usuario_id VARCHAR(40), modulo VARCHAR(40), concluido_em DATETIME) ENGINE=InnoDB');
 $pdo->exec("INSERT INTO guias VALUES ('G1','concluída',CURDATE()),('G2','concluída',CURDATE()),('G3','concluída',DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'),INTERVAL 1 DAY))");
+$pdo->exec("INSERT INTO guias_subtarefas (id,guia_id,ordem,tipo,status,updated_at) VALUES
+    ('G1-EXP','G1',3,'expedicao_guia','concluida',NOW()),('G1-SEND','G1',7,'envio_guia','concluida',NOW()),
+    ('G2-EXP','G2',3,'expedicao_guia','concluida',NOW()),('G2-SEND','G2',7,'envio_guia','concluida',NOW()),
+    ('G3-EXP','G3',3,'expedicao_guia','concluida',NOW()),('G3-SEND','G3',7,'envio_guia','concluida',NOW())");
 $pdo->exec("INSERT INTO dashboard_conclusoes VALUES
     ('U','oficios',CURDATE()),('U','oficios',CURDATE()),('U','cartas_recebidas',DATE_SUB(CURDATE(),INTERVAL 1 DAY)),
     ('outro','oficios',CURDATE())");
