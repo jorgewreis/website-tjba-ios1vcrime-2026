@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0092
+## V. 1.88.0093
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -8,6 +8,14 @@
 - fix(pdf): show zero counts in quality report
 - fix(pdf): preserve text across extraction fragments
 - fix(pdf): flag low-confidence OCR words
+- fix(pdf): bound native fragments and cancel page waits
+- test(pdf): make OCR model comparison reproducible
+
+## V. 1.88.0092
+
+**Data:** 2026-11-29 11:54:41 | **Commit:** `7185a2a8` | **Tipo:** `patch`
+
+- fix: align dashboard title with shared typography
 
 ## V. 1.88.0091
 
@@ -8090,6 +8098,7 @@
 
 
 \n
+
 
 
 

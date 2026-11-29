@@ -46,7 +46,7 @@ async function prepare(page) {
       if (name === 'dashboard2') await desktop.locator('.synthetic-preview-banner').evaluate(element => element.remove());
       assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth), 1468, `${name} sem overflow desktop`);
       if (name === 'dashboard2') {
-        assert.equal(await desktop.locator('.spacing-top-page').evaluate(element => parseFloat(getComputedStyle(element).height)), 76, 'reserva a altura necessária para a barra fixa desktop do shell TJBA');
+        assert.ok(await desktop.locator('.spacing-top-page').evaluate(element => parseFloat(getComputedStyle(element).height)) >= 100, 'reserva espaço para a barra fixa desktop do shell TJBA');
         const topbar = await desktop.evaluate(() => {
           const bar = document.createElement('div');
           bar.id = 'test-shell-navbar';
@@ -57,7 +57,8 @@ async function prepare(page) {
           bar.remove();
           return { barBottom, titleTop };
         });
-        assert.ok(topbar.titleTop >= topbar.barBottom, 'barra superior não cobre o título do dashboard');
+        assert.ok(topbar.titleTop >= topbar.barBottom + 16, 'há espaço visível entre barra superior e título');
+        assert.match(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).fontFamily), /Bebas Neue/i, 'título usa a fonte aprovada');
       }
 
       if (name === 'dashboard2') {
@@ -318,7 +319,7 @@ async function prepare(page) {
       bar.remove();
       return result;
     });
-    assert.equal(mobileTopbar.spacer, 55, 'reserva a altura necessária para a barra fixa mobile do shell TJBA');
+    assert.ok(mobileTopbar.spacer >= 80, 'reserva espaço para a barra fixa mobile do shell TJBA');
     assert.ok(mobileTopbar.titleTop >= mobileTopbar.barBottom, 'barra superior mobile não cobre o título do dashboard');
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').evaluate(el => el.getBoundingClientRect().right <= el.closest('.dashboard2-unit-kpi').getBoundingClientRect().right), true, 'variação indisponível cabe no card de cartas');
     assert.equal(await liveLike.locator('#d2-pending-list li').count(), 5);
