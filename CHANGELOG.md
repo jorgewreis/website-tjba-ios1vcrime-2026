@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0098
+
+**Data:** 2026-11-29 13:09:22 | **Commit:** `437617ec` | **Tipo:** `patch`
+
+- fix: keep received letter management in details
+
 ## V. 1.88.0097
 
 **Data:** 2026-11-29 12:53:08 | **Commit:** `b008816f` | **Tipo:** `patch`
@@ -8122,6 +8128,7 @@
 
 
 \n
+
 
 
 
