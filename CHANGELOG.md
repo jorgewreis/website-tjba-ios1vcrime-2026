@@ -1,5 +1,23 @@
 # Changelog
 
+## V. 1.88.0085
+
+**Data:** 2026-11-29 10:31:03 | **Commit:** `51fa5fde` | **Tipo:** `patch`
+
+- feat(deploy): gate production release on restore proof
+
+## V. 1.88.0084
+
+**Data:** 2026-11-29 10:24:35 | **Commit:** `3dfc7ac7` | **Tipo:** `patch`
+
+- feat(deploy): verify private database restore safely
+
+## V. 1.88.0083
+
+**Data:** 2026-11-29 10:13:31 | **Commit:** `90d9f4e4` | **Tipo:** `patch`
+
+- fix(dashboard2): preserve migration filenames during staging
+
 ## V. 1.88.0082
 
 **Data:** 2026-11-28 23:59:30 | **Commit:** `58a59077` | **Tipo:** `patch`
@@ -8027,6 +8045,9 @@
 
 
 \n
+
+
+
 
 
 

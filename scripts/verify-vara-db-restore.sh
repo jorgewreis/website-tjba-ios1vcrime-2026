@@ -13,9 +13,14 @@ backup="$backup_dir/$id.sql.gz"
 [[ -d "$backup_dir" && ! -L "$backup_dir" && -O "$backup_dir" && $(stat -c %a -- "$backup_dir") == 700     && -f "$backup" && ! -L "$backup" && -O "$backup" && $(stat -c %a -- "$backup") == 600 ]] || fail BACKUP_PRIVADO
 actual=$(sha256sum -- "$backup")
 [[ "${actual%% *}" == "$sha" ]] || fail HASH
-for dep in mariadb mariadbd mariadb-install-db gzip timeout; do
+for dep in mariadb mariadbd mariadb-install-db gzip timeout getconf; do
     command -v "$dep" >/dev/null || fail DEPENDENCIA
 done
+# Recuse a validação se o host compartilhado já estiver sob pressão de CPU.
+load_one=$(awk '{print $1}' /proc/loadavg)
+cpu_count=$(getconf _NPROCESSORS_ONLN)
+[[ "$cpu_count" =~ ^[1-9][0-9]*$ ]] || fail CARGA
+awk -v load="$load_one" -v cpus="$cpu_count" 'BEGIN { exit !(load < cpus) }' || fail CARGA
 # Use uma área de trabalho com pelo menos 2 GiB livres além de três vezes o dump
 # descomprimido. Não guarde uma cópia SQL em disco para medir o tamanho.
 available=$(df -Pk /tmp | awk 'END{print $4}')

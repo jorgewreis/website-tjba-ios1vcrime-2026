@@ -9,6 +9,27 @@ on:
         description: "Somente backup privado do banco da Vara (sem deploy nem migração)"
         type: boolean
         default: false
+      somente_validar_restore_vara:
+        description: "Validar restauração de backup em MariaDB isolado"
+        type: boolean
+        default: false
+      continuar_deploy_apos_restore:
+        description: "Após RESTORE ISOLADO OK, continuar migrations e publicação nesta execução"
+        type: boolean
+        default: false
+      validar_restore_id:
+        description: "ID exato retornado por BACKUP OK"
+        type: string
+      validar_restore_sha256:
+        description: "SHA-256 exato retornado por BACKUP OK"
+        type: string
+      validar_restore_schema:
+        description: "Nome temporário do schema dentro do MariaDB isolado"
+        type: string
+        default: dashboard2_restore_check
+      validar_restore_inventario:
+        description: "Inventário tabelas:views:gatilhos:rotinas:eventos retornado por BACKUP OK"
+        type: string
       migrar_prioridade_cartas:
         description: "Executar migração de prioridade (somente após confirmar recuperação e janela)"
         type: boolean
@@ -142,8 +163,21 @@ jobs:
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
         run: bash .github/scripts/deploy-ssh-check.sh
 
+      - name: Validar restauração privada em MariaDB isolado (sem deploy)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.somente_validar_restore_vara }}
+        env:
+          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
+          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
+          BACKUP_ID: ${{ inputs.validar_restore_id }}
+          BACKUP_SHA256: ${{ inputs.validar_restore_sha256 }}
+          RESTORE_SCHEMA: ${{ inputs.validar_restore_schema }}
+          RESTORE_INVENTORY: ${{ inputs.validar_restore_inventario }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: bash .github/scripts/verify-private-vara-backup-restore.sh
+
       - name: Backup privado do banco da Vara (sem deploy)
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.somente_backup_vara }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.somente_backup_vara && !inputs.somente_validar_restore_vara }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -156,7 +190,7 @@ jobs:
             "${DEPLOY_USER}@${DEPLOY_HOST}" "$remote_command" < scripts/backup-vara-cartas-db.php
 
       - name: Verificar armazenamento do limite de login
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -167,7 +201,7 @@ jobs:
             "cd \"${PROD_PATH}\" && php -r 'require \"app/helpers/Conection.php\"; Conection::getInstance()->getConnection()->query(\"SELECT scope_type, scope_value, attempt_count, lock_level, window_started_at, last_attempt_at, locked_until FROM login_rate_limits LIMIT 0\");'"
 
       - name: Migrar prioridade de cartas expedidas (PROD, opt-in)
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrar_prioridade_cartas && !inputs.somente_backup_vara }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrar_prioridade_cartas && !inputs.somente_backup_vara && (!inputs.somente_validar_restore_vara || inputs.continuar_deploy_apos_restore) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -187,7 +221,7 @@ jobs:
             "${DEPLOY_USER}@${DEPLOY_HOST}" "$remote_command" < scripts/migrate-cartas-expedidas-prioridade.php
 
       - name: Garantir diretório destino (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -200,7 +234,7 @@ jobs:
             "mkdir -p \"${PROD_PATH}\" && echo \"Diretório OK: ${PROD_PATH}\""
 
       - name: Migrar setor responsável de processos (PROD, antes do sync)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -216,7 +250,7 @@ jobs:
             "${DEPLOY_USER}@${DEPLOY_HOST}" "$remote_command"
 
       - name: Aplicar migration de cartas antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -224,7 +258,7 @@ jobs:
         run: bash .github/scripts/deploy-staged-cartas-migration.sh
 
       - name: Aplicar migration de idempotência de guias antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -232,7 +266,7 @@ jobs:
         run: bash .github/scripts/deploy-staged-guias-migration.sh
 
       - name: Preparar schema do histórico de expedição de guias antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -240,7 +274,7 @@ jobs:
         run: bash .github/scripts/deploy-staged-dashboard2-guias-history.sh
 
       - name: Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -248,7 +282,7 @@ jobs:
         run: bash .github/scripts/deploy-staged-dashboard2-pessoas-authorship.sh
 
       - name: Sync files to server (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
@@ -281,7 +315,7 @@ jobs:
             ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${PROD_PATH}/"
 
       - name: Post-deploy (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         run: |
           ssh -i ~/.ssh/id_ed25519 \
             -o IdentitiesOnly=yes \
