@@ -405,6 +405,25 @@ final class DashboardResumoService
                 'proximos_7_dias' => is_int($deadlinesSoon) ? $deadlinesSoon : null,
                 'total_monitorado' => $monitoredTotal,
             ];
+            // Quando recebidas não têm fonte íntegra, uma série separada permite
+            // apresentar somente expedidas, sem atribuir zero às recebidas.
+            $outgoingBuckets = [];
+            foreach (['vencidos', 'vence_hoje', 'proximas_48_horas', 'apos_48_horas_ate_7_dias', 'proximos'] as $key) {
+                $value = $expedidasResumo[$key] ?? null;
+                $outgoingBuckets[$key] = is_int($value) && $value >= 0 ? $value : null;
+            }
+            $outgoingComplete = $includeCartorio && $registrationTimezoneAligned && !in_array(null, $outgoingBuckets, true)
+                && $outgoingBuckets['proximos'] === $outgoingBuckets['vence_hoje'] + $outgoingBuckets['proximas_48_horas'] + $outgoingBuckets['apos_48_horas_ate_7_dias'];
+            $result['geral']['radar_prazos_cartas_expedidas'] = [
+                'disponivel' => $outgoingComplete,
+                'escopo' => 'cartas_expedidas',
+                'vencidos' => $outgoingComplete ? $outgoingBuckets['vencidos'] : null,
+                'vence_hoje' => $outgoingComplete ? $outgoingBuckets['vence_hoje'] : null,
+                'proximas_48_horas' => $outgoingComplete ? $outgoingBuckets['proximas_48_horas'] : null,
+                'apos_48_horas_ate_7_dias' => $outgoingComplete ? $outgoingBuckets['apos_48_horas_ate_7_dias'] : null,
+                'proximos_7_dias' => $outgoingComplete ? $outgoingBuckets['proximos'] : null,
+                'total_monitorado' => $outgoingComplete ? $outgoingBuckets['vencidos'] + $outgoingBuckets['proximos'] : null,
+            ];
             $result['pendencias_cartorio'] = $pendingCartorio;
         }
         return $result;

@@ -286,10 +286,17 @@ $assert($radarResult === [
 $receivedParent->execute(['in-invalid-date', 'aguardando cumprimento', 1, null, null]);
 $receivedStep->execute(['in-invalid-date-fulfill', 'in-invalid-date', 'cumprimento', 1, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
 $assert($radar($pdo)['disponivel'] === false, 'Active received letter with an invalid deadline start must disable the radar.');
+$outgoingOnly = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['radar_prazos_cartas_expedidas'];
+$assert($outgoingOnly['disponivel'] === true && $outgoingOnly['escopo'] === 'cartas_expedidas'
+    && $outgoingOnly['vencidos'] === 1 && $outgoingOnly['vence_hoje'] === 1
+    && $outgoingOnly['proximas_48_horas'] === 2 && $outgoingOnly['apos_48_horas_ate_7_dias'] === 1
+    && $outgoingOnly['total_monitorado'] === 5, 'Radar de expedidas deve permanecer disponível com escopo explícito.');
 $pdo->exec("DELETE FROM cartas_recebidas_subtarefas WHERE carta_recebida_id='in-invalid-date'");
 $pdo->exec("DELETE FROM cartas_recebidas WHERE id='in-invalid-date'");
 $pdo->exec("SET SESSION time_zone='+00:00'");
 $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when the database timezone is not Bahia.');
+$outgoingOnly = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['radar_prazos_cartas_expedidas'];
+$assert($outgoingOnly['disponivel'] === false && $outgoingOnly['total_monitorado'] === null, 'Expedidas também devem recusar fuso incompatível.');
 $pdo->exec("SET SESSION time_zone='-03:00'");
 $pdo->exec('DROP TABLE cartas_recebidas_subtarefas');
 $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when received-letter deadline source is missing.');
