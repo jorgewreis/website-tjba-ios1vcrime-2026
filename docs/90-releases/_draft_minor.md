@@ -10,4 +10,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: validate production restore as unprivileged user** `[bc4cb61d]`
 - **fix: preserve tool path in isolated restore** `[2a64861b]`
 - **fix: validate backups with isolated MySQL 8.4** `[904b811e]`
+- **fix: restore isolated MySQL view definers** `[d3a1acb4]`
 
