@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0093
+
+**Data:** 2026-11-29 12:02:01 | **Commit:** `4dcb9d7a` | **Tipo:** `patch`
+
+- fix: display available dashboard queue counts
+
 ## V. 1.88.0092
 
 **Data:** 2026-11-29 11:54:41 | **Commit:** `7185a2a8` | **Tipo:** `patch`
@@ -8087,6 +8093,7 @@
 
 
 \n
+
 
 
 
