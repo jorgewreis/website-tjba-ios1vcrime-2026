@@ -12,4 +12,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(dashboard2): proteger migracao de autoria** `[32f09916]`
 - **fix(dashboard2): validar pendências e autoria** `[8caa93bf]`
 - **fix(dashboard2): propagar autor em fluxos de cadastro** `[330ccf68]`
+- **fix(dashboard2): corrigir escopo de pendências e autoria** `[58a59077]`
 
