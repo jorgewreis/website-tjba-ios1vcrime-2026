@@ -50,6 +50,13 @@
 .dashboard2-kpi-chart > canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
 .dashboard2-kpi-chart > canvas[hidden] { display: none !important; }
 .dashboard2-kpi-chart > canvas:focus-visible { outline: 2px solid #721be3; outline-offset: 2px; }
+.dashboard2-chart-tooltip { position: fixed; z-index: 10050; max-width: min(280px, calc(100vw - 16px)); padding: 9px 11px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 9px; color: #fff; background: #211442; box-shadow: 0 8px 24px rgb(23 12 45 / 25%); font: 12px/1.35 'Google Sans', sans-serif; pointer-events: none; }
+.dashboard2-chart-tooltip[hidden] { display: none; }
+.dashboard2-chart-tooltip-title { display: block; margin-bottom: 5px; font-weight: 700; }
+.dashboard2-chart-tooltip-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.dashboard2-chart-tooltip-row + .dashboard2-chart-tooltip-row { margin-top: 4px; }
+.dashboard2-chart-tooltip-swatch { width: 9px; height: 9px; border-radius: 2px; background: #a56af2; }
+.dashboard2-chart-tooltip-row b { padding-left: 8px; font-variant-numeric: tabular-nums; }
 .dashboard2-unit-footer { grid-column: 1 / 3; grid-row: 3; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .dashboard2-unit-period { display: block; min-width: 0; overflow: hidden; color: #77718c; font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard2-unit-footer .dashboard2-unit-delta { align-self: auto; overflow: hidden; color: #078e32; font-size: 10px; font-weight: 750; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }

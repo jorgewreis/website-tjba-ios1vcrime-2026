@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0093
+
+**Data:** 2026-11-29 12:06:58 | **Commit:** `0d037403` | **Tipo:** `patch`
+
+- fix: show card chart tooltip outside canvas
+
 ## V. 1.88.0092
 
 **Data:** 2026-11-29 11:54:41 | **Commit:** `7185a2a8` | **Tipo:** `patch`
@@ -8087,6 +8093,7 @@
 
 
 \n
+
 
 
 
