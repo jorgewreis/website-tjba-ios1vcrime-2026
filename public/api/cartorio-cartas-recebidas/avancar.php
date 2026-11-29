@@ -21,9 +21,15 @@ $rawPayload = file_get_contents('php://input') ?: '';
 $parsed = json_decode($rawPayload, true);
 if (!is_array($parsed)) $parsed = $_POST;
 $cartaId = trim((string) ($parsed['carta_id'] ?? ''));
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 if ($cartaId === '') {
     http_response_code(400);
     echo json_encode(['error' => 'Identificador da carta é obrigatório.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -36,8 +42,8 @@ try {
     $subtarefaId = trim((string) $ativa['id']);
     $before = DashboardResumoService::statusAnterior($connection, 'cartas_recebidas_subtarefas', $subtarefaId);
     $dados = CartorioSubtarefaUsuarioSessao::mergeDadosEspecificosComSessao($connection, null);
-    $resultado = (new CartasRecebidasService($connection))->concluirSubtarefa($subtarefaId, $dados);
-    DashboardResumoService::registrarConclusao($connection, $before, 'cartas_recebidas', 'CARTORIO', trim((string) ($_SESSION['id_usuario'] ?? '')));
+    $resultado = (new CartasRecebidasService($connection))->concluirSubtarefa($subtarefaId, $dados, $actorId);
+    DashboardResumoService::registrarConclusao($connection, $before, 'cartas_recebidas', 'CARTORIO', $actorId);
     echo json_encode(array_merge(['success' => true], is_array($resultado) ? $resultado : []), JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {
     http_response_code(400);

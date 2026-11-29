@@ -265,6 +265,16 @@ jobs:
           DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
         run: bash .github/scripts/deploy-staged-guias-migration.sh
 
+      - name: Criar trilha de movimentações antes da publicação (PROD)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
+        env:
+          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
+          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
+          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: bash .github/scripts/deploy-staged-task-movements-migration.sh
+
       - name: Preparar schema do histórico de expedição de guias antes da publicação (PROD)
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
@@ -453,6 +463,11 @@ jobs:
 
             if [ -f scripts/migrate-dashboard-conclusoes.php ]; then
               php scripts/migrate-dashboard-conclusoes.php
+            fi
+
+            if [ -f scripts/migrate-task-movements.php ]; then
+              php scripts/migrate-task-movements.php
+              bash scripts/install-cron-task-movements.sh
             fi
 
             if [ -f scripts/migrate-cartas-reinicio-historico.php ]; then

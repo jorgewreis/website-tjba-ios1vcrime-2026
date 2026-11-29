@@ -31,15 +31,21 @@ if (!is_array($parsed)) {
 }
 
 $id = trim((string) ($parsed['id'] ?? $_GET['id'] ?? ''));
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 if ($id === '') {
     http_response_code(400);
     echo json_encode(['error' => 'Identificador obrigatório.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário autenticado necessário.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $service = new GabineteMonitoramentoEletronicoService($connection);
-    $updated = $service->cancel($id);
+    $updated = $service->cancel($id, $actorId);
     echo json_encode(['success' => $updated], JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {
     http_response_code(400);

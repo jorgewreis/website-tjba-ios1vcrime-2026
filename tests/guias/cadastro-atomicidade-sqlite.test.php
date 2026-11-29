@@ -29,6 +29,10 @@ final class CadastroGuiasCommitAmbiguo extends CadastroGuiasSqlite
 $db = new CadastroGuiasSqlite();
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->sqliteCreateFunction('NOW', static fn(): string => '2026-11-20 00:00:00', 0);
+$db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY)');
+$db->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-TESTE')");
+$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT NULL, evento TEXT, etapa TEXT NULL, status_anterior TEXT NULL, status_novo TEXT NULL, usuario_id TEXT, responsavel_usuario_id TEXT NULL, processo_id TEXT NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$_SESSION = ['id_usuario' => 'USR-TESTE'];
 $db->exec('CREATE TABLE partes (id TEXT PRIMARY KEY, cpf TEXT, nome_completo TEXT NOT NULL, sexo TEXT, data_nascimento TEXT, profissao TEXT, created_at TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE partes_documentos (id TEXT PRIMARY KEY, parte_id TEXT, tipo TEXT, numero TEXT, created_at TEXT)');
 $db->exec('CREATE TABLE guias_alocados (id TEXT PRIMARY KEY, guia_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
@@ -114,7 +118,9 @@ $db->exec('DROP TRIGGER falha_quarta_subtarefa');
 $id = (new GuiasService($db))->create($input);
 if ($id === '' || (int)$db->query('SELECT COUNT(*) FROM guias')->fetchColumn() !== 1
     || (int)$db->query('SELECT COUNT(*) FROM guias_subtarefas')->fetchColumn() !== 8
-    || (int)$db->query('SELECT COUNT(*) FROM processos_partes')->fetchColumn() !== 1) {
+    || (int)$db->query('SELECT COUNT(*) FROM processos_partes')->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='created' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='stage_started' AND etapa='detalhamento_informacoes'")->fetchColumn() !== 1) {
     throw new RuntimeException('Retentativa válida não persistiu conjunto esperado.');
 }
 

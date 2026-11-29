@@ -36,11 +36,16 @@ if ($subtarefaId === '') {
 }
 
 $uid = isset($_SESSION['id_usuario']) ? trim((string) $_SESSION['id_usuario']) : '';
+if ($uid === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $before = DashboardResumoService::statusAnterior($connection, 'oficios_cartorio_subtarefas', $subtarefaId);
     $service = new OficiosCartorioService($connection);
-    $resultado = $service->concluirSubtarefa($subtarefaId, $uid !== '' ? $uid : null);
+    $resultado = $service->concluirSubtarefa($subtarefaId, $uid);
     DashboardResumoService::registrarConclusao($connection, $before, 'oficios', 'CARTORIO', $uid);
     echo json_encode(array_merge(['success' => true], is_array($resultado) ? $resultado : []), JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {

@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { loadPlaywright } = require('../helpers/playwright-runtime.cjs');
+const { chromium } = loadPlaywright();
 
 const base = process.env.REI351_PREVIEW_URL || 'http://127.0.0.1:8173';
 const previewOrigin = new URL(base).origin;
@@ -65,7 +66,7 @@ async function prepare(page) {
         const rows = await desktop.locator('.dashboard2-row').evaluateAll(items => items.map(row => [...row.querySelectorAll(':scope > section h2')].map(h => h.textContent.trim())));
         assert.deepEqual(rows, [
           ['Meu trabalho', 'Fluxo operacional de expedientes', 'Radar de prazos', 'Evolução da fila de trabalho', 'Pendências da unidade'],
-          ['Agenda da unidade', 'Visão da Vara (últimos 30 dias)', 'Envelhecimento das pendências', 'Prontidão das audiências'],
+          ['Agenda da unidade', 'Visão da Vara (período selecionado)', 'Envelhecimento das pendências', 'Prontidão das audiências'],
         ]);
         assert.equal(await desktop.locator('.dashboard2-unit-kpi').count(), 6, 'seis indicadores da produtividade geral no topo');
         assert.equal(await desktop.locator('.dashboard2-unit-kpi canvas').evaluateAll(items => items.filter(canvas => Chart.getChart(canvas)).length), 6, 'cada KPI tem um gráfico Chart.js ativo');
@@ -82,7 +83,7 @@ async function prepare(page) {
         assert.deepEqual((await chart('protection')).labels, ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun']);
         assert.equal((await chart('guides')).datasets[0].fill, true);
         assert.equal((await chart('hearings')).datasets[0].stepped, true);
-        assert.equal(await desktop.locator('.dashboard2-unit-vision .dashboard2-vision-legend span').count(), 2, 'Visão da Vara compara dois períodos');
+        assert.equal(await desktop.locator('.dashboard2-unit-vision .dashboard2-vision-legend:visible span').count(), 2, 'Visão da Vara compara dois períodos na visualização ativa');
         assert.deepEqual(await desktop.locator('.dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Tendência', 'Evolução (30 dias)'], 'Meu trabalho usa resultado e evolução para o período selecionado');
         assert.equal(await desktop.locator('.dashboard2-work-sparkline-chart').evaluateAll(items => items.filter(canvas => Chart.getChart(canvas)).length), 8, 'oito tendências individuais são gráficos ativos');
         assert.equal(await desktop.locator('.dashboard2-agenda-days').evaluate(element => getComputedStyle(element).gridTemplateRows.split(' ').length), 7, 'agenda mostra semana lateral no desktop');
@@ -260,7 +261,7 @@ async function prepare(page) {
     let alerts = [];
     let readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 39, partes_cumpridas: 34, partes_nao_concluidas: 5, percentual_cumprido: 87.2 };
     let readinessRequestFails = false;
-    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] }, cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] }, guias_expedicao: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] }, guias_envio: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }, { nome: 'Pedro Nome Envio', proprio: false }] } } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] }, cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] }, guias_expedicao: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] }, guias_envio: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }, { nome: 'Pedro Nome Envio', proprio: false }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
@@ -278,11 +279,19 @@ async function prepare(page) {
       const edicts = series(1, days === 30 ? edictTotal : days);
       const hearings = series(1, days === 30 ? hearingsTotal : days);
       const protection = series(1, days === 30 ? protectionTotal : days);
+      const flow = { disponivel: true, escopo: 'guias', cobertura: 'completa', etapas: { cadastradas: days, aguardando_expedicao: 4, expedidas: 3, enviadas: 2, cumpridas: 1 } };
+      const queue = { labels, entradas: Array(days).fill(2), conclusoes: Array(days).fill(1), saldo: Array.from({ length: days }, (_, index) => index - 10), cobertura_inicio: null, completa: true };
+      const vision = { labels, atividades: Array(days).fill(1), total: days, periodo_anterior_total: days - 5, cobertura_inicio: null, completa: true };
+      const ageing = { faixas: [{ key: 'ate_7', label: 'Até 7 dias', count: 4 }, { key: '8_15', label: 'De 8 a 15 dias', count: 3 }, { key: '16_30', label: 'De 16 a 30 dias', count: 2 }, { key: 'mais_30', label: 'Mais de 30 dias', count: 1 }], rastreadas: 10, total_pendencias: 10, sem_data: 0, completa: true };
       return route.fulfill({ json: {
         periodo_dias: days,
         geral: {
           radar_prazos_cartas: radar,
           radar_prazos_cartas_expedidas: outgoing,
+          fluxo_operacional: flow,
+          evolucao_fila: queue,
+          visao_vara: vision,
+          envelhecimento_pendencias: ageing,
           cartas_cadastradas: { periodo: { labels, expedidas: lettersAvailable ? sent : Array(days).fill(null), recebidas: lettersAvailable ? Array(days).fill(2) : Array(days).fill(null) } },
           oficios_cadastrados: { periodo: { labels, cartorio: otherMetricsAvailable ? offices : Array(days).fill(null), gabinete: otherMetricsAvailable ? Array(days).fill(2) : Array(days).fill(null), totais: { cartorio: otherMetricsAvailable ? (days === 30 ? officeTotal : days) : null, gabinete: otherMetricsAvailable ? days * 2 : null } } },
           editais_cadastrados: { periodo: edicts },
@@ -322,6 +331,13 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-protection-title').innerText(), 'Protetivas (CEJUSC)');
     assert.equal(await liveLike.locator('#d2-unit-protection-title').getAttribute('aria-label'), 'Medidas protetivas cadastradas no CEJUSC');
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), '30');
+    assert.deepEqual(await liveLike.locator('.dashboard2-flow-real-stages > span > strong').allTextContents(), ['30', '4', '3', '2', '1']);
+    assert.equal(await liveLike.locator('#d2-flow-real-progress').isVisible(), true, 'fluxo completo renderiza distribuição proporcional');
+    assert.equal(await liveLike.locator('#d2-queue-evolution-real-chart-data-table tbody tr').count(), 6, 'evolução real inclui entradas, conclusões e saldo');
+    assert.equal(await liveLike.locator('#d2-unit-vision-total').innerText(), '30');
+    assert.equal(await liveLike.locator('#d2-unit-vision-real-chart-data-table tbody tr').count(), 6, 'visão da Vara apresenta dados da série real');
+    assert.equal(await liveLike.locator('#d2-ageing-list .dashboard2-ageing-row').count(), 4, 'envelhecimento mostra as quatro faixas reais');
+    assert.equal(await liveLike.locator('#d2-ageing-note').isVisible(), false, 'cobertura integral não exibe aviso parcial');
     assert.equal(await liveLike.locator('#d2-unit-guides-chart').isVisible(), false, 'sem fonte de expedição validada, o gráfico sintético de guias não aparece');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas mostram seis totais mensais reais');
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart-data-table tbody tr').count(), 6, 'audiências agrupadas em seis faixas no formato aprovado');
@@ -336,7 +352,7 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
     assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
     const pendingRows = liveLike.locator('#d2-pending-list tr');
-    assert.match(await pendingRows.nth(0).innerText(), /Indisponível/);
+    assert.match(await pendingRows.nth(0).innerText(), /4/);
     assert.match(await pendingRows.nth(0).innerText(), /Pessoa Vencidas\s+Você/);
     assert.match(await pendingRows.nth(2).innerText(), /Maria Expedição\s+Você/);
     assert.match(await pendingRows.nth(3).innerText(), /Maria Expedição\s+Você/);
@@ -355,7 +371,7 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-icon').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').getAttribute('aria-hidden'), 'true');
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /dashboard2-pending-row--amarelo/);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '2', '3', 'Indisponível', '5']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['4', '2', '3', 'Indisponível', '5']);
     assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
     await liveLike.locator('.dashboard2-pending-alerts summary').focus();
@@ -444,7 +460,7 @@ async function prepare(page) {
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
     assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-radar-total').textContent(), 'Indisponível');
-    assert.equal(await liveLike.locator('#d2-radar-real-chart').getAttribute('aria-label'), 'Dados de prazos em verificação');
+    assert.equal(await liveLike.locator('#d2-radar-real-chart').getAttribute('aria-label'), 'Dados de prazos indisponíveis.');
     assert.equal(await liveLike.locator('#d2-radar-real-chart-data-table').count(), 0, 'tabela anterior é removida');
     await liveLike.locator('.dashboard2-pending-alerts summary').focus();
     await liveLike.keyboard.press('Enter');
@@ -523,10 +539,10 @@ async function prepare(page) {
     outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 61, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 61 };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /dados de prazos em verificação/);
-    assert.equal(await liveLike.locator('#d2-pending-list tr').first().locator('strong').innerText(), 'Indisponível');
-    assert.equal(await liveLike.locator('#d2-radar-unavailable').innerText(), 'Dados de prazos em verificação.');
-    assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), false);
+    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /expedidas e recebidas aguardando cumprimento/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').first().locator('strong').innerText(), '61');
+    assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), true, 'fonte expedidas isolada é exibida com escopo explícito');
+    assert.equal(await liveLike.locator('.dashboard2-radar-scope').innerText(), 'Prazos de cartas expedidas');
     await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-prazos-verificacao-mobile.png') });
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();

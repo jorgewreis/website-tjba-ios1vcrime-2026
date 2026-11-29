@@ -43,7 +43,7 @@ if ($id === '') {
 
 try {
     $service = new EditaisService($connection);
-    $service->cancel($id);
+    $service->cancel($id, (string) $userId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

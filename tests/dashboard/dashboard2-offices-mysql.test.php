@@ -101,18 +101,18 @@ foreach ([7, 30, 90] as $periodDays) {
     $assert(array_sum($officePeriod['cartorio']) === $expectedBoundaryCount && $officePeriod['totais']['cartorio'] === $expectedBoundaryCount, 'Office selected-window total must reconcile at ' . $periodDays . ' days.');
     $assert(array_sum($officePeriod['gabinete']) === 1 && $officePeriod['totais']['gabinete'] === 1, 'Gabinete selected-window total must reconcile at ' . $periodDays . ' days.');
 }
-$pdo->exec('CREATE TABLE guias_expedicao_historico (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NOT NULL, usuario_id VARCHAR(64) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_ocorrido (ocorrido_em_utc)) ENGINE=InnoDB');
+$pdo->exec("CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, usuario_id VARCHAR(128) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_event_stage_time (evento,etapa,ocorrido_em_utc)) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
 $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['legacy-attribution-unknown', 'Pessoa legada', 'synthetic-user', $day->modify('-3 days')->format('Y-m-d') . ' 12:00:00']);
 $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['tracked-person-unattributed', 'Pessoa sem autoria', null, $day->format('Y-m-d') . ' 10:00:00']);
 require_once '/repo/app/repositories/PartesRepository.php';
 (new PartesRepository($pdo))->insert(['id' => 'tracked-person', 'nome_completo' => 'Pessoa Sintética'], 'synthetic-user');
 $coverageInsert = $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)');
-$coverageInsert->execute(['guias_expedidas', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
-$guideInsert = $pdo->prepare('INSERT INTO guias_expedicao_historico (guia_id,subtarefa_id,usuario_id,ocorrido_em_utc) VALUES (?,?,?,?)');
+$coverageInsert->execute(['tarefa_movimentacoes', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
+$guideInsert = $pdo->prepare("INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES ('guia',?,'stage_completed','expedicao_guia','synthetic-user',?)");
 foreach ([['guide-before', -30], ['guide-first', -29], ['guide-last', 0], ['guide-after', 1]] as [$id, $offset]) {
     $occurredUtc = $day->modify(sprintf('%+d days', $offset))->setTime($offset === 0 ? 0 : 12, 0)->setTimezone(new DateTimeZone('UTC'));
-    $guideInsert->execute([$id, $id . '-step', 'synthetic-user', $occurredUtc->format('Y-m-d H:i:s.u')]);
+    $guideInsert->execute([$id, $occurredUtc->format('Y-m-d H:i:s.u')]);
 }
 foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
     $series = $periodSummary($pdo, $periodDays)['geral']['guias_expedidas']['periodo'];

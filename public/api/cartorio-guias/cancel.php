@@ -43,7 +43,7 @@ if ($id === '') {
 
 try {
     $service = new GuiasService($connection);
-    $cancelled = $service->cancel($id);
+    $cancelled = $service->cancel($id, (string) $userId);
     echo json_encode(['success' => $cancelled], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

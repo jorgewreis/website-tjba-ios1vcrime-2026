@@ -22,9 +22,12 @@ if (!is_array($parsed)) {
 }
 
 $usuarioCadastroId = isset($_SESSION['id_usuario']) ? trim((string) $_SESSION['id_usuario']) : '';
-if ($usuarioCadastroId !== '') {
-    $parsed['usuario_cadastro_id'] = $usuarioCadastroId;
+if ($usuarioCadastroId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
+$parsed['usuario_cadastro_id'] = $usuarioCadastroId;
 
 function assertCnjFormattedValue(array $input, string $key, string $fieldLabel): void
 {
@@ -44,7 +47,7 @@ try {
     assertCnjFormattedValue($parsed, 'numero_processo_origem', 'Número do processo');
 
     $service = new CartasRecebidasService($connection);
-    $newId = $service->create($parsed);
+    $newId = $service->create($parsed, $usuarioCadastroId);
     http_response_code(201);
     echo json_encode(['id' => $newId], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {

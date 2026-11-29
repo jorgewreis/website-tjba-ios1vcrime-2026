@@ -16,6 +16,7 @@ if (getenv('REI105_TEST_DISPOSABLE') !== '1'
 }
 require_once '/repo/app/services/GuiasService.php';
 $db = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 120]);
+$db->exec("SET time_zone = '-03:00'");
 $db->exec('SET SESSION innodb_lock_wait_timeout=90');
 $guard = $db->prepare('SELECT COUNT(*) FROM rei105_disposable_guard WHERE run_id=:run_id AND marker=:marker');
 $guard->execute([':run_id' => $runId, ':marker' => $marker]);
@@ -32,10 +33,10 @@ while (microtime(true) < $deadline) {
         try {
             $service = new GuiasService($db);
             if ($operation === 'cancel') {
-                $service->cancelarSubtarefa($subtaskId);
+                $service->cancelarSubtarefa($subtaskId, 'USR-TESTE');
                 echo json_encode(['result' => 'cancelled'], JSON_THROW_ON_ERROR) . "\n";
             } else {
-                $service->concluirSubtarefa($subtaskId, '{}');
+                $service->concluirSubtarefa($subtaskId, '{}', 'USR-TESTE');
                 echo json_encode(['result' => 'completed'], JSON_THROW_ON_ERROR) . "\n";
             }
             exit(0);

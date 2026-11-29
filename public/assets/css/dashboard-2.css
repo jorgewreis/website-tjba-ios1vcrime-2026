@@ -122,6 +122,17 @@
 .dashboard2-flow-progress span:nth-child(4) { background: #80d995; }
 .dashboard2-flow-progress span:nth-child(5) { background: #20b747; }
 .dashboard2-flow-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 9px; margin-top: 8px; color: #443555; font-size: 9px; }
+.dashboard2-flow-real-stages { margin-top: 7px; }
+.dashboard2-flow-real-stages > span > span { min-height: 26px; }
+.dashboard2-flow-real-legend span { white-space: nowrap; }
+.dashboard2-real-chart-region { min-width: 0; }
+.dashboard2-coverage-note { margin: 5px 0 0; color: #70617e; font-size: 10px; line-height: 1.35; }
+.dashboard2-unit-vision-real { min-width: 0; }
+.dashboard2-unit-vision-real .dashboard2-vision-metric { grid-template-rows: 34px 17px 18px; }
+.dashboard2-unit-vision-real .dashboard2-vision-metric > strong { font-size: 32px; }
+.dashboard2-unit-vision-real .dashboard2-vision-legend { top: 62px; }
+.dashboard2-unit-vision-real .dashboard2-wide-chart { height: 124px !important; }
+.dashboard2-ageing-real { min-width: 0; }
 .dashboard2-flow-legend span::before { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: #8a36ec; content: ""; }
 .dashboard2-flow-legend span:nth-child(2)::before { background: #f5b32c; }
 .dashboard2-flow-legend span:nth-child(3)::before { background: #3694ef; }
@@ -180,6 +191,7 @@
 .dashboard2-pending-name { display: flex; align-items: center; gap: 7px; min-width: 185px; font-weight: 650; }
 .dashboard2-pending-name > .dashboard2-pending-icon { display: none; }
 .dashboard2-pending-name > span:last-child { display: grid; justify-items: start; gap: 2px; }
+.dashboard2-pending-name > span:last-child > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .dashboard2-pending-priority { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.2; }
 .dashboard2-pending-priority::before { content: '!'; display: inline-grid; place-items: center; width: 12px; height: 12px; border: 1px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; }
 .dashboard2-pending-priority--verde::before, .dashboard2-pending-priority--roxo::before { content: '✓'; }

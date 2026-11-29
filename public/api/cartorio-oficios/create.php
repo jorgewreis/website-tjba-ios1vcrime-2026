@@ -42,7 +42,13 @@ function assertCnjFormattedValue(array $input, string $key, string $fieldLabel):
 try {
     assertCnjFormattedValue($parsed, 'numero_processo', 'Número do processo');
 
-    $parsed['criado_por'] = isset($_SESSION['id_usuario']) ? trim((string) $_SESSION['id_usuario']) : '';
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$parsed['criado_por'] = $actorId;
 
     $service = new OficiosCartorioService($connection);
     $created = $service->createWithNumber($parsed);

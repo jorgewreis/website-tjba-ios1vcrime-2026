@@ -10,6 +10,7 @@ require_once __DIR__ . '/../repositories/ProcessosPartesRepository.php';
 require_once __DIR__ . '/../repositories/PartesRepository.php';
 require_once __DIR__ . '/../repositories/ClassesRepository.php';
 require_once __DIR__ . '/../repositories/SalarioMinimoRepository.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/CnjValidator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
@@ -32,6 +33,7 @@ final class GuiasService
     private PartesRepository $partesRepository;
     private ClassesRepository $classesRepository;
     private SalarioMinimoRepository $salarioMinimoRepository;
+    private TaskMovementEventRecorder $eventRecorder;
 
     private const REGRA_ALOCAR_GUIAS = 'ALLOCATE-GUIAS';
 
@@ -49,6 +51,7 @@ final class GuiasService
         $this->partesRepository = new PartesRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
         $this->salarioMinimoRepository = new SalarioMinimoRepository($connection);
+        $this->eventRecorder = new TaskMovementEventRecorder();
     }
 
     /**
@@ -182,7 +185,7 @@ final class GuiasService
         $key = strtolower(trim((string)($payload['idempotency_key'] ?? '')));
         // Attribution and idempotency scope must come from the validated session,
         // never from client-controlled form data.
-        $actor = trim((string) $authenticatedActorId);
+        $actor = trim((string) ($authenticatedActorId ?? ($_SESSION['id_usuario'] ?? '')));
         if ($actor !== '' && strlen($actor) > 30) throw new InvalidArgumentException('Usuário autenticado inválido.');
         if ($key !== '' && ($actor === '' || preg_match('/^[a-f0-9]{64}$/D', $key) !== 1)) throw new InvalidArgumentException('Chave de envio inválida.');
         $hash = $key !== '' ? GuiasIdempotencia::payloadHash($payload) : '';
@@ -371,14 +374,23 @@ final class GuiasService
 
         $this->repository->update($idGuia, ['status' => 'pendente']);
 
+        $responsibleId = trim((string) $usuarioIdRegra);
+        $this->recordTaskMovement('created', $idGuia, null, 'cadastro', null, 'pendente', trim((string) $actorId), $responsibleId !== '' ? $responsibleId : null, $processoId !== null ? (string) $processoId : null, 'create:' . $idGuia);
+        $initialStage = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 1);
+        if ($initialStage !== null) {
+            $this->recordTaskMovement('stage_started', $idGuia, (string) $initialStage['id'], (string) $initialStage['tipo'], null, (string) $initialStage['status'], trim((string) $actorId), $responsibleId !== '' ? $responsibleId : null, $processoId !== null ? (string) $processoId : null, 'stage-start:create:' . (string) $initialStage['id']);
+        }
+
         // Se o cadastro já veio com data_fato e dias_multa, concluir a subtarefa 1 e ativar a 2
         $this->sincronizarDetalhamentoAposUpdate($idGuia, $usuarioCadastroId);
 
         return $idGuia;
     }
 
-    public function update(string $id, array $payload): bool
+    public function update(string $id, array $payload, ?string $actorId = null): bool
     {
+        $actorId = trim((string) ($actorId ?? ($_SESSION['id_usuario'] ?? '')));
+        if ($actorId !== '') $payload['usuario_id'] = $actorId;
         return $this->executarTransacaoCadastroEdicao(fn(): bool => $this->updateTransacional($id, $payload));
     }
 
@@ -577,16 +589,42 @@ final class GuiasService
         // while leaving processo-partes relations untouched.
         $current = $this->repository->lockForUpdate($id);
         if ($current === null) return false;
+        $stageSnapshot = (array_key_exists('data_fato', $filtered) || array_key_exists('dias_multa', $filtered) || array_key_exists('status', $filtered))
+            ? $this->subtarefasRepository->findByGuiaId($id)
+            : [];
         $this->assertGuideIdentityUnchanged($payload, $current);
         if ($filtered === []) return false;
         if ($usuarioId !== '') {
             try {
-                $this->alocadosRepository->addAlocado($id, $usuarioId);
+                $alreadyAllocated = false;
+                foreach ($this->alocadosRepository->findByGuiaId($id) as $allocated) {
+                    if (trim((string) ($allocated['usuario_id'] ?? '')) === $usuarioId) {
+                        $alreadyAllocated = true;
+                        break;
+                    }
+                }
+                $allocationId = $this->alocadosRepository->addAlocado($id, $usuarioId);
+                if (!$alreadyAllocated) {
+                    $this->recordTaskMovement(
+                        'assigned', $id, null, 'alocacao', null, 'assigned',
+                        $usuarioId, $usuarioId, isset($current['processo_id']) ? (string) $current['processo_id'] : null,
+                        'assign:' . $allocationId
+                    );
+                }
             } catch (LimiteAlocadosException $e) {
                 // O limite de alocação é uma condição de negócio tolerada.
             }
         }
         $this->repository->update($id, $filtered);
+        if (array_key_exists('status', $filtered)) {
+            $before = trim((string) ($current['status'] ?? ''));
+            $after = trim((string) $filtered['status']);
+            if ($before !== $after) {
+                if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para alterar o status da guia.');
+                $eventType = mb_strtolower($after, 'UTF-8') === 'cancelada' ? 'cancelled' : 'status_changed';
+                $this->recordTaskMovement($eventType, $id, null, 'cadastro', $before, $after, $usuarioId, $this->responsibleForGuide($id), isset($current['processo_id']) ? (string) $current['processo_id'] : null, 'update-status:' . (string) ($current['updated_at'] ?? $id));
+            }
+        }
         if (array_key_exists('data_fato', $filtered) || array_key_exists('dias_multa', $filtered)) {
             $guia = $this->repository->findById($id);
             if ($guia !== null && isset($guia['data_fato']) && $guia['data_fato'] !== null && $guia['data_fato'] !== ''
@@ -597,6 +635,18 @@ final class GuiasService
             }
             $this->repository->update($id, ['valor_multa' => $valorMulta]);
             $this->sincronizarDetalhamentoAposUpdate($id, $usuarioId);
+        }
+        if ($stageSnapshot !== []) {
+            $previousById = [];
+            foreach ($stageSnapshot as $stageRow) $previousById[(string) ($stageRow['id'] ?? '')] = $stageRow;
+            foreach ($this->subtarefasRepository->findByGuiaId($id) as $stageRow) {
+                $stageId = (string) ($stageRow['id'] ?? '');
+                $previous = $previousById[$stageId] ?? null;
+                $previousStatus = trim((string) ($previous['status'] ?? ''));
+                $currentStatus = trim((string) ($stageRow['status'] ?? ''));
+                if ($stageId === '' || $currentStatus !== 'em_andamento' || $previousStatus === 'em_andamento') continue;
+                $this->recordTaskMovement('stage_started', $id, $stageId, (string) ($stageRow['tipo'] ?? ''), $previous !== null ? $previousStatus : null, $currentStatus, $usuarioId, $this->responsibleForGuide($id), isset($current['processo_id']) ? (string) $current['processo_id'] : null, 'stage-start:update:' . $stageId . ':' . (string) ($previous['updated_at'] ?? $previous['created_at'] ?? 'new'));
+            }
         }
         return true;
     }
@@ -692,12 +742,28 @@ final class GuiasService
         $this->repository->update($idGuia, $updatePayload);
     }
 
-    public function cancel(string $id): bool
+    public function cancel(string $id, ?string $actorId = null): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
-        return $this->repository->update($id, ['status' => 'cancelada']);
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar a guia.');
+        if ($this->connection->inTransaction()) throw new RuntimeException('Cancelamento requer transação própria.');
+        $this->connection->beginTransaction();
+        try {
+            $row = $this->repository->lockForUpdate($id);
+            if ($row === null) throw new InvalidArgumentException('Guia não encontrada.');
+            $before = (string) ($row['status'] ?? '');
+            if ($before === 'cancelada') { $this->connection->commit(); return true; }
+            if (!$this->repository->update($id, ['status' => 'cancelada'])) throw new RuntimeException('Não foi possível cancelar a guia.');
+            $this->recordTaskMovement('cancelled', $id, null, 'cadastro', $before, 'cancelada', $actorId, $this->responsibleForGuide($id), isset($row['processo_id']) ? (string) $row['processo_id'] : null, 'cancel:' . (string) ($row['updated_at'] ?? $id));
+            $this->connection->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $exception;
+        }
     }
 
     public function delete(string $id): array
@@ -858,33 +924,46 @@ final class GuiasService
             }
 
             $usuarioId = trim((string) ($usuarioIdDashboard ?? $_SESSION['id_usuario'] ?? ''));
+            if ($usuarioId === '') throw new RuntimeException('Usuário autenticado obrigatório para registrar a movimentação da guia.');
             if ($isExpedicaoGuia && $usuarioId === '') {
                 throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
             }
             $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
+            $this->recordTaskMovement(
+                'stage_completed', $guiaId, $subtarefaId, $tipoSubtarefa,
+                $status, 'concluida', $usuarioId,
+                $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null,
+                'stage:' . (string) ($atual['updated_at'] ?? $subtarefaId)
+            );
+            $beforeStages = [];
+            foreach ($etapas as $stageRow) $beforeStages[(string) ($stageRow['id'] ?? '')] = $stageRow;
+            foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stageRow) {
+                $stageId = (string) ($stageRow['id'] ?? '');
+                if ($stageId === '') continue;
+                $previous = $beforeStages[$stageId] ?? null;
+                $previousStatus = trim((string) ($previous['status'] ?? ''));
+                $currentStatus = trim((string) ($stageRow['status'] ?? ''));
+                if ($currentStatus !== 'em_andamento' || $previousStatus === 'em_andamento') continue;
+                $this->recordTaskMovement(
+                    'stage_started', $guiaId, $stageId, (string) ($stageRow['tipo'] ?? ''),
+                    $previous !== null ? $previousStatus : null, $currentStatus, $usuarioId,
+                    $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null,
+                    'stage-start:' . $stageId . ':' . (string) ($previous['updated_at'] ?? $previous['created_at'] ?? 'new')
+                );
+            }
+            $guiaApos = $this->repository->findById($guiaId);
+            $statusGuiaAnterior = trim((string) ($guia['status'] ?? ''));
+            $statusGuiaNovo = trim((string) ($guiaApos['status'] ?? $statusGuiaAnterior));
+            if ($statusGuiaAnterior !== $statusGuiaNovo) {
+                $this->recordTaskMovement(
+                    'status_changed', $guiaId, null, 'cadastro', $statusGuiaAnterior, $statusGuiaNovo,
+                    $usuarioId, $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null,
+                    'parent-status:' . (string) ($guia['updated_at'] ?? $guiaId)
+                );
+            }
             if ($isExpedicaoGuia) {
-                $ocorridoEmUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
-                if (!is_string($ocorridoEmUtc) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $ocorridoEmUtc)) {
-                    throw new RuntimeException('Não foi possível determinar o início da cobertura de expedições.');
-                }
-                $coverage = $this->connection->prepare(
-                    'INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) '
-                    . 'VALUES (:metric_key, :coverage_started_at_utc)'
-                );
-                $coverage->execute([
-                    ':metric_key' => 'guias_expedidas',
-                    ':coverage_started_at_utc' => $ocorridoEmUtc,
-                ]);
-                $historico = $this->connection->prepare(
-                    'INSERT INTO guias_expedicao_historico (guia_id, subtarefa_id, usuario_id, ocorrido_em_utc) '
-                    . 'VALUES (:guia_id, :subtarefa_id, :usuario_id, :ocorrido_em_utc)'
-                );
-                $historico->execute([
-                    ':guia_id' => $guiaId,
-                    ':subtarefa_id' => $subtarefaId,
-                    ':usuario_id' => $usuarioId,
-                    ':ocorrido_em_utc' => $ocorridoEmUtc,
-                ]);
+                // The generic stage_completed event above is the sole source for
+                // guide expedition history and keeps actor, assignee and process linked.
             }
             if ($usuarioId !== '') {
                 require_once __DIR__ . '/DashboardResumoService.php';
@@ -1057,7 +1136,7 @@ final class GuiasService
         return $resultado;
     }
 
-    public function cancelarSubtarefa(string $subtarefaId): void
+    public function cancelarSubtarefa(string $subtarefaId, ?string $actorId = null): void
     {
         if ($this->connection->inTransaction()) {
             throw new RuntimeException('O cancelamento da guia deve controlar sua própria transação.');
@@ -1067,6 +1146,8 @@ final class GuiasService
             throw new InvalidArgumentException('Subtarefa não encontrada.');
         }
         $guiaId = trim((string) ($inicial['guia_id'] ?? ''));
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar a etapa da guia.');
         if ($guiaId === '') {
             throw new InvalidArgumentException('Guia da subtarefa não identificada.');
         }
@@ -1093,7 +1174,14 @@ final class GuiasService
                 throw new InvalidArgumentException('Esta subtarefa não pode ser cancelada.');
             }
 
+            $stageSnapshot = $this->subtarefasRepository->findByGuiaId($guiaId);
             $this->subtarefasRepository->atualizarStatus($subtarefaId, GuiasSubtarefasRepository::STATUS_CANCELADA);
+            $this->recordTaskMovement(
+                'cancelled', $guiaId, $subtarefaId, (string) ($subtarefa['tipo'] ?? ''),
+                $status, 'cancelada', $actorId, $this->responsibleForGuide($guiaId),
+                isset($guia['processo_id']) ? (string) $guia['processo_id'] : null,
+                'cancel-stage:' . (string) ($subtarefa['updated_at'] ?? $subtarefaId)
+            );
             $ordem2 = $this->subtarefasRepository->findByGuiaIdEOrdem($guiaId, 2);
             if ($ordem2 !== null) {
                 $this->subtarefasRepository->atualizarStatus((string) $ordem2['id'], GuiasSubtarefasRepository::STATUS_PULADA);
@@ -1103,6 +1191,20 @@ final class GuiasService
                 $this->subtarefasRepository->atualizarStatus((string) $ordem3['id'], 'em_andamento');
             }
             $this->repository->update($guiaId, ['status' => 'em_andamento']);
+            $statusGuiaAnterior = trim((string) ($guia['status'] ?? ''));
+            if ($statusGuiaAnterior !== 'em_andamento') {
+                $this->recordTaskMovement('status_changed', $guiaId, null, 'cadastro', $statusGuiaAnterior, 'em_andamento', $actorId, $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null, 'parent-status:' . (string) ($guia['updated_at'] ?? $guiaId));
+            }
+            $previousById = [];
+            foreach ($stageSnapshot as $stageRow) $previousById[(string) ($stageRow['id'] ?? '')] = $stageRow;
+            foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stageRow) {
+                $stageId = (string) ($stageRow['id'] ?? '');
+                $previous = $previousById[$stageId] ?? null;
+                $previousStatus = trim((string) ($previous['status'] ?? ''));
+                $currentStatus = trim((string) ($stageRow['status'] ?? ''));
+                if ($stageId === '' || $currentStatus !== 'em_andamento' || $previousStatus === 'em_andamento') continue;
+                $this->recordTaskMovement('stage_started', $guiaId, $stageId, (string) ($stageRow['tipo'] ?? ''), $previous !== null ? $previousStatus : null, $currentStatus, $actorId, $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null, 'stage-start:cancel:' . $stageId . ':' . (string) ($previous['updated_at'] ?? $previous['created_at'] ?? 'new'));
+            }
             $this->connection->commit();
         } catch (Throwable $e) {
             if ($this->connection->inTransaction()) {
@@ -1171,6 +1273,21 @@ final class GuiasService
                     // Atingir o limite é permitido; persistência inválida deve reverter.
                 }
             }
+            $previousById = [];
+            foreach ($existentes as $stageRow) $previousById[(string) ($stageRow['id'] ?? '')] = $stageRow;
+            foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stageRow) {
+                $stageId = (string) ($stageRow['id'] ?? '');
+                $previous = $previousById[$stageId] ?? null;
+                $previousStatus = trim((string) ($previous['status'] ?? ''));
+                $currentStatus = trim((string) ($stageRow['status'] ?? ''));
+                if ($stageId === '' || $currentStatus !== 'em_andamento' || $previousStatus === 'em_andamento') continue;
+                $this->recordTaskMovement(
+                    'stage_started', $guiaId, $stageId, (string) ($stageRow['tipo'] ?? ''),
+                    $previous !== null ? $previousStatus : null, $currentStatus, trim((string) ($usuarioId ?? '')),
+                    $this->responsibleForGuide($guiaId), isset($guia['processo_id']) ? (string) $guia['processo_id'] : null,
+                    'stage-start:init:' . $stageId . ':' . (string) ($previous['updated_at'] ?? $previous['created_at'] ?? 'new')
+                );
+            }
             $this->connection->commit();
         } catch (Throwable $e) {
             if ($this->connection->inTransaction()) {
@@ -1199,7 +1316,23 @@ final class GuiasService
         if ($alocadoId === '' || $requestUserId === '') {
             return false;
         }
-        return $this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao);
+        return $this->executarTransacaoCadastroEdicao(function () use ($alocadoId, $requestUserId, $isGestao): bool {
+            $read = $this->connection->prepare(
+                'SELECT a.guia_id,a.usuario_id,g.processo_id FROM guias_alocados a '
+                . 'JOIN guias g ON g.id=a.guia_id WHERE a.id=:id LIMIT 1 FOR UPDATE'
+            );
+            $read->execute([':id' => $alocadoId]);
+            $row = $read->fetch(PDO::FETCH_ASSOC);
+            if (!$row) return false;
+            if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) return false;
+            $this->recordTaskMovement(
+                'assigned', (string) $row['guia_id'], null, 'alocacao', 'assigned', 'unassigned',
+                $requestUserId, (string) ($row['usuario_id'] ?? '') ?: null,
+                isset($row['processo_id']) ? (string) $row['processo_id'] : null,
+                'unassign:' . $alocadoId
+            );
+            return true;
+        });
     }
 
     public function alocarUsuarioDirecionado(string $guiaId, string $targetUsuarioId, string $actorId): void
@@ -1215,15 +1348,31 @@ final class GuiasService
             if (in_array($st, ['cancelada', 'concluída'], true)) {
                 throw new InvalidArgumentException('Não é possível alterar alocações neste status.');
             }
+            $targetUsuarioId = trim($targetUsuarioId);
+            $alreadyAssigned = false;
+            foreach ($this->alocadosRepository->findByGuiaId($guiaId) as $allocated) {
+                if (trim((string) ($allocated['usuario_id'] ?? '')) === $targetUsuarioId) {
+                    $alreadyAssigned = true;
+                    break;
+                }
+            }
+            $newAllocationId = null;
             AlocacaoTarefasPerfisHelper::registrarAlocacaoDirecionadaNaEdicao(
                 $this->connection,
                 $actorId,
                 $targetUsuarioId,
-                function (string $uid) use ($guiaId): void {
-                    $this->alocadosRepository->addAlocado($guiaId, $uid, GuiasAlocadosRepository::TIPO_SPECIFIC);
+                function (string $uid) use ($guiaId, &$newAllocationId): void {
+                    $newAllocationId = $this->alocadosRepository->addAlocado($guiaId, $uid, GuiasAlocadosRepository::TIPO_SPECIFIC);
                 },
                 true
             );
+            if (!$alreadyAssigned && is_string($newAllocationId) && $newAllocationId !== '') {
+                $this->recordTaskMovement(
+                    'assigned', $guiaId, null, 'alocacao', null, 'assigned',
+                    $actorId, $targetUsuarioId, isset($row['processo_id']) ? (string) $row['processo_id'] : null,
+                    'assign:' . $newAllocationId
+                );
+            }
             return true;
         });
     }
@@ -1270,4 +1419,26 @@ final class GuiasService
         $y = (int) substr($ymd, 0, 4);
         return $y >= 1900 && $y <= 2100;
     }
+
+    private function responsibleForGuide(string $guiaId): ?string
+    {
+        $rule = $this->alocacoesRegrasRepository->findByRegra(self::REGRA_ALOCAR_GUIAS);
+        $userId = trim((string) ($rule['usuario_id'] ?? ''));
+        return $userId !== '' ? $userId : null;
+    }
+
+    private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null): void
+    {
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para registrar a movimentação da guia.');
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $occurredAt = $now->format('Y-m-d\TH:i:s.u\Z');
+        $this->eventRecorder->record($this->connection, [
+            'entity_type' => 'guia', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => $actorId, 'responsible_user_id' => $responsibleId, 'process_id' => $processId,
+            'occurred_at_utc' => $occurredAt,
+            'idempotency_key' => hash('sha256', implode('|', ['guia', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $operationToken ?? $occurredAt])),
+        ]);
+    }
+
 }

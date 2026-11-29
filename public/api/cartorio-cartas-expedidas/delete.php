@@ -49,7 +49,7 @@ if ($id === '') {
 
 try {
     $service = new CartasExpedidasService($connection);
-    $resultado = $service->delete($id);
+    $resultado = $service->delete($id, trim((string) $userId));
     echo json_encode(is_array($resultado) ? $resultado : ['deleted' => (bool) $resultado], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

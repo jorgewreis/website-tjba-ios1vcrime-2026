@@ -5,6 +5,7 @@ require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
 require_once __DIR__ . '/../helpers/CartasExpedidasEnvioRegra.php';
 require_once __DIR__ . '/Dashboard2GuiasPendencias.php';
 require_once __DIR__ . '/DashboardAgendaDetalhes.php';
+require_once __DIR__ . '/Dashboard2OperationalMetricsService.php';
 
 /** Consultas agregadas usadas pelo dashboard interno. Filas contam somente subtarefas executáveis. */
 final class DashboardResumoService
@@ -121,10 +122,14 @@ final class DashboardResumoService
                 try {
                     if (!$this->tableExists($meta['table']) || !$this->tableExists($meta['parent'])) { $hasQueueErrors=true; $queues[]=['key'=>$key,'label'=>$meta['label'],'count'=>null,'route'=>$meta['route'],'error'=>true]; continue; }
                     $types=array_keys($meta['types']);$marks=implode(',',array_fill(0,count($types),'?'));
-                    $guiasAguardandoExpedicao = null;
+                    $guideStateCounts = null;
                     if ($key === 'guias') {
-                        $stmtExpedicao = $this->pdo->query("SELECT COUNT(*) FROM `guias` WHERE LOWER(COALESCE(status,'')) IN ('pendente','a fazer','em_andamento','em andamento')");
-                        $guiasAguardandoExpedicao = (int) $stmtExpedicao->fetchColumn();
+                        // Guide milestones come from the validated step state, not the
+                        // parent status: an open guide can already be dispatched.
+                        $guideStateCounts = $this->strictGuidePendingCounts();
+                        if (!is_int($guideStateCounts['expedicao'] ?? null) || !is_int($guideStateCounts['envio'] ?? null)) {
+                            throw new RuntimeException('Estado operacional das guias indisponível.');
+                        }
                         // Validate every unresolved step, including future pending steps hidden behind the current one.
                         $validation = $this->pdo->query("SELECT s.guia_id,s.tipo,s.ordem,s.status FROM `guias_subtarefas` s JOIN `guias` p ON p.id=s.guia_id WHERE LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada') AND (s.status IN ('pendente','em_andamento') OR COALESCE(s.status,'') NOT IN ('pendente','em_andamento','concluida','cancelada','pulada'))");
                         $seenOrders = [];
@@ -184,7 +189,7 @@ final class DashboardResumoService
                     }
                     foreach($rows as $row){
                         $count=(int)$row['total'];$moduleCount+=$count;$date=$row['oldest']??null;
-                        if($key==='guias'&&$row['tipo']==='expedicao_guia'&&!$this->strictDashboard2Metrics)$count=$guiasAguardandoExpedicao;
+                        if($key==='guias'&&$row['tipo']==='expedicao_guia')$count=$guideStateCounts['expedicao'];
                         $isSending=$key==='cartas_expedidas'&&$row['tipo']==='aguardando_envio';
                         $isReturning=$key==='cartas_recebidas'&&$row['tipo']==='devolucao';
                         if($count>0&&$date&&($isSending||$isReturning)){
@@ -199,7 +204,7 @@ final class DashboardResumoService
                         $queues[]=['key'=>$key,'type'=>$row['tipo'],'label'=>$meta['types'][$row['tipo']]??$key,'count'=>$count,'route'=>$meta['route']];
                     }
                     if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='expedicao_guia')){
-                        $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$this->strictDashboard2Metrics?0:$guiasAguardandoExpedicao,'route'=>$meta['route']];
+                        $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$guideStateCounts['expedicao'],'route'=>$meta['route']];
                     }
                     $total += $moduleCount;
                     try { $monthStmt=$this->pdo->query("SELECT DATE_FORMAT(p.created_at,'%m/%Y') mes,COUNT(*) total FROM `{$meta['parent']}` p WHERE p.created_at >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 5 MONTH) GROUP BY DATE_FORMAT(p.created_at,'%m/%Y') ORDER BY MIN(p.created_at)"); foreach($monthStmt->fetchAll(PDO::FETCH_ASSOC) as $monthRow){$idx=array_search((string)$monthRow['mes'],$registrationLabels,true);if($idx!==false)$registrations[$idx]+=(int)$monthRow['total'];} } catch (Throwable $ignored) {}
@@ -389,6 +394,11 @@ final class DashboardResumoService
         $alerts=$this->letterAlerts($oldest,$oldestLabel,$cartasEmDevolucao,$oldestReturns,$deadlinesSoon,$nearestDeadline,$mostOverdueExpedidaDays);
         $result = ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>$officeSeries],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
         if ($this->strictDashboard2Metrics) {
+            $operationalMetrics = new Dashboard2OperationalMetricsService($this->pdo);
+            $result['geral']['fluxo_operacional'] = $operationalMetrics->guideFlow($includeCartorio);
+            $result['geral']['evolucao_fila'] = $operationalMetrics->queueEvolution($periodDays);
+            $result['geral']['visao_vara'] = $operationalMetrics->unitActivities($periodDays);
+            $result['geral']['envelhecimento_pendencias'] = $operationalMetrics->pendingAging($includeCartorio, $pendingCartorioItems);
             $result['agenda'] = $this->strictAgendaWeek(in_array('AUDIENCIAS', $activeAreas, true));
             $result['agenda']['prontidao'] = $this->strictHearingReadiness(in_array('AUDIENCIAS', $activeAreas, true) && $this->agendaDetailsAuthorized);
             $result['usuario']['dashboard2'] = $this->strictPersonalMetrics($userId, $periodDays);
@@ -475,8 +485,8 @@ final class DashboardResumoService
     }
 
     /**
-     * Event history starts at the migration timestamp. Earlier days are null,
-     * because the former workflow did not retain dispatch events.
+     * Guides are counted from the central task movement log. Earlier days and
+     * the partial coverage-start day remain null; no timestamp is backfilled.
      *
      * @return array{labels:list<string>, values:list<?int>, total:?int, coverage_started_at:?string, complete:bool}
      */
@@ -499,12 +509,24 @@ final class DashboardResumoService
             && $databaseNow->setTimezone($timezone)->format('Y-m-d') === $phpNow->setTimezone($timezone)->format('Y-m-d');
     }
 
-    /** Séries prospectivas; somente tabelas desta lista podem integrar a consulta SQL. */
+    /** Séries prospectivas; fontes fechadas para o SQL e sem backfill de datas mutáveis. */
     private function strictRecordedEventSeries(string $metric, int $periodDays, ?string $userId): array
     {
-        $tables = ['guias_expedidas' => 'guias_expedicao_historico', 'consultas_realizadas' => 'dashboard2_consultas_eventos'];
-        if (!isset($tables[$metric])) throw new InvalidArgumentException('Métrica desconhecida.');
-        $table = $tables[$metric];
+        $sources = [
+            'guias_expedidas' => [
+                'table' => 'tarefa_movimentacoes', 'coverage' => 'tarefa_movimentacoes',
+                'conditions' => ['entidade_tipo = :entity_type', 'evento = :event_type', 'etapa = :stage'],
+                'bindings' => [':entity_type' => 'guia', ':event_type' => 'stage_completed', ':stage' => 'expedicao_guia'],
+                'description' => 'histórico de expedição de guias',
+            ],
+            'consultas_realizadas' => [
+                'table' => 'dashboard2_consultas_eventos', 'coverage' => 'consultas_realizadas',
+                'conditions' => [], 'bindings' => [], 'description' => 'histórico de consultas',
+            ],
+        ];
+        if (!isset($sources[$metric])) throw new InvalidArgumentException('Métrica desconhecida.');
+        $source = $sources[$metric];
+        $table = $source['table'];
         $timezone = new DateTimeZone('America/Bahia');
         $today = new DateTimeImmutable('today', $timezone);
         $dates = [];
@@ -529,7 +551,7 @@ final class DashboardResumoService
             $coverageQuery = $this->pdo->prepare(
                 'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
             );
-            $coverageQuery->execute([':metric' => $metric]);
+            $coverageQuery->execute([':metric' => $source['coverage']]);
             $coverageUtcRaw = $coverageQuery->fetchColumn();
             if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') return $unavailable;
 
@@ -546,10 +568,11 @@ final class DashboardResumoService
             $fromUtc = $coverageUtc > $fromLocal ? $coverageUtc : $fromLocal;
             $offset = $coverageLocal->format('P');
             $actorFilter = $userId === null ? '' : ' AND usuario_id = :user_id';
+            $sourceFilter = $source['conditions'] === [] ? '' : ' AND ' . implode(' AND ', $source['conditions']);
             $statement = $this->pdo->prepare(
                 "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total, MAX(ocorrido_em_utc) ultimo "
                 . "FROM `{$table}` WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc "
-                . $actorFilter . ' '
+                . $actorFilter . $sourceFilter . ' '
                 . "GROUP BY DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset_group))"
             );
             $bindings = [
@@ -558,6 +581,7 @@ final class DashboardResumoService
                 ':until_utc' => $untilLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
                 ':offset_group' => $offset,
             ];
+            foreach ($source['bindings'] as $key => $value) $bindings[$key] = $value;
             if ($userId !== null) $bindings[':user_id'] = $userId;
             $statement->execute($bindings);
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -570,7 +594,8 @@ final class DashboardResumoService
             $values = [];
             foreach ($dates as $date) {
                 $dayStart = new DateTimeImmutable($date . ' 00:00:00', $timezone);
-                $values[] = $dayStart->modify('+1 day') <= $coverageLocal ? null : 0;
+                // Não apresente um dia iniciado no meio da cobertura como completo.
+                $values[] = $coverageLocal > $dayStart ? null : 0;
             }
             $seen = [];
             foreach ($rows as $row) {
@@ -581,7 +606,7 @@ final class DashboardResumoService
                 if ($index === false || isset($seen[$day])
                     || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0
                     || $latestEvent === null || $latestEvent > $afterQuery) {
-                    throw new RuntimeException('Histórico de expedição de guias inválido.');
+                    throw new RuntimeException('Série de eventos operacionais inválida.');
                 }
                 $seen[$day] = true;
                 $values[$index] = (int) $count;
@@ -598,7 +623,7 @@ final class DashboardResumoService
                 'complete' => $complete,
             ];
         } catch (Throwable $e) {
-            error_log($metric === 'consultas_realizadas' ? 'dashboard resumo [histórico de consultas]: falha interna.' : 'dashboard resumo [histórico de expedição de guias]: falha interna.');
+            error_log('dashboard resumo [' . $source['description'] . ']: falha interna.');
             return $unavailable;
         }
     }

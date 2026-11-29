@@ -14,6 +14,12 @@ require_once $basePath . '/app/helpers/BootstrapHelper.php';
 require_once $basePath . '/app/services/EditaisService.php';
 
 $connection = Conection::getInstance()->getConnection();
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $payload = file_get_contents('php://input') ?: '';
 $parsed = json_decode($payload, true);
@@ -30,7 +36,7 @@ if ($id === '') {
 
 try {
     $service = new EditaisService($connection);
-    $service->update($id, $parsed);
+    $service->update($id, $parsed, $actorId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

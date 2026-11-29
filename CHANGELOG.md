@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0106
+
+**Data:** 2026-11-29 17:40:40 | **Commit:** `0e7d556e` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar métricas operacionais e trilha de tarefas
+
 ## V. 1.88.0105
 
 **Data:** 2026-11-29 15:21:39 | **Commit:** `13ab7ca8` | **Tipo:** `patch`
@@ -8170,6 +8176,7 @@
 
 
 \n
+
 
 
 

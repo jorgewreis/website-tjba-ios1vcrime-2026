@@ -17,6 +17,12 @@ require_once $basePath . '/app/services/EditaisService.php';
 require_once $basePath . '/app/services/DashboardResumoService.php';
 
 $connection = Conection::getInstance()->getConnection();
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $rawPayload = file_get_contents('php://input') ?: '';
 $parsed = json_decode($rawPayload, true);
@@ -40,7 +46,7 @@ try {
     $connection->beginTransaction();
     $before = DashboardResumoService::statusAnterior($connection, 'editais_subtarefas', $subtarefaId);
     $service = new EditaisService($connection);
-    $resultado = $service->concluirSubtarefa($subtarefaId, $dadosEspecificos);
+    $resultado = $service->concluirSubtarefa($subtarefaId, $dadosEspecificos, $actorId);
     if (($resultado['replayed'] ?? false) !== true) {
         DashboardResumoService::registrarConclusao($connection, $before, 'editais', 'CARTORIO', trim((string)($_SESSION['id_usuario'] ?? '')));
     }

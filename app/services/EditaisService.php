@@ -10,6 +10,7 @@ require_once __DIR__ . '/../repositories/FeriadosRepository.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
 require_once __DIR__ . '/../helpers/CartorioTarefaStatusPrincipalHelper.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class EditaisService
 {
@@ -20,6 +21,7 @@ final class EditaisService
     private ProcessosRepository $processosRepository;
     private ClassesRepository $classesRepository;
     private FeriadosRepository $feriadosRepository;
+    private TaskMovementEventRecorder $movementEvents;
 
 
     public function __construct(PDO $connection)
@@ -31,6 +33,7 @@ final class EditaisService
         $this->processosRepository = new ProcessosRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
         $this->feriadosRepository = new FeriadosRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     public function listEditais(array $filters, int $limit, int $offset): array
@@ -72,8 +75,10 @@ final class EditaisService
         return $this->repository->findById($id);
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
+        $actorId = trim((string) ($actorId ?? $payload['usuario_cadastro_id'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar o edital.');
         $numeroProcesso = trim((string) ($payload['processo'] ?? $payload['numero_processo'] ?? ''));
         if ($numeroProcesso === '') {
             throw new InvalidArgumentException('O número do processo é obrigatório.');
@@ -139,7 +144,7 @@ final class EditaisService
                 }
                 // A repetição pode chegar depois de uma confirmação de commit cuja
                 // resposta HTTP se perdeu. Reconciliar as etapas sob o mesmo ID.
-                $this->criarPrimeiraSubtarefa($idEdital);
+                $this->criarPrimeiraSubtarefa($idEdital, $actorId);
             } else {
                 if (strlen($digits) === 20) {
                     $classeCodigo = trim((string) ($payload['classe_codigo'] ?? ''));
@@ -176,8 +181,9 @@ final class EditaisService
                 $this->repository->insert($row);
                 // The main record, both workflow stages and the derived status are
                 // committed together. The endpoint's later retry remains harmless.
-                $this->criarPrimeiraSubtarefa($idEdital);
+                $this->criarPrimeiraSubtarefa($idEdital, $actorId);
                 $this->subtarefasRepository->registrarEntradaPublicacao($idEdital);
+                $this->recordTaskMovement($idEdital, null, 'created', 'cadastro', null, 'pendente', $actorId, $this->responsibleUserId($idEdital), $processoId !== null ? (string) $processoId : null);
             }
 
             if ($ownsTransaction) {
@@ -213,7 +219,7 @@ final class EditaisService
                         && (string) ($committedProcess['classe_id'] ?? '') === (string) ($committedClass['id'] ?? '');
                 }
                 if ($sameRequest) {
-                    $this->criarPrimeiraSubtarefa($idEdital);
+                    $this->criarPrimeiraSubtarefa($idEdital, $actorId);
                     return $idEdital;
                 }
             }
@@ -231,13 +237,15 @@ final class EditaisService
             && (int) ($errorInfo[1] ?? 0) === 1062;
     }
 
-    public function criarPrimeiraSubtarefa(string $editalId): void
+    public function criarPrimeiraSubtarefa(string $editalId, ?string $actorId = null): void
     {
         $editalId = trim($editalId);
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
         if ($editalId === '') {
             throw new InvalidArgumentException('Identificador do edital é obrigatório.');
         }
-        $this->reconciliarComEditalBloqueado($editalId, function () use ($editalId): void {
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para criar a etapa do edital.');
+        $this->reconciliarComEditalBloqueado($editalId, function () use ($editalId, $actorId): void {
             $editalAnterior = $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
                 ? $this->repository->findByIdForUpdate($editalId) : $this->repository->findById($editalId);
             if ($editalAnterior === null) {
@@ -245,6 +253,7 @@ final class EditaisService
             }
 
             $repo = $this->subtarefasRepository;
+            $publicationStageId = null;
             $existentes = $repo->findByEditalId($editalId);
             $ordensExistentes = [];
             foreach ($existentes as $subtarefa) {
@@ -258,7 +267,7 @@ final class EditaisService
             }
 
             if (!isset($ordensExistentes[$repo::ORDEM_PUBLICACAO])) {
-                $repo->create($editalId, $repo::TIPO_PUBLICACAO, $repo::ORDEM_PUBLICACAO, 'em_andamento', null);
+                $publicationStageId = $repo->create($editalId, $repo::TIPO_PUBLICACAO, $repo::ORDEM_PUBLICACAO, 'em_andamento', null);
             }
             if (!isset($ordensExistentes[$repo::ORDEM_DECURSO])) {
                 $repo->create($editalId, $repo::TIPO_DECURSO, $repo::ORDEM_DECURSO, 'pendente', null);
@@ -271,15 +280,33 @@ final class EditaisService
                 $status = 'concluída';
             }
             $this->repository->update($editalId, ['status' => $status]);
+            $processId = isset($editalAnterior['processo_id']) ? (string) $editalAnterior['processo_id'] : null;
+            $responsibleId = $this->responsibleUserId($editalId);
+            if ($publicationStageId !== null) {
+                $this->recordTaskMovement($editalId, $publicationStageId, 'stage_started', $repo::TIPO_PUBLICACAO, null, 'em_andamento', $actorId, $responsibleId, $processId);
+            }
+            if (strcasecmp((string) ($editalAnterior['status'] ?? ''), (string) $status) !== 0) {
+                $this->recordTaskMovement($editalId, null, 'status_changed', 'cadastro', (string) ($editalAnterior['status'] ?? ''), (string) $status, $actorId, $responsibleId, $processId);
+            }
             $anteriorFechado = in_array(mb_strtolower(trim((string) ($editalAnterior['status'] ?? '')), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
             $novoFechado = in_array(mb_strtolower(trim((string) $status), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
             if ($anteriorFechado && !$novoFechado) $repo->registrarEntradaPublicacao($editalId);
-            $this->tentarFinalizacaoAutomaticaPorDecurso($editalId);
+            if ($this->tentarFinalizacaoAutomaticaPorDecurso($editalId)) {
+                $editalAtualizado = $this->repository->findById($editalId);
+                $decursoStage = null;
+                foreach ($repo->findByEditalId($editalId) as $stage) {
+                    if ((string) ($stage['tipo'] ?? '') === $repo::TIPO_DECURSO) { $decursoStage = $stage; break; }
+                }
+                if (is_array($decursoStage)) $this->recordTaskMovement($editalId, (string) ($decursoStage['id'] ?? ''), 'stage_completed', $repo::TIPO_DECURSO, (string) ($decursoStage['status'] ?? ''), 'concluida', $actorId, $responsibleId, isset($editalAtualizado['processo_id']) ? (string) $editalAtualizado['processo_id'] : $processId);
+                $this->recordTaskMovement($editalId, null, 'status_changed', 'cadastro', (string) $status, 'concluida', $actorId, $responsibleId, isset($editalAtualizado['processo_id']) ? (string) $editalAtualizado['processo_id'] : $processId);
+            }
         });
     }
 
-    public function concluirSubtarefa(string $subtarefaId, ?string $dadosJson = null): array
+    public function concluirSubtarefa(string $subtarefaId, ?string $dadosJson = null, ?string $actorId = null): array
     {
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para concluir o edital.');
         require_once __DIR__ . '/../helpers/CartorioSubtarefaUsuarioSessao.php';
         $dadosJson = CartorioSubtarefaUsuarioSessao::mergeDadosEspecificosComSessao($this->connection, $dadosJson);
 
@@ -290,18 +317,18 @@ final class EditaisService
 
         $editalId = trim((string) ($subtarefa['edital_id'] ?? ''));
         if ($editalId === '') throw new InvalidArgumentException('Edital da subtarefa não identificado.');
-        $result = $this->reconciliarComEditalBloqueado($editalId, function () use ($subtarefaId, $dadosJson, $editalId): array {
+        $result = $this->reconciliarComEditalBloqueado($editalId, function () use ($subtarefaId, $dadosJson, $editalId, $actorId): array {
             $current = $this->subtarefasRepository->findById($subtarefaId, true);
             if ($current === null || (string) $current['edital_id'] !== $editalId) {
                 throw new InvalidArgumentException('Subtarefa não encontrada no edital.');
             }
-            return $this->concluirSubtarefaSobLock($current, $subtarefaId, $dadosJson, $editalId);
+            return $this->concluirSubtarefaSobLock($current, $subtarefaId, $dadosJson, $editalId, $actorId);
         });
         if (!is_array($result)) throw new InvalidArgumentException('Edital da subtarefa não encontrado.');
         return $result;
     }
 
-    private function concluirSubtarefaSobLock(array $subtarefa, string $subtarefaId, ?string $dadosJson, string $editalId): array
+    private function concluirSubtarefaSobLock(array $subtarefa, string $subtarefaId, ?string $dadosJson, string $editalId, string $actorId): array
     {
         $ordem = (int) ($subtarefa['ordem'] ?? 0);
         $tipoSub = trim((string) ($subtarefa['tipo'] ?? ''));
@@ -375,6 +402,8 @@ final class EditaisService
         }
 
         $this->subtarefasRepository->atualizarStatus($subtarefaId, 'concluida');
+        $editalParaEvento = $this->repository->findById($editalId) ?? [];
+        $this->recordTaskMovement($editalId, $subtarefaId, 'stage_completed', $tipoSub !== '' ? $tipoSub : 'etapa', (string) ($subtarefa['status'] ?? ''), 'concluida', $actorId, $this->responsibleUserId($editalId), isset($editalParaEvento['processo_id']) ? (string) $editalParaEvento['processo_id'] : null);
 
         require_once __DIR__ . '/../helpers/EditaisUiCopy.php';
         $todas = $this->subtarefasRepository->findByEditalId($editalId, true);
@@ -390,9 +419,19 @@ final class EditaisService
         }
 
         if ($proximaEncontrada !== null) {
+            $statusProximaAntes = strtolower(trim((string) ($proximaEncontrada['status'] ?? '')));
             $this->subtarefasRepository->atualizarStatus((string) $proximaEncontrada['id'], 'em_andamento');
+            if (!in_array($statusProximaAntes, ['em_andamento','concluida','concluída'], true)) {
+                $editalParaEvento = $this->repository->findById($editalId) ?? [];
+                $this->recordTaskMovement($editalId, (string) ($proximaEncontrada['id'] ?? ''), 'stage_started', (string) ($proximaEncontrada['tipo'] ?? 'decurso'), $statusProximaAntes, 'em_andamento', $actorId, $this->responsibleUserId($editalId), isset($editalParaEvento['processo_id']) ? (string) $editalParaEvento['processo_id'] : null);
+            }
             $this->repository->update($editalId, ['status' => EditaisUiCopy::STATUS_AGUARDANDO_DECURSO]);
-            $this->tentarFinalizacaoAutomaticaPorDecurso($editalId, $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql');
+            $finalizadoAutomaticamente = $this->tentarFinalizacaoAutomaticaPorDecurso($editalId, $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql');
+            if ($finalizadoAutomaticamente) {
+                $editalFinalizado = $this->repository->findById($editalId) ?? [];
+                $this->recordTaskMovement($editalId, (string) ($proximaEncontrada['id'] ?? ''), 'stage_completed', (string) ($proximaEncontrada['tipo'] ?? 'decurso'), 'em_andamento', 'concluida', $actorId, $this->responsibleUserId($editalId), isset($editalFinalizado['processo_id']) ? (string) $editalFinalizado['processo_id'] : null);
+                $this->recordTaskMovement($editalId, null, 'status_changed', 'cadastro', EditaisUiCopy::STATUS_AGUARDANDO_DECURSO, 'concluida', $actorId, $this->responsibleUserId($editalId), isset($editalFinalizado['processo_id']) ? (string) $editalFinalizado['processo_id'] : null);
+            }
 
             return ['tarefa_principal_concluida' => false];
         }
@@ -665,8 +704,10 @@ final class EditaisService
     }
 
     /** Executa manutenção legada apenas após ação explícita e autorizada do Cartório. */
-    public function reconciliarEditais(array $editalIds): array
+    public function reconciliarEditais(array $editalIds, ?string $actorId = null): array
     {
+        $actorId = trim((string) ($actorId ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para reconciliar os editais.');
         if (count($editalIds) > 15) {
             throw new InvalidArgumentException('A atualização aceita no máximo 15 editais por vez.');
         }
@@ -725,7 +766,7 @@ final class EditaisService
                 $orderedIds = array_keys($ids);
                 sort($orderedIds, SORT_STRING);
                 foreach ($orderedIds as $id) {
-                    $outcome = $this->reconciliarComEditalBloqueado($id, function () use ($id): array {
+                    $outcome = $this->reconciliarComEditalBloqueado($id, function () use ($id, $actorId): array {
                         $edital = $this->repository->findByIdForUpdate($id);
                         if ($edital === null) {
                             return ['encontrado' => false, 'etapas_criadas' => 0, 'finalizado' => false];
@@ -744,8 +785,19 @@ final class EditaisService
                             trim((string) ($edital['data_inicio_contagem'] ?? '')),
                             trim((string) ($edital['data_decurso_prazo'] ?? '')),
                         ];
+                        $decursoAntes = null;
+                        foreach ($this->subtarefasRepository->findByEditalId($id, true) as $stage) {
+                            if ((int) ($stage['ordem'] ?? 0) === EditaisSubtarefasRepository::ORDEM_DECURSO || (string) ($stage['tipo'] ?? '') === EditaisSubtarefasRepository::TIPO_DECURSO) {
+                                $decursoAntes = $stage;
+                                break;
+                            }
+                        }
                         $finalizado = $this->tentarFinalizacaoAutomaticaPorDecurso($id, true);
                         $editalAtualizado = $this->repository->findByIdForUpdate($id);
+                        if ($finalizado) {
+                            if ($decursoAntes !== null) $this->recordTaskMovement($id, (string) ($decursoAntes['id'] ?? ''), 'stage_completed', (string) ($decursoAntes['tipo'] ?? 'decurso'), (string) ($decursoAntes['status'] ?? ''), 'concluida', $actorId, $this->responsibleUserId($id), isset($editalAtualizado['processo_id']) ? (string) $editalAtualizado['processo_id'] : null);
+                            $this->recordTaskMovement($id, null, 'status_changed', 'cadastro', (string) ($edital['status'] ?? ''), 'concluida', $actorId, $this->responsibleUserId($id), isset($editalAtualizado['processo_id']) ? (string) $editalAtualizado['processo_id'] : null);
+                        }
                         $datasDepois = [
                             trim((string) ($editalAtualizado['data_inicio_contagem'] ?? '')),
                             trim((string) ($editalAtualizado['data_decurso_prazo'] ?? '')),
@@ -1013,7 +1065,7 @@ final class EditaisService
         );
     }
 
-    public function update(string $id, array $payload): bool
+    public function update(string $id, array $payload, ?string $actorId = null): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
@@ -1032,13 +1084,19 @@ final class EditaisService
         if (!array_key_exists('status', $data)) {
             return $this->repository->update($id, $data);
         }
-        return $this->reconciliarComEditalBloqueado($id, function () use ($id, $data): bool {
+        $actorId = trim((string) ($actorId ?? $payload['usuario_id'] ?? $_SESSION['id_usuario'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para alterar o status do edital.');
+        return $this->reconciliarComEditalBloqueado($id, function () use ($id, $data, $actorId): bool {
             $previous = $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
                 ? $this->repository->findByIdForUpdate($id) : $this->repository->findById($id);
             if ($previous === null) return false;
             $wasClosed = in_array(mb_strtolower(trim((string) ($previous['status'] ?? '')), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
             $willClose = in_array(mb_strtolower(trim((string) $data['status']), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
             $updated = $this->repository->update($id, $data);
+            if ($updated && strcasecmp((string) ($previous['status'] ?? ''), (string) $data['status']) !== 0) {
+                $event = strcasecmp((string) $data['status'], 'cancelada') === 0 ? 'cancelled' : 'status_changed';
+                $this->recordTaskMovement($id, null, $event, 'cadastro', (string) ($previous['status'] ?? ''), (string) $data['status'], $actorId, $this->responsibleUserId($id), isset($previous['processo_id']) ? (string) $previous['processo_id'] : null);
+            }
             if ($updated && $wasClosed && !$willClose) {
                 $this->subtarefasRepository->registrarEntradaPublicacao($id);
             }
@@ -1046,31 +1104,35 @@ final class EditaisService
         });
     }
 
-    public function cancel(string $id): bool
+    public function cancel(string $id, ?string $actorId = null): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
-        return $this->repository->update($id, ['status' => 'cancelada']);
+        return $this->update($id, ['status' => 'cancelada'], $actorId);
     }
 
-    public function delete(string $id): array
+    public function delete(string $id, ?string $actorId = null): array
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
 
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir o edital.');
         if ($this->connection->inTransaction()) {
             throw new RuntimeException('Exclusão requer conexão sem transação anterior.');
         }
         $this->connection->beginTransaction();
         try {
-            $lock = $this->connection->prepare('SELECT `id` FROM `editais` WHERE `id` = :id FOR UPDATE');
+            $lock = $this->connection->prepare('SELECT `id`,`processo_id`,`status` FROM `editais` WHERE `id` = :id FOR UPDATE');
             $lock->execute([':id' => $id]);
-            $exists = $lock->fetchColumn() !== false;
+            $row = $lock->fetch(PDO::FETCH_ASSOC);
+            $exists = $row !== false;
             $lock->closeCursor();
             $messages = [];
             if ($exists) {
+                $this->recordTaskMovement($id, null, 'deleted', 'cadastro', (string) ($row['status'] ?? ''), null, $actorId, $this->responsibleUserId($id), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
                 foreach ($this->subtarefasRepository->findByEditalId($id) as $subtask) {
                     $type = trim((string) ($subtask['tipo'] ?? 'subtarefa'));
                     if ($type !== '') $messages[] = 'Subtarefa excluída: ' . str_replace('_', ' ', $type) . '.';
@@ -1092,5 +1154,26 @@ final class EditaisService
             if ($this->connection->inTransaction()) $this->connection->rollBack();
             throw $exception;
         }
+    }
+
+    private function responsibleUserId(string $editalId): ?string
+    {
+        foreach ($this->alocadosRepository->findByEditalId($editalId) as $alocado) {
+            $id = trim((string) ($alocado['usuario_id'] ?? ''));
+            if ($id !== '') return $id;
+        }
+        return null;
+    }
+
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['edital', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'edital', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
     }
 }

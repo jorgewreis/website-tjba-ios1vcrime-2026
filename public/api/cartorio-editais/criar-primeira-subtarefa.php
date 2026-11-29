@@ -23,16 +23,22 @@ if (!is_array($parsed)) {
 }
 
 $editalId = trim((string) ($parsed['edital_id'] ?? $parsed['editalId'] ?? $_GET['edital_id'] ?? ''));
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 
 if ($editalId === '') {
     http_response_code(400);
     echo json_encode(['error' => 'Identificador do edital é obrigatório.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário autenticado necessário.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $service = new EditaisService($connection);
-    $service->criarPrimeiraSubtarefa($editalId);
+    $service->criarPrimeiraSubtarefa($editalId, $actorId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);
