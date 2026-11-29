@@ -16,4 +16,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(pauta): report dashboard fixture series values** `[0b1f7509]`
 - **test(pauta): model complete guide markers in dashboard series** `[981a3900]`
 - **test(pauta): authenticate cabinet letter sequence fixture** `[485c2014]`
+- **test(pauta): pass synthetic actor through office sequence** `[82baf859]`
 
