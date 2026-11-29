@@ -1,10 +1,22 @@
 # Changelog
 
-## V. 1.88.0087
+## V. 1.88.0089
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
 - fix(pdf): preserve focus during queue updates
+
+## V. 1.88.0088
+
+**Data:** 2026-11-29 10:58:20 | **Commit:** `d3a1acb4` | **Tipo:** `patch`
+
+- fix: restore isolated MySQL view definers
+
+## V. 1.88.0087
+
+**Data:** 2026-11-29 10:50:05 | **Commit:** `904b811e` | **Tipo:** `patch`
+
+- fix: validate backups with isolated MySQL 8.4
 
 ## V. 1.88.0086
 
@@ -8057,6 +8069,7 @@
 
 
 \n
+
 
 
 

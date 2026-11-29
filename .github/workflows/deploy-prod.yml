@@ -163,7 +163,7 @@ jobs:
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
         run: bash .github/scripts/deploy-ssh-check.sh
 
-      - name: Validar restauração privada em MariaDB isolado (sem deploy)
+      - name: Validar restauração privada em MySQL 8.4 isolado (sem deploy)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.somente_validar_restore_vara }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}

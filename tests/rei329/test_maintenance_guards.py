@@ -34,8 +34,14 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertNotRegex(helper, r'scp[^\n]*\.sql\.gz')
         self.assertIn('--skip-networking', verifier)
         self.assertIn('--event-scheduler=DISABLED', verifier)
-        self.assertIn('load < cpus', verifier)
+        self.assertIn('--initialize-insecure', verifier)
+        self.assertIn('mysqld[[:space:]]+Ver[[:space:]]+8[.]4[.]', verifier)
+        self.assertNotIn('mariadb', verifier.lower())
+        self.assertIn('CREATE USER IF NOT EXISTS', verifier)
+        self.assertIn('GRANT SELECT, EXECUTE ON', verifier)
+        self.assertIn('load_avg < cpus', verifier)
         self.assertIn('runuser -u nobody', helper)
+        self.assertIn('PATH="$PATH"', helper)
         self.assertIn('install -o nobody', helper)
         self.assertIn('"$HOME/.vara-db-backups/$id.sql.gz"', helper)
 
@@ -43,6 +49,7 @@ class MaintenanceGuardTest(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
         self.assertIn('somente_validar_restore_vara:', workflow)
         self.assertIn('continuar_deploy_apos_restore:', workflow)
+        self.assertIn('Validar restauração privada em MySQL 8.4 isolado (sem deploy)', workflow)
         self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
         for step in (
             'Verificar armazenamento do limite de login',

@@ -58,7 +58,7 @@ if [[ $(id -u) == 0 ]]; then
     "$worker_home/.vara-db-backups/$id.sql.gz"
   install -o nobody -g "$group" -m 700 "$stage/verify-restore.sh" \
     "$worker_home/verify-restore.sh"
-  runuser -u nobody -- env HOME="$worker_home" bash "$worker_home/verify-restore.sh" \
+  runuser -u nobody -- env HOME="$worker_home" PATH="$PATH" bash "$worker_home/verify-restore.sh" \
     "$id" "$sha" "$schema" "$inventory"
 else
   bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory"

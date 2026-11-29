@@ -13,14 +13,16 @@ backup="$backup_dir/$id.sql.gz"
 [[ -d "$backup_dir" && ! -L "$backup_dir" && -O "$backup_dir" && $(stat -c %a -- "$backup_dir") == 700     && -f "$backup" && ! -L "$backup" && -O "$backup" && $(stat -c %a -- "$backup") == 600 ]] || fail BACKUP_PRIVADO
 actual=$(sha256sum -- "$backup")
 [[ "${actual%% *}" == "$sha" ]] || fail HASH
-for dep in mariadb mariadbd mariadb-install-db gzip timeout getconf; do
-    command -v "$dep" >/dev/null || fail DEPENDENCIA
+for dep in mysql mysqld gzip timeout getconf; do
+    command -v "$dep" >/dev/null || { printf 'Dependência ausente: %s\n' "$dep" >&2; fail DEPENDENCIA; }
 done
+mysql_server_version=$(mysqld --no-defaults --version 2>/dev/null) || fail VERSAO_MYSQL
+[[ "$mysql_server_version" =~ mysqld[[:space:]]+Ver[[:space:]]+8[.]4[.] ]] || fail VERSAO_MYSQL
 # Recuse a validação se o host compartilhado já estiver sob pressão de CPU.
 load_one=$(awk '{print $1}' /proc/loadavg)
 cpu_count=$(getconf _NPROCESSORS_ONLN)
 [[ "$cpu_count" =~ ^[1-9][0-9]*$ ]] || fail CARGA
-awk -v load="$load_one" -v cpus="$cpu_count" 'BEGIN { exit !(load < cpus) }' || fail CARGA
+awk -v load_avg="$load_one" -v cpus="$cpu_count" 'BEGIN { exit !(load_avg < cpus) }' || fail CARGA
 # Use uma área de trabalho com pelo menos 2 GiB livres além de três vezes o dump
 # descomprimido. Não guarde uma cópia SQL em disco para medir o tamanho.
 available=$(df -Pk /tmp | awk 'END{print $4}')
@@ -43,11 +45,14 @@ trap 'exit 1' HUP INT TERM
 # do servidor ou usuário de produção. O agendador não executa eventos do dump.
 socket="$area/m.sock"
 unset MYSQL_PWD MYSQL_HOST MYSQL_TCP_PORT MYSQL_UNIX_PORT
-export MYSQL_TEST_LOGIN_FILE="$area/sem-login"
-timeout 120s mariadb-install-db --no-defaults --datadir="$area/db" --skip-test-db     --auth-root-authentication-method=normal >"$area/install.log" 2>&1 || fail INIT
-mariadbd --no-defaults --datadir="$area/db" --socket="$socket" --pid-file="$area/m.pid"     --skip-networking --skip-log-bin --event-scheduler=DISABLED --tmpdir="$area"     --innodb-buffer-pool-size=64M --max-connections=6 >"$area/server.log" 2>&1 &
+mkdir -m 700 "$area/db"
+timeout 120s mysqld --no-defaults --initialize-insecure --datadir="$area/db" --user="$(id -un)" \
+    --log-error="$area/initialize.log" >"$area/install.log" 2>&1 || fail INIT
+mysqld --no-defaults --datadir="$area/db" --user="$(id -un)" --socket="$socket" --pid-file="$area/m.pid" \
+    --skip-networking --skip-log-bin --event-scheduler=DISABLED --mysqlx=0 --tmpdir="$area" \
+    --innodb-buffer-pool-size=64M --max-connections=6 --log-error="$area/server.log" &
 pid=$!
-client=(mariadb --no-defaults --protocol=SOCKET --socket="$socket" --user=root --connect-timeout=2 --batch --skip-column-names)
+client=(mysql --no-defaults --no-login-paths --protocol=SOCKET --socket="$socket" --user=root --connect-timeout=2 --batch --skip-column-names)
 ready=false
 for ((i=0; i<40; i++)); do
     kill -0 "$pid" 2>/dev/null || fail INICIO
@@ -61,6 +66,36 @@ isolated=$("${client[@]}" -e 'SELECT @@skip_networking, @@event_scheduler, @@dat
 # O cliente não usa --force: qualquer erro SQL impede o selo de restauração.
 if ! gzip -dc -- "$backup" 2>"$area/gzip.log" | timeout 900s "${client[@]}" --binary-mode --database="$schema" >"$area/import.log" 2>&1; then
     fail IMPORTACAO
+fi
+# O dump de um schema não contém as contas globais mysql.user. Recrie, só no
+# servidor descartável e com credenciais aleatórias, definidores dos objetos
+# importados; limite-os ao schema sob teste e descarte todo o servidor no fim.
+"${client[@]}" --raw --database="$schema" -e "
+    SELECT DISTINCT CONCAT('CREATE USER IF NOT EXISTS ', QUOTE(SUBSTRING_INDEX(definer, '@', 1)), '@',
+        QUOTE(SUBSTRING_INDEX(definer, '@', -1)), ' IDENTIFIED BY RANDOM PASSWORD;')
+    FROM (
+        SELECT DEFINER AS definer FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE()
+    ) definers
+" >"$area/create-definers.sql" 2>"$area/definer-metadata.log" || fail METADADOS_DEFINERS
+"${client[@]}" --raw --database="$schema" -e "
+    SELECT DISTINCT CONCAT('GRANT SELECT, EXECUTE ON ', CHAR(96),
+        REPLACE(definer_schema, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), '.* TO ',
+        QUOTE(SUBSTRING_INDEX(definer, '@', 1)), '@', QUOTE(SUBSTRING_INDEX(definer, '@', -1)), ';')
+    FROM (
+        SELECT TABLE_SCHEMA AS definer_schema, DEFINER AS definer FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()
+        UNION ALL SELECT ROUTINE_SCHEMA, DEFINER FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
+        UNION ALL SELECT TRIGGER_SCHEMA, DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+        UNION ALL SELECT EVENT_SCHEMA, DEFINER FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE()
+    ) definers
+" >"$area/grant-definers.sql" 2>"$area/definer-grant-metadata.log" || fail METADADOS_DEFINERS
+if [[ -s "$area/create-definers.sql" ]]; then
+    "${client[@]}" --binary-mode <"$area/create-definers.sql" >/dev/null 2>"$area/create-definers.log" || fail DEFINERS
+fi
+if [[ -s "$area/grant-definers.sql" ]]; then
+    "${client[@]}" --binary-mode <"$area/grant-definers.sql" >/dev/null 2>"$area/grant-definers.log" || fail PRIVILEGIOS_DEFINERS
 fi
 inventory=$("${client[@]}" --database="$schema" -e "
     SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';

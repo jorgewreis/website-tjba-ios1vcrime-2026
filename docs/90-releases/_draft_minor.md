@@ -8,5 +8,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(deploy): verify private database restore safely** `[3dfc7ac7]`
 - **feat(deploy): gate production release on restore proof** `[51fa5fde]`
 - **fix: validate production restore as unprivileged user** `[bc4cb61d]`
+- **fix: preserve tool path in isolated restore** `[2a64861b]`
+- **fix: validate backups with isolated MySQL 8.4** `[904b811e]`
+- **fix: restore isolated MySQL view definers** `[d3a1acb4]`
 - **fix(pdf): preserve focus during queue updates** `[bad8c665]`
 

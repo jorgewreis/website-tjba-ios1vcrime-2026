@@ -77,11 +77,17 @@ Reverter o código não desfaz alterações no banco.
    privada no VPS, como usuário dono da cópia (não root), o script
    `bash scripts/verify-vara-db-restore.sh ID SHA256 SCHEMA INVENTARIO`
    usa o nome do schema local e a sequência `objetos=` do `BACKUP OK` (tabelas,
-   views, gatilhos, rotinas e eventos). Ele restaura em MariaDB descartável sem
+   views, gatilhos, rotinas e eventos). Ele restaura em MySQL 8.4 descartável sem
    rede, sem agendador, e exige importação completa, inventário equivalente e
    leitura de tabelas-chave e views. O dump não é enviado ao runner. Se a cópia
    depender de contas definidoras ausentes nesse ambiente, não declare êxito
    até restaurar esse pré-requisito exclusivamente no ambiente isolado.
+   Se a conta SSH de deploy for `root`, o workflow faz uma cópia temporária do
+   arquivo apenas no VPS, com acesso para `nobody`, executa o verificador e
+   remove a área temporária ao finalizar.
+   No servidor descartável, contas definidoras do dump são recriadas com senhas
+   aleatórias e permissões limitadas ao schema validado; esses usuários e grants
+   desaparecem com a instância e não são aplicados à produção.
    Não execute se o host estiver sob carga, com espaço insuficiente ou sem
    autorização operacional. Sem `RESTORE ISOLADO OK`, não migre.
    O workflow `Deploy PROD` também oferece a validação manual desse backup. Para
