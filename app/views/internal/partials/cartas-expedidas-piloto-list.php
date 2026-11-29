@@ -42,7 +42,7 @@ $js = '/assets/js/modules/cartorio/cartas-expedidas/piloto.js';
 <main class="ce-workspace">
  <section class="ce-queue" aria-label="Fila de cartas expedidas">
   <header class="ce-header">
-   <div><p class="ce-eyebrow">Cartório / Expedição </p><h1>Cartas Expedidas</h1><p>1ª Vara Crime · Cartas expedidas do cartório</p></div>
+   <div class="ce-header-copy"><p class="ce-eyebrow">Cartório / Expedição</p><h1>Cartas Expedidas</h1><p class="ce-support">Acompanhe e gerencie as cartas expedidas pela unidade.</p></div>
    <div class="ce-tools">
     <?php if ($canManageShipping): ?>
     <a class="ce-button" href="?page=cartasexpedidasrules&amp;piloto=1" data-ce-frame data-title="Regra de envio de cartas">Regra de envio</a>
