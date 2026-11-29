@@ -29,3 +29,13 @@ Na verificação de 29/11/2026, o runner dedicado exigia chave Ed25519 correspon
 ## Limites
 
 A execução automática de código em documentos hostis, a exibição de todas as variantes de anotação, a precisão sobre documentos reais, o pico de RAM/VRAM e a infraestrutura efetiva de OXR não estão comprovados. Não usar documentos processuais reais em desenvolvimento ou homologação. Evidências, benchmarks anteriores e decisões técnicas detalhadas estão em [auditoria do motor](pdf-intelligence-engine-audit-20261127.md).
+
+## Atualização pós-publicação — 29/11/2026
+
+A primeira versão PDF/OCR foi mesclada pela [PR #612](https://github.com/jorgewreis/website-tjba-ios1vcrime-2026/pull/612), no commit `a349aba288b9faf70f59cf07839cba9de40211b8`. O deploy [#46298363547](https://github.com/jorgewreis/website-tjba-ios1vcrime-2026/actions/runs/46298363547) concluiu sintaxe, dependências, sincronização e pós-deploy. PDF.js, Tesseract.js e o modelo português configurado responderam HTTP 200 no site. Isso não comprova a jornada visual autenticada nem homologação formal.
+
+Uma revisão posterior encontrou três defeitos no candidato publicado: a quota por lote não somava páginas anteriores do documento corrente; a conciliação podia reordenar blocos OCR/OXR pela geometria e misturar colunas; e as chamadas de extração/prévia não passavam `wasmUrl` ao PDF.js. O follow-up isolado `codex/rei-352-pdf-integrity-followup`, baseado no commit acima, corrige esses pontos: valida a soma do documento acumulado contra o lote anterior, preserva a ordem informada pelo motor e anexa texto nativo suplementar com aviso de revisão, e configura os decodificadores WASM locais nas duas chamadas.
+
+Verificações do follow-up: 153 testes Node do workflow, dois testes PHP de acesso/rota, smoke de navegador Chromium em contêiner sem rede com fixtures fictícias, cache do modelo português e teste de ação PDF. A regressão comprova que a verificação de lote recebe simultaneamente o uso de outros documentos e as páginas anteriores do documento corrente; o teste de ação verificou `wasmUrl` nas duas aberturas e nenhum canário, diálogo ou pedido de sandbox. Não há fixture sintética JBIG2/JPEG2000 no corpus atual; a renderização desses formatos continua pendente de evidência direta.
+
+As correções ainda precisam de revisão independente final, CI na PR, merge e deploy do novo SHA. Até essa sequência terminar, o site continua no primeiro commit publicado. O OXR permanece sem gateway privado comprovado e desabilitado; disponibilidade de GPU, compatibilidade/licença e integração real não foram demonstradas. Também seguem pendentes o E2E autenticado, corpus jurídico fictício ampliado/revisado, avaliação PaddleOCR, inventário completo de notices do WASM e homologação formal.

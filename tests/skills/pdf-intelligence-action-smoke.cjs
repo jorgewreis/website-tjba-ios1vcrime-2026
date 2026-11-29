@@ -63,9 +63,9 @@ const pageUrl = 'http://pdfi.test/tests/skills/pdf-intelligence-integration-smok
         if (!control) throw new Error('PDF.js não reconheceu o JavaScript OpenAction da fixture.');
         await page.evaluate(bytes => {
             const library = window.pdfjsLib;
-            window.__pdfiLoadingFlags = [];
+            window.__pdfiLoadingOptions = [];
             window.pdfjsLib = { ...library, getDocument(options) {
-                window.__pdfiLoadingFlags.push(options && options.isEvalSupported === false);
+                window.__pdfiLoadingOptions.push({ isEvalSupported: options && options.isEvalSupported, wasmUrl: options && options.wasmUrl });
                 return library.getDocument(options);
             } };
             document.querySelector('input[name="pdfi-mode"][value="fast"]').click();
@@ -76,9 +76,11 @@ const pageUrl = 'http://pdfi.test/tests/skills/pdf-intelligence-integration-smok
         }, bytes);
         await page.waitForFunction(() => !document.querySelector('#pdfi-results').hidden && document.querySelector('#pdfi-markdown').textContent.includes('DOCUMENTO FICTICIO COM ACAO PDF'), null, { timeout: 30000 });
         await page.waitForFunction(() => document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '1', null, { timeout: 30000 });
-        const observed = await page.evaluate(() => ({ canaries: window.__pdfiActionCanaries.slice(), flags: window.__pdfiLoadingFlags.slice(), pageNumber: document.querySelector('#pdfi-original-canvas').dataset.pageNumber }));
-        if (observed.flags.length < 2 || observed.flags.some(flag => !flag)) throw new Error('A extração e a prévia devem carregar o PDF com isEvalSupported desabilitado.');
+        const observed = await page.evaluate(() => ({ canaries: window.__pdfiActionCanaries.slice(), options: window.__pdfiLoadingOptions.slice(), pageNumber: document.querySelector('#pdfi-original-canvas').dataset.pageNumber }));
+        if (observed.options.length < 2 || observed.options.some(options => options.isEvalSupported !== false || options.wasmUrl !== '/assets/pdf-intelligence/pdfjs/6.5.438/wasm/')) {
+            throw new Error('A extração e a prévia devem desabilitar avaliação dinâmica e configurar o diretório local WASM do PDF.js.');
+        }
         if (observed.canaries.length || dialogs || sandboxRequests || errors.length) throw new Error('Canário, diálogo, sandbox de scripts ou erro inesperado durante o processamento.');
-        process.stdout.write(JSON.stringify({ status: 'PASS', pdfjs: await page.evaluate(() => pdfjsLib.version), openActionRecognized: true, positiveControl: true, nativeExtraction: true, previewPage: observed.pageNumber, loadsWithEvalDisabled: observed.flags.length, observedCanaries: observed.canaries.length, dialogs, sandboxRequests, errors }) + '\n');
+        process.stdout.write(JSON.stringify({ status: 'PASS', pdfjs: await page.evaluate(() => pdfjsLib.version), openActionRecognized: true, positiveControl: true, nativeExtraction: true, previewPage: observed.pageNumber, loadsWithEvalDisabled: observed.options.filter(options => options.isEvalSupported === false).length, wasmConfiguredLoads: observed.options.filter(options => options.wasmUrl === '/assets/pdf-intelligence/pdfjs/6.5.438/wasm/').length, observedCanaries: observed.canaries.length, dialogs, sandboxRequests, errors }) + '\n');
     } finally { await context.close(); await browser.close(); }
 })().catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; });

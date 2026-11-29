@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0001
+
+**Data:** 2026-11-29 16:41:42 | **Commit:** `55f01155` | **Tipo:** `patch`
+
+- fix(pdf): preserve quotas and reading order
+
 ## V. 1.88.0105
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
@@ -8188,3 +8194,4 @@
 
 
 \n
+

@@ -400,6 +400,28 @@ test('mede uso de texto/blocos recursivamente e interrompe ao atingir quotas loc
     assert.throws(() => core.estimateStructuredJsonBytes({ textCharacters: -1, records: 0 }, 2), /Uso ou quantidade de páginas inválidos/);
 });
 
+test('valida quota do lote com todas as páginas já acumuladas no documento atual', () => {
+    const limits = {
+        document: { maxTextCharacters: 1000, maxBlocks: 100, maxRecords: 200 },
+        batch: { maxTextCharacters: 2000, maxBlocks: 200, maxRecords: 400 }
+    };
+    const batch = { textCharacters: 1800, blocks: 180, records: 360 };
+    const document = { textCharacters: 150, blocks: 15, records: 30 };
+    const nextPage = { textCharacters: 100, blocks: 10, records: 20 };
+    assert.throws(
+        () => core.assertDocumentAndBatchResourceUsage(batch, document, nextPage, limits),
+        error => error.code === 'PDF_RESOURCE_LIMIT' && /resultado parcial descartado/.test(error.message)
+    );
+    const exactBatchLimit = core.assertDocumentAndBatchResourceUsage(
+        { textCharacters: 1800, blocks: 180, records: 360 },
+        { textCharacters: 50, blocks: 5, records: 10 },
+        { textCharacters: 150, blocks: 15, records: 30 },
+        limits
+    );
+    assert.deepEqual(exactBatchLimit.document, { textCharacters: 200, blocks: 20, records: 40 });
+    assert.deepEqual(exactBatchLimit.batch, { textCharacters: 2000, blocks: 200, records: 400 });
+});
+
 test('limita páginas acumuladas do lote sem alterar o limite por documento', () => {
     assert.equal(core.assertBatchPageCount(1000, 1000), 1000);
     assert.throws(() => core.assertBatchPageCount(1001, 1000), error => error.code === 'PDF_BATCH_PAGE_LIMIT');

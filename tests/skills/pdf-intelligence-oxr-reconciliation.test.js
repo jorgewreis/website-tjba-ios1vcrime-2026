@@ -42,6 +42,31 @@ test('OXR vazio não descarta texto nativo nem transforma ausência em leitura c
     assert.deepEqual(note.engines, ['pdf.js', 'oxr']);
 });
 
+test('blocos nativos suplementares não reordenam a leitura OCR em duas colunas', async () => {
+    const columnBlock = (text, x, y, engine) => ({
+        text,
+        type: 'text',
+        engine,
+        coordinates: { x, y, width: 0.12, height: 0.025 }
+    });
+    const native = nativePage([columnBlock('RODAPE FICTICIO', 0.1, 0.9, 'pdf.js')]);
+    const ocr = oxrPage([
+        columnBlock('COLUNA A LINHA 1', 0.1, 0.1, 'oxr'),
+        columnBlock('COLUNA A LINHA 2', 0.1, 0.2, 'oxr'),
+        columnBlock('COLUNA B LINHA 1', 0.6, 0.1, 'oxr'),
+        columnBlock('COLUNA B LINHA 2', 0.6, 0.2, 'oxr')
+    ]);
+    const page = await reconcile(native, ocr);
+    assert.deepEqual(page.blocks.map(block => block.text), [
+        'COLUNA A LINHA 1', 'COLUNA A LINHA 2',
+        'COLUNA B LINHA 1', 'COLUNA B LINHA 2',
+        'RODAPE FICTICIO'
+    ]);
+    const note = page.occurrences.find(item => item.code === 'native-text-preserved-alongside-engine');
+    assert.ok(note);
+    assert.match(note.message, /após os blocos do motor para preservar a ordem reportada/);
+});
+
 test('OXR deduplica apenas texto integral canônico com sobreposição suficiente', async () => {
     const page = await reconcile(nativePage([{ text: 'OFÍCIO FICTÍCIO', coordinates: box }]), oxrPage([{ text: 'OFI\u0301CIO FICTI\u0301CIO', coordinates: box }]));
     assert.equal(page.blocks.length, 1);

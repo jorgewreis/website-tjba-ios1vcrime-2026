@@ -75,11 +75,17 @@ window.__pdfiDispatchRealBatchFixtures = function () {
         { text: 'PROCESSO FICTICIO 1111111-11.2026.8.05.0001', x: 72, y: 700 },
         { text: 'DATA 10/11/2026', x: 72, y: 670 }
     ], jpeg, canvas.width, canvas.height);
-    var nativePdf = PdfIntelligenceFixtures.createTextPdf([{ rotate: 90, lines: [
-        { text: 'AUDIENCIA FICTICIA 2026', x: 72, y: 730 },
-        { text: 'PROCESSO FICTICIO 2222222-22.2026.8.05.0002', x: 72, y: 700 },
-        { text: 'DATA 18/12/2026 HORA 14h30', x: 72, y: 670 }
-    ] }]);
+    var nativePdf = PdfIntelligenceFixtures.createTextPdf([
+        { rotate: 90, lines: [
+            { text: 'AUDIENCIA FICTICIA 2026', x: 72, y: 730 },
+            { text: 'PROCESSO FICTICIO 2222222-22.2026.8.05.0002', x: 72, y: 700 },
+            { text: 'DATA 18/12/2026 HORA 14h30', x: 72, y: 670 }
+        ] },
+        { lines: [
+            { text: 'SEGUNDA PAGINA FICTICIA', x: 72, y: 730 },
+            { text: 'PAGAMENTO R$ 300,00', x: 72, y: 700 }
+        ] }
+    ]);
     var transfer = new DataTransfer();
     transfer.items.add(new File([pdf], 'Lote Ficticio.pdf', { type: 'application/pdf', lastModified: 1 }));
     transfer.items.add(new File([nativePdf], 'Lote Ficticio.pdf', { type: 'application/pdf', lastModified: 2 }));
