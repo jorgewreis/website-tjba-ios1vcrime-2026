@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
 require_once __DIR__ . '/../helpers/CartasExpedidasEnvioRegra.php';
+require_once __DIR__ . '/Dashboard2GuiasPendencias.php';
 
 /** Consultas agregadas usadas pelo dashboard interno. Filas contam somente subtarefas executáveis. */
 final class DashboardResumoService
@@ -312,6 +313,11 @@ final class DashboardResumoService
             'guias_envio' => $this->queueCount($queues, 'guias', 'envio_guia'),
             'editais_publicacao' => $this->queueCount($queues, 'editais', 'certificacao_publicacao'),
         ];
+        if ($includeCartorio && $this->strictDashboard2Metrics) {
+            $guidePending = $this->strictGuidePendingCounts();
+            $pendingCartorioItems['guias_expedicao'] = $guidePending['expedicao'];
+            $pendingCartorioItems['guias_envio'] = $guidePending['envio'];
+        }
         $pendingCartorio = [
             'disponivel' => $includeCartorio && !in_array(null, $pendingCartorioItems, true),
             'escopo' => 'cartorio',
@@ -1064,6 +1070,41 @@ final class DashboardResumoService
         foreach($queues as $queue){if(($queue['key']??'')===$key&&($queue['error']??false))return null;}
         foreach($queues as $queue){if(($queue['key']??'')===$key&&($queue['type']??'')===$type)return $queue['count']===null?null:(int)$queue['count'];}
         return 0;
+    }
+
+    /** Counts guides by business milestone; malformed states invalidate both totals. */
+    private function strictGuidePendingCounts(): array
+    {
+        $unavailable = ['expedicao'=>null, 'envio'=>null];
+        try {
+            if (!$this->tableExists('guias') || !$this->tableExists('guias_subtarefas')) return $unavailable;
+            $query = $this->pdo->query("SELECT p.id AS guia_id,p.status AS guia_status,s.id AS step_id,s.tipo AS step_tipo,s.ordem AS step_ordem,s.status AS step_status FROM guias p LEFT JOIN guias_subtarefas s ON s.guia_id=p.id WHERE LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada') ORDER BY p.id");
+            if ($query === false) return $unavailable;
+            $totals = ['expedicao'=>0, 'envio'=>0];
+            $id = null; $status = null; $steps = [];
+            $add = static function (?string $parentStatus, array $rows) use (&$totals): bool {
+                $state = Dashboard2GuiasPendencias::classify($parentStatus, $rows);
+                if ($state === null) return false;
+                if ($state === 'aguardando_expedicao') $totals['expedicao']++;
+                if ($state === 'aguardando_envio') $totals['envio']++;
+                return true;
+            };
+            while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+                $rowId = (string) ($row['guia_id'] ?? '');
+                if ($rowId === '') return $unavailable;
+                if ($id !== null && $rowId !== $id) {
+                    if (!$add($status, $steps)) return $unavailable;
+                    $steps = [];
+                }
+                $id = $rowId; $status = isset($row['guia_status']) ? (string) $row['guia_status'] : null;
+                if ($row['step_id'] !== null) $steps[] = ['id'=>$row['step_id'],'tipo'=>$row['step_tipo'],'ordem'=>$row['step_ordem'],'status'=>$row['step_status']];
+            }
+            if ($id !== null && !$add($status, $steps)) return $unavailable;
+            return $totals;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [pendências de guias]: falha interna.');
+            return $unavailable;
+        }
     }
 
     /** A data só é apresentada se todas as etapas atuais tiverem entrada comprovada. */

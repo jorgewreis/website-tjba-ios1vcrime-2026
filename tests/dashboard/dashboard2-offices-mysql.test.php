@@ -329,6 +329,35 @@ $assert(is_array($pending) && $pending['disponivel'] === true
         'pending' => $pending,
         'queues' => $pendingSummary['geral']['filas'] ?? null,
     ], JSON_UNESCAPED_UNICODE));
+$businessNames = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','aguardando_assinatura','juntada_automatica','gerar_pdf','envio_guia','juntada_termo_envio'];
+for ($current=1; $current<=8; $current++) {
+    $pdo->prepare('INSERT INTO guias (id,status,created_at) VALUES (?, ?, NOW())')->execute(['business-guide-'.$current, 'em_andamento']);
+    foreach ($businessNames as $i=>$type) {
+        $order=$i+1;
+        $guideStep->execute(['business-'.$current.'-'.$order, 'business-guide-'.$current, $type, $order, $order<$current?'concluida':($order===$current?'em_andamento':'pendente'), $day->format('Y-m-d').' 09:00:00']);
+    }
+}
+$pdo->exec("INSERT INTO guias (id,status,created_at) VALUES ('business-cancelled','cancelada',NOW())");
+$businessPending = static fn() => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['itens'];
+$business = $businessPending();
+$assert($business['guias_expedicao'] === 3 && $business['guias_envio'] === 5, 'Contagem deve seguir cadastro, expedição e envio, independentemente da etapa técnica atual.');
+$pdo->exec("INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status) VALUES ('business-duplicate','business-guide-1','expedicao_guia',3,'pendente')");
+$business = $businessPending();
+$assert($business['guias_expedicao'] === null && $business['guias_envio'] === null, 'Duplicata deve tornar ambos os totais indisponíveis.');
+$pdo->exec("DELETE FROM guias_subtarefas WHERE id='business-duplicate'");
+$pdo->exec("UPDATE guias_subtarefas SET status='concluida' WHERE id='business-1-7'");
+$business = $businessPending();
+$assert($business['guias_expedicao'] === null && $business['guias_envio'] === null, 'Envio concluído antes de expedição não prova nenhuma das filas.');
+$pdo->exec("UPDATE guias_subtarefas SET status='pendente' WHERE id='business-1-7'");
+$pdo->exec("UPDATE guias SET status='desconhecido' WHERE id='business-guide-1'");
+$business = $businessPending();
+$assert($business['guias_expedicao'] === null && $business['guias_envio'] === null, 'Status principal desconhecido deve tornar totais indisponíveis.');
+$pdo->exec("UPDATE guias SET status='em_andamento' WHERE id='business-guide-1'");
+$pdo->exec("DELETE FROM guias_subtarefas WHERE id='business-1-7'");
+$business = $businessPending();
+$assert($business['guias_expedicao'] === null && $business['guias_envio'] === null, 'Marco de envio ausente não deve virar zero.');
+$pdo->exec("DELETE FROM guias_subtarefas WHERE guia_id LIKE 'business-guide-%'");
+$pdo->exec("DELETE FROM guias WHERE id LIKE 'business-%'");
 $pdo->exec('ALTER TABLE editais_subtarefas ADD COLUMN dashboard2_fila_entrada_utc DATETIME NULL');
 $age = static fn() => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['detalhes']['editais_publicacao'];
 $assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'parcial'], 'Registros anteriores à instrumentação não recebem tempo presumido.');
