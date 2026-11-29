@@ -230,8 +230,8 @@
             context.fillStyle = '#ffffff';
             context.fillRect(0, 0, canvas.width, canvas.height);
             var renderOptions = { canvasContext: context, viewport: viewport };
-            if (window.pdfjsLib.AnnotationMode && Number.isInteger(window.pdfjsLib.AnnotationMode.DISABLE)) {
-                renderOptions.annotationMode = window.pdfjsLib.AnnotationMode.DISABLE;
+            if (window.pdfjsLib.AnnotationMode && Number.isInteger(window.pdfjsLib.AnnotationMode.ENABLE)) {
+                renderOptions.annotationMode = window.pdfjsLib.AnnotationMode.ENABLE;
             }
             renderTask = page.render(renderOptions);
             previewRenderTask = renderTask;
@@ -247,7 +247,7 @@
             el('pdfi-preview-page-count').textContent = 'de ' + pageCount;
             el('pdfi-preview-prev').disabled = pageNumber <= 1;
             el('pdfi-preview-next').disabled = pageNumber >= pageCount;
-            el('pdfi-preview-status').textContent = 'Página ' + pageNumber + ' de ' + pageCount + ' · prévia renderizada localmente.';
+            el('pdfi-preview-status').textContent = 'Página ' + pageNumber + ' de ' + pageCount + ' · prévia renderizada localmente. Notas e campos podem exigir um leitor de PDF completo.';
             syncPageRotationControls(item, pageNumber);
         } catch (error) {
             if (requestId === previewRequestId && (!error || error.name !== 'RenderingCancelledException')) {

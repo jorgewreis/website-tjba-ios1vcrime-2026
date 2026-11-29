@@ -63,6 +63,32 @@
         return encodePdfBytes(source);
     }
 
+    function createAnnotatedPdf() {
+        var content = 'BT /F1 12 Tf 72 720 Td (DOCUMENTO FICTICIO TEXTO SUFICIENTE PARA EXTRACAO NATIVA) Tj ET';
+        var appearance = 'q 1 0 0 rg 0 0 120 40 re f Q';
+        var objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R /Annots [6 0 R 8 0 R] >>',
+            '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream',
+            '<< /Type /Annot /Subtype /Stamp /Rect [80 500 200 540] /F 4 /Contents (CARIMBO FICTICIO) /AP << /N 7 0 R >> >>',
+            '<< /Type /XObject /Subtype /Form /BBox [0 0 120 40] /Resources << >> /Length ' + appearance.length + ' >>\nstream\n' + appearance + '\nendstream',
+            '<< /Type /Annot /Subtype /Text /Rect [220 500 240 520] /F 4 /Contents (NOTA FICTICIA) >>'
+        ];
+        var source = '%PDF-1.4\n';
+        var offsets = [0];
+        objects.forEach(function (body, index) {
+            offsets.push(source.length);
+            source += (index + 1) + ' 0 obj\n' + body + '\nendobj\n';
+        });
+        var xref = source.length;
+        source += 'xref\n0 ' + offsets.length + '\n0000000000 65535 f \n';
+        offsets.slice(1).forEach(function (offset) { source += String(offset).padStart(10, '0') + ' 00000 n \n'; });
+        source += 'trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+        return encodePdfBytes(source);
+    }
+
     function createCorruptPdf() {
         return new TextEncoder().encode('FICHA FICTICIA: arquivo PDF deliberadamente corrompido.');
     }
@@ -309,5 +335,5 @@
         };
     }
 
-    return { createTextPdf: createTextPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createJpegPagesPdf: createJpegPagesPdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createCorpus: createCorpus };
+    return { createTextPdf: createTextPdf, createAnnotatedPdf: createAnnotatedPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createJpegPagesPdf: createJpegPagesPdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createCorpus: createCorpus };
 }));

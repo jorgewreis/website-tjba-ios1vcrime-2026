@@ -703,6 +703,24 @@ async function main() {
         if (!hybridZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !hybridZipMarkdown.includes('R$ 200,00') || !nativeZipMarkdown.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002') || nativeZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001')) {
             errors.push('As entradas do ZIP não mantêm o conteúdo do PDF correspondente.');
         }
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="fast"]').click();
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([window.PdfIntelligenceFixtures.createAnnotatedPdf()], 'Anotacoes Ficticias.pdf', { type: 'application/pdf' }));
+            const input = document.querySelector('#pdfi-input'); input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Anotacoes Ficticias.pdf') && item.textContent.includes('Concluído')), null, { timeout: 30_000 });
+        const annotatedRow = integrationPage.locator('.pdfi-file').filter({ hasText: 'Anotacoes Ficticias.pdf' });
+        await annotatedRow.locator('button[data-action="preview"]').click();
+        await integrationPage.waitForFunction(() => document.querySelector('#pdfi-result-file').textContent === 'Anotacoes Ficticias.pdf' && document.querySelector('#pdfi-preview-status').textContent.includes('prévia renderizada localmente'), null, { timeout: 30_000 });
+        const annotatedPreview = await integrationPage.evaluate(() => {
+            const canvas = document.querySelector('#pdfi-original-canvas');
+            const pixel = Array.from(canvas.getContext('2d').getImageData(Math.round(canvas.width * 120 / 612), Math.round(canvas.height * 272 / 792), 1, 1).data).slice(0, 3);
+            return { pixel, hasInteractiveLayer: !!document.querySelector('.pdfi-original-canvas-wrap a, .pdfi-original-canvas-wrap iframe, .pdfi-original-canvas-wrap input'), status: document.querySelector('#pdfi-preview-status').textContent };
+        });
+        if (annotatedPreview.pixel.join(',') !== '255,0,0' || annotatedPreview.hasInteractiveLayer || !annotatedPreview.status.includes('leitor de PDF completo')) errors.push('A prévia não mostrou a aparência da anotação ou deixou de indicar sua limitação: ' + JSON.stringify(annotatedPreview));
+        await annotatedRow.locator('button[data-action="remove"]').click();
         const longMemory = beginMeasurement();
         const longUiStarted = Date.now();
         await integrationPage.evaluate(() => {

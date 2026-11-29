@@ -167,6 +167,23 @@
         cancelled(signal);
         var nativeResult = await waitWithAbort(pdfjs.extractNativePage(pdfPage, pageNumber, dependencies.library), signal);
         cancelled(signal);
+        try {
+            if (!pdfPage || typeof pdfPage.getAnnotations !== 'function') throw new Error('Inspeção indisponível.');
+            var annotations = await waitWithAbort(pdfPage.getAnnotations({ intent: 'display' }), signal);
+            cancelled(signal);
+            if (!Array.isArray(annotations)) throw new Error('Inspeção inválida.');
+            if (annotations.length) nativeResult = addOccurrence(core, nativeResult, {
+                code: 'pdf-annotations-review-required', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'A página contém anotações que podem não estar representadas na extração ou na prévia. Confira o arquivo original em um leitor completo.'
+            });
+        } catch (error) {
+            if (mustPropagate(error)) throw error;
+            cancelled(signal);
+            nativeResult = addOccurrence(core, nativeResult, {
+                code: 'pdf-annotations-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'Não foi possível verificar anotações nesta página. Confira o arquivo original em um leitor completo.'
+            });
+        }
         var visualInspection = null;
         if (mode === 'fast' || mode === 'ocr' || mode === 'hybrid') {
             var rasterUnavailable = false;

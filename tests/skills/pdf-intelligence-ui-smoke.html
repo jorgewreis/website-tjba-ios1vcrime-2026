@@ -44,7 +44,7 @@ window.App = {
 };
 window.pdfjsLib = {
     GlobalWorkerOptions: {},
-    AnnotationMode: { DISABLE: 0 },
+    AnnotationMode: { DISABLE: 0, ENABLE: 1 },
     getDocument: function (options) {
         window.__pdfiGetDocumentOptions.push({
             isEvalSupported: options && options.isEvalSupported,

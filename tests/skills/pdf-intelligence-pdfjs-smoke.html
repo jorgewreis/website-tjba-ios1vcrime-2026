@@ -46,6 +46,32 @@ document.addEventListener('DOMContentLoaded', function () {
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
         var corpus = PdfIntelligenceFixtures.createCorpus();
         if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
+        var annotatedPdf = await loadPdf(PdfIntelligenceFixtures.createAnnotatedPdf());
+        var annotatedPage = await annotatedPdf.getPage(1);
+        var annotations = await annotatedPage.getAnnotations({ intent: 'display' });
+        var annotationText = (await annotatedPage.getTextContent()).items.map(function (item) { return item.str; }).join(' ');
+        if (!annotations.some(function (item) { return item.subtype === 'Stamp' && item.hasAppearance; }) || !annotations.some(function (item) { return item.subtype === 'Text'; }) || annotationText.includes('NOTA FICTICIA')) throw new Error('A fixture não reproduziu a distinção entre anotações e texto nativo.');
+        for (var annotationMode of ['fast', 'hybrid']) {
+            var annotationResult = await App.PdfIntelligencePipeline.extractPage(annotatedPage, 1, annotationMode, { core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib });
+            var annotationMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'PDF fictício anotado', pages: [annotationResult] });
+            if (!annotationResult.occurrences.some(function (item) { return item.code === 'pdf-annotations-review-required'; }) || !annotationMarkdown.includes('Anotações podem não estar representadas')) throw new Error('Anotação sem aviso no resultado ou Markdown: ' + annotationMode);
+        }
+        async function annotationPixel(mode) {
+            var annotationViewport = annotatedPage.getViewport({ scale: 1 });
+            var canvas = document.createElement('canvas');
+            canvas.width = annotationViewport.width; canvas.height = annotationViewport.height;
+            var context = canvas.getContext('2d');
+            context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+            var options = { canvasContext: context, viewport: annotationViewport };
+            if (mode !== undefined) options.annotationMode = mode;
+            await annotatedPage.render(options).promise;
+            return Array.from(context.getImageData(120, 272, 1, 1).data).slice(0, 3);
+        }
+        var disabledPixel = await annotationPixel(pdfjsLib.AnnotationMode.DISABLE);
+        var enabledPixel = await annotationPixel(pdfjsLib.AnnotationMode.ENABLE);
+        var defaultPixel = await annotationPixel();
+        if (disabledPixel.join(',') !== '255,255,255' || enabledPixel.join(',') !== '255,0,0' || defaultPixel.join(',') !== '255,0,0') throw new Error('A aparência do carimbo divergiu entre renderização desativada, ativada e padrão.');
+        await destroyPdf(annotatedPdf);
         for (var vectorFixture of ['curve', 'line', 'none']) {
             var vectorPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ vectorFixture: vectorFixture, lines: [
                 { text: 'DECISAO FICTICIA CONTEUDO NATIVO SUFICIENTE PARA EXTRACAO SEM OCR', x: 72, y: 720 }
