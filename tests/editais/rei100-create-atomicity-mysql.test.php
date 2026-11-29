@@ -77,6 +77,61 @@ $schema = [
 foreach ($schema as $sql) {
     $pdo->exec($sql);
 }
+$fixtureRoot = sys_get_temp_dir() . '/rei100-migration-' . bin2hex(random_bytes(8));
+mkdir($fixtureRoot . '/app/helpers', 0700, true);
+file_put_contents($fixtureRoot . '/app/helpers/Conection.php', <<<'PHP'
+<?php
+final class Conection {
+    public static function getInstance(): self { return new self(); }
+    public function getConnection(): PDO {
+        if (getenv('REI100_TEST_ISOLATION') !== 'disposable-rei100-mysql' || getenv('REI100_MYSQL_DSN') !== 'mysql:host=mysql;port=3306;dbname=rei100_test;charset=utf8mb4') throw new RuntimeException('FAIL CLOSED');
+        $pdo = new PDO(getenv('REI100_MYSQL_DSN'), 'root', getenv('REI100_MYSQL_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $guard = $pdo->prepare('SELECT COUNT(*) FROM rei100_disposable_guard WHERE run_id = ? AND marker = ?');
+        $guard->execute([getenv('REI100_RUN_ID'), getenv('REI100_MARKER')]);
+        if ((int) $guard->fetchColumn() !== 1) throw new RuntimeException('FAIL CLOSED');
+        return $pdo;
+    }
+}
+PHP);
+putenv('DASHBOARD2_PROJECT_ROOT=' . $fixtureRoot);
+putenv('DASHBOARD2_MIGRATION_SQL=/workspace/20261129_dashboard2_editais_fila.sql');
+$runMigration = static function (): array {
+    $process = proc_open([PHP_BINARY, '/workspace/migrate-dashboard2-editais-fila.php'], [1=>['pipe','w'],2=>['pipe','w']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('Não foi possível executar migração sintética.');
+    $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    return [proc_close($process), $out, $err];
+};
+$pdo->exec("INSERT INTO editais_subtarefas (id,edital_id,tipo,ordem,status) VALUES ('migration-legacy','old-edict','certificacao_publicacao',1,'em_andamento')");
+$pdo->exec("ALTER TABLE editais_subtarefas ADD COLUMN dashboard2_fila_entrada_utc DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00'");
+[$code] = $runMigration();
+rei100MysqlAssert($code === 4, 'Migração deve recusar coluna incompatível.');
+rei100MysqlAssert($pdo->query("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE id='migration-legacy'")->fetchColumn() === '2000-01-01 00:00:00', 'Recusa não deve alterar dado existente.');
+$pdo->exec('ALTER TABLE editais_subtarefas DROP COLUMN dashboard2_fila_entrada_utc');
+$pdo->beginTransaction();
+$pdo->query('SELECT COUNT(*) FROM editais_subtarefas')->fetchColumn();
+$lockStart = microtime(true);
+[$code] = $runMigration();
+$lockElapsed = microtime(true) - $lockStart;
+$pdo->rollBack();
+rei100MysqlAssert($code !== 0 && $lockElapsed < 15, 'Bloqueio de metadados deve interromper a migração rapidamente.');
+rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='editais_subtarefas' AND COLUMN_NAME='dashboard2_fila_entrada_utc'")->fetchColumn() === 0, 'Migração bloqueada não deve criar coluna parcialmente.');
+[$code, , $error] = $runMigration();
+rei100MysqlAssert($code === 0, 'Primeira migração falhou: ' . $error);
+rei100MysqlAssert($pdo->query("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE id='migration-legacy'")->fetchColumn() === null, 'Migração não pode criar histórico retroativo.');
+[$code, , $error] = $runMigration();
+rei100MysqlAssert($code === 0, 'Repetição da migração falhou: ' . $error);
+rei100MysqlAssert($pdo->query("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE id='migration-legacy'")->fetchColumn() === null, 'Repetição deve preservar histórico.');
+$pdo->exec("DELETE FROM editais_subtarefas WHERE id='migration-legacy'");
+$pdo->beginTransaction();
+$pdo->exec("INSERT INTO editais_subtarefas (id,edital_id,tipo,ordem,status) VALUES ('ddl-commit-probe','synthetic','certificacao_publicacao',1,'em_andamento')");
+$pdo->exec('ALTER TABLE editais_subtarefas ADD COLUMN rei100_ddl_probe INT NULL');
+rei100MysqlAssert(!$pdo->inTransaction() && (int) $pdo->query("SELECT COUNT(*) FROM editais_subtarefas WHERE id='ddl-commit-probe'")->fetchColumn() === 1, 'DDL MySQL deve ser tratado como commit implícito.');
+$pdo->exec('ALTER TABLE editais_subtarefas DROP COLUMN rei100_ddl_probe');
+$pdo->exec("DELETE FROM editais_subtarefas WHERE id='ddl-commit-probe'");
+unlink($fixtureRoot . '/app/helpers/Conection.php'); rmdir($fixtureRoot . '/app/helpers'); rmdir($fixtureRoot . '/app'); rmdir($fixtureRoot);
+putenv('DASHBOARD2_PROJECT_ROOT'); putenv('DASHBOARD2_MIGRATION_SQL');
+echo "PASS: migration CLI first run, retry, incompatible schema, historical preservation and MySQL DDL implicit commit\n";
 
 $rollbackKey = '123e4567-e89b-42d3-a456-426614174002';
 $rollbackId = 'EDI-' . strtoupper(substr(hash('sha256', $rollbackKey), 0, 26));
@@ -90,6 +145,18 @@ try {
 rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais WHERE id = '{$rollbackId}'")->fetchColumn() === 0, 'MySQL rollback retained the main edital');
 rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais_subtarefas WHERE edital_id = '{$rollbackId}'")->fetchColumn() === 0, 'MySQL rollback retained a workflow stage');
 $pdo->exec('DROP TRIGGER rei100_fail_second_stage');
+$entryFailureKey = '123e4567-e89b-42d3-a456-426614174005';
+$entryFailureId = 'EDI-' . strtoupper(substr(hash('sha256', $entryFailureKey), 0, 26));
+$pdo->exec("CREATE TRIGGER rei100_fail_queue_entry BEFORE UPDATE ON editais_subtarefas FOR EACH ROW BEGIN IF NEW.edital_id = '{$entryFailureId}' AND NEW.dashboard2_fila_entrada_utc IS NOT NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic queue entry failure'; END IF; END");
+try {
+    (new EditaisService($pdo))->create(rei100CreatePayload($entryFailureKey, 'SINTETICO-ENTRADA', 'Falha de entrada'));
+    throw new RuntimeException('Falha sintética ao registrar fila não ocorreu.');
+} catch (PDOException $exception) {
+    rei100MysqlAssert(str_contains($exception->getMessage(), 'synthetic queue entry failure'), 'Falha inesperada na entrada da fila.');
+}
+rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais WHERE id = '{$entryFailureId}'")->fetchColumn() === 0, 'Falha no registro da fila deve reverter edital.');
+rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais_subtarefas WHERE edital_id = '{$entryFailureId}'")->fetchColumn() === 0, 'Falha no registro da fila deve reverter etapas.');
+$pdo->exec('DROP TRIGGER rei100_fail_queue_entry');
 
 // Recover a committed, partially persisted edital through the same idempotency
 // key used by the original create request. This models a legacy/partial record
@@ -100,6 +167,7 @@ $partialPayload = rei100CreatePayload($partialKey, 'SINTETICO-PARCIAL', 'Recuper
 $pdo->prepare("INSERT INTO editais (id, processo_id, status, tipo_edital, prazo_dias, observacoes) VALUES (?, NULL, 'pendente', 'intimacao', 5, ?)")->execute([$partialId, $partialPayload['observacoes']]);
 $pdo->prepare("INSERT INTO editais_subtarefas (id, edital_id, tipo, ordem, status) VALUES ('EDS-REI100-PARTIAL-1', ?, 'certificacao_publicacao', 1, 'em_andamento')")->execute([$partialId]);
 $partialReplayId = (new EditaisService($pdo))->create($partialPayload);
+rei100MysqlAssert($pdo->query("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE id='EDS-REI100-PARTIAL-1'")->fetchColumn() === null, 'Recuperação legada não deve inventar tempo de entrada.');
 rei100MysqlAssert($partialReplayId === $partialId, 'Partial same-key replay returned a different edital ID');
 $partialRows = $pdo->prepare('SELECT id, tipo, ordem, status FROM editais_subtarefas WHERE edital_id = ? ORDER BY ordem');
 $partialRows->execute([$partialId]);
@@ -120,6 +188,21 @@ $classPayload = rei100CreatePayload($classKey, rei100ValidCnj('1234567'), 'Class
 $classPayload['classe_codigo'] = 'REI100-CLASS-A';
 $classPayload['classe_descricao'] = 'Classe A';
 $classEditalId = (new EditaisService($pdo))->create($classPayload);
+$entryQuery = $pdo->prepare("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE edital_id=? AND tipo='certificacao_publicacao'");
+$entryQuery->execute([$classEditalId]);
+rei100MysqlAssert(is_string($entryQuery->fetchColumn()), 'Criação nova deve registrar entrada em UTC.');
+$pdo->prepare("UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc='2020-01-01 00:00:00' WHERE edital_id=? AND tipo='certificacao_publicacao'")->execute([$classEditalId]);
+(new EditaisService($pdo))->create($classPayload);
+$entryQuery->execute([$classEditalId]);
+rei100MysqlAssert($entryQuery->fetchColumn() === '2020-01-01 00:00:00', 'Repetição idempotente não deve reiniciar idade da fila.');
+$pdo->beginTransaction();
+(new EditaisService($pdo))->update($classEditalId, ['status'=>'cancelada']);
+(new EditaisService($pdo))->update($classEditalId, ['status'=>'pendente']);
+$entryQuery->execute([$classEditalId]);
+rei100MysqlAssert($entryQuery->fetchColumn() !== '2020-01-01 00:00:00', 'Reabertura deve registrar nova entrada.');
+$pdo->rollBack();
+$entryQuery->execute([$classEditalId]);
+rei100MysqlAssert($entryQuery->fetchColumn() === '2020-01-01 00:00:00', 'Rollback deve restaurar entrada anterior.');
 $classStateBefore = $pdo->query("SELECT p.classe_id FROM processos p JOIN editais e ON e.processo_id=p.id WHERE e.id=" . $pdo->quote($classEditalId))->fetchColumn();
 $changedClassPayload = $classPayload;
 $changedClassPayload['classe_codigo'] = 'REI100-CLASS-B';

@@ -8,6 +8,7 @@ final class EditaisSubtarefasRepository
 {
     private PDO $connection;
     private string $table;
+    private ?bool $filaEntradaDisponivel = null;
 
     public const TIPO_PUBLICACAO = 'certificacao_publicacao';
     public const TIPO_DECURSO = 'certificacao_decurso_prazo';
@@ -184,16 +185,51 @@ final class EditaisSubtarefasRepository
         }
 
         $limit = $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' LIMIT 1' : '';
+        $filaSql = $this->temColunaFilaEntrada()
+            ? "`dashboard2_fila_entrada_utc` = CASE WHEN :novo_fila = 'em_andamento' AND COALESCE(`status`, '') <> 'em_andamento' THEN :entrada_fila WHEN :novo_fila2 <> 'em_andamento' THEN NULL ELSE `dashboard2_fila_entrada_utc` END, "
+            : '';
         $statement = $this->connection->prepare(
             sprintf(
-                'UPDATE `%s` SET `status` = :status, `updated_at` = NOW() WHERE `id` = :id%s',
+                'UPDATE `%s` SET ' . $filaSql . '`status` = :status, `updated_at` = NOW() WHERE `id` = :id%s',
                 $this->table,
                 $limit
             )
         );
+        if ($filaSql !== '') {
+            $statement->bindValue(':novo_fila', $status);
+            $statement->bindValue(':novo_fila2', $status);
+            $statement->bindValue(':entrada_fila', gmdate('Y-m-d H:i:s'));
+        }
         $statement->bindValue(':status', $status);
         $statement->bindValue(':id', $id);
         $statement->execute();
+    }
+
+    /** Registra entrada comprovada pela criação do pai ou por sua reabertura. */
+    public function registrarEntradaPublicacao(string $editalId): void
+    {
+        if (!$this->connection->inTransaction()) {
+            throw new LogicException('A entrada na fila deve ser registrada na transação do edital.');
+        }
+        if (!$this->temColunaFilaEntrada()) return;
+        $statement = $this->connection->prepare(sprintf(
+            "UPDATE `%s` SET `dashboard2_fila_entrada_utc` = :entrada WHERE `edital_id` = :id AND `tipo` = 'certificacao_publicacao' AND `status` = 'em_andamento'",
+            $this->table
+        ));
+        $statement->execute([':entrada' => gmdate('Y-m-d H:i:s'), ':id' => $editalId]);
+    }
+
+    private function temColunaFilaEntrada(): bool
+    {
+        if ($this->filaEntradaDisponivel !== null) return $this->filaEntradaDisponivel;
+        if ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $statement = $this->connection->query('PRAGMA table_info(' . $this->connection->quote($this->table) . ')');
+            $columns = $statement->fetchAll(PDO::FETCH_ASSOC);
+            return $this->filaEntradaDisponivel = in_array('dashboard2_fila_entrada_utc', array_column($columns, 'name'), true);
+        }
+        $statement = $this->connection->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $statement->execute([$this->table, 'dashboard2_fila_entrada_utc']);
+        return $this->filaEntradaDisponivel = (int) $statement->fetchColumn() === 1;
     }
 
     public function atualizarDadosEspecificos(string $id, ?string $dadosJson): void

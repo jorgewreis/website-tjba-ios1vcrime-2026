@@ -171,15 +171,39 @@ async function executeDashboard(payload, responseOk = true) {
   });
   const pendingRows = realPending.get('d2-pending-list').children;
   assert.equal(pendingRows.length, 5, 'real pending card renders all approved categories');
-  assert.equal(pendingRows[0].children[2].textContent, '4', 'expired-letter counts show the verified letters-only scope');
-  assert.equal(pendingRows[1].children[2].textContent, '6', 'letter dispatch queue uses the real pending count');
+  assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'expired-letter counts show the verified letters-only scope');
+  assert.equal(pendingRows[1].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
 
   const { elements: partialPending } = await executeDashboard({ pendencias_cartorio: {
     disponivel: false, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas',
     itens: { cartas_prazos_vencidos: null, cartas_expedidas_envio: 4, guias_expedicao: 0, guias_envio: null, editais_publicacao: 3 },
   }, setor: {}, alertas: [] });
-  assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[2].textContent),
+  assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[1].children[0].textContent),
     ['Indisponível', '4', '0', 'Indisponível', '3'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
+
+  const { elements: urgencyPending } = await executeDashboard({ pendencias_cartorio: {
+    escopo: 'cartorio', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 3, guias_expedicao: 5, guias_envio: 7, editais_publicacao: 10 },
+    detalhes: {
+      cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] },
+      guias_expedicao: { tempo_fila_dias: 3, tempo_fila_cobertura: 'completa', prazo_dias: 2 },
+      guias_envio: { tempo_fila_dias: 30, tempo_fila_cobertura: 'completa', prazo_dias: 20 },
+    },
+  }, setor: {}, alertas: [] });
+  const urgencyRows = urgencyPending.get('d2-pending-list').children;
+  const badge = row => row.children[0].children[0].children[1].children[1];
+  assert.equal(badge(urgencyRows[1]).textContent, 'amarelo', 'maior urgência considera tempo na fila');
+  assert.equal(badge(urgencyRows[2]).textContent, 'laranja', 'maior urgência considera prazo');
+  assert.equal(badge(urgencyRows[3]).textContent, 'vermelho', 'trinta dias na fila é vermelho');
+  assert.match(badge(urgencyRows[4]).textContent, /^vermelho/, 'dez pendências são vermelhas');
+  assert.match(urgencyRows[1].children[3].children[0].textContent, /Você \(Pessoa Exemplo\).*regra de envio/, 'responsável próprio e vínculo ficam explícitos');
+  for (const [count, age, deadline, expected] of [
+    [2, 0, 16, 'roxo'], [3, 0, 16, 'verde'], [5, 0, 16, 'amarelo'], [7, 0, 16, 'laranja'], [10, 0, 16, 'vermelho'],
+    [1, 3, 16, 'verde'], [1, 7, 16, 'amarelo'], [1, 15, 16, 'laranja'], [1, 30, 16, 'vermelho'],
+    [1, 0, 15, 'verde'], [1, 0, 7, 'amarelo'], [1, 0, 3, 'laranja'], [1, 0, -1, 'vermelho'],
+  ]) {
+    const { elements } = await executeDashboard({ pendencias_cartorio: { escopo: 'cartorio', itens: { guias_envio: count }, detalhes: { guias_envio: { tempo_fila_dias: age, tempo_fila_cobertura: 'completa', prazo_dias: deadline } } }, setor: {}, alertas: [] });
+    assert.equal(badge(elements.get('d2-pending-list').children[3]).textContent, expected, `faixas de urgência: quantidade ${count}, idade ${age}, prazo ${deadline}`);
+  }
 
   const realAgendaDays = Array.from({ length: 7 }, (_, index) => ({
     data: new Date(Date.UTC(2026, 10, 28 + index)).toISOString().slice(0, 10),

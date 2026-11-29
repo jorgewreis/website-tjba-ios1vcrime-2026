@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0096
+
+**Data:** 2026-11-29 12:46:25 | **Commit:** `10bc3617` | **Tipo:** `patch`
+
+- feat(dashboard2): detalhar pendencias e registrar fila de editais
+
 ## V. 1.88.0095
 
 **Data:** 2026-11-29 12:30:02 | **Commit:** `335ab73c` | **Tipo:** `patch`
@@ -8106,6 +8112,7 @@
 
 
 \n
+
 
 
 
