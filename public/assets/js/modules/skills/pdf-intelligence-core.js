@@ -369,13 +369,17 @@
             var lowConfidenceIds = new Set();
             var supplementalIds = new Set();
             var relatedIds = new Set();
+            var relatedEngineLabels = new Map();
             (page.occurrences || []).forEach(function (occurrence) {
                 if (occurrence.code === 'ocr-low-confidence-block' && occurrence.blockId) lowConfidenceIds.add(occurrence.blockId);
-                if (occurrence.code !== 'native-text-preserved-alongside-ocr') return;
+                if (occurrence.code !== 'native-text-preserved-alongside-ocr' && occurrence.code !== 'native-text-preserved-alongside-engine') return;
                 if (occurrence.blockId) supplementalIds.add(occurrence.blockId);
                 if (occurrence.relatedBlockId && blockIds.has(occurrence.blockId) && blockIds.has(occurrence.relatedBlockId)) {
                     relatedIds.add(occurrence.blockId);
                     relatedIds.add(occurrence.relatedBlockId);
+                    var label = occurrence.code === 'native-text-preserved-alongside-engine' && (occurrence.engines || []).indexOf('oxr') >= 0 ? 'OXR' : 'OCR';
+                    relatedEngineLabels.set(occurrence.blockId, label);
+                    relatedEngineLabels.set(occurrence.relatedBlockId, label);
                 }
             });
             var orderedIndex = 0;
@@ -419,8 +423,9 @@
                 var hasLowConfidence = lowConfidenceIds.has(block.id);
                 var isSupplementalNative = supplementalIds.has(block.id);
                 var hasRelatedReading = relatedIds.has(block.id);
-                if (isSupplementalNative) output = (hasRelatedReading ? '[Leitura PDF.js na mesma região de uma leitura OCR; confira ambas no PDF original.]\n' : '[Texto adicional do PDF.js; confira a página original.]\n') + output;
-                else if (hasRelatedReading) output = '[Leitura OCR na mesma região de uma leitura PDF.js; confira ambas no PDF original.]\n' + output;
+                var relatedEngine = relatedEngineLabels.get(block.id) || 'OCR';
+                if (isSupplementalNative) output = (hasRelatedReading ? '[Leitura PDF.js na mesma região de uma leitura ' + relatedEngine + '; confira ambas no PDF original.]\n' : '[Texto adicional do PDF.js; confira a página original.]\n') + output;
+                else if (hasRelatedReading) output = '[Leitura ' + relatedEngine + ' na mesma região de uma leitura PDF.js; confira ambas no PDF original.]\n' + output;
                 if (hasLowConfidence) output += '\n[Trecho com baixa confiança; confira a página original.]';
                 return { text: output, kind: sourceList && !hasLowConfidence && !isSupplementalNative && !hasRelatedReading ? 'list' : 'block' };
             }).filter(function (item) { return Boolean(item.text); });

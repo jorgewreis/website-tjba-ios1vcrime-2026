@@ -95,7 +95,8 @@
         return smaller > 0 ? width * height / smaller : 0;
     }
 
-    function preserveUnmatchedNativeBlocks(core, reconciled, nativeResult) {
+    function preserveUnmatchedNativeBlocks(core, reconciled, nativeResult, comparisonEngine) {
+        var isOxr = comparisonEngine === 'oxr';
         if (!nativeResult.blocks.length) return reconciled;
         var comparisonLimited = nativeResult.blocks.length * reconciled.blocks.length > 500000;
         var supplemental = nativeResult.blocks.filter(function (nativeBlock) {
@@ -136,18 +137,20 @@
                     if (ratio >= 0.35 && (!best || ratio > bestRatio)) { best = ocrBlock; bestRatio = ratio; }
                 });
                 return {
-                code: 'native-text-preserved-alongside-ocr',
+                code: isOxr ? 'native-text-preserved-alongside-engine' : 'native-text-preserved-alongside-ocr',
                 severity: 'warning',
                 pageNumber: reconciled.pageNumber,
                 blockId: block.id,
                 relatedBlockId: best ? best.id : null,
-                engines: ['pdf.js', 'tesseract.js'],
-                message: 'Texto selecionável não integralmente identificado no OCR foi preservado junto à leitura rasterizada; confira as leituras na página original.'
+                engines: ['pdf.js', isOxr ? 'oxr' : 'tesseract.js'],
+                message: isOxr
+                    ? 'Texto selecionável não integralmente identificado no OXR foi preservado junto à leitura do motor; confira as leituras na página original.'
+                    : 'Texto selecionável não integralmente identificado no OCR foi preservado junto à leitura rasterizada; confira as leituras na página original.'
             }; })).concat(comparisonLimited ? [{
                 code: 'reconciliation-comparison-limit',
                 severity: 'warning',
                 pageNumber: reconciled.pageNumber,
-                engines: ['pdf.js', 'tesseract.js'],
+                engines: ['pdf.js', isOxr ? 'oxr' : 'tesseract.js'],
                 message: 'A comparação espacial excedeu o limite local; as leituras foram preservadas sem deduplicação ou associação. Confira o original.'
             }] : [])
         }));
@@ -243,7 +246,7 @@
                 engines: ['oxr', 'pdf.js'],
                 message: 'O OXR não retornou esta página; foi mantido o texto nativo disponível. Revise o original.'
             });
-            return core.reconcilePageResults([nativeResult, oxrResult], 'oxr');
+            return preserveUnmatchedNativeBlocks(core, core.reconcilePageResults([nativeResult, oxrResult], 'oxr'), nativeResult, 'oxr');
         }
 
         if (mode === 'hybrid' && dependencies.forceOcr !== true) {
