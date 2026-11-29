@@ -334,9 +334,15 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Atenção/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /7 dias/);
-    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Você \(Moacir Almeida\)/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Moacir Almeida\s+Você/);
     assert.doesNotMatch(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /regra de envio/);
-    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), 'is-own');
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /is-own/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').innerText(), 'MA');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-self-badge').innerText(), 'Você');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-calendar').getAttribute('aria-hidden'), 'true');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-icon').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').getAttribute('aria-hidden'), 'true');
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /dashboard2-pending-row--amarelo/);
     assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '2', '3', 'Indisponível', '5']);
     assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);

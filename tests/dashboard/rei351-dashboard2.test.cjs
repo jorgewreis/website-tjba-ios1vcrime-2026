@@ -237,9 +237,12 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(badge(urgencyRows[2]).textContent, 'Alto', 'maior urgência considera prazo');
   assert.equal(badge(urgencyRows[3]).textContent, 'Crítico', 'trinta dias na fila é vermelho');
   assert.match(badge(urgencyRows[4]).textContent, /^Crítico/, 'dez pendências são vermelhas');
-  assert.equal(urgencyRows[1].children[3].children[0].textContent, 'Você (Moacir Almeida)');
-  assert.equal(urgencyRows[1].children[3].children[2].textContent, 'Ana Silva');
-  assert.equal(urgencyRows[1].children[3].children[4].textContent, 'João');
+  assert.equal(urgencyRows[1].children[3].children[0].children[1].textContent, 'Moacir Almeida');
+  assert.equal(urgencyRows[1].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[1].children[3].children[0].children[0].textContent, 'MA');
+  assert.equal(urgencyRows[1].children[3].children[0].children[0]['aria-hidden'], 'true');
+  assert.equal(urgencyRows[1].children[3].children[2].children[1].textContent, 'Ana Silva');
+  assert.equal(urgencyRows[1].children[3].children[4].children[1].textContent, 'João');
   for (const [count, age, deadline, expected] of [
     [2, 0, 16, 'Baixo'], [3, 0, 16, 'Normal'], [5, 0, 16, 'Atenção'], [7, 0, 16, 'Alto'], [10, 0, 16, 'Crítico'],
     [1, 3, 16, 'Normal'], [1, 7, 16, 'Atenção'], [1, 15, 16, 'Alto'], [1, 30, 16, 'Crítico'],
