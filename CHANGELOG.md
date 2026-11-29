@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0086
+
+**Data:** 2026-11-29 10:38:20 | **Commit:** `bc4cb61d` | **Tipo:** `patch`
+
+- fix: validate production restore as unprivileged user
+
 ## V. 1.88.0085
 
 **Data:** 2026-11-29 10:31:03 | **Commit:** `51fa5fde` | **Tipo:** `patch`
@@ -8045,6 +8051,7 @@
 
 
 \n
+
 
 
 

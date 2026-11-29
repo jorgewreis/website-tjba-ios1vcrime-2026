@@ -40,10 +40,27 @@ ssh "${ssh_args[@]}" "$remote" "umask 077 && mkdir -- '$remote_stage'"
 trap cleanup EXIT
 scp "${ssh_args[@]}" scripts/verify-vara-db-restore.sh "${remote}:${remote_stage}/verify-restore.sh"
 
-printf -v script_q '%q' "$remote_stage/verify-restore.sh"
-printf -v backup_id_q '%q' "$BACKUP_ID"
-printf -v backup_sha_q '%q' "$BACKUP_SHA256"
-printf -v schema_q '%q' "$RESTORE_SCHEMA"
-printf -v inventory_q '%q' "$RESTORE_INVENTORY"
-ssh "${ssh_args[@]}" "$remote" \
-  "bash ${script_q} ${backup_id_q} ${backup_sha_q} ${schema_q} ${inventory_q}"
+ssh "${ssh_args[@]}" "$remote" bash -s -- \
+  "$remote_stage" "$BACKUP_ID" "$BACKUP_SHA256" "$RESTORE_SCHEMA" "$RESTORE_INVENTORY" <<'REMOTE'
+set -euo pipefail
+stage=$1; id=$2; sha=$3; schema=$4; inventory=$5
+if [[ $(id -u) == 0 ]]; then
+  command -v runuser >/dev/null || { echo 'RESTORE NÃO CONFIRMADO. Código: RUNUSER' >&2; exit 1; }
+  id nobody >/dev/null 2>&1 || { echo 'RESTORE NÃO CONFIRMADO. Código: USUARIO_ISOLADO' >&2; exit 1; }
+  group=$(id -gn nobody)
+  worker_home=$(mktemp -d /tmp/vara-restore-worker.XXXXXXXX)
+  cleanup_worker() { rm -rf -- "$worker_home"; }
+  trap cleanup_worker EXIT
+  chown nobody:"$group" "$worker_home"
+  chmod 700 "$worker_home"
+  install -d -o nobody -g "$group" -m 700 "$worker_home/.vara-db-backups"
+  install -o nobody -g "$group" -m 600 "$HOME/.vara-db-backups/$id.sql.gz" \
+    "$worker_home/.vara-db-backups/$id.sql.gz"
+  install -o nobody -g "$group" -m 700 "$stage/verify-restore.sh" \
+    "$worker_home/verify-restore.sh"
+  runuser -u nobody -- env HOME="$worker_home" bash "$worker_home/verify-restore.sh" \
+    "$id" "$sha" "$schema" "$inventory"
+else
+  bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory"
+fi
+REMOTE
