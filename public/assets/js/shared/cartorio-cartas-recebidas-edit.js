@@ -91,6 +91,13 @@
         const initialData = context.initial || {};
         const cartaId = context.cartaId || '';
         const endpoints = context.endpoints || {};
+        const panelMode = context.panelMode === true;
+
+        function notifyPanel(type) {
+            if (!panelMode || global.parent === global) return false;
+            global.parent.postMessage({ type: type }, global.location.origin);
+            return true;
+        }
 
         const salvarBtn = global.document.getElementById('salvar-btn');
         const cidadeInput = global.document.getElementById('filter-cidade');
@@ -109,6 +116,7 @@
         if (voltarBtn) {
             voltarBtn.addEventListener('click', function (event) {
                 event.preventDefault();
+                if (notifyPanel('cr-piloto-close')) return;
                 global.location.href = '/frame.php?page=cartasrecebidas';
             }, { capture: true });
         }
@@ -273,6 +281,7 @@
                     if (!result.ok || !result.data || !result.data.success) {
                         throw new Error(result.data && result.data.error ? result.data.error : 'Falha ao atualizar a carta recebida.');
                     }
+                    if (notifyPanel('cr-piloto-updated')) return;
                     global.location.href = '/frame.php?page=cartasrecebidas';
                 })
                 .catch(function (error) {
@@ -296,6 +305,7 @@
                     .then(function (result) {
                         if (result.ok && result.data && result.data.success) {
                             notifyByKey('generic.task.cancel.success', {}, 'info', 'Informação', 'Tarefa cancelada com sucesso.');
+                            if (notifyPanel('cr-piloto-action-completed')) return;
                             global.setTimeout(function () { global.location.reload(); }, 250);
                             return;
                         }
@@ -334,6 +344,7 @@
                             if (data.tarefa_toast) {
                                 queuePostReloadToast('success', 'Sucesso', data.tarefa_toast);
                             }
+                            if (notifyPanel('cr-piloto-action-completed')) return;
                             global.location.href = '/frame.php?page=cartasrecebidas';
                             return;
                         }

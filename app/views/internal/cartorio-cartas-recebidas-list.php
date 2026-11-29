@@ -1,45 +1,46 @@
 <?php
-
 declare(strict_types=1);
 
 header('Content-Type: text/html; charset=UTF-8');
-if (function_exists('mb_internal_encoding')) { mb_internal_encoding('UTF-8'); }
+if (function_exists('mb_internal_encoding')) mb_internal_encoding('UTF-8');
 
 require_once __DIR__ . '/../../services/CartasRecebidasService.php';
-require_once __DIR__ . '/../../repositories/CartasRecebidasSubtarefasRepository.php';
-require_once __DIR__ . '/../../helpers/CartasRecebidasUiCopy.php';
+require_once __DIR__ . '/../../helpers/CartasRecebidasFilaHelper.php';
 require_once __DIR__ . '/../../helpers/ProcessoBlocoListagemHelper.php';
 require_once __DIR__ . '/../../helpers/RegistroMetadataHelper.php';
+require_once __DIR__ . '/../../helpers/CartorioTimelineHelper.php';
+require_once __DIR__ . '/../../helpers/DeleteAuthorization.php';
 
 $connection = Conection::getInstance()->getConnection();
-$routePage = 'cartasrecebidas';
 $finalidadeFilter = trim((string) ($_GET['finalidade'] ?? ''));
 $statusFilter = trim((string) ($_GET['status'] ?? ''));
 $processoFilter = trim((string) ($_GET['processo'] ?? ''));
 $itemsPerPage = 15;
 $currentPage = max(1, (int) ($_GET['page_number'] ?? 1));
 $filters = ['finalidade' => $finalidadeFilter, 'status' => $statusFilter, 'processo' => $processoFilter];
-$offset = ($currentPage - 1) * $itemsPerPage;
 
 try {
     $service = new CartasRecebidasService($connection);
-    $listResult = $service->listCartas($filters, $itemsPerPage, $offset);
+    $listResult = $service->listCartasParaFila($filters, $itemsPerPage, ($currentPage - 1) * $itemsPerPage);
+    $totalDocuments = (int) ($listResult['total'] ?? 0);
+    $totalPages = max(1, (int) ceil($totalDocuments / $itemsPerPage));
+    if ($currentPage > $totalPages) {
+        $currentPage = $totalPages;
+        $listResult = $service->listCartasParaFila($filters, $itemsPerPage, ($currentPage - 1) * $itemsPerPage);
+    }
 } catch (Throwable $exception) {
-    die('Erro ao carregar os dados: ' . $exception->getMessage());
+    error_log('cartas recebidas: não foi possível carregar a fila');
+    http_response_code(503);
+    echo '<p>Não foi possível carregar a fila de cartas recebidas. Tente novamente.</p>';
+    return;
 }
 
 $rows = ProcessoBlocoListagemHelper::appendBlocoData($connection, $listResult['rows'] ?? []);
 $registroListViewerContext = RegistroMetadataHelper::viewerContextFromSession();
-$totalDocuments = (int) ($listResult['total'] ?? 0);
-$totalPages = max(1, (int) ceil($totalDocuments / $itemsPerPage));
-$currentPage = min($currentPage, $totalPages);
 $offset = ($currentPage - 1) * $itemsPerPage;
 $displayedCount = count($rows);
 $startItem = $displayedCount > 0 ? $offset + 1 : 0;
 $endItem = $displayedCount > 0 ? $offset + $displayedCount : 0;
-$documentsLabel = $totalDocuments === 1 ? 'documento' : 'documentos';
-$pagesLabel = $totalPages === 1 ? 'página' : 'páginas';
-$itemsLabel = 'itens';
 
 $statusOptions = [
     'pendente',
@@ -48,11 +49,12 @@ $statusOptions = [
     'concluída',
     'cancelada',
 ];
-$statusCounts = array_merge(array_fill_keys($statusOptions, 0), $service->getStatusCounts($filters));
-$legacyEmAndamento = (int) ($statusCounts['em_andamento'] ?? 0);
-if ($legacyEmAndamento > 0) {
-    $statusCounts[CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO] = (int) ($statusCounts[CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO] ?? 0) + $legacyEmAndamento;
-}
+$rawStatusCounts = $service->getStatusCounts(array_replace($filters, ['status' => '']));
+$legacyEmAndamento = (int) ($rawStatusCounts['em_andamento'] ?? 0);
+$statusCounts = array_merge(array_fill_keys($statusOptions, 0), $rawStatusCounts);
+$statusCounts[CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO] =
+    (int) ($statusCounts[CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO] ?? 0) + $legacyEmAndamento;
+
 $defaultFinalidades = [
     'Intimação para Audiência', 'Intimação de Decisão Interlocutória', 'Intimação da Sentença',
     'Citação para apresentar Defesa', 'Citação para apresentar Alegações Finais', 'Suspensão Condicional', 'Outra',
@@ -62,111 +64,131 @@ $finalidadeCounts = [];
 foreach (array_unique(array_merge($defaultFinalidades, array_keys($rawFinalidadeCounts))) as $term) {
     $finalidadeCounts[$term] = $rawFinalidadeCounts[$term] ?? 0;
 }
-$baseQueryParams = ['page' => $routePage, 'items_per_page' => $itemsPerPage];
+
+$baseQueryParams = ['page' => 'cartasrecebidas', 'items_per_page' => $itemsPerPage];
 if ($finalidadeFilter !== '') $baseQueryParams['finalidade'] = $finalidadeFilter;
 if ($statusFilter !== '') $baseQueryParams['status'] = $statusFilter;
 if ($processoFilter !== '') $baseQueryParams['processo'] = $processoFilter;
 $exportQueryParams = $baseQueryParams;
 $exportCsvUrl = '/api/internal-list-export/csv.php?' . http_build_query($exportQueryParams);
 $exportPdfUrl = '/api/internal-list-export/pdf.php?' . http_build_query($exportQueryParams);
-$paginationButtons = [];
-$paginationEllipsis = false;
-$trailingPages = [];
-if ($totalPages <= 5) {
-    $paginationButtons = range(1, $totalPages);
-} else {
-    $windowStart = max(1, min($currentPage - 2, $totalPages - 4));
-    $windowEnd = min($totalPages, $windowStart + 4);
-    for ($page = $windowStart; $page <= $windowEnd; $page++) $paginationButtons[] = $page;
-    if ($windowEnd < $totalPages) {
-        $paginationEllipsis = true;
-        for ($page = max($windowEnd + 1, $totalPages - 1); $page <= $totalPages; $page++) $trailingPages[] = $page;
-    }
+
+$groups = [
+    'cumprimento' => ['Aguardando cumprimento', []],
+    'devolucao' => ['Aguardando devolução', []],
+    'encerrada' => ['Finalizadas', []],
+    'cancelada' => ['Canceladas', []],
+    'conferir' => ['Etapa a conferir', []],
+];
+$allSubtasks = [];
+foreach ($rows as $row) {
+    foreach (($row['SubtarefasAll'] ?? []) as $subtask) $allSubtasks[] = $subtask;
 }
+$usuarioNomesPorId = cartorioTimelineCollectUsuarioNomesPorId($connection, $allSubtasks);
+$agora = time();
+foreach ($rows as &$row) {
+    $flow = CartasRecebidasFilaHelper::resolver($row, $row['SubtarefasAll'] ?? []);
+    $row['Fila'] = $flow;
+    $groupKey = isset($groups[$flow['grupo']]) ? $flow['grupo'] : 'conferir';
+    $row['GrupoFila'] = $groupKey;
+    $row['TimelineFila'] = cartorioTimelineBuildViewData('cartas_recebidas', [
+        'task' => [
+            'status' => (string) ($row['Status'] ?? ''),
+            'created_at' => (string) ($row['Data'] ?? ''),
+            'numero_processo_origem' => (string) ($row['Processo'] ?? ''),
+        ],
+        'task_status' => (string) ($row['Status'] ?? ''),
+        'subtarefas' => $row['SubtarefasAll'] ?? [],
+        'ruleServidor' => (string) ($row['CriadoPorNome'] ?? ''),
+        'usuarioNomesPorId' => $usuarioNomesPorId,
+        'connection' => $connection,
+    ]);
+    $groups[$groupKey][1][] = $row;
+}
+unset($row);
+
+$canDelete = DeleteAuthorization::usuarioPodeExcluir(
+    trim((string) ($_SESSION['id_usuario'] ?? '')),
+    DeleteAuthorization::perfisPadraoExclusao()
+);
 $assetsRoot = dirname(__DIR__, 3) . '/public/assets';
-$v2ColorsCssV = @filemtime($assetsRoot . '/css/shared/v2-colors.css') ?: time();
-$v2PageListCssV = @filemtime($assetsRoot . '/css/shared/v2-page-list.css') ?: time();
-$receivedRowsCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cartas-expedidas-rows.css') ?: time();
-$v2ListJsV = @filemtime($assetsRoot . '/js/modules/cartorio/cartas-recebidas/v2-list.js') ?: time();
-$searchListV = @filemtime($assetsRoot . '/js/modules/cartorio/cartas-recebidas/search-list.js') ?: time();
+$pilotCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cartas-expedidas-piloto.css') ?: time();
+$receivedCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cartas-recebidas-piloto.css') ?: time();
+$pilotJsV = @filemtime($assetsRoot . '/js/modules/cartorio/cartas-recebidas/piloto.js') ?: time();
 $sharedJs = [];
-foreach (['user-context.js', 'page-helpers.js', 'toast-catalog.js', 'list-search.js', 'cartorio-task-list.js', 'registro-metadata-list.js', 'navigate-buttons.js'] as $asset) {
+foreach (['user-context.js', 'page-helpers.js', 'toast-catalog.js', 'list-search.js', 'cartorio-task-list.js', 'registro-metadata-list.js', 'navigate-buttons.js', 'cartas-reiniciar.js'] as $asset) {
     $sharedJs[$asset] = @filemtime($assetsRoot . '/js/shared/' . $asset) ?: time();
 }
-?>
-<!DOCTYPE html>
+?><!doctype html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cartas Recebidas - Primeira Vara Crime de Ilhéus</title>
-    <link rel="stylesheet" href="/assets/css/shared/v2-colors.css?v=<?php echo (int) $v2ColorsCssV; ?>">
-    <link rel="stylesheet" href="/assets/css/shared/v2-page-list.css?v=<?php echo (int) $v2PageListCssV; ?>">
-    <link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-expedidas-rows.css?v=<?php echo (int) $receivedRowsCssV; ?>">
-    <?php include __DIR__ . '/_internal_head_css.php'; ?>
-    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
-    <?php include __DIR__ . '/_toast_script.php'; ?>
-    <link rel="stylesheet" href="/assets/css/shared/operational-list-mobile.css?v=<?php echo (int) (@filemtime(__DIR__ . '/../../../public/assets/css/shared/operational-list-mobile.css') ?: time()); ?>">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cartas Recebidas | Cartório</title>
+    <link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-expedidas-piloto.css?v=<?= (int) $pilotCssV ?>">
+    <link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-recebidas-piloto.css?v=<?= (int) $receivedCssV ?>">
+    <?php require_once __DIR__ . '/../_processo_ficha_modal_assets.php'; ?>
 </head>
-<body class="page-internal page-operational-list">
-    <div class="spacing-top-page"></div>
-    <div class="header-page"><div class="location"><span class="all">Interno - Cartório - Cartas Recebidas -</span><span class="specific">Lista</span></div></div>
-    <div class="container-full card-page">
-        <div class="card-title">
-            <h1 class="title-page">Cartas Recebidas</h1>
-            <div class="display-flex row row-fit justify-end align-center gap-x-md gap-y-md flex-wrap">
-                <input type="text" id="search-input" class="height-md list-search-input" placeholder="Pesquisar" aria-label="Pesquisar" value="<?php echo htmlspecialchars($processoFilter, ENT_QUOTES); ?>" autocomplete="off">
-                <select class="width-300 height-md list-export-select white" id="list-export-v2" data-csv-href="<?php echo htmlspecialchars($exportCsvUrl, ENT_QUOTES); ?>" data-pdf-href="<?php echo htmlspecialchars($exportPdfUrl, ENT_QUOTES); ?>" aria-label="Exportar lista">
-                    <option value="" selected disabled>Exportar lista</option><option value="pdf">PDF</option><option value="csv">CSV</option><option value="print">Imprimir</option>
-                </select>
-                <button type="button" class="btn btn-primary width-300" id="novo-cadastro-btn">Novo cadastro</button>
+<body class="ce-piloto cr-piloto">
+<main class="ce-workspace cr-workspace">
+    <section class="ce-queue cr-queue" aria-label="Fila de cartas recebidas">
+        <header class="ce-header cr-header">
+            <div><p class="ce-eyebrow">Cartório / Recebimento</p><h1>Cartas Recebidas</h1><p>1ª Vara Crime · Cumprimento de cartas recebidas</p></div>
+            <div class="ce-tools">
+                <a class="ce-button primary" href="?page=cartasrecebidascreate&amp;piloto=1" data-cr-frame data-title="Nova carta recebida">+ Novo cadastro</a>
             </div>
-        </div>
-        <div class="display-flex row row-full justify-between padding-x-lg padding-y-md border-bottom">
-            <div class="display-flex row row-fit justify-start align-center padding-x-sm"><span class="text text-ellipsis" style="font-weight: 500; color: var(--color-gray-900); font-size: 13px;">Filtros</span></div>
-            <div class="display-flex row row-fit justify-end gap-y-md align-center flex-wrap">
-                <select class="width-500 height-md" id="filter-status" aria-label="Filtrar por status">
-                    <option value=""<?php echo $statusFilter === '' ? ' selected' : ''; ?>>Todos os status</option>
-                    <?php foreach ($statusOptions as $option): $label = CartasRecebidasUiCopy::rotuloBadgeStatusTarefa($option); ?>
-                        <option value="<?php echo htmlspecialchars($option, ENT_QUOTES); ?>"<?php echo $statusFilter === $option ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES); ?> (<?php echo (int) ($statusCounts[$option] ?? 0); ?>)</option>
-                    <?php endforeach; ?>
-                </select>
-                <select class="height-md" id="filter-tipo" aria-label="Filtrar por finalidade" style="width: 350px;">
-                    <option value=""<?php echo $finalidadeFilter === '' ? ' selected' : ''; ?>>Todas as finalidades</option>
-                    <?php foreach ($finalidadeCounts as $finalidade => $count): ?>
-                        <option value="<?php echo htmlspecialchars($finalidade, ENT_QUOTES); ?>"<?php echo $finalidadeFilter === $finalidade ? ' selected' : ''; ?>><?php echo htmlspecialchars($finalidade, ENT_QUOTES); ?> (<?php echo (int) $count; ?>)</option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-        </div>
-        <?php foreach ($rows as $row): ?>
-            <?php include __DIR__ . '/partials/cartas-recebidas-v2-row.php'; ?>
-        <?php endforeach; ?>
-        <?php if ($totalPages > 0): ?>
-        <div class="display-flex row row-full justify-between padding-x-md padding-y-md">
-            <div class="card-line left"><span class="pagination-info">Mostrando <?php echo (int) $startItem; ?> a <?php echo (int) $endItem; ?> de <?php echo (int) $totalDocuments; ?> <?php echo htmlspecialchars($documentsLabel); ?> (<?php echo (int) $totalPages; ?> <?php echo htmlspecialchars($pagesLabel); ?>, <?php echo (int) $itemsPerPage; ?> <?php echo htmlspecialchars($itemsLabel); ?> por página)</span></div>
-            <div class="card-line right"><div class="pagination-controls">
-                <?php $prevParams = $baseQueryParams; $prevParams['page_number'] = max(1, $currentPage - 1); $nextParams = $baseQueryParams; $nextParams['page_number'] = min($totalPages, $currentPage + 1); ?>
-                <button type="button" class="pagination-symbol<?php echo $currentPage <= 1 ? ' disabled' : ''; ?>" aria-label="Página anterior" title="Página anterior"<?php if ($currentPage > 1): ?> data-nav-href="?<?php echo htmlspecialchars(http_build_query($prevParams), ENT_QUOTES); ?>"<?php else: ?> disabled aria-disabled="true"<?php endif; ?>><i class="fi fi-rr-angle-small-left" aria-hidden="true"></i></button>
-                <?php foreach (array_merge($paginationButtons, $trailingPages) as $page): $params = $baseQueryParams; $params['page_number'] = $page; ?>
-                    <?php if ($paginationEllipsis && $page === ($trailingPages[0] ?? null)): ?><span class="pagination-symbol pagination-ellipsis" aria-hidden="true"><i class="fi fi-rr-menu-dots" aria-hidden="true"></i></span><?php endif; ?>
-                    <button type="button" class="pagination-number<?php echo $page === $currentPage ? ' active' : ''; ?>"<?php if ($page !== $currentPage): ?> data-nav-href="?<?php echo htmlspecialchars(http_build_query($params), ENT_QUOTES); ?>"<?php else: ?> disabled<?php endif; ?>><?php echo (int) $page; ?></button>
+        </header>
+        <form method="get" class="ce-toolbar cr-toolbar" role="search">
+            <input type="hidden" name="page" value="cartasrecebidas">
+            <input type="search" name="processo" aria-label="Pesquisar pelo processo de origem" placeholder="Pesquisar pelo processo" value="<?= htmlspecialchars($processoFilter, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+            <select name="status" aria-label="Filtrar por status">
+                <option value="">Etapas ativas</option>
+                <?php foreach ($statusOptions as $option): $label = CartasRecebidasUiCopy::rotuloBadgeStatusTarefa($option); ?>
+                    <option value="<?= htmlspecialchars($option, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" <?= $statusFilter === $option ? 'selected' : '' ?>><?= htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> (<?= (int) ($statusCounts[$option] ?? 0) ?>)</option>
                 <?php endforeach; ?>
-                <button type="button" class="pagination-symbol<?php echo $currentPage >= $totalPages ? ' disabled' : ''; ?>" aria-label="Próxima página" title="Próxima página"<?php if ($currentPage < $totalPages): ?> data-nav-href="?<?php echo htmlspecialchars(http_build_query($nextParams), ENT_QUOTES); ?>"<?php else: ?> disabled aria-disabled="true"<?php endif; ?>><i class="fi fi-rr-angle-small-right" aria-hidden="true"></i></button>
-            </div></div>
-        </div>
+            </select>
+            <select name="finalidade" aria-label="Filtrar por finalidade">
+                <option value="">Todas as finalidades</option>
+                <?php foreach ($finalidadeCounts as $term => $count): ?>
+                    <option value="<?= htmlspecialchars($term, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" <?= $finalidadeFilter === $term ? 'selected' : '' ?>><?= htmlspecialchars($term, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> (<?= (int) $count ?>)</option>
+                <?php endforeach; ?>
+            </select>
+            <button class="ce-button" type="submit">Filtrar</button>
+            <details class="ce-dropdown"><summary>Exportar</summary><div><a href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">PDF</a><a href="<?= htmlspecialchars($exportCsvUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">CSV</a><button type="button" data-cr-print>Imprimir</button></div></details>
+        </form>
+        <div class="ce-columns cr-grid" aria-hidden="true"><span>Processo</span><span>Origem</span><span>Finalidade</span><span>Prazo</span><span>Recebida em</span><span>Tempo na etapa</span><span>Ações</span></div>
+        <?php if ($rows === []): ?><p class="ce-empty"><?= $statusFilter !== '' || $finalidadeFilter !== '' || $processoFilter !== '' ? 'Nenhuma carta encontrada com esses filtros.' : 'Nenhuma carta aguardando providências.' ?></p><?php endif; ?>
+        <?php foreach ($groups as $groupKey => [$label, $items]): ?>
+            <?php if ($items === []) continue; ?>
+            <details class="ce-group <?= htmlspecialchars($groupKey, ENT_QUOTES, 'UTF-8') ?>" <?= in_array($groupKey, ['encerrada', 'cancelada'], true) && $statusFilter === '' ? '' : 'open' ?>>
+                <summary><span class="ce-dot"></span><?= htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> <span class="ce-tag" title="Cartas nesta página" aria-label="<?= count($items) ?> nesta página"><?= count($items) ?></span></summary>
+                <?php foreach ($items as $row): require __DIR__ . '/partials/cartas-recebidas-piloto-row.php'; endforeach; ?>
+            </details>
+        <?php endforeach; ?>
+        <?php if ($totalDocuments > 0): ?>
+            <footer class="ce-pagination"><span><?= $startItem ?> a <?= $endItem ?> de <?= $totalDocuments ?> cartas</span><nav aria-label="Paginação">
+                <?php if ($currentPage > 1): $params = $baseQueryParams; $params['page_number'] = $currentPage - 1; ?><a class="ce-button" href="?<?= htmlspecialchars(http_build_query($params), ENT_QUOTES, 'UTF-8') ?>">Anterior</a><?php endif; ?>
+                <span>Página <?= $currentPage ?> de <?= $totalPages ?></span>
+                <?php if ($currentPage < $totalPages): $params = $baseQueryParams; $params['page_number'] = $currentPage + 1; ?><a class="ce-button" href="?<?= htmlspecialchars(http_build_query($params), ENT_QUOTES, 'UTF-8') ?>">Próxima</a><?php endif; ?>
+            </nav></footer>
         <?php endif; ?>
-    </div>
-    <script src="/assets/js/shared/user-context.js?v=<?php echo (int) $sharedJs['user-context.js']; ?>"></script>
-    <script src="/assets/js/shared/page-helpers.js?v=<?php echo (int) $sharedJs['page-helpers.js']; ?>"></script>
-    <script src="/assets/js/shared/toast-catalog.js?v=<?php echo (int) $sharedJs['toast-catalog.js']; ?>"></script>
-    <script src="/assets/js/shared/list-search.js?v=<?php echo (int) $sharedJs['list-search.js']; ?>"></script>
-    <script src="/assets/js/shared/cartorio-task-list.js?v=<?php echo (int) $sharedJs['cartorio-task-list.js']; ?>"></script>
-    <script src="/assets/js/shared/registro-metadata-list.js?v=<?php echo (int) $sharedJs['registro-metadata-list.js']; ?>"></script>
-    <script src="/assets/js/shared/navigate-buttons.js?v=<?php echo (int) $sharedJs['navigate-buttons.js']; ?>"></script>
-    <script src="/assets/js/modules/cartorio/cartas-recebidas/search-list.js?v=<?php echo (int) $searchListV; ?>"></script>
-    <script src="/assets/js/shared/cartas-reiniciar.js?v=<?php echo (int) @filemtime(dirname(__DIR__,3).'/public/assets/js/shared/cartas-reiniciar.js'); ?>"></script>
-    <script src="/assets/js/modules/cartorio/cartas-recebidas/v2-list.js?v=<?php echo (int) $v2ListJsV; ?>"></script>
-    <script>(function(){if(window.CartasRecebidasV2List)CartasRecebidasV2List.initialize({initialProcessFilter:<?php echo json_encode($processoFilter, JSON_UNESCAPED_UNICODE); ?>});})();</script>
+    </section>
+    <dialog class="ce-layer" id="cr-layer" aria-labelledby="cr-panel-title">
+        <aside id="cr-panel" class="ce-panel" aria-label="Painel da carta recebida" hidden>
+            <header><h2 id="cr-panel-title">Detalhes da carta</h2><button type="button" class="ce-close" data-cr-close aria-label="Fechar painel">×</button></header>
+            <div id="cr-panel-content"></div>
+        </aside>
+    </dialog>
+    <div class="ce-toast" id="cr-feedback" aria-live="polite" role="status" hidden></div>
+</main>
+<script src="/assets/js/shared/user-context.js?v=<?= (int) $sharedJs['user-context.js'] ?>"></script>
+<script src="/assets/js/shared/page-helpers.js?v=<?= (int) $sharedJs['page-helpers.js'] ?>"></script>
+<script src="/assets/js/shared/toast-catalog.js?v=<?= (int) $sharedJs['toast-catalog.js'] ?>"></script>
+<script src="/assets/js/shared/list-search.js?v=<?= (int) $sharedJs['list-search.js'] ?>"></script>
+<script src="/assets/js/shared/cartorio-task-list.js?v=<?= (int) $sharedJs['cartorio-task-list.js'] ?>"></script>
+<script src="/assets/js/shared/registro-metadata-list.js?v=<?= (int) $sharedJs['registro-metadata-list.js'] ?>"></script>
+<script src="/assets/js/shared/navigate-buttons.js?v=<?= (int) $sharedJs['navigate-buttons.js'] ?>"></script>
+<script src="/assets/js/shared/cartas-reiniciar.js?v=<?= (int) $sharedJs['cartas-reiniciar.js'] ?>"></script>
+<script src="/assets/js/modules/cartorio/cartas-recebidas/piloto.js?v=<?= (int) $pilotJsV ?>" defer></script>
 </body>
 </html>
