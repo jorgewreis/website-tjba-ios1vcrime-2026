@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const MarkdownIt = require('markdown-it');
 const textMetrics = require('./pdf-intelligence-metrics.js');
+const { beginMeasurement } = require('./pdf-intelligence-memory.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const JSZip = require(path.join(ROOT, 'public/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js'));
@@ -609,6 +610,7 @@ async function main() {
         if (!hybridZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !hybridZipMarkdown.includes('R$ 200,00') || !nativeZipMarkdown.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002') || nativeZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001')) {
             errors.push('As entradas do ZIP não mantêm o conteúdo do PDF correspondente.');
         }
+        const longMemory = beginMeasurement();
         const longUiStarted = Date.now();
         await integrationPage.evaluate(() => {
             document.querySelector('input[name="pdfi-mode"][value="fast"]').click();
@@ -643,6 +645,8 @@ async function main() {
             lastReference = reference;
         }
         if (longJson.source.pageCount !== 100 || longJson.pages.length !== 100 || !longJson.validation.valid) errors.push('Exportação estruturada do PDF extenso inválida.');
+        const longMemoryResult = longMemory ? longMemory.stop() : null;
+        const scanMemory = beginMeasurement();
         const scanUiStarted = Date.now();
         await integrationPage.evaluate(() => {
             document.querySelector('input[name="pdfi-mode"][value="ocr"]').click();
@@ -687,6 +691,10 @@ async function main() {
             scanLastReference = reference;
         }
         if (scanJson.source.pageCount !== 10 || scanPages.length !== 10 || !scanJson.validation.valid) errors.push('Exportação estruturada do OCR multipágina inválida.');
+        const scanMemoryResult = scanMemory ? scanMemory.stop() : null;
+        if (process.env.PDFI_MEASURE_PROCESS_MEMORY === '1' && (!longMemoryResult || !scanMemoryResult || longMemoryResult.peakObservedRssBytes === null || scanMemoryResult.peakObservedRssBytes === null)) {
+            errors.push('Medição solicitada não obteve RSS de processos descendentes do runner.');
+        }
         for (const required of [
             '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs',
             '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs',
@@ -707,8 +715,8 @@ async function main() {
             pageEngines: [hybridData && hybridData.pages.map(page => page.engine), nativeData && nativeData.pages.map(page => page.engine)],
             zipMarkdownNames: Object.keys(zippedMarkdown).sort(),
             zipContainsCorrectContents: Boolean(hybridZipMarkdown && nativeZipMarkdown),
-            longNativeUi: { pages: longJson.pages.length, durationMs: longUiDurationMs, markdownValid: longJson.validation.valid },
-            scannedMultiPageUi: { pages: scanPages, durationMs: scanUiDurationMs, criticalFieldsPreserved: scanPages.filter(page => page.criticalFieldPreserved).length, markdownValid: scanJson.validation.valid },
+            longNativeUi: { pages: longJson.pages.length, durationMs: longUiDurationMs, markdownValid: longJson.validation.valid, processMemory: longMemoryResult },
+            scannedMultiPageUi: { pages: scanPages, durationMs: scanUiDurationMs, criticalFieldsPreserved: scanPages.filter(page => page.criticalFieldPreserved).length, markdownValid: scanJson.validation.valid, processMemory: scanMemoryResult },
             localResources: integrationServed.length
         };
         await integrationPage.close();

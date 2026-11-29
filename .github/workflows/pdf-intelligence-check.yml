@@ -24,7 +24,7 @@ jobs:
       - name: Install pinned test dependencies
         run: npm ci --prefix tests/skills --ignore-scripts
       - name: Run synthetic core and Markdown rendering tests
-        run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-render.test.js
+        run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-render.test.js tests/skills/pdf-intelligence-memory.test.cjs
       - name: Check route and access contract
         run: |
           php tests/skills/pdf-intelligence-access.test.php
@@ -54,5 +54,6 @@ jobs:
             --env PDFI_PLAYWRIGHT_MODULE=/workspace/tests/ata/node_modules/playwright-core \
             --env PDFI_BROWSER_EXECUTABLE=/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell \
             --env PDFI_BROWSER_PROFILE_ROOT=/tmp/pdfi-browser-profiles \
+            --env PDFI_MEASURE_PROCESS_MEMORY=1 \
             mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 \
             node tests/skills/pdf-intelligence-browser-smoke.cjs
