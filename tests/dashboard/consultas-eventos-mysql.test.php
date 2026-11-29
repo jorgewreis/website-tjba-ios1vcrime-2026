@@ -96,6 +96,52 @@ try {
     rmdir($testRoot . '/app/helpers'); rmdir($testRoot . '/app'); rmdir($testRoot);
 }
 require_once __DIR__ . '/../../app/services/DashboardConsultaEventService.php';
+$barrier = sys_get_temp_dir() . '/d2-consultas-concurrency-' . bin2hex(random_bytes(8));
+if (!mkdir($barrier, 0700)) throw new RuntimeException('Barreira concorrente indisponível.');
+$workerCode = <<<'PHP'
+require getenv('D2_SERVICE_PATH');
+$pdo = new PDO(getenv('D2_CONSULTAS_TEST_DSN'), getenv('D2_CONSULTAS_TEST_USER'), getenv('D2_CONSULTAS_TEST_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$barrier = getenv('D2_BARRIER'); $id = getenv('D2_WORKER_ID');
+file_put_contents($barrier . '/ready-' . $id, 'ready');
+$limit = microtime(true) + 10;
+while (!is_file($barrier . '/go')) { if (microtime(true) > $limit) throw new RuntimeException('Barreira expirou.'); usleep(10000); }
+for ($attempt = 0; $attempt < 3; $attempt++) {
+    try { (new DashboardConsultaEventService($pdo))->registrar('concurrent-' . $id, 'processo', str_repeat($id, 48)); echo 'PASS'; exit(0); }
+    catch (PDOException $e) { if (!in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true) || $attempt === 2) throw $e; usleep(100000); }
+}
+PHP;
+$workers = [];
+try {
+    foreach (['a', 'b'] as $id) {
+        $env = array_merge(getenv(), ['D2_BARRIER' => $barrier, 'D2_WORKER_ID' => $id, 'D2_SERVICE_PATH' => realpath(__DIR__ . '/../../app/services/DashboardConsultaEventService.php')]);
+        $process = proc_open([PHP_BINARY, '-r', $workerCode], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        if (!is_resource($process)) throw new RuntimeException('Executor concorrente indisponível.');
+        $workers[$id] = [$process, $pipes];
+    }
+    $limit = microtime(true) + 10;
+    while (!is_file($barrier . '/ready-a') || !is_file($barrier . '/ready-b')) {
+        if (microtime(true) > $limit) throw new RuntimeException('Workers não ficaram prontos.');
+        usleep(10000);
+    }
+    file_put_contents($barrier . '/go', 'go');
+    foreach ($workers as $id => [$process, $pipes]) {
+        $stdout = stream_get_contents($pipes[1]); $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        $status = proc_close($process); unset($workers[$id]);
+        if ($status !== 0 || $stdout !== 'PASS') throw new RuntimeException('Consulta concorrente falhou: ' . $stderr);
+    }
+    if ((int) $pdo->query("SELECT COUNT(*) FROM dashboard2_consultas_eventos WHERE usuario_id IN ('concurrent-a','concurrent-b')")->fetchColumn() !== 2) throw new RuntimeException('Primeira cobertura concorrente perdeu ou duplicou eventos.');
+    if ((int) $pdo->query("SELECT COUNT(*) FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'")->fetchColumn() !== 1) throw new RuntimeException('Primeira cobertura concorrente ausente.');
+    $pdo->exec("DELETE FROM dashboard2_consultas_eventos WHERE usuario_id IN ('concurrent-a','concurrent-b')");
+    $pdo->exec("DELETE FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'");
+} finally {
+    foreach ($workers as [$process, $pipes]) {
+        proc_terminate($process);
+        fclose($pipes[1]); fclose($pipes[2]); proc_close($process);
+    }
+    foreach (['ready-a', 'ready-b', 'go'] as $file) if (is_file($barrier . '/' . $file)) unlink($barrier . '/' . $file);
+    rmdir($barrier);
+}
 $service = new DashboardConsultaEventService($pdo);
 foreach (['processo', 'parte', 'instituicao'] as $i => $type) $service->registrar('usuario-sintetico', $type, str_repeat((string) ($i + 1), 48));
 $service->registrar('usuario-sintetico', 'processo', str_repeat('1', 48));
