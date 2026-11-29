@@ -100,7 +100,7 @@ foreach ([
     '/public/assets/ocr/tesseract/7.0.0/worker.min.js',
     '/public/assets/ocr/tesseract/7.0.0/core/tesseract-core-lstm.wasm',
     '/public/assets/ocr/tesseract/7.0.0/core/tesseract-core-lstm.wasm.js',
-    '/public/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz',
+    '/public/assets/ocr/tesseract/7.0.0/lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec/por.traineddata.gz',
 ] as $asset) {
     if (!is_file($root . $asset)) throw new RuntimeException('Asset local necessário ao PDF/OCR ausente: ' . $asset);
 }

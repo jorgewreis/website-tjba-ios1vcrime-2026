@@ -23,7 +23,7 @@ test('o cache OCR é isolado por hash do modelo distribuído e por caminho', asy
             try { await adapter.recognizePage(page, 1); } finally { await adapter.terminate(); }
         }
         assert.equal(options.length, 2);
-        const model = fs.readFileSync(path.join(__dirname, '../../public/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz'));
+        const model = fs.readFileSync(path.join(__dirname, '../../public/assets/ocr/tesseract/7.0.0/lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec/por.traineddata.gz'));
         const sha256 = crypto.createHash('sha256').update(model).digest('hex');
         assert.ok(options.every(value => value.cachePath.includes(sha256)));
         assert.notEqual(options[0].cachePath, options[1].cachePath);

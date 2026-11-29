@@ -14,7 +14,7 @@ const UI_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-intelligence-ui-smoke.ht
 const INTEGRATION_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-intelligence-integration-smoke.html';
 const LEGACY_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-markdown-regression-smoke.html';
 const SMOKE_TIMEOUT_MS = 90_000;
-const MODEL_PATH = '/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz';
+const MODEL_PATH = '/assets/ocr/tesseract/7.0.0/lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec/por.traineddata.gz';
 let alternativeModelRequests = 0;
 let alternativeModel = null;
 

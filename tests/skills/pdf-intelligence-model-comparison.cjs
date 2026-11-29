@@ -2,25 +2,16 @@
 // Comparação exploratória de modelos locais; somente PDFs fictícios.
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const { loadModels } = require('./pdf-intelligence-cgroup-models.cjs');
+const { readMemory } = require('./pdf-intelligence-cgroup.cjs');
 const root = fs.realpathSync(path.resolve(__dirname, '../..'));
 const moduleName = process.env.PDFI_PLAYWRIGHT_MODULE || path.join(root, 'tests/ata/node_modules/playwright-core');
 const { chromium } = require(path.isAbsolute(moduleName) || moduleName.startsWith('.') ? path.resolve(process.cwd(), moduleName) : moduleName);
-const modelUrl = '/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz';
+const modelUrl = '/assets/ocr/tesseract/7.0.0/lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec/por.traineddata.gz';
 const currentModelPath = path.join(root, 'public', modelUrl.slice(1));
-const expectedHash = process.env.PDFI_ALTERNATIVE_MODEL_SHA256;
-if (!process.env.PDFI_ALTERNATIVE_MODEL || !/^[a-f0-9]{64}$/.test(expectedHash || '')) throw new Error('Informe PDFI_ALTERNATIVE_MODEL e PDFI_ALTERNATIVE_MODEL_SHA256 do gzip alternativo.');
-const models = [
-    { name: 'atual', data: fs.readFileSync(currentModelPath) },
-    { name: 'alternativo', data: fs.readFileSync(fs.realpathSync(process.env.PDFI_ALTERNATIVE_MODEL)) }
-];
-for (const model of models) {
-    if (model.data.length < 2 || model.data.length > 16 * 1024 * 1024 || model.data[0] !== 0x1f || model.data[1] !== 0x8b) throw new Error('Modelo precisa ser gzip de até 16 MiB.');
-    model.sha256 = crypto.createHash('sha256').update(model.data).digest('hex');
-}
-if (models[1].sha256 !== expectedHash) throw new Error('Hash do modelo alternativo diverge.');
 const order = process.env.PDFI_COMPARE_ORDER || 'atual-primeiro';
-if (!['atual-primeiro', 'alternativo-primeiro'].includes(order)) throw new Error('PDFI_COMPARE_ORDER deve ser atual-primeiro ou alternativo-primeiro.');
+const only = process.env.PDFI_COMPARE_ONLY || '';
+const models = loadModels({ only, order, currentPath: currentModelPath, alternativePath: process.env.PDFI_ALTERNATIVE_MODEL, alternativeSha256: process.env.PDFI_ALTERNATIVE_MODEL_SHA256 });
 const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Comparação OCR sintética</title><script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script><script src="/tests/skills/pdf-intelligence-fixtures.js"></script><script src="/tests/skills/pdf-intelligence-metrics.js"></script><script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script><script src="/tests/skills/pdf-intelligence-model-comparison.js"></script><script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script></html>`;
 
 async function measure(browser, model) {
@@ -65,9 +56,10 @@ async function measure(browser, model) {
     const browser = await chromium.launch(launch);
     try {
         const results = [];
-        for (const model of order === 'alternativo-primeiro' ? [...models].reverse() : models) results.push(await measure(browser, model));
+        for (const model of models) results.push(await measure(browser, model));
         const errors = results.flatMap(result => result.errors);
-        process.stdout.write(JSON.stringify({ status: errors.length ? 'FAIL' : 'MEASURED', scope: '16 PDFs fictícios por modelo; uma execução sequencial; não é homologação', order, browser: browser.version(), results, errors }, null, 2) + '\n');
+        const memory = readMemory();
+        process.stdout.write(JSON.stringify({ status: errors.length ? 'FAIL' : 'MEASURED', scope: '16 PDFs fictícios por modelo; uma execução sequencial; não é homologação', order, only: only || null, browser: browser.version(), memory, results, errors }, null, 2) + '\n');
         if (errors.length) process.exitCode = 1;
     } finally { await browser.close(); }
 })().catch(error => { process.stderr.write(error.stack + '\n'); process.exitCode = 1; });

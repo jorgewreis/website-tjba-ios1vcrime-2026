@@ -210,9 +210,9 @@
     function createAdapter(options) {
         options = options || {};
         var basePath = String(options.basePath || '/assets/ocr/tesseract/7.0.0/').replace(/\/?$/, '/');
-        var languagePath = basePath + 'lang/4.0.0_best_int';
+        var languagePath = basePath + 'lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec';
         // Atualizar este SHA-256 sempre que o gzip distribuído mudar; a suíte verifica a correspondência.
-        var languageModelSha256 = 'dacebc1386ddaaf8389f81094236cca0d690897cde693d48cbdaa881c86e2b4c';
+        var languageModelSha256 = 'bb9ba2f2113cdf06cbf65768a0965da88c3f74f0c4d068cc9070cdc4bcc131fc';
         var coreApi = function () { return root.App && root.App.PdfIntelligenceCore; };
         var workerPromise = null;
         var worker = null;
