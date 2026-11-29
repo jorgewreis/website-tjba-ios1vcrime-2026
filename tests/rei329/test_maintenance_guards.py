@@ -34,8 +34,12 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertNotRegex(helper, r'scp[^\n]*\.sql\.gz')
         self.assertIn('--skip-networking', verifier)
         self.assertIn('--event-scheduler=DISABLED', verifier)
-        self.assertIn('load < cpus', verifier)
+        self.assertIn('--initialize-insecure', verifier)
+        self.assertIn('mysqld[[:space:]]+Ver[[:space:]]+8[.]4[.]', verifier)
+        self.assertNotIn('mariadb', verifier.lower())
+        self.assertIn('load_avg < cpus', verifier)
         self.assertIn('runuser -u nobody', helper)
+        self.assertIn('PATH="$PATH"', helper)
         self.assertIn('install -o nobody', helper)
         self.assertIn('"$HOME/.vara-db-backups/$id.sql.gz"', helper)
 

@@ -13,14 +13,16 @@ backup="$backup_dir/$id.sql.gz"
 [[ -d "$backup_dir" && ! -L "$backup_dir" && -O "$backup_dir" && $(stat -c %a -- "$backup_dir") == 700     && -f "$backup" && ! -L "$backup" && -O "$backup" && $(stat -c %a -- "$backup") == 600 ]] || fail BACKUP_PRIVADO
 actual=$(sha256sum -- "$backup")
 [[ "${actual%% *}" == "$sha" ]] || fail HASH
-for dep in mariadb mariadbd mariadb-install-db gzip timeout getconf; do
-    command -v "$dep" >/dev/null || fail DEPENDENCIA
+for dep in mysql mysqld gzip timeout getconf; do
+    command -v "$dep" >/dev/null || { printf 'Dependência ausente: %s\n' "$dep" >&2; fail DEPENDENCIA; }
 done
+mysql_server_version=$(mysqld --no-defaults --version 2>/dev/null) || fail VERSAO_MYSQL
+[[ "$mysql_server_version" =~ mysqld[[:space:]]+Ver[[:space:]]+8[.]4[.] ]] || fail VERSAO_MYSQL
 # Recuse a validação se o host compartilhado já estiver sob pressão de CPU.
 load_one=$(awk '{print $1}' /proc/loadavg)
 cpu_count=$(getconf _NPROCESSORS_ONLN)
 [[ "$cpu_count" =~ ^[1-9][0-9]*$ ]] || fail CARGA
-awk -v load="$load_one" -v cpus="$cpu_count" 'BEGIN { exit !(load < cpus) }' || fail CARGA
+awk -v load_avg="$load_one" -v cpus="$cpu_count" 'BEGIN { exit !(load_avg < cpus) }' || fail CARGA
 # Use uma área de trabalho com pelo menos 2 GiB livres além de três vezes o dump
 # descomprimido. Não guarde uma cópia SQL em disco para medir o tamanho.
 available=$(df -Pk /tmp | awk 'END{print $4}')
@@ -43,11 +45,14 @@ trap 'exit 1' HUP INT TERM
 # do servidor ou usuário de produção. O agendador não executa eventos do dump.
 socket="$area/m.sock"
 unset MYSQL_PWD MYSQL_HOST MYSQL_TCP_PORT MYSQL_UNIX_PORT
-export MYSQL_TEST_LOGIN_FILE="$area/sem-login"
-timeout 120s mariadb-install-db --no-defaults --datadir="$area/db" --skip-test-db     --auth-root-authentication-method=normal >"$area/install.log" 2>&1 || fail INIT
-mariadbd --no-defaults --datadir="$area/db" --socket="$socket" --pid-file="$area/m.pid"     --skip-networking --skip-log-bin --event-scheduler=DISABLED --tmpdir="$area"     --innodb-buffer-pool-size=64M --max-connections=6 >"$area/server.log" 2>&1 &
+mkdir -m 700 "$area/db"
+timeout 120s mysqld --no-defaults --initialize-insecure --datadir="$area/db" --user="$(id -un)" \
+    --log-error="$area/initialize.log" >"$area/install.log" 2>&1 || fail INIT
+mysqld --no-defaults --datadir="$area/db" --user="$(id -un)" --socket="$socket" --pid-file="$area/m.pid" \
+    --skip-networking --skip-log-bin --event-scheduler=DISABLED --mysqlx=0 --tmpdir="$area" \
+    --innodb-buffer-pool-size=64M --max-connections=6 --log-error="$area/server.log" &
 pid=$!
-client=(mariadb --no-defaults --protocol=SOCKET --socket="$socket" --user=root --connect-timeout=2 --batch --skip-column-names)
+client=(mysql --no-defaults --no-login-paths --protocol=SOCKET --socket="$socket" --user=root --connect-timeout=2 --batch --skip-column-names)
 ready=false
 for ((i=0; i<40; i++)); do
     kill -0 "$pid" 2>/dev/null || fail INICIO

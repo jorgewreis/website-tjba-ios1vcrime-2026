@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0087
+
+**Data:** 2026-11-29 10:50:05 | **Commit:** `904b811e` | **Tipo:** `patch`
+
+- fix: validate backups with isolated MySQL 8.4
+
 ## V. 1.88.0086
 
 **Data:** 2026-11-29 10:38:20 | **Commit:** `bc4cb61d` | **Tipo:** `patch`
@@ -8051,6 +8057,7 @@
 
 
 \n
+
 
 
 
