@@ -47,6 +47,9 @@ $ddl = [
     'processos_partes' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),parte_id VARCHAR(40),tipo_parte VARCHAR(40),polo VARCHAR(40),prioridade_mulher INT DEFAULT 0,prioridade_crianca_adolescente INT DEFAULT 0,prioridade_idoso INT DEFAULT 0,prioridade_pessoa_deficiencia INT DEFAULT 0,created_at DATETIME,updated_at DATETIME',
     'sala_audiencias_pauta' => 'id_pauta VARCHAR(40) PRIMARY KEY,ativo INT,processo VARCHAR(40),numero_sequencial INT,ano INT,tipo_audiencia VARCHAR(80),data_audiencia DATE,hora_audiencia TIME,status VARCHAR(40),data_hora_designacao DATETIME,hora_inicio TIME,hora_fim TIME,duracao_estimada_minutos INT',
     'sala_audiencias_pauta_parte' => 'id_parte VARCHAR(40) PRIMARY KEY,pauta VARCHAR(40),parte_id_global VARCHAR(40),processo_parte_id VARCHAR(40),nome_parte VARCHAR(100),tipo_parte VARCHAR(40),tipo_defensor VARCHAR(40),defensor_publico_id VARCHAR(40),defensor_publico_outro VARCHAR(100),defensor_privado_id VARCHAR(40),defensor_privado_outro VARCHAR(100),maioridade VARCHAR(40),expedicao VARCHAR(40),cumprimento VARCHAR(40),id_documento_expedido VARCHAR(40),id_documento_cumprido VARCHAR(40),contatos TEXT,criado_por VARCHAR(40),atualizado_por VARCHAR(40),ativo INT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP',
+    'sala_audiencias_pauta_alocados' => 'id VARCHAR(40) PRIMARY KEY,pauta_id VARCHAR(40),usuario_id VARCHAR(40),tipo VARCHAR(16),created_at DATETIME,UNIQUE KEY uq_pauta_usuario (pauta_id,usuario_id)',
+    'usuarios' => 'id_usuario VARCHAR(40) PRIMARY KEY,nome VARCHAR(80),sobrenome VARCHAR(80)',
+    'tarefa_movimentacoes' => 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE',
     'processo_prioridades' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),codigo VARCHAR(80),origem VARCHAR(80),regra_detalhe TEXT,created_at DATETIME',
     'gabinete_reu_preso' => 'id VARCHAR(40) PRIMARY KEY,status VARCHAR(40)',
     'gabinete_reu_preso_processo' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),reu_preso_id VARCHAR(40),situacao VARCHAR(40)',
@@ -57,6 +60,7 @@ $fixtureStage = 'setup_seed_classes';
 $pdo->exec("INSERT INTO classes VALUES ('C','Classe sintetica')");
 $fixtureStage = 'setup_seed_sectors';
 $pdo->exec("INSERT INTO setores VALUES ('SA',1),('SB',1),('SI',0); INSERT INTO usuario_setor VALUES ('synthetic','SA'),('synthetic-other','SB'),('synthetic-inactive','SI')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES ('synthetic','Usuário','Sintético'),('U1','Usuário','1'),('U2','Usuário','2'),('U3','Usuário','3'),('U4','Usuário','4'),('U5','Usuário','5'),('U6','Usuário','6'),('U7','Usuário','7')");
 $fixtureStage = 'setup_seed_domain';
 foreach (['A', 'B'] as $key) {
     $pdo->prepare("INSERT INTO processos VALUES (?,?,'C',NULL,0,NOW(),NOW(),?)")->execute([$key, 'CNJ-SINTETICO-' . $key, 'S' . $key]);
@@ -168,7 +172,7 @@ $agenda = new SalaAudienciasPautaSequenceLock($pdo);
 $agenda->acquire((int) date('Y'), 5, true);
 try {
     try {
-        $peerPauta->setStatusPainel('PA', 'iniciar', null);
+        $peerPauta->setStatusPainel('PA', 'iniciar', 'synthetic');
         throw new RuntimeException('Uma segunda conexão ignorou o lock compartilhado da pauta.');
     } catch (SalaAudienciasPautaSequenceLockException) {
         // Expected: no change until the active schedule operation releases the lock.
@@ -179,24 +183,20 @@ try {
 } finally {
     $agenda->release();
 }
-$peerPauta->setStatusPainel('PA', 'iniciar', null);
+$peerPauta->setStatusPainel('PA', 'iniciar', 'synthetic');
 if ($pdo->query("SELECT status FROM sala_audiencias_pauta WHERE id_pauta='PA'")->fetchColumn() !== 'em_andamento') {
     throw new RuntimeException('A pauta não progrediu depois de liberar o lock.');
 }
 
 $fixtureStage = 'pauta_allocation_lock';
-$pdo->exec('CREATE TABLE sala_audiencias_pauta_alocados (
-    id VARCHAR(40) PRIMARY KEY, pauta_id VARCHAR(40), usuario_id VARCHAR(40), tipo VARCHAR(16),
-    created_at DATETIME, UNIQUE (pauta_id, usuario_id)
-) ENGINE=InnoDB');
 $pautaAloc = new SalaAudienciasPautaAlocadosRepository($pdo);
 $first = $pautaAloc->addAlocado('PA', 'U1', SalaAudienciasPautaAlocadosRepository::TIPO_ALL);
-foreach (['U2', 'U3', 'U4'] as $uid) $service->addAlocadoUsuario('PA', $uid);
+foreach (['U2', 'U3', 'U4'] as $uid) $service->addAlocadoUsuario('PA', $uid, 'synthetic');
 $pdo->beginTransaction();
 try {
     $pautaAloc->addAlocado('PA', 'U5');
     try {
-        $peerPauta->addAlocadoUsuario('PA', 'U6');
+        $peerPauta->addAlocadoUsuario('PA', 'U6', 'synthetic');
         throw new RuntimeException('A escrita não esperou a transação da alocação anterior.');
     } catch (PDOException $exception) {
         if ((int) ($exception->errorInfo[1] ?? 0) !== 1205 || $peer->inTransaction()) {
@@ -208,7 +208,7 @@ try {
     if ($pdo->inTransaction()) $pdo->rollBack();
 }
 try {
-    $peerPauta->addAlocadoUsuario('PA', 'U6');
+    $peerPauta->addAlocadoUsuario('PA', 'U6', 'synthetic');
     throw new RuntimeException('A sexta alocação foi aceita após a primeira transação.');
 } catch (InvalidArgumentException $exception) {
     if (!str_contains($exception->getMessage(), 'Limite de 5')) throw $exception;
@@ -290,7 +290,6 @@ $fixtureStage = 'atas_csv';
 require_once '/repo/app/helpers/InternalListExportHandlers.php';
 require_once '/repo/app/helpers/ListExportHelper.php';
 $pdo->exec("ALTER TABLE sala_audiencias_pauta ADD localizacao VARCHAR(120), ADD created_at DATETIME, ADD updated_at DATETIME, ADD criado_por VARCHAR(40)");
-$pdo->exec('CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(80), sobrenome VARCHAR(80)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE sala_audiencias_ata (id_ata VARCHAR(40) PRIMARY KEY, pauta VARCHAR(40), expires_at DATETIME,
     nome_original VARCHAR(80), uploaded_at DATETIME, arquivo_relativo VARCHAR(120), uploaded_by VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("UPDATE sala_audiencias_pauta SET status='finalizada',data_audiencia=CURDATE() WHERE id_pauta IN ('PA','PB')");

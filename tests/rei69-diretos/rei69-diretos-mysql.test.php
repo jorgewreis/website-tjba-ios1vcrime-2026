@@ -72,7 +72,7 @@ if (!is_string($marker) || !hash_equals($expectedMarker, $marker)) {
 }
 
 $childUncertain = false;
-$fixtureTables = ['rei69_cnj_gate', 'tarefa_movimentacoes', 'usuarios', 'gabinete_monitoramento_eletronico_subtarefas', 'gabinete_monitoramento_eletronico', 'sala_audiencias_pauta_parte', 'sala_audiencias_pauta', 'processo_prioridades', 'gabinete_reu_preso_processo', 'gabinete_reu_preso', 'classes', 'processos_partes', 'sync_log', 'logs_sistema', 'partes', 'processos', 'usuario_setor', 'setores'];
+$fixtureTables = ['rei69_cnj_gate', 'tarefa_movimentacoes', 'usuarios', 'gabinete_monitoramento_eletronico_subtarefas', 'gabinete_monitoramento_eletronico', 'sala_audiencias_pauta_alocados', 'sala_audiencias_pauta_parte', 'sala_audiencias_pauta', 'processo_prioridades', 'gabinete_reu_preso_processo', 'gabinete_reu_preso', 'classes', 'processos_partes', 'sync_log', 'logs_sistema', 'partes', 'processos', 'usuario_setor', 'setores'];
 register_shutdown_function(static function () use ($pdo, $fixtureTables, $expectedMarker, &$childUncertain): void {
     if ($childUncertain) { return; }
     try {
@@ -101,6 +101,7 @@ $ddl = [
     "CREATE TABLE classes (id VARCHAR(40) PRIMARY KEY,codigo VARCHAR(40),nome VARCHAR(80),created_at DATETIME,updated_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE sala_audiencias_pauta (id_pauta VARCHAR(40) PRIMARY KEY,ativo INT,processo VARCHAR(40),numero_sequencial INT,ano INT,tipo_audiencia VARCHAR(80),data_audiencia DATE,hora_audiencia TIME,status VARCHAR(40),data_hora_designacao DATETIME,hora_inicio TIME,hora_fim TIME,duracao_estimada_minutos INT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE sala_audiencias_pauta_parte (id_parte VARCHAR(40) PRIMARY KEY,pauta VARCHAR(40),parte_id_global VARCHAR(40),processo_parte_id VARCHAR(40),nome_parte VARCHAR(100),tipo_parte VARCHAR(40),tipo_defensor VARCHAR(40),defensor_publico_id VARCHAR(40),defensor_publico_outro VARCHAR(100),defensor_privado_id VARCHAR(40),defensor_privado_outro VARCHAR(100),maioridade VARCHAR(40),expedicao VARCHAR(40),cumprimento VARCHAR(40),id_documento_expedido VARCHAR(40),id_documento_cumprido VARCHAR(40),contatos TEXT,criado_por VARCHAR(40),atualizado_por VARCHAR(40),ativo INT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE sala_audiencias_pauta_alocados (id VARCHAR(40) PRIMARY KEY,pauta_id VARCHAR(40),usuario_id VARCHAR(40),tipo VARCHAR(16),created_at DATETIME,UNIQUE KEY uq_pauta_usuario (pauta_id,usuario_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processo_prioridades (id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),codigo VARCHAR(80),origem VARCHAR(80),regra_detalhe TEXT,created_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE gabinete_reu_preso (id VARCHAR(40) PRIMARY KEY,status VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE gabinete_reu_preso_processo (id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),reu_preso_id VARCHAR(40),situacao VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",

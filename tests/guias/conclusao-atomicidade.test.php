@@ -19,8 +19,13 @@ final class GuiasTestePDO extends PDO
         $this->exec('CREATE TABLE guias_subtarefas (id TEXT PRIMARY KEY, guia_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE dashboard_conclusoes (id TEXT PRIMARY KEY, usuario_id TEXT, modulo TEXT, area TEXT, referencia_interna TEXT, concluido_em TEXT)');
         $this->exec('CREATE TABLE guias_alocados (id TEXT PRIMARY KEY, guia_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
+        $this->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT, usuario_id TEXT, usuario_atualiza_id TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE dashboard2_metric_coverage (metric_key TEXT PRIMARY KEY, coverage_started_at_utc TEXT)');
         $this->exec('CREATE TABLE guias_expedicao_historico (id TEXT PRIMARY KEY, guia_id TEXT, subtarefa_id TEXT, usuario_id TEXT, ocorrido_em_utc TEXT)');
+        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY)');
+        $this->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-TESTE')");
+        $this->exec('CREATE TABLE processos (id TEXT PRIMARY KEY)');
+        $this->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
         $this->exec("INSERT INTO guias (id, numero_processo, denunciado, tipo, status) VALUES ('G1', 'synthetic', 'Sintético', 'Guia', 'em_andamento')");
     }
 
@@ -74,6 +79,7 @@ function estado(PDO $db): string
         $db->query('SELECT * FROM guias_alocados ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         $db->query('SELECT * FROM guias_expedicao_historico ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         $db->query('SELECT * FROM dashboard2_metric_coverage ORDER BY metric_key')->fetchAll(PDO::FETCH_ASSOC),
+        $db->query('SELECT * FROM tarefa_movimentacoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
     ], JSON_THROW_ON_ERROR);
 }
 
@@ -104,13 +110,13 @@ deveRecusar(guiasFixture(7), 'ST7', '{"tipo_envio":"invalid","destinatario":"inv
 deveRecusar(guiasFixture(1), 'ST8', '{}');
 
 $db = guiasFixture(6);
-(new GuiasService($db))->concluirSubtarefa('ST6', '{"qtd_docs":4}');
+(new GuiasService($db))->concluirSubtarefa('ST6', '{"qtd_docs":4}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST6'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST7'")->fetchColumn() !== 'em_andamento') {
     throw new RuntimeException('Valid document count did not advance the guide.');
 }
 $db = guiasFixture(7);
-(new GuiasService($db))->concluirSubtarefa('ST7', '{"tipo_envio":"PJe","destinatario":"VEP"}');
+(new GuiasService($db))->concluirSubtarefa('ST7', '{"tipo_envio":"PJe","destinatario":"VEP"}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST7'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST8'")->fetchColumn() !== 'em_andamento') {
     throw new RuntimeException('Valid dispatch details did not advance the guide.');
@@ -133,6 +139,9 @@ if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST3'")->fetchColum
     || $db->query("SELECT tipo FROM guias WHERE id='G1'")->fetchColumn() !== 'Guia de Execução Definitiva') {
     throw new RuntimeException('Conclusão válida não avançou a etapa e o tipo.');
 }
+if ((int) $db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id='G1' AND evento='stage_completed' AND subtarefa_id='ST3'")->fetchColumn() !== 1) {
+    throw new RuntimeException('Conclusão válida não registrou a movimentação operacional da guia.');
+}
 $antesRepeticao = estado($db);
 $service->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Recolhimento Definitiva"}', 'USR-TESTE');
 if ($db->inTransaction() || estado($db) !== $antesRepeticao) {
@@ -140,14 +149,14 @@ if ($db->inTransaction() || estado($db) !== $antesRepeticao) {
 }
 
 $db = guiasFixture(1);
-(new GuiasService($db))->concluirSubtarefa('ST1', '{}');
+(new GuiasService($db))->concluirSubtarefa('ST1', '{}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST2'")->fetchColumn() !== 'pulada'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST3'")->fetchColumn() !== 'em_andamento') {
     throw new RuntimeException('Detalhamento opcional não avançou corretamente.');
 }
 
 $db = guiasFixture(1);
-(new GuiasService($db))->cancelarSubtarefa('ST1');
+(new GuiasService($db))->cancelarSubtarefa('ST1', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST1'")->fetchColumn() !== 'cancelada'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST2'")->fetchColumn() !== 'pulada'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST3'")->fetchColumn() !== 'em_andamento') {
@@ -156,7 +165,7 @@ if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST1'")->fetchColum
 
 $db = guiasFixture(8);
 $service = new GuiasService($db);
-$result = $service->concluirSubtarefa('ST8', '{}');
+$result = $service->concluirSubtarefa('ST8', '{}', 'USR-TESTE');
 if (($result['tarefa_principal_concluida'] ?? null) !== true
     || $db->query("SELECT status FROM guias WHERE id='G1'")->fetchColumn() !== 'concluída') {
     throw new RuntimeException('Conclusão final não encerrou a guia.');
@@ -166,7 +175,7 @@ $result = $service->concluirSubtarefa('ST8', '{}', 'USR-TESTE');
 if (($result['tarefa_principal_concluida'] ?? null) !== true
     || ($result['tarefa_principal_mensagem'] ?? '') !== 'A guia já foi concluída.'
     || estado($db) !== $antesRepeticao
-    || (int) $db->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetchColumn() !== 0) {
+    || (int) $db->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetchColumn() !== 1) {
     throw new RuntimeException('Retentativa da conclusão final não foi idempotente.');
 }
 
@@ -223,7 +232,7 @@ try {
 $db = new GuiasTestePDO();
 $db->sqlOriginal = [];
 $db->sqlInTransaction = [];
-(new GuiasService($db))->criarPrimeiraSubtarefa('G1');
+(new GuiasService($db))->criarPrimeiraSubtarefa('G1', 'USR-TESTE');
 deveTravarGuiaAntesDaPrimeiraEscrita($db);
 if ((int) $db->query('SELECT COUNT(*) FROM guias_subtarefas')->fetchColumn() !== 8
     || $db->query('SELECT status FROM guias_subtarefas WHERE ordem=1')->fetchColumn() !== 'em_andamento'
@@ -236,7 +245,7 @@ if ((int) $db->query('SELECT COUNT(*) FROM guias_subtarefas')->fetchColumn() !==
 $db = guiasFixture(3);
 $db->sqlOriginal = [];
 $db->sqlInTransaction = [];
-(new GuiasService($db))->criarPrimeiraSubtarefa('G1');
+(new GuiasService($db))->criarPrimeiraSubtarefa('G1', 'USR-TESTE');
 deveTravarGuiaAntesDaPrimeiraEscrita($db);
 if ((int) $db->query('SELECT COUNT(*) FROM guias_subtarefas')->fetchColumn() !== 8
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST1'")->fetchColumn() !== 'concluida'
@@ -251,7 +260,7 @@ foreach (['cancelada', 'concluída'] as $terminal) {
     $db->prepare('UPDATE guias SET status=:status WHERE id=:id')->execute([':status' => $terminal, ':id' => 'G1']);
     $antes = estado($db);
     try {
-        (new GuiasService($db))->criarPrimeiraSubtarefa('G1');
+        (new GuiasService($db))->criarPrimeiraSubtarefa('G1', 'USR-TESTE');
         throw new RuntimeException('Inicialização deveria recusar guia encerrada: ' . $terminal);
     } catch (InvalidArgumentException) {
         if ($db->inTransaction() || estado($db) !== $antes) {
@@ -264,7 +273,7 @@ $db = new GuiasTestePDO();
 $db->exec("CREATE TRIGGER falha_inicializacao BEFORE INSERT ON guias_subtarefas WHEN NEW.ordem=4 BEGIN SELECT RAISE(ABORT, 'falha de inicialização induzida'); END");
 $antes = estado($db);
 try {
-    (new GuiasService($db))->criarPrimeiraSubtarefa('G1');
+    (new GuiasService($db))->criarPrimeiraSubtarefa('G1', 'USR-TESTE');
     throw new RuntimeException('Falha sintética na inicialização não ocorreu.');
 } catch (PDOException $exception) {
     if (!str_contains($exception->getMessage(), 'falha de inicialização induzida')

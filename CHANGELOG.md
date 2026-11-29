@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0008
+
+**Data:** 2026-11-29 18:32:47 | **Commit:** `30e25831` | **Tipo:** `patch`
+
+- test(dashboard2): align task movement fixtures
+
 ## V. 1.89.0007
 
 **Data:** 2026-11-29 18:22:13 | **Commit:** `193db062` | **Tipo:** `patch`
@@ -8230,6 +8236,7 @@
 
 
 \n
+
 
 
 
