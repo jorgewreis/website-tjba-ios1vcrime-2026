@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0082
+
+**Data:** 2026-11-28 23:59:30 | **Commit:** `58a59077` | **Tipo:** `patch`
+
+- fix(dashboard2): corrigir escopo de pendências e autoria
+
 ## V. 1.88.0081
 
 **Data:** 2026-11-28 23:41:06 | **Commit:** `330ccf68` | **Tipo:** `patch`
@@ -8021,6 +8027,7 @@
 
 
 \n
+
 
 
 

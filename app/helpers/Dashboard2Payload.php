@@ -41,7 +41,7 @@ final class Dashboard2Payload
             'guias_envio' => ['guias', 'envio_guia'],
             'editais_publicacao' => ['editais', 'certificacao_publicacao'],
         ];
-        $values = array_fill_keys(array_keys($definitions), null);
+        $values = ['cartas_prazos_vencidos' => null] + array_fill_keys(array_keys($definitions), null);
         $sector = $summary['setor'] ?? null;
         if (!is_array($sector) || ($sector['conectado'] ?? null) !== true || !is_array($sector['filas'] ?? null)) {
             return ['disponivel' => false, 'escopo' => 'cartorio', 'itens' => $values];
@@ -57,6 +57,15 @@ final class Dashboard2Payload
         }
         if (!$wellFormed) {
             return ['disponivel' => false, 'escopo' => 'cartorio', 'itens' => $values];
+        }
+
+        $radar = $summary['geral']['radar_prazos_cartas'] ?? null;
+        if (is_array($radar)
+            && ($radar['disponivel'] ?? null) === true
+            && ($radar['escopo'] ?? null) === 'cartas_expedidas_e_recebidas'
+            && is_int($radar['vencidos'] ?? null)
+            && $radar['vencidos'] >= 0) {
+            $values['cartas_prazos_vencidos'] = $radar['vencidos'];
         }
 
         foreach ($definitions as $name => [$module, $type]) {
@@ -76,6 +85,11 @@ final class Dashboard2Payload
             }
         }
 
-        return ['disponivel' => true, 'escopo' => 'cartorio', 'itens' => $values];
+        return [
+            'disponivel' => !in_array(null, $values, true),
+            'escopo' => 'cartorio',
+            'escopo_prazos' => 'cartas_expedidas_e_recebidas',
+            'itens' => $values,
+        ];
     }
 }

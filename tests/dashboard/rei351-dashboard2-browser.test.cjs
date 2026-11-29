@@ -232,7 +232,7 @@ async function prepare(page) {
     let hearingsTotal = 30;
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
-    let pending = { disponivel: true, escopo: 'cartorio', itens: { cartas_expedidas_envio: 0, cartas_recebidas_devolucao: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 } };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
     const agendaDates = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day) + index)).toISOString().slice(0, 10));
     await liveLike.route('**/api/dashboard/resumo-v2.php*', route => {

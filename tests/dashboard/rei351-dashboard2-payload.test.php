@@ -36,10 +36,21 @@ $queues = [
     ['key' => 'guias', 'type' => 'expedicao_guia', 'count' => 7],
     ['key' => 'guias', 'type' => 'envio_guia', 'count' => 2],
 ];
-$complete = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => $queues], 'fila_parcial' => false]);
+$complete = Dashboard2Payload::fromResumo([
+    'setor' => ['conectado' => true, 'filas' => $queues],
+    'geral' => ['radar_prazos_cartas' => ['disponivel' => true, 'escopo' => 'cartas_expedidas_e_recebidas', 'vencidos' => 3]],
+    'fila_parcial' => false,
+]);
 $items = $complete['pendencias_cartorio']['itens'];
-if ($complete['pendencias_cartorio']['escopo'] !== 'cartorio' || $items !== ['cartas_expedidas_envio' => 4, 'cartas_recebidas_devolucao' => 0, 'guias_expedicao' => 7, 'guias_envio' => 2, 'editais_publicacao' => 0]) {
-    throw new RuntimeException('Filas completas devem preservar contagens e zeros por etapa.');
+if ($complete['pendencias_cartorio']['escopo'] !== 'cartorio'
+    || $complete['pendencias_cartorio']['escopo_prazos'] !== 'cartas_expedidas_e_recebidas'
+    || $items !== ['cartas_prazos_vencidos' => 3, 'cartas_expedidas_envio' => 4, 'cartas_recebidas_devolucao' => 0, 'guias_expedicao' => 7, 'guias_envio' => 2, 'editais_publicacao' => 0]) {
+    throw new RuntimeException('Filas completas devem preservar contagens, zero e o escopo de prazos de cartas.');
+}
+$withoutRadar = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => $queues], 'fila_parcial' => false]);
+if ($withoutRadar['pendencias_cartorio']['disponivel'] !== false
+    || $withoutRadar['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] !== null) {
+    throw new RuntimeException('A contagem de cartas vencidas não pode ser inferida sem um Radar completo.');
 }
 $partial = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => array_merge($queues, [['key' => 'guias', 'error' => true]])], 'fila_parcial' => true]);
 $items = $partial['pendencias_cartorio']['itens'];

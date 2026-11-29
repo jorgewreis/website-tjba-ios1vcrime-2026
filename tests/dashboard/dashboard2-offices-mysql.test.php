@@ -325,6 +325,7 @@ $pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, criado_po
 $pdo->exec("CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('DELETE FROM cartas_expedidas');
 $personalDate = $day->format('Y-m-d') . ' 12:00:00';
 $pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-letter', 'synthetic-user', $personalDate]);
 $pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-office-cartorio', 'synthetic-user', $personalDate]);
@@ -338,6 +339,11 @@ foreach (['cartas_expedidas' => 1, 'oficios_expedidos' => 2, 'editais_cadastrado
     $series = $personalMetrics[$metric] ?? null;
     $assert(is_array($series) && count($series['values'] ?? []) === 30 && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Personal attribution does not reconcile for ' . $metric . ': ' . json_encode($series, JSON_UNESCAPED_UNICODE));
 }
+$pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,NULL,?)')->execute(['unattributed-office', $personalDate]);
+$unattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2']['metricas']['oficios_expedidos'];
+$assert(is_array($unattributedPersonal) && $unattributedPersonal['total'] === null
+    && $unattributedPersonal['values'] === array_fill(0, 30, null),
+    'Personal productivity must be unavailable when a period record has no creator attribution.');
 $people = $personalMetrics['pessoas_cadastradas'] ?? null;
 $assert(is_array($people) && $people['total'] === 1 && $people['complete'] === false
     && is_string($people['coverage_started_at'] ?? null) && count($people['values'] ?? []) === 30

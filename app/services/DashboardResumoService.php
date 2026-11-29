@@ -608,6 +608,26 @@ final class DashboardResumoService
         if ($userId === '' || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return $unavailable;
 
         try {
+            $creatorColumn = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS '
+                . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column'
+            );
+            $creatorColumn->execute([':table' => $table, ':column' => 'criado_por']);
+            if ((int) $creatorColumn->fetchColumn() !== 1) return $unavailable;
+
+            // Rows without a creator inside the selected period make a personal
+            // zero or total incomplete. Do not silently omit legacy/unattributed
+            // records from the user's productivity series.
+            $unattributed = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= ? AND created_at < ? "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            $unattributed->execute([
+                $from->format('Y-m-d 00:00:00'),
+                $today->modify('+1 day')->format('Y-m-d 00:00:00'),
+            ]);
+            if ((int) $unattributed->fetchColumn() > 0) return $unavailable;
+
             $statement = $this->pdo->prepare(
                 "SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE criado_por = ? "
                 . "AND ((created_at >= ? AND created_at < ?) OR created_at IS NULL "
