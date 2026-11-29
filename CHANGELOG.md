@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0083
+
+**Data:** 2026-11-29 10:13:31 | **Commit:** `90d9f4e4` | **Tipo:** `patch`
+
+- fix(dashboard2): preserve migration filenames during staging
+
 ## V. 1.88.0082
 
 **Data:** 2026-11-28 23:59:30 | **Commit:** `58a59077` | **Tipo:** `patch`
@@ -8027,6 +8033,7 @@
 
 
 \n
+
 
 
 

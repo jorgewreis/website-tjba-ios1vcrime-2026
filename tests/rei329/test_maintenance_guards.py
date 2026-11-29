@@ -12,6 +12,20 @@ OTHER_SCRIPTS = (
 )
 OTHER_GUARD = re.compile(r"\A<\?php\s*(?:declare\(strict_types=1\);\s*)?if \(PHP_SAPI !== 'cli'\) \{\s*http_response_code\(404\);\s*exit;\s*\}")
 class MaintenanceGuardTest(unittest.TestCase):
+    def test_dashboard2_staged_migration_names_match_runtime_guard(self):
+        expected = {
+            '.github/scripts/deploy-staged-dashboard2-guias-history.sh':
+                '20261128_dashboard2_guias_expedicao_historico.sql',
+            '.github/scripts/deploy-staged-dashboard2-pessoas-authorship.sh':
+                '20261128_dashboard2_pessoas_autoria.sql',
+        }
+        for relative, migration_name in expected.items():
+            with self.subTest(script=relative):
+                source = (ROOT / relative).read_text(encoding='utf-8')
+                self.assertIn(f'${{remote}}:${{remote_stage}}/{migration_name}', source)
+                self.assertIn(f'$remote_stage/{migration_name}', source)
+                self.assertNotIn('${remote}:${remote_stage}/migration.sql', source)
+
     def test_other_mutating_scripts_guard_first(self):
         for name in OTHER_SCRIPTS:
             with self.subTest(name=name):

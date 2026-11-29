@@ -27,10 +27,10 @@ scp "${ssh_args[@]}" \
   "${remote}:${remote_stage}/migrate.php"
 scp "${ssh_args[@]}" \
   database/migrations/20261128_dashboard2_guias_expedicao_historico.sql \
-  "${remote}:${remote_stage}/migration.sql"
+  "${remote}:${remote_stage}/20261128_dashboard2_guias_expedicao_historico.sql"
 
 printf -v project_root_q '%q' "$DEPLOY_TARGET_PATH"
-printf -v migration_path_q '%q' "$remote_stage/migration.sql"
+printf -v migration_path_q '%q' "$remote_stage/20261128_dashboard2_guias_expedicao_historico.sql"
 printf -v migration_script_q '%q' "$remote_stage/migrate.php"
 ssh "${ssh_args[@]}" "$remote" \
   "DASHBOARD2_PROJECT_ROOT=${project_root_q} DASHBOARD2_MIGRATION_SQL=${migration_path_q} php ${migration_script_q}"
