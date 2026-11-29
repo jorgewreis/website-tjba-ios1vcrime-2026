@@ -10,4 +10,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(cartas-expedidas): aprimora cabeçalho visual** `[335ab73c]`
 - **feat(dashboard2): detalhar pendencias e registrar fila de editais** `[10bc3617]`
 - **feat(cartas-recebidas): aprimora cabeçalho visual [patch] [impact:baixo]** `[15e6e1c3]`
+- **fix: correct received letters modal asset include** `[b008816f]`
 

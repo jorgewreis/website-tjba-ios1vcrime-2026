@@ -2,6 +2,10 @@
 
 ## V. 1.88.0097
 
+**Data:** 2026-11-29 12:53:08 | **Commit:** `b008816f` | **Tipo:** `patch`
+
+- fix: correct received letters modal asset include
+
 **Data:** 2026-11-29 12:57:19 | **Commit:** `15e6e1c3` | **Tipo:** `patch`
 
 - feat(cartas-recebidas): aprimora cabeçalho visual [patch] [impact:baixo]
@@ -8118,6 +8122,7 @@
 
 
 \n
+
 
 
 
