@@ -2,9 +2,10 @@
 
 ## V. 1.88.0093
 
-**Data:** 2026-11-29 12:06:58 | **Commit:** `0d037403` | **Tipo:** `patch`
+**Data:** 2026-11-29 | **Tipo:** `patch`
 
-- fix: show card chart tooltip outside canvas
+- fix: display available dashboard queue counts (`4dcb9d7a`)
+- fix: show card chart tooltip outside canvas (`0d037403`)
 
 ## V. 1.88.0092
 

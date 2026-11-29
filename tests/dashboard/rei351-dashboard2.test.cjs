@@ -167,6 +167,13 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(pendingRows[0].children[2].textContent, '4', 'expired-letter counts show the verified letters-only scope');
   assert.equal(pendingRows[1].children[2].textContent, '6', 'letter dispatch queue uses the real pending count');
 
+  const { elements: partialPending } = await executeDashboard({ pendencias_cartorio: {
+    disponivel: false, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas',
+    itens: { cartas_prazos_vencidos: null, cartas_expedidas_envio: 4, guias_expedicao: 0, guias_envio: null, editais_publicacao: 3 },
+  }, setor: {}, alertas: [] });
+  assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[2].textContent),
+    ['Indisponível', '4', '0', 'Indisponível', '3'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
+
   const realAgendaDays = Array.from({ length: 7 }, (_, index) => ({
     data: new Date(Date.UTC(2026, 10, 28 + index)).toISOString().slice(0, 10),
     eventos: index === 0 ? [{ time: '09:30', title: 'Audiência de instrução', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [],

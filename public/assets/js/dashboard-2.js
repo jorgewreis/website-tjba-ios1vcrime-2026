@@ -905,9 +905,10 @@
     const container = document.getElementById('d2-pending-list');
     if (!container) return;
     container.replaceChildren();
-    const items = pending?.disponivel === true && pending?.escopo === 'cartorio' ? pending.itens : null;
+    const items = pending?.escopo === 'cartorio' && pending?.itens && typeof pending.itens === 'object' && !Array.isArray(pending.itens)
+      ? pending.itens : null;
     const scope = document.querySelector('.dashboard2-pending-scope');
-    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas'
+    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas' && safeCount(items?.cartas_prazos_vencidos) !== null
       ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
       : 'Escopo: cartório; cobertura de prazos indisponível.';
     const rows = [
