@@ -83,6 +83,18 @@ if (!is_file($dependencyLicenses)) {
 if (!is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/wasm/LICENSE_PDFJS_QUICKJS')) {
     throw new RuntimeException('O bundle PDF.js 6 e os avisos de licença do WASM devem estar instalados localmente.');
 }
+foreach ([
+    '/public/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js',
+    '/public/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js',
+    '/public/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js',
+    '/public/assets/ocr/tesseract/7.0.0/tesseract.min.js',
+    '/public/assets/ocr/tesseract/7.0.0/worker.min.js',
+    '/public/assets/ocr/tesseract/7.0.0/core/tesseract-core-lstm.wasm',
+    '/public/assets/ocr/tesseract/7.0.0/core/tesseract-core-lstm.wasm.js',
+    '/public/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz',
+] as $asset) {
+    if (!is_file($root . $asset)) throw new RuntimeException('Asset local necessário ao PDF/OCR ausente: ' . $asset);
+}
 if (!is_string($integrationSmoke) || !str_contains($integrationSmoke, '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs') || !str_contains($integrationSmoke, '/assets/js/modules/skills/pdf-intelligence.js') || !str_contains($integrationSmoke, '/assets/ocr/tesseract/7.0.0/tesseract.min.js')) {
     throw new RuntimeException('O smoke integrado deve exercitar o bootstrap ESM e os módulos reais da interface experimental.');
 }
