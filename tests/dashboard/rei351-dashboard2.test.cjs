@@ -31,8 +31,9 @@ assert.match(view, /Fluxo operacional de expedientes[\s\S]*dashboard2-flow-stage
 assert.match(oldView, /dashboard-interno\.js/);
 
 class Element {
-  constructor(id = '') { this.id = id; this.textContent = ''; this.hidden = false; this.children = []; this.dataset = {}; }
+  constructor(id = '') { this.id = id; this.textContent = ''; this.hidden = false; this.children = []; this.dataset = {}; this.classList = { add() {}, toggle() {} }; }
   setAttribute(name, value) { this[name] = value; }
+  addEventListener() {}
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
 }
@@ -45,8 +46,9 @@ async function executeDashboard(payload, responseOk = true) {
     return elements.get(id);
   };
   getElementById('d2-agenda').textContent = 'Agenda de compromissos não disponível neste resumo.';
+  getElementById('d2-radar-real').hidden = true;
   let onReady;
-  const document = { getElementById, createElement: () => new Element(), addEventListener: (_name, callback) => { onReady = callback; } };
+  const document = { getElementById, createElement: () => new Element(), querySelector: () => null, addEventListener: (_name, callback) => { onReady = callback; } };
   const sandbox = {
     document,
     window: { Dashboard2Charts: { render: (canvas, spec) => renderedCharts.push({ canvas, spec }), destroyAll: () => {} } },
@@ -106,12 +108,59 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(unavailable.get('d2-lotacao').children[0].children[1].textContent, 'Indisponível');
 
   const complete = { labels: Array.from({length: 30}, (_, i) => String(i + 1)), expedidas: Array(30).fill(1), recebidas: Array(30).fill(2) };
-  const { elements: valid, renderedCharts: realCharts } = await executeDashboard({ geral: { cartas_cadastradas: { expedidas: 30, recebidas: 60, ultimos_30_dias: complete } }, setor: {}, alertas: [] });
+  const { elements: valid, renderedCharts: realCharts } = await executeDashboard({ periodo_dias: 30, geral: { cartas_cadastradas: { periodo: complete } }, setor: {}, alertas: [] });
   assert.equal(valid.get('d2-unit-letters-value').textContent, '30 / 60');
   assert.equal(realCharts.length, 1);
-  const { elements: mismatched, renderedCharts: invalidCharts } = await executeDashboard({ geral: { cartas_cadastradas: { expedidas: 31, recebidas: 60, ultimos_30_dias: complete } }, setor: {}, alertas: [] });
+  const { elements: mismatched, renderedCharts: invalidCharts } = await executeDashboard({ periodo_dias: 7, geral: { cartas_cadastradas: { periodo: complete } }, setor: {}, alertas: [] });
   assert.equal(mismatched.get('d2-unit-letters-value').textContent, 'Indisponível');
   assert.equal(invalidCharts.length, 0);
+
+  const week = { labels: Array.from({length: 7}, (_, i) => `D${i + 1}`), expedidas: [1, 0, 2, 1, 0, 1, 2], recebidas: [0, 1, 1, 1, 0, 1, 0] };
+  const { elements: weekly, renderedCharts: weeklyCharts } = await executeDashboard({ periodo_dias: 7, geral: { cartas_cadastradas: { periodo: week } }, setor: {}, alertas: [] });
+  assert.equal(weekly.get('d2-unit-letters-value').textContent, '7 / 4');
+  assert.equal(weeklyCharts[0].spec.labels.length, 7, 'período de sete dias mantém uma observação por dia');
+
+  const { elements: radarElements, renderedCharts: radarCharts } = await executeDashboard({ geral: { radar_prazos_cartas: {
+    disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13,
+  } }, setor: {}, alertas: [] });
+  assert.equal(radarElements.get('d2-radar-total').textContent, '13');
+  assert.equal(radarElements.get('d2-radar-overdue').textContent, '4');
+  assert.equal(radarElements.get('d2-radar-upcoming').textContent, '9');
+  assert.equal(radarCharts.length, 1);
+  assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 9]);
+
+  const realAgendaDays = Array.from({ length: 7 }, (_, index) => ({
+    data: new Date(Date.UTC(2026, 10, 28 + index)).toISOString().slice(0, 10),
+    eventos: index === 0 ? [{ time: '09:30', title: 'Audiência de instrução', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [],
+  }));
+  const { elements: agendaElements } = await executeDashboard({ agenda: {
+    disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: '2026-11-28', fim: '2026-12-04', total: 1, dias: realAgendaDays,
+  }, setor: {}, alertas: [] });
+  assert.equal(agendaElements.get('d2-agenda').hidden, true, 'agenda indisponível oculta quando fonte real completa existe');
+  assert.equal(agendaElements.get('d2-agenda-demo').hidden, false, 'agenda real mostra os sete dias');
+
+  for (const invalidRadar of [
+    { disponivel: false, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13 },
+    { disponivel: true, escopo: 'unidade_completa', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13 },
+    { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 14 },
+  ]) {
+    const { elements: unavailable, renderedCharts: hiddenCharts } = await executeDashboard({ geral: { radar_prazos_cartas: invalidRadar }, setor: {}, alertas: [] });
+    assert.equal(unavailable.get('d2-radar-real').hidden, true, 'fonte incompleta, escopo diferente ou total inconsistente não exibe radar');
+    assert.equal(unavailable.get('d2-radar-unavailable').hidden, false);
+    assert.equal(hiddenCharts.length, 0);
+  }
+
+  const guideLabels = Array.from({length: 30}, (_, index) => `D${index + 1}`);
+  const guideValues = [...Array(20).fill(null), ...Array(10).fill(0)];
+  guideValues[25] = 2;
+  const { elements: guideElements, renderedCharts: guideCharts } = await executeDashboard({ periodo_dias: 30, geral: { guias_expedidas: { periodo: {
+    labels: guideLabels, values: guideValues, total: 2, coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
+  } } }, setor: {}, alertas: [] });
+  assert.equal(guideElements.get('d2-unit-guides-value').textContent, '2');
+  assert.match(guideElements.get('d2-unit-guides-delta').textContent, /Histórico desde/);
+  const guideChart = guideCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart');
+  assert.equal(guideChart.spec.type, 'area');
+  assert.equal(guideChart.spec.datasets[0].data[0], null, 'days before tracking remain uncovered, never zero');
 
   const { elements: failed } = await executeDashboard({ error: 'falha sintética' }, false);
   assert.equal(failed.get('dashboard2-error').hidden, false);

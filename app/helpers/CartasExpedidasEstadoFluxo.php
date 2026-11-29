@@ -130,7 +130,7 @@ final class CartasExpedidasEstadoFluxo
             if ($due<$hoje) {
                 $result['vencidos']++;
                 $result['maior_atraso']=max($result['maior_atraso']??0,(int)$due->diff($hoje)->days);
-            } elseif ($due<=$hoje->modify('+7 days')) {
+            } elseif ($due<=$hoje->modify('+6 days')) {
                 $result['proximos']++;
                 $iso=$due->format('Y-m-d');
                 if ($result['proximo_vencimento']===null || $iso<$result['proximo_vencimento']) $result['proximo_vencimento']=$iso;

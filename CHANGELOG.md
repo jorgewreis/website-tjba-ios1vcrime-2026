@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0074
+
+**Data:** 2026-11-28 21:47:41 | **Commit:** `46b2a946` | **Tipo:** `patch`
+
+- feat(dashboard2): integrate verified unit data sources
+
 ## V. 1.88.0073
 
 **Data:** 2026-11-28 | **Tipo:** `patch`
@@ -7973,6 +7979,7 @@
 
 
 \n
+
 
 
 

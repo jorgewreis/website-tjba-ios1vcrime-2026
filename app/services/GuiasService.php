@@ -766,9 +766,14 @@ final class GuiasService
             }
             $guiaStatus = trim((string) ($guia['status'] ?? ''));
             $ordem = (int) ($atual['ordem'] ?? 0);
+            $tipoSubtarefa = trim((string) ($atual['tipo'] ?? ''));
+            $isExpedicaoGuia = $tipoSubtarefa === 'expedicao_guia';
             $status = trim((string) ($atual['status'] ?? ''));
             if ($ordem < 1 || $ordem > 8) {
                 throw new InvalidArgumentException('Ordem da subtarefa inválida.');
+            }
+            if (($ordem === 3) !== $isExpedicaoGuia) {
+                throw new InvalidArgumentException('Tipo ou ordem da etapa de expedição da guia inválido.');
             }
             if ($status === 'concluida') {
                 if ($ordem === 8 && $guiaStatus !== 'concluída') {
@@ -849,8 +854,35 @@ final class GuiasService
                 }
             }
 
-            $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
             $usuarioId = trim((string) ($usuarioIdDashboard ?? $_SESSION['id_usuario'] ?? ''));
+            if ($isExpedicaoGuia && $usuarioId === '') {
+                throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
+            }
+            $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
+            if ($isExpedicaoGuia) {
+                $ocorridoEmUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+                if (!is_string($ocorridoEmUtc) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $ocorridoEmUtc)) {
+                    throw new RuntimeException('Não foi possível determinar o início da cobertura de expedições.');
+                }
+                $coverage = $this->connection->prepare(
+                    'INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) '
+                    . 'VALUES (:metric_key, :coverage_started_at_utc)'
+                );
+                $coverage->execute([
+                    ':metric_key' => 'guias_expedidas',
+                    ':coverage_started_at_utc' => $ocorridoEmUtc,
+                ]);
+                $historico = $this->connection->prepare(
+                    'INSERT INTO guias_expedicao_historico (guia_id, subtarefa_id, usuario_id, ocorrido_em_utc) '
+                    . 'VALUES (:guia_id, :subtarefa_id, :usuario_id, :ocorrido_em_utc)'
+                );
+                $historico->execute([
+                    ':guia_id' => $guiaId,
+                    ':subtarefa_id' => $subtarefaId,
+                    ':usuario_id' => $usuarioId,
+                    ':ocorrido_em_utc' => $ocorridoEmUtc,
+                ]);
+            }
             if ($usuarioId !== '') {
                 require_once __DIR__ . '/DashboardResumoService.php';
                 DashboardResumoService::registrarConclusao($this->connection, ['id' => $subtarefaId, 'status' => $status], 'guias', 'CARTORIO', $usuarioId);

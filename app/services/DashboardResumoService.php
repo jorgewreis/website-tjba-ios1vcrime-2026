@@ -36,8 +36,11 @@ final class DashboardResumoService
         return array_values(array_unique($areas));
     }
 
-    public function resumo(string $userId, array $areas, ?string $selectedArea = null): array
+    public function resumo(string $userId, array $areas, ?string $selectedArea = null, int $periodDays = 30): array
     {
+        if (!in_array($periodDays, [7, 30, 90], true)) {
+            throw new InvalidArgumentException('Período inválido.');
+        }
         if ($selectedArea !== null && !in_array($selectedArea, $areas, true)) {
             throw new InvalidArgumentException('Setor não autorizado.');
         }
@@ -54,6 +57,7 @@ final class DashboardResumoService
         $last30DaysLabels=[];$last30DaysLetters=['expedidas'=>array_fill(0,30,0),'recebidas'=>array_fill(0,30,0)];
         $officesRegistered=['cartorio'=>null,'gabinete'=>null];
         $last30DaysOffices=['cartorio'=>array_fill(0,30,0),'gabinete'=>array_fill(0,30,0)];
+        $registrationTimezoneAligned = !$this->strictDashboard2Metrics || $this->databaseTimezoneAligned();
         $last30DaysDates=[];
         for($i=29;$i>=0;$i--){$day=(new DateTimeImmutable('today'))->modify('-'.$i.' days');$last30DaysDates[]=$day->format('Y-m-d');$last30DaysLabels[]=$day->format('d/m');}
         foreach(['expedidas'=>'cartas_expedidas','recebidas'=>'cartas_recebidas'] as $kind=>$table){
@@ -62,9 +66,18 @@ final class DashboardResumoService
                     if ($this->strictDashboard2Metrics) $last30DaysLetters[$kind] = array_fill(0, 30, null);
                     continue;
                 }
+                if (!$registrationTimezoneAligned) {
+                    $lettersRegistered[$kind] = null;
+                    $last30DaysLetters[$kind] = array_fill(0, 30, null);
+                    continue;
+                }
                 // Cadastros são uma série histórica; filas operacionais usam o snapshot do fluxo abaixo.
                 $lettersRegistered[$kind]=0;
-                $recent=$this->pdo->query("SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY) GROUP BY DATE(created_at)");
+                $dateFilter = 'created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)';
+                if ($this->strictDashboard2Metrics) {
+                    $dateFilter = '(' . $dateFilter . ") OR created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%'";
+                }
+                $recent=$this->pdo->query("SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE {$dateFilter} GROUP BY DATE(created_at)");
                 $hasUnmappedDay = false;
                 foreach($recent->fetchAll(PDO::FETCH_ASSOC) as $dayRow){$idx=array_search(substr((string)$dayRow['dia'],0,10),$last30DaysDates,true);$count=(int)$dayRow['total'];if($idx!==false){$last30DaysLetters[$kind][$idx]=$count;$lettersRegistered[$kind]+=$count;}else{$hasUnmappedDay=true;}}
                 if ($this->strictDashboard2Metrics && $hasUnmappedDay) {
@@ -87,6 +100,14 @@ final class DashboardResumoService
                 $recent=$this->pdo->query("SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY) GROUP BY DATE(created_at)");
                 foreach($recent->fetchAll(PDO::FETCH_ASSOC) as $dayRow){$idx=array_search(substr((string)$dayRow['dia'],0,10),$last30DaysDates,true);if($idx!==false)$last30DaysOffices[$kind][$idx]=(int)$dayRow['total'];}
             } catch(Throwable $e) { error_log('dashboard resumo [cadastros oficios '.$kind.']: '.$e->getMessage()); }
+        }
+        $officeSeries = ['labels'=>$last30DaysLabels,'cartorio'=>$last30DaysOffices['cartorio'],'gabinete'=>$last30DaysOffices['gabinete']];
+        if ($this->strictDashboard2Metrics) {
+            $officeSeries = $this->strictUnitRegistrations();
+            $editalSeries = ['labels' => $officeSeries['labels'], 'values' => $officeSeries['editais'], 'total' => $officeSeries['totais']['editais']];
+            $audienciaSeries = ['labels' => $officeSeries['labels'], 'values' => $officeSeries['audiencias'], 'total' => $officeSeries['totais']['audiencias']];
+            $medidaSeries = ['labels' => $officeSeries['labels'], 'values' => $officeSeries['medidas'], 'total' => $officeSeries['totais']['medidas']];
+            unset($officeSeries['editais'], $officeSeries['totais']['editais'], $officeSeries['audiencias'], $officeSeries['totais']['audiencias'], $officeSeries['medidas'], $officeSeries['totais']['medidas']);
         }
         $registrations = array_fill(0,6,0);
         $registrationLabels=[];
@@ -226,12 +247,23 @@ final class DashboardResumoService
         $deadlinesSoon=null;
         $nearestDeadline=null;
         try {
+            if ($this->strictDashboard2Metrics && !$registrationTimezoneAligned) {
+                throw new RuntimeException('Fuso do banco não corresponde à janela do dashboard.');
+            }
             $deadlinesSoon=0;
             if ($expedidasResumo === null || $expedidasResumo['proximos'] === null) throw new RuntimeException('Prazos de cartas expedidas indisponíveis.');
             $deadlinesSoon += $expedidasResumo['proximos'];
             $nearestDeadline = $expedidasResumo['proximo_vencimento'];
-            if($this->tableExists('cartas_recebidas')&&$this->tableExists('cartas_recebidas_subtarefas')){
-                $st=$this->pdo->query("SELECT COUNT(DISTINCT c.id) total,MIN(DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY)) proximo FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND c.data_recebimento IS NOT NULL AND DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY) AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
+            $hasReceivedDeadlineTables = $this->tableExists('cartas_recebidas') && $this->tableExists('cartas_recebidas_subtarefas');
+            if ($this->strictDashboard2Metrics && !$hasReceivedDeadlineTables) {
+                throw new RuntimeException('Fonte de prazos de cartas recebidas indisponível.');
+            }
+            if ($hasReceivedDeadlineTables) {
+                if ($this->strictDashboard2Metrics) {
+                    $invalid = $this->pdo->query("SELECT COUNT(DISTINCT c.id) FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND (c.data_recebimento IS NULL OR CAST(c.data_recebimento AS CHAR) LIKE '0000-00-00%') AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
+                    if ((int) $invalid->fetchColumn() > 0) throw new RuntimeException('Carta recebida ativa sem data de início de prazo.');
+                }
+                $st=$this->pdo->query("SELECT COUNT(DISTINCT c.id) total,MIN(DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY)) proximo FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND c.data_recebimento IS NOT NULL AND DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
                 $deadline=$st->fetch(PDO::FETCH_ASSOC);$deadlinesSoon+=(int)($deadline['total']??0);
                 if(!empty($deadline['proximo'])&&($nearestDeadline===null||$deadline['proximo']<$nearestDeadline))$nearestDeadline=(string)$deadline['proximo'];
             }
@@ -278,7 +310,491 @@ final class DashboardResumoService
         }
         $sectorQueues=$includeCartorio?$queues:[];$reportedTotal=$hasQueueErrors?null:$total;$sectorTotal=$includeCartorio?$reportedTotal:null;
         $alerts=$this->letterAlerts($oldest,$oldestLabel,$cartasEmDevolucao,$oldestReturns,$deadlinesSoon,$nearestDeadline,$mostOverdueExpedidaDays);
-        return ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'cartorio'=>$last30DaysOffices['cartorio'],'gabinete'=>$last30DaysOffices['gabinete']]],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
+        $result = ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>$officeSeries],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
+        if ($this->strictDashboard2Metrics) {
+            $result['agenda'] = $this->strictAgendaWeek(in_array('AUDIENCIAS', $activeAreas, true));
+            $result['usuario']['dashboard2'] = $this->strictPersonalMetrics($userId, $periodDays);
+            $result['geral']['editais_cadastrados'] = ['ultimos_30_dias' => $editalSeries];
+            $result['geral']['audiencias_cadastradas'] = ['ultimos_30_dias' => $audienciaSeries];
+            $result['geral']['medidas_cejusc_cadastradas'] = [
+                'ultimos_30_dias' => $medidaSeries,
+                'ultimos_6_meses' => $this->strictMonthlyRegistrationSeries('cejusc_registros'),
+            ];
+            $result['geral']['guias_expedidas'] = [
+                'ultimos_30_dias' => $this->strictGuideExpeditionSeries(),
+            ];
+            $result['geral']['cartas_cadastradas']['periodo'] = $this->strictPeriodLetters($periodDays);
+            $periodSeries = $this->strictPeriodUnitRegistrations($periodDays);
+            $result['geral']['oficios_cadastrados']['periodo'] = [
+                'labels' => $periodSeries['labels'],
+                'cartorio' => $periodSeries['cartorio'],
+                'gabinete' => $periodSeries['gabinete'],
+                'totais' => [
+                    'cartorio' => $periodSeries['cartorio_total'],
+                    'gabinete' => $periodSeries['gabinete_total'],
+                ],
+            ];
+            foreach ([
+                'editais_cadastrados' => 'editais',
+                'audiencias_cadastradas' => 'audiencias',
+                'medidas_cejusc_cadastradas' => 'medidas',
+            ] as $card => $source) {
+                $result['geral'][$card]['periodo'] = [
+                    'labels' => $periodSeries['labels'],
+                    'values' => $periodSeries[$source],
+                    'total' => $periodSeries[$source . '_total'],
+                ];
+            }
+            $result['geral']['guias_expedidas']['periodo'] = $this->strictGuideExpeditionSeries($periodDays);
+            $result['periodo_dias'] = $periodDays;
+            $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
+                ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
+                : null;
+            $result['geral']['radar_prazos_cartas'] = [
+                'disponivel' => $overdueLetters !== null && is_int($deadlinesSoon),
+                'escopo' => 'cartas_expedidas_e_recebidas',
+                'vencidos' => $overdueLetters,
+                'proximos_7_dias' => is_int($deadlinesSoon) ? $deadlinesSoon : null,
+                'total_monitorado' => $overdueLetters !== null && is_int($deadlinesSoon)
+                    ? $overdueLetters + $deadlinesSoon
+                    : null,
+            ];
+        }
+        return $result;
+    }
+
+    /**
+     * Event history starts at the migration timestamp. Earlier days are null,
+     * because the former workflow did not retain dispatch events.
+     *
+     * @return array{labels:list<string>, values:list<?int>, total:?int, coverage_started_at:?string, complete:bool}
+     */
+    private function strictGuideExpeditionSeries(int $periodDays = 30, ?string $userId = null): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $dates = [];
+        $labels = [];
+        for ($index = $periodDays - 1; $index >= 0; $index--) {
+            $day = $today->modify('-' . $index . ' days');
+            $dates[] = $day->format('Y-m-d');
+            $labels[] = $day->format('d/m');
+        }
+        $unavailable = [
+            'labels' => $labels,
+            'values' => array_fill(0, $periodDays, null),
+            'total' => null,
+            'coverage_started_at' => null,
+            'complete' => false,
+        ];
+
+        try {
+            if (!$this->tableExists('guias_expedicao_historico') || !$this->tableExists('dashboard2_metric_coverage')) {
+                return $unavailable;
+            }
+            $coverageQuery = $this->pdo->prepare(
+                'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
+            );
+            $coverageQuery->execute([':metric' => 'guias_expedidas']);
+            $coverageUtcRaw = $coverageQuery->fetchColumn();
+            if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') return $unavailable;
+
+            $coverageUtc = new DateTimeImmutable($coverageUtcRaw, new DateTimeZone('UTC'));
+            $coverageLocal = $coverageUtc->setTimezone($timezone);
+            $fromLocal = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
+            $untilLocal = $today->modify('+1 day');
+            $fromUtc = $coverageUtc > $fromLocal ? $coverageUtc : $fromLocal;
+            $offset = $coverageLocal->format('P');
+            $actorFilter = $userId === null ? '' : ' AND usuario_id = :user_id';
+            $statement = $this->pdo->prepare(
+                "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total "
+                . 'FROM guias_expedicao_historico WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc '
+                . $actorFilter . ' '
+                . "GROUP BY DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset_group))"
+            );
+            $bindings = [
+                ':offset' => $offset,
+                ':from_utc' => $fromUtc->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+                ':until_utc' => $untilLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+                ':offset_group' => $offset,
+            ];
+            if ($userId !== null) $bindings[':user_id'] = $userId;
+            $statement->execute($bindings);
+
+            $values = [];
+            foreach ($dates as $date) {
+                $dayStart = new DateTimeImmutable($date . ' 00:00:00', $timezone);
+                $values[] = $dayStart->modify('+1 day') <= $coverageLocal ? null : 0;
+            }
+            $seen = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $day = (string) ($row['dia'] ?? '');
+                $index = array_search($day, $dates, true);
+                $count = $row['total'] ?? null;
+                if ($index === false || isset($seen[$day])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    throw new RuntimeException('Histórico de expedição de guias inválido.');
+                }
+                $seen[$day] = true;
+                $values[$index] = (int) $count;
+            }
+
+            $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
+            $complete = $coverageLocal <= $fromLocal;
+            return [
+                'labels' => $labels,
+                'values' => $values,
+                'total' => array_sum($coveredValues),
+                'coverage_started_at' => $coverageLocal->format(DateTimeInterface::ATOM),
+                'complete' => $complete,
+            ];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [histórico de expedição de guias]: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    /** @return array{labels:list<string>, expedidas:list<?int>, recebidas:list<?int>} */
+    private function strictPeriodLetters(int $periodDays): array
+    {
+        $outgoing = $this->strictDailyTableSeries('cartas_expedidas', $periodDays);
+        $incoming = $this->strictDailyTableSeries('cartas_recebidas', $periodDays);
+        return [
+            'labels' => $outgoing['labels'],
+            'expedidas' => $outgoing['values'],
+            'recebidas' => $incoming['values'],
+        ];
+    }
+
+    /** User-authored registration counts; no inferred unit-average denominator. */
+    private function strictPersonalMetrics(string $userId, int $periodDays): array
+    {
+        $labels = $this->strictDailyTableSeries('cartas_expedidas', $periodDays)['labels'];
+        $unavailable = ['labels' => $labels, 'values' => array_fill(0, $periodDays, null), 'total' => null];
+        $letters = $this->strictUserDailyTableSeries('cartas_expedidas', $userId, $periodDays);
+        $officeCourt = $this->strictUserDailyTableSeries('oficios_cartorio', $userId, $periodDays);
+        $officeChambers = $this->strictUserDailyTableSeries('oficios_gabinete', $userId, $periodDays);
+        $edicts = $this->strictUserDailyTableSeries('editais', $userId, $periodDays);
+        $protection = $this->strictUserDailyTableSeries('cejusc_registros', $userId, $periodDays);
+        $hearings = $this->strictUserDailyTableSeries('sala_audiencias_pauta', $userId, $periodDays);
+        $offices = $this->mergeStrictDailySeries($officeCourt, $officeChambers, $periodDays);
+        if ($userId === '') {
+            $letters = $offices = $edicts = $protection = $hearings = $unavailable;
+        }
+
+        return [
+            'periodo_dias' => $periodDays,
+            'metricas' => [
+                'cartas_expedidas' => $letters,
+                'oficios_expedidos' => $offices,
+                'editais_cadastrados' => $edicts,
+                'medidas_cejusc_cadastradas' => $protection,
+                'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
+                'pessoas_cadastradas' => $unavailable,
+                'audiencias_cadastradas' => $hearings,
+                'consultas_realizadas' => $unavailable,
+            ],
+            'comparativo_unidade' => null,
+        ];
+    }
+
+    /** Strict personal attribution by creator and registration timestamp. */
+    private function strictUserDailyTableSeries(string $table, string $userId, int $periodDays): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $from = $today->modify('-' . ($periodDays - 1) . ' days');
+        $dates = [];
+        $labels = [];
+        for ($index = 0; $index < $periodDays; $index++) {
+            $date = $from->modify('+' . $index . ' days');
+            $dates[] = $date->format('Y-m-d');
+            $labels[] = $date->format('d/m');
+        }
+        $unavailable = ['labels' => $labels, 'values' => array_fill(0, $periodDays, null), 'total' => null];
+        if ($userId === '' || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return $unavailable;
+
+        try {
+            $statement = $this->pdo->prepare(
+                "SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE criado_por = ? "
+                . "AND ((created_at >= ? AND created_at < ?) OR created_at IS NULL "
+                . "OR CAST(created_at AS CHAR) LIKE '0000-00-00%') GROUP BY DATE(created_at)"
+            );
+            $statement->execute([
+                $userId,
+                $from->format('Y-m-d 00:00:00'),
+                $today->modify('+1 day')->format('Y-m-d 00:00:00'),
+            ]);
+            $values = array_fill(0, $periodDays, 0);
+            $seen = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $day = (string) ($row['dia'] ?? '');
+                $index = array_search($day, $dates, true);
+                $count = $row['total'] ?? null;
+                if ($index === false || isset($seen[$day])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    return $unavailable;
+                }
+                $seen[$day] = true;
+                $values[$index] = (int) $count;
+            }
+            return ['labels' => $labels, 'values' => $values, 'total' => array_sum($values)];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [produtividade individual ' . $table . ']: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    private function mergeStrictDailySeries(array $first, array $second, int $periodDays): array
+    {
+        $unavailable = ['labels' => $first['labels'] ?? $second['labels'] ?? [], 'values' => array_fill(0, $periodDays, null), 'total' => null];
+        if (!is_array($first['values'] ?? null) || !is_array($second['values'] ?? null)
+            || count($first['values']) !== $periodDays || count($second['values']) !== $periodDays
+            || ($first['labels'] ?? null) !== ($second['labels'] ?? null)
+            || !is_int($first['total'] ?? null) || !is_int($second['total'] ?? null)) return $unavailable;
+        $values = [];
+        foreach ($first['values'] as $index => $value) {
+            $other = $second['values'][$index] ?? null;
+            if (!is_int($value) || $value < 0 || !is_int($other) || $other < 0) return $unavailable;
+            $sum = $value + $other;
+            if ($sum < 0 || $sum > PHP_INT_MAX) return $unavailable;
+            $values[] = $sum;
+        }
+        $total = $first['total'] + $second['total'];
+        if ($total < 0 || $total > PHP_INT_MAX || array_sum($values) !== $total) return $unavailable;
+        return ['labels' => $first['labels'], 'values' => $values, 'total' => $total];
+    }
+
+    /** Agenda semanal da Vara sem dados de processo, partes ou links de audiência. */
+    private function strictAgendaWeek(bool $authorized): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $days = [];
+        $dates = [];
+        for ($offset = 0; $offset < 7; $offset++) {
+            $date = $today->modify('+' . $offset . ' days');
+            $key = $date->format('Y-m-d');
+            $dates[] = $key;
+            $days[$key] = ['data' => $key, 'eventos' => []];
+        }
+        $unavailable = [
+            'disponivel' => false,
+            'escopo' => 'audiencias_ativas_na_unidade',
+            'inicio' => $dates[0],
+            'fim' => $dates[6],
+            'total' => null,
+            'dias' => array_values($days),
+        ];
+        if (!$authorized) return $unavailable;
+        if (!$this->tableExists('sala_audiencias_pauta')) return $unavailable;
+
+        try {
+            $statement = $this->pdo->prepare(
+                "SELECT `data_audiencia`, `hora_audiencia`, `tipo_audiencia`, `localizacao`, `status` "
+                . "FROM `sala_audiencias_pauta` WHERE `ativo`=1 AND `data_audiencia` BETWEEN ? AND ? "
+                . "AND LOWER(COALESCE(`status`,'')) NOT IN ('cancelada','cancelado') "
+                . 'ORDER BY `data_audiencia`, `hora_audiencia`, `id_pauta`'
+            );
+            $statement->execute([$dates[0], $dates[6]]);
+            $total = 0;
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $date = (string) ($row['data_audiencia'] ?? '');
+                $time = trim((string) ($row['hora_audiencia'] ?? ''));
+                if (!isset($days[$date]) || !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $time)) return $unavailable;
+                $type = trim((string) ($row['tipo_audiencia'] ?? ''));
+                $location = trim((string) ($row['localizacao'] ?? ''));
+                $status = trim((string) ($row['status'] ?? ''));
+                $days[$date]['eventos'][] = [
+                    'time' => substr($time, 0, 5),
+                    'title' => $type !== '' ? $type : 'Audiência',
+                    'detail' => $location !== '' ? $location : 'Local não informado',
+                    'tag' => $status !== '' ? $status : 'Audiência',
+                    'tone' => 'purple',
+                ];
+                $total++;
+            }
+            return [
+                'disponivel' => true,
+                'escopo' => 'audiencias_ativas_na_unidade',
+                'inicio' => $dates[0],
+                'fim' => $dates[6],
+                'total' => $total,
+                'dias' => array_values($days),
+            ];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [agenda semanal]: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    /**
+     * Exact daily registrations for the requested Bahia calendar window. Unknown
+     * dates, an unavailable date column/table, or a mismatched database timezone
+     * produce a null series instead of a misleading zero.
+     *
+     * @return array{labels:list<string>, values:list<?int>, total:?int}
+     */
+    private function strictDailyTableSeries(string $table, int $periodDays): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $from = $today->modify('-' . ($periodDays - 1) . ' days');
+        $dates = [];
+        $labels = [];
+        for ($index = 0; $index < $periodDays; $index++) {
+            $date = $from->modify('+' . $index . ' days');
+            $dates[] = $date->format('Y-m-d');
+            $labels[] = $date->format('d/m');
+        }
+        $unavailable = ['labels' => $labels, 'values' => array_fill(0, $periodDays, null), 'total' => null];
+        if (!$this->databaseTimezoneAligned() || !$this->tableExists($table)) return $unavailable;
+
+        try {
+            $statement = $this->pdo->prepare(
+                "SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` "
+                . 'WHERE (created_at >= ? AND created_at < ?) OR created_at IS NULL '
+                . "OR CAST(created_at AS CHAR) LIKE '0000-00-00%' GROUP BY DATE(created_at)"
+            );
+            $statement->execute([
+                $from->format('Y-m-d 00:00:00'),
+                $today->modify('+1 day')->format('Y-m-d 00:00:00'),
+            ]);
+            $values = array_fill(0, $periodDays, 0);
+            $seen = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $day = (string) ($row['dia'] ?? '');
+                $index = array_search($day, $dates, true);
+                $count = $row['total'] ?? null;
+                if ($index === false || isset($seen[$day])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    return $unavailable;
+                }
+                $seen[$day] = true;
+                $values[$index] = (int) $count;
+            }
+            return ['labels' => $labels, 'values' => $values, 'total' => array_sum($values)];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [série diária ' . $table . ']: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    /** @return array{labels:list<string>, cartorio:list<?int>, gabinete:list<?int>, cartorio_total:?int, gabinete_total:?int, editais:list<?int>, editais_total:?int, audiencias:list<?int>, audiencias_total:?int, medidas:list<?int>, medidas_total:?int} */
+    private function strictPeriodUnitRegistrations(int $periodDays): array
+    {
+        $sources = [
+            'cartorio' => 'oficios_cartorio',
+            'gabinete' => 'oficios_gabinete',
+            'editais' => 'editais',
+            'audiencias' => 'sala_audiencias_pauta',
+            'medidas' => 'cejusc_registros',
+        ];
+        $series = [];
+        foreach ($sources as $key => $table) {
+            $series[$key] = $this->strictDailyTableSeries($table, $periodDays);
+        }
+        $result = ['labels' => $series['cartorio']['labels']];
+        foreach (array_keys($sources) as $key) {
+            $result[$key] = $series[$key]['values'];
+            $result[$key . '_total'] = $series[$key]['total'];
+        }
+        return $result;
+    }
+
+    /** Exact monthly CEJUSC registration buckets used by the approved six-month card chart. */
+    private function strictMonthlyRegistrationSeries(string $table): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $currentMonth = (new DateTimeImmutable('first day of this month', $timezone))->setTime(0, 0);
+        $firstMonth = $currentMonth->modify('-5 months');
+        $months = [];
+        $keys = [];
+        $monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+        for ($index = 0; $index < 6; $index++) {
+            $month = $firstMonth->modify('+' . $index . ' months');
+            $keys[] = $month->format('Y-m');
+            $months[] = $monthNames[(int) $month->format('n') - 1] . '/' . $month->format('y');
+        }
+        $unavailable = ['labels' => $months, 'values' => array_fill(0, 6, null), 'total' => null];
+        if (!$this->databaseTimezoneAligned() || !$this->tableExists($table)) return $unavailable;
+
+        try {
+            $statement = $this->pdo->prepare("SELECT DATE_FORMAT(created_at, '%Y-%m') mes, COUNT(*) total FROM `{$table}` WHERE (created_at >= ? AND created_at < ?) OR created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%' GROUP BY DATE_FORMAT(created_at, '%Y-%m')");
+            $statement->execute([
+                $firstMonth->format('Y-m-d H:i:s'),
+                $currentMonth->modify('+1 month')->format('Y-m-d H:i:s'),
+            ]);
+            $values = array_fill(0, 6, 0);
+            $seen = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $monthKey = (string) ($row['mes'] ?? '');
+                $monthIndex = array_search($monthKey, $keys, true);
+                $count = $row['total'] ?? null;
+                if ($monthIndex === false || isset($seen[$monthKey])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    throw new RuntimeException('Série mensal de CEJUSC inválida.');
+                }
+                $seen[$monthKey] = true;
+                $values[$monthIndex] = (int) $count;
+            }
+            return ['labels' => $months, 'values' => $values, 'total' => array_sum($values)];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [série mensal CEJUSC]: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    /** Séries de cadastros agregados por data; rótulos seguem as decisões de produto. */
+    private function strictUnitRegistrations(): array
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('America/Bahia'));
+        $days = [];
+        $labels = [];
+        for ($i = 29; $i >= 0; $i--) {
+            $date = $today->modify('-' . $i . ' days');
+            $days[] = $date->format('Y-m-d');
+            $labels[] = $date->format('d/m');
+        }
+        $result = ['labels' => $labels, 'cartorio' => array_fill(0, 30, null), 'gabinete' => array_fill(0, 30, null), 'editais' => array_fill(0, 30, null), 'audiencias' => array_fill(0, 30, null), 'medidas' => array_fill(0, 30, null), 'totais' => ['cartorio' => null, 'gabinete' => null, 'editais' => null, 'audiencias' => null, 'medidas' => null]];
+        if (!$this->databaseTimezoneAligned()) return $result;
+        foreach (['cartorio' => 'oficios_cartorio', 'gabinete' => 'oficios_gabinete', 'editais' => 'editais', 'audiencias' => 'sala_audiencias_pauta', 'medidas' => 'cejusc_registros'] as $area => $table) {
+            try {
+                if (!$this->tableExists($table)) continue;
+                // Incluir datas desconhecidas na mesma consulta evita declarar
+                // uma série completa quando não se sabe a que período pertencem.
+                $statement = $this->pdo->prepare("SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE (created_at >= ? AND created_at < ?) OR created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%' GROUP BY DATE(created_at)");
+                $statement->execute([$days[0] . ' 00:00:00', $today->modify('+1 day')->format('Y-m-d') . ' 00:00:00']);
+                $series = array_fill(0, 30, 0);
+                $seen = [];
+                foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $day = (string) ($row['dia'] ?? '');
+                    $index = array_search($day, $days, true);
+                    $count = $row['total'] ?? null;
+                    if ($index === false || isset($seen[$day]) || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                        throw new RuntimeException('Série de ofícios inválida.');
+                    }
+                    $seen[$day] = true;
+                    $series[$index] = (int) $count;
+                }
+                $result[$area] = $series;
+                $result['totais'][$area] = array_sum($series);
+            } catch (Throwable $e) {
+                error_log('dashboard resumo [série cadastros ' . $area . ']: falha interna.');
+            }
+        }
+        return $result;
+    }
+
+    private function databaseTimezoneAligned(): bool
+    {
+        try {
+            $expectedOffset = (new DateTimeImmutable('now', new DateTimeZone('America/Bahia')))->format('P') . ':00';
+            return $this->pdo->query('SELECT TIMEDIFF(NOW(), UTC_TIMESTAMP())')->fetchColumn() === $expectedOffset;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [fuso cadastros]: falha interna.');
+            return false;
+        }
     }
 
     /** @return array{0: ?string, 1: ?string} */

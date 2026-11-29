@@ -5,6 +5,8 @@ $dashboard2Js = dirname(__DIR__, 3) . '/public/assets/js/dashboard-2.js';
 $dashboard2Css = dirname(__DIR__, 3) . '/public/assets/css/dashboard-2.css';
 $dashboard2ChartsJs = dirname(__DIR__, 3) . '/public/assets/js/dashboard-2-charts.js';
 $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
+$dashboard2UserId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+$dashboard2LayoutKey = $dashboard2UserId === '' ? '' : hash('sha256', 'dashboard2-layout-v1:' . $dashboard2UserId);
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -17,7 +19,7 @@ $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
 <body class="page-internal dashboard2-page">
     <div class="spacing-top-page"></div>
     <header class="header-page"><div class="location"><span class="all">Interno -</span> <span class="specific">Dashboard 2</span></div><h1 class="title-page">Visão operacional</h1></header>
-    <main id="dashboard2" class="dashboard2-shell dashboard2-loading" aria-label="Dashboard 2 da 1ª Vara Crime de Ilhéus" aria-busy="true">
+    <main id="dashboard2" class="dashboard2-shell dashboard2-loading" aria-label="Dashboard 2 da 1ª Vara Crime de Ilhéus" aria-busy="true" data-layout-key="<?= htmlspecialchars($dashboard2LayoutKey, ENT_QUOTES, 'UTF-8') ?>">
       <p id="dashboard2-error" class="dashboard2-error" role="alert" hidden></p>
       <div class="dashboard2-welcome">
         <div class="dashboard2-page-title"><h1>Dashboard</h1><p><strong>1ª Vara Crime de Ilhéus</strong><span aria-hidden="true">&nbsp; • &nbsp;</span>Visão operacional e produtividade</p></div>
@@ -43,12 +45,14 @@ $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5 14 5l2.4-.2.9 2.2 2 1.4-.6 2.3.6 2.3-2 1.4-.9 2.2L14 16.4 12 18l-2-1.6-2.4.2-.9-2.2-2-1.4.6-2.3-.6-2.3 2-1.4.9-2.2 2.4.2L12 3.5Z"></path><circle cx="12" cy="10.8" r="2.5"></circle></svg>
             <span>Personalizar</span>
           </button>
+          <button id="d2-layout-reset" class="dashboard2-control" type="button" hidden>Restaurar layout</button>
           <button id="d2-add-widget" class="dashboard2-control dashboard2-add-widget" type="button">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg><span>Adicionar Widget</span>
           </button>
         </div>
         <p id="d2-filter-notice" class="dashboard2-filter-notice" hidden>Esta versão resume a unidade inteira. A fonte atual não fornece filtros adicionais para este painel.</p>
       </div>
+      <p id="d2-layout-instructions" class="dashboard2-layout-instructions" hidden>Reorganize dentro de cada faixa: indicadores, painel principal ou cards inferiores. Use as alças para arrastar ou as setas do teclado; na alça de tamanho, use as setas para ajustar largura e altura. O layout é salvo neste navegador.</p>
 
       <section class="dashboard2-unit-kpis" aria-label="Produtividade geral da unidade nos últimos 30 dias">
         <article class="dashboard2-work-metric dashboard2-unit-kpi" aria-labelledby="d2-unit-offices-title"><span class="dashboard2-kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20H6z"></path><path d="M14 3.5v4h4M9 12h6M9 15.5h6"></path></svg></span><header><h2 id="d2-unit-offices-title">Ofícios<br>Expedidos</h2></header><strong id="d2-unit-offices-value" class="dashboard2-work-value">Indisponível</strong><canvas id="d2-unit-offices-chart" data-unit-chart="offices" role="img" tabindex="0" aria-label="Colunas semanais de ofícios expedidos pela unidade; dados ilustrativos na prévia"></canvas><footer class="dashboard2-unit-footer"><span class="dashboard2-unit-period">Últimos 30 dias</span><span id="d2-unit-offices-delta" class="dashboard2-unit-delta">Variação indisponível</span></footer></article>
@@ -61,7 +65,7 @@ $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
 
       <div class="dashboard2-row dashboard2-row-primary">
         <section class="dashboard2-card dashboard2-work" aria-labelledby="dashboard2-work-title">
-          <header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.8"></circle><path d="M3.5 19v-1.3a4.5 4.5 0 0 1 4.5-4.5h1.2a4.5 4.5 0 0 1 4.5 4.5V19M16 5.7a2.8 2.8 0 0 1 0 5.5M17 13.4a4.3 4.3 0 0 1 3.5 4.3V19"></path></svg></span><div><h2 id="dashboard2-work-title">Meu trabalho</h2><p>Produtividade individual (comparativo com a média da unidade)</p></div></header>
+          <header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.8"></circle><path d="M3.5 19v-1.3a4.5 4.5 0 0 1 4.5-4.5h1.2a4.5 4.5 0 0 1 4.5 4.5V19M16 5.7a2.8 2.8 0 0 1 0 5.5M17 13.4a4.3 4.3 0 0 1 3.5 4.3V19"></path></svg></span><div><h2 id="dashboard2-work-title">Meu trabalho</h2><p>Atividades registradas para o usuário autenticado</p></div></header>
           <ul class="dashboard2-list dashboard2-work-unavailable" aria-label="Indicadores pessoais; métricas sem fonte auditável ficam indisponíveis">
             <li>Cartas expedidas <strong>Indisponível</strong></li><li>Ofícios expedidos <strong>Indisponível</strong></li>
             <li>Editais expedidos <strong>Indisponível</strong></li><li>Medidas protetivas cadastradas <strong>Indisponível</strong></li>
@@ -69,6 +73,7 @@ $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
             <li>Audiências cadastradas <strong>Indisponível</strong></li><li>Consultas realizadas <strong>Indisponível</strong></li>
           </ul>
           <p class="dashboard2-footnote dashboard2-work-footnote">A trilha existente cobre apenas conclusões parciais de subtarefas, sem histórico retroativo.</p>
+          <div id="d2-work-real" class="dashboard2-work-demo dashboard2-work-real" hidden></div>
           <div id="d2-work-demo" class="dashboard2-demo dashboard2-work-demo" hidden></div>
         </section>
         <section class="dashboard2-card dashboard2-flow" aria-labelledby="dashboard2-flow-title">
@@ -78,9 +83,9 @@ $chartJs = dirname(__DIR__, 3) . '/public/assets/js/vendor-chart.umd.js';
           <div class="dashboard2-flow-legend dashboard2-demo" hidden><span>Cadastrado 32%</span><span>Aguard. exp. 6%</span><span>Expedido 26%</span><span>Enviado 24%</span><span>Cumprido 12%</span></div>
           <p class="dashboard2-unavailable">Conversão e tempo por etapa indisponíveis: não há histórico completo de transições.</p>
         </section>
-        <section class="dashboard2-card dashboard2-radar" aria-labelledby="d2-radar-title"><header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.5-7 9.3-4.1-1.8-7-5-7-9.3V6l7-2.5Z"></path></svg></span><div><h2 id="d2-radar-title">Radar de prazos</h2></div></header><div class="dashboard2-radar-body dashboard2-demo" hidden><div class="dashboard2-donut"><canvas id="d2-radar-chart" role="img" aria-label="58 prazos: 6 vencidos, 8 vencendo hoje, 12 nas próximas 48 horas e 32 nos próximos 7 dias"></canvas><span><strong>58</strong><small>Prazos</small></span></div><ul class="dashboard2-radar-legend"><li><i></i><span>Vencidos</span><strong>6 <small>(10%)</small></strong></li><li><i></i><span>Vencendo hoje</span><strong>8 <small>(14%)</small></strong></li><li><i></i><span>Próx. 48 horas</span><strong>12 <small>(21%)</small></strong></li><li><i></i><span>Próx. 7 dias</span><strong>32 <small>(55%)</small></strong></li></ul></div><p class="dashboard2-unavailable">Sem visão unificada de prazos na fonte atual.</p></section>
+        <section class="dashboard2-card dashboard2-radar" aria-labelledby="d2-radar-title"><header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.5-7 9.3-4.1-1.8-7-5-7-9.3V6l7-2.5Z"></path></svg></span><div><h2 id="d2-radar-title">Radar de prazos</h2></div></header><div class="dashboard2-radar-body dashboard2-demo" hidden><div class="dashboard2-donut"><canvas id="d2-radar-chart" role="img" aria-label="58 prazos demonstrativos: 6 vencidos, 8 vencendo hoje, 12 nas próximas 48 horas e 32 nos próximos 7 dias"></canvas><span><strong>58</strong><small>Prazos</small></span></div><ul class="dashboard2-radar-legend"><li><i></i><span>Vencidos</span><strong>6 <small>(10%)</small></strong></li><li><i></i><span>Vencendo hoje</span><strong>8 <small>(14%)</small></strong></li><li><i></i><span>Próx. 48 horas</span><strong>12 <small>(21%)</small></strong></li><li><i></i><span>Próx. 7 dias</span><strong>32 <small>(55%)</small></strong></li></ul></div><div id="d2-radar-real" class="dashboard2-radar-body" hidden><div class="dashboard2-donut"><canvas id="d2-radar-real-chart" role="img"></canvas><span><strong id="d2-radar-total">—</strong><small>Cartas</small></span></div><div><p class="dashboard2-radar-scope">Prazos de cartas expedidas e recebidas</p><ul class="dashboard2-radar-legend"><li><i></i><span>Vencidos</span><strong id="d2-radar-overdue">—</strong></li><li><i></i><span>Próx. 7 dias</span><strong id="d2-radar-upcoming">—</strong></li></ul></div></div><p id="d2-radar-unavailable" class="dashboard2-unavailable">Prazos de cartas indisponíveis neste resumo.</p></section>
         <section class="dashboard2-card dashboard2-evolution" aria-labelledby="d2-evolution-title"><header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16M5.5 17V9m4.3 8V5m4.4 12v-6m4.3 6V7"></path></svg></span><div><h2 id="d2-evolution-title">Evolução da fila de trabalho</h2></div></header><div class="dashboard2-chart-legend dashboard2-demo" hidden><span><i></i>Entradas</span><span><i></i>Conclusões</span><span><i></i>Saldo</span></div><canvas id="d2-queue-evolution-chart" class="dashboard2-wide-chart dashboard2-demo" hidden role="img" aria-label="Gráfico mensal comparando entradas, conclusões e saldo da fila"></canvas><p class="dashboard2-unavailable">Histórico parcial; não há série completa da fila.</p></section>
-        <section class="dashboard2-card dashboard2-alerts" aria-labelledby="d2-alerts-title"><header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 20H3l9-16.5Z"></path><path d="M12 9v4.5M12 17h.01"></path></svg></span><div><h2 id="d2-alerts-title">Pendências da unidade</h2></div></header><div id="d2-alerts-list" class="dashboard2-data-list"><span>Carregando…</span></div><ul id="d2-demo-pending" class="dashboard2-pending-list dashboard2-demo" hidden></ul></section>
+        <section class="dashboard2-card dashboard2-alerts" aria-labelledby="d2-alerts-title"><header><span class="dashboard2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 20H3l9-16.5Z"></path><path d="M12 9v4.5M12 17h.01"></path></svg></span><div><h2 id="d2-alerts-title">Pendências da unidade</h2></div></header><div id="d2-pending-real"><p class="dashboard2-pending-scope">Escopo: cartório</p><ul id="d2-pending-list" class="dashboard2-pending-list" aria-label="Pendências do cartório"><li>Carregando…</li></ul><details class="dashboard2-pending-alerts"><summary>Alertas do resumo</summary><div id="d2-alerts-list" class="dashboard2-data-list"><span>Carregando…</span></div></details></div><ul id="d2-demo-pending" class="dashboard2-pending-list dashboard2-demo" hidden></ul></section>
       </div>
 
       <div class="dashboard2-row dashboard2-row-secondary">

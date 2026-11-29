@@ -27,6 +27,13 @@ if (!in_array(strtolower((string) envValue('DASHBOARD2_ENABLED', '1')), ['1', 't
     echo json_encode(['error' => 'Recurso não encontrado.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+$periodDaysRaw = $_GET['dias'] ?? '30';
+if (!is_string($periodDaysRaw) || !in_array($periodDaysRaw, ['7', '30', '90'], true)) {
+    http_response_code(400);
+    echo json_encode(['error' => 'Período inválido. Use dias=7, dias=30 ou dias=90.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$periodDays = (int) $periodDaysRaw;
 Security::requireAuthentication();
 $userId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 if ($userId === '') {
@@ -45,8 +52,8 @@ try {
     $areas = DashboardResumoService::areasAutorizadas($profiles);
     $selected = isset($_GET['setor']) ? strtoupper(trim((string) $_GET['setor'])) : null;
     $result = (new DashboardResumoService(Conection::getInstance()->getConnection(), true))
-        ->resumo($userId, $areas, $selected);
-    echo json_encode(Dashboard2Payload::fromResumo($result), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        ->resumo($userId, $areas, $selected, $periodDays);
+    echo json_encode(Dashboard2Payload::fromResumo($result, $periodDays), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (InvalidArgumentException $e) {
     http_response_code(403);
     echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);

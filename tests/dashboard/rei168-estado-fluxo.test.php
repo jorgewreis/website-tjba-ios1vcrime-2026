@@ -42,15 +42,16 @@ $states=[
  ['etapa'=>'envio','diagnostico'=>'devolucao_ausente','envio_em'=>null,'prazo_dias'=>5],
  ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-19 12:00:00','prazo_dias'=>5],
  ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-18 12:00:00','prazo_dias'=>5],
+ ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-25 12:00:00','prazo_dias'=>5],
  ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-26 12:00:00','prazo_dias'=>5],
  ['etapa'=>'encerrada','diagnostico'=>null,'envio_em'=>'2026-11-01 12:00:00','prazo_dias'=>5],
 ];
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
-check168($summary['envios']===1 && $summary['devolucoes']===3,'Contagens por carta');
-check168($summary['proximos']===2 && $summary['vencidos']===1 && $summary['maior_atraso']===1,'Prazos inclusivos hoje e +7');
+check168($summary['envios']===1 && $summary['devolucoes']===4,'Contagens por carta');
+check168($summary['proximos']===2 && $summary['vencidos']===1 && $summary['maior_atraso']===1,'Prazos inclusivos D0..D+6; D+7 fica fora');
 $states[1]['envio_em']=null;
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
-check168($summary['envios']===1 && $summary['devolucoes']===3 && $summary['proximos']===null && $summary['vencidos']===null,'Data ausente afeta prazos, não fila');
+check168($summary['envios']===1 && $summary['devolucoes']===4 && $summary['proximos']===null && $summary['vencidos']===null,'Data ausente afeta prazos, não fila');
 $states[]=['etapa'=>'indeterminada','diagnostico'=>'envio_ausente'];
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
 check168($summary['envios']===null && $summary['devolucoes']===null,'Fila ambígua não vira zero');
