@@ -19,9 +19,8 @@
 .cr-piloto .cr-detail .ce-tab-body dl{grid-template-columns:minmax(105px,.75fr) minmax(0,1.5fr)}
 .cr-piloto .cr-detail .ce-tab-body dd{overflow-wrap:anywhere}
 .cr-piloto .cr-toolbar{justify-content:flex-start}
-.cr-piloto .cr-toolbar input[type=search]{flex:0 1 250px;max-width:300px}
-.cr-piloto .cr-toolbar select{flex:0 1 225px;max-width:260px}
-.cr-piloto .cr-toolbar .ce-dropdown{margin-left:auto}
+.cr-piloto .cr-toolbar input[type=search]{flex:0 1 250px;max-width:250px}
+.cr-piloto .cr-toolbar select{flex:0 1 165px;max-width:165px}
 .cr-piloto .cr-empty{padding:18px;color:var(--cr-muted)}
 .cr-piloto :focus-visible{outline-color:#521389}
 
