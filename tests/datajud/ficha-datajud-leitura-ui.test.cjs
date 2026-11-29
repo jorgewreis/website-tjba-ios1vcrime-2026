@@ -98,7 +98,7 @@ async function render(http, payload, {broken = false, manualTry = false, localSu
     assert.equal(ok.fields.classe,'Classe de teste');
     assert.equal(ok.fields.grau,'G1');
     const withoutDegree = await render(200,{estado:'disponivel',grau:null,movimentos:[]});
-    assert.equal(withoutDegree.fields.grau,'Não informado pelo DataJud');
+    assert.equal(withoutDegree.fields.grau,'Não informado');
     const legacy = await render(502,{estado:'erro'});
     assert.match(legacy.message,/Não foi possível consultar/);
     const nonJson = await render(502,null,{broken:true});

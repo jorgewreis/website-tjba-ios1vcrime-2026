@@ -120,7 +120,7 @@ $documentosPorParteFicha = [];
 $classeNomeAtual = trim((string) ($processo['classe_nome'] ?? ''));
 $origemClasseFicha = $processo['classe_origem'] ?? null;
 $classeProtegidaFicha = $origemClasseFicha === 'datajud'
-    || (array_key_exists('classe_origem', $processo) && $classeNomeAtual !== '' && $origemClasseFicha !== 'manual');
+    || (array_key_exists('classe_origem', $processo) && $classeNomeAtual !== '' && !in_array($origemClasseFicha, ['manual', 'djen'], true));
 $podeRegistrarNivel = false;
 $bloqueioNivel = 'Somente usuários internos vinculados ao setor responsável podem alterar a classificação.';
 $protecaoNivel = false;
@@ -195,12 +195,12 @@ $partesDocumentosRepoFicha = new PartesDocumentosRepository($connection);
             <dl class="ficha-campos">
                 <dt>Segmento</dt><dd><?= $eFicha($origemFicha['segmento'] ?? 'Não informado') ?></dd>
                 <dt>Tribunal</dt><dd><?= $eFicha($origemFicha['tribunal'] ?? 'Não informado') ?></dd>
-                <dt>Grau (DataJud)</dt><dd data-ficha-grau>Não consultado nesta visualização</dd>
+                <dt>Grau</dt><dd data-ficha-grau>Não consultado nesta visualização</dd>
                 <dt>Comarca de origem (CNJ)</dt><dd><?= $eFicha($origemFicha['comarca'] !== null
                     ? $origemFicha['unidade'] . ' - ' . $origemFicha['comarca'] : ($origemFicha['unidade'] ?? 'Não identificada')) ?></dd>
                 <dt>Vara</dt><dd data-ficha-vara><?= $eFicha($orgaoDataJud['nome'] ?? $varaLocal ?? 'Não informada') ?></dd>
                 <?php if ($orgaoDataJud['municipio_ibge'] !== null): ?>
-                    <dt>Último município informado pelo DataJud (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
+                    <dt>Último município informado (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
                 <?php endif; ?>
                 <dt>Classe</dt><dd data-ficha-classe><?= $eFicha($classeNomeAtual !== '' ? $classeNomeAtual : 'Não informada') ?></dd>
                 <dt>Assuntos</dt><dd id="proc-assuntos-resumo" data-ficha-assuntos><?= $eFicha(implode('; ', array_unique(array_filter(array_column($assuntosFicha, 'assunto_descricao')))) ?: 'Não informados') ?></dd>
@@ -359,7 +359,7 @@ $partesDocumentosRepoFicha = new PartesDocumentosRepository($connection);
             </div>
             <?php if ($classeProtegidaFicha): ?>
                 <p class="ficha-secundario"><?= $origemClasseFicha === 'datajud'
-                    ? 'Classe sincronizada com o DataJud. Só outra sincronização pode alterá-la.'
+                    ? 'Classe vinculada está protegida. Só outra sincronização pode alterá-la.'
                     : 'Origem da classe não confirmada. O valor existente fica protegido até confirmação por sincronização.' ?></p>
             <?php else: ?>
             <div class="display-flex row row-full flex-wrap align-end gap-y-md">
