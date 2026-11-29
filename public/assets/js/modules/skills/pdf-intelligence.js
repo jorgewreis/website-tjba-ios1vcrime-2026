@@ -110,6 +110,24 @@
 
     function currentItem(id) { return state.find(function (item) { return item.id === id; }); }
 
+    function syncPageRotationControls(item, pageNumber) {
+        var select = el('pdfi-page-rotation');
+        var apply = el('pdfi-page-rotation-apply');
+        if (!select || !apply) return;
+        var canvas = el('pdfi-original-canvas');
+        var pageInput = el('pdfi-preview-page');
+        var displayed = canvas && Number(canvas.getAttribute('data-page-number'));
+        var permitted = !!item && !running && !!item.markdownBlob && (item.processingMode === 'ocr' || item.processingMode === 'hybrid')
+            && !!pageInput && !pageInput.disabled && previewItemId === item.id && !!previewPdfDocument
+            && Number.isInteger(pageNumber) && pageNumber >= 1 && pageNumber <= item.totalPages && displayed === pageNumber;
+        select.disabled = !permitted;
+        apply.disabled = !permitted;
+        var hint = item && item.processingMode === 'fast' ? 'Correção por página disponível nos modos OCR e híbrido.' : '';
+        select.title = hint;
+        apply.title = hint;
+        if (permitted) select.value = String(window.App.PdfIntelligencePipeline.pageRotation(item.rotationDegrees, item.pageRotations, pageNumber).degrees);
+    }
+
     async function cancelPreviewRenderTask() {
         var renderTask = previewRenderTask;
         if (!renderTask) return;
@@ -140,6 +158,7 @@
 
     function clearOriginalPreview(message) {
         previewRequestId += 1;
+        syncPageRotationControls(null, 0);
         var canvas = el('pdfi-original-canvas');
         if (canvas) { canvas.width = 0; canvas.height = 0; canvas.removeAttribute('data-page-number'); }
         var pageInput = el('pdfi-preview-page');
@@ -156,6 +175,7 @@
     async function renderOriginalPage(item, requestedPage) {
         if (!item || !item.file || !window.pdfjsLib) return;
         var requestId = ++previewRequestId;
+        syncPageRotationControls(null, 0);
         el('pdfi-preview-page').disabled = true;
         el('pdfi-preview-prev').disabled = true;
         el('pdfi-preview-next').disabled = true;
@@ -228,6 +248,7 @@
             el('pdfi-preview-prev').disabled = pageNumber <= 1;
             el('pdfi-preview-next').disabled = pageNumber >= pageCount;
             el('pdfi-preview-status').textContent = 'Página ' + pageNumber + ' de ' + pageCount + ' · prévia renderizada localmente.';
+            syncPageRotationControls(item, pageNumber);
         } catch (error) {
             if (requestId === previewRequestId && (!error || error.name !== 'RenderingCancelledException')) {
                 if (error && error.code === 'PDF_LOAD_TIMEOUT') {
@@ -248,7 +269,7 @@
         el('pdfi-results').hidden = false;
         el('pdfi-result-file').textContent = item.file.name;
         el('pdfi-markdown').textContent = item.markdown;
-        renderOriginalPage(item, 1);
+        renderOriginalPage(item, item.previewPageAfterProcessing || 1);
         el('pdfi-download-md').onclick = function () { download(fileStem(item.file.name) + '.md', item.markdownBlob); };
         el('pdfi-download-json').onclick = function () { if (item.jsonBlob) download(fileStem(item.file.name) + '.json', item.jsonBlob); };
         var report = item.report;
@@ -281,6 +302,8 @@
 
     function chooseFile(input) {
         var files = Array.prototype.slice.call(input || []);
+        var selectedMode = mode();
+        var selectedRotation = el('pdfi-ocr-rotation') ? Number(el('pdfi-ocr-rotation').value) : 0;
         var added = 0;
         var oversized = 0;
         var batchLimit = false;
@@ -299,7 +322,7 @@
                 if (admission.reason === 'file-count-limit') countLimit = true;
                 return;
             }
-            state.push({ id: String(nextId++), file: file, status: 'Aguardando processamento', converting: false, progress: null, page: 0, totalPages: 0, markdown: null, markdownBlob: null, jsonBlob: null, pages: [], occurrences: [], report: null, engineText: '', processingStage: '', resourceUsage: { textCharacters: 0, blocks: 0, records: 0 } });
+            state.push({ id: String(nextId++), file: file, processingMode: selectedMode, rotationDegrees: selectedRotation, pageRotations: Object.create(null), previewPageAfterProcessing: 1, status: 'Aguardando processamento', converting: false, progress: null, page: 0, totalPages: 0, markdown: null, markdownBlob: null, jsonBlob: null, pages: [], occurrences: [], report: null, engineText: '', processingStage: '', resourceUsage: { textCharacters: 0, blocks: 0, records: 0 } });
             added += 1;
         });
         renderList();
@@ -342,14 +365,15 @@
         item.engineText = '';
     }
 
-    async function extractPage(pdfPage, pageNumber, selectedMode, ocrRotationDegrees) {
+    async function extractPage(pdfPage, pageNumber, selectedMode, rotation) {
         checkCancelled();
         return window.App.PdfIntelligencePipeline.extractPage(pdfPage, pageNumber, selectedMode, {
             core: window.App.PdfIntelligenceCore,
             pdfjs: window.App.PdfIntelligencePdfJs,
             library: window.pdfjsLib,
             ocr: activeOcr,
-            ocrRotationDegrees: ocrRotationDegrees,
+            ocrRotationDegrees: rotation.degrees,
+            forceOcr: rotation.explicit,
             oxrPages: activeOXRPages,
             signal: activeController && activeController.signal,
             onProgress: function (progress) {
@@ -358,7 +382,7 @@
             }
         });
     }
-    async function processItem(item, selectedMode, ocrRotationDegrees) {
+    async function processItem(item, selectedMode, ocrRotationDegrees, pageRotations) {
         if (!window.pdfjsLib || !window.App || !window.App.PdfIntelligenceCore) throw new Error('Bibliotecas locais de processamento indisponíveis.');
         if (selectedMode === 'oxr' && window.PDF_INTELLIGENCE_OXR_ENABLED !== true) throw new Error('A integração OXR está desabilitada.');
         if (selectedMode !== 'fast' && selectedMode !== 'oxr' && (!window.Tesseract || !window.App.PdfIntelligenceTesseract)) throw new Error('Assets locais de OCR indisponíveis.');
@@ -411,7 +435,8 @@
                 var pageResult;
                 var pageStarted = Date.now();
                 try {
-                    pageResult = await extractPage(page, pageNumber, processingMode, ocrRotationDegrees);
+                    var rotation = window.App.PdfIntelligencePipeline.pageRotation(ocrRotationDegrees, pageRotations, pageNumber);
+                    pageResult = await extractPage(page, pageNumber, processingMode, rotation);
                     pageResult = window.App.PdfIntelligenceCore.createPageResult(Object.assign({}, pageResult, { durationMs: Date.now() - pageStarted }));
                 }
                 finally { if (page && typeof page.cleanup === 'function') page.cleanup(); }
@@ -509,13 +534,16 @@
         if (running) return;
         running = true;
         cancelled = false;
+        syncPageRotationControls(null, 0);
         el('pdfi-overall').hidden = false;
         el('pdfi-cancel').hidden = false;
-        var selectedMode = mode();
-        var selectedRotation = el('pdfi-ocr-rotation') ? Number(el('pdfi-ocr-rotation').value) : 0;
+        var latestConverted = null;
         while (!cancelled) {
             var item = state.find(function (candidate) { return candidate.status === 'Aguardando processamento'; });
             if (!item) break;
+            var selectedMode = item.processingMode;
+            var selectedRotation = item.rotationDegrees;
+            var rotationsSnapshot = Object.assign(Object.create(null), item.pageRotations);
             item.converting = true;
             item.progress = 0;
             item.page = 0;
@@ -523,31 +551,69 @@
             renderList();
             try {
                 item.status = selectedMode === 'fast' ? 'Extraindo texto nativo' : selectedMode === 'ocr' ? 'Executando OCR local' : 'Classificando e processando páginas';
-                await processItem(item, selectedMode, selectedRotation);
+                await processItem(item, selectedMode, selectedRotation, rotationsSnapshot);
+                latestConverted = item;
                 say('Processamento concluído. Confira alertas e compare o resultado com o original.');
             } catch (error) {
                 clearPartialOutput(item);
-                var limitError = error && ['PDF_PAGE_LIMIT', 'PDF_BATCH_PAGE_LIMIT', 'PDF_RESOURCE_LIMIT'].includes(error.code);
+                var wasCancelled = cancelled || (activeController && activeController.signal.aborted) || (error && error.name === 'AbortError');
+                var limitError = error && ['PDF_PAGE_LIMIT', 'PDF_BATCH_PAGE_LIMIT', 'PDF_RESOURCE_LIMIT', 'PDF_PAGE_OCR_FAILED'].includes(error.code);
                 var loadTimeout = error && error.code === 'PDF_LOAD_TIMEOUT';
-                item.status = error && error.name === 'AbortError' ? 'Processamento cancelado' : limitError ? error.message : loadTimeout ? 'Leitura interrompida após o prazo máximo local' : 'Falha · confira o PDF e os recursos locais';
-                if (!error || error.name !== 'AbortError') say(limitError || loadTimeout ? error.message : 'Não foi possível processar o PDF. Confira os assets e tente novamente.');
+                item.status = wasCancelled ? 'Processamento cancelado' : limitError ? error.message : loadTimeout ? 'Leitura interrompida após o prazo máximo local' : 'Falha · confira o PDF e os recursos locais';
+                if (!wasCancelled) say(limitError || loadTimeout ? error.message : 'Não foi possível processar o PDF. Confira os assets e tente novamente.');
             }
             item.converting = false;
             item.progress = item.markdownBlob ? 100 : null;
             renderList();
         }
-        if (!cancelled) {
-            var latestConverted = state.slice().reverse().find(function (item) { return item.markdownBlob; });
-            if (latestConverted) showResult(latestConverted);
-        }
+        if (!cancelled && latestConverted && currentItem(latestConverted.id)) showResult(latestConverted);
         if (activeOcr) { await activeOcr.terminate(); activeOcr = null; }
         activeController = null;
         activeLoadingTask = null;
         running = false;
+        var previewPage = el('pdfi-preview-page');
+        syncPageRotationControls(currentItem(previewedItemId), previewPage ? previewPage.valueAsNumber : 0);
         el('pdfi-cancel').hidden = true;
         el('pdfi-overall').hidden = true;
         if (cancelled) say('Processamento cancelado.');
         else if (pendingQueueNotice) { say(pendingQueueNotice); pendingQueueNotice = null; }
+    }
+
+    function applyPageRotation() {
+        var item = currentItem(previewedItemId);
+        var pageInput = el('pdfi-preview-page');
+        var select = el('pdfi-page-rotation');
+        var canvas = el('pdfi-original-canvas');
+        var pageNumber = pageInput && pageInput.valueAsNumber;
+        var angle = select && Number(select.value);
+        if (running || !item || !item.markdownBlob || !pageInput || pageInput.disabled || !select || select.disabled || !canvas || previewItemId !== item.id || !previewPdfDocument
+            || (item.processingMode !== 'ocr' && item.processingMode !== 'hybrid')
+            || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > item.totalPages
+            || Number(canvas.getAttribute('data-page-number')) !== pageNumber || [0, 90, 180, 270].indexOf(angle) < 0) {
+            say('Não foi possível aplicar o giro. Escolha uma página carregada de um PDF processado em OCR ou modo híbrido.');
+            return;
+        }
+        item.pageRotations = Object.assign(Object.create(null), item.pageRotations);
+        item.pageRotations[String(pageNumber)] = angle;
+        item.previewPageAfterProcessing = pageNumber;
+        clearPartialOutput(item);
+        item.status = 'Aguardando processamento';
+        item.progress = null;
+        item.page = 0;
+        el('pdfi-results').hidden = true;
+        el('pdfi-result-file').textContent = '';
+        el('pdfi-markdown').textContent = '';
+        el('pdfi-report').textContent = '';
+        el('pdfi-page-report').textContent = '';
+        el('pdfi-warnings').textContent = '';
+        el('pdfi-warnings').hidden = true;
+        el('pdfi-download-md').onclick = null;
+        el('pdfi-download-json').onclick = null;
+        previewedItemId = null;
+        clearOriginalPreview('Prévia limpa para reprocessamento.').catch(function () {});
+        renderList();
+        say('Reprocessando o PDF completo com o giro escolhido para a página ' + pageNumber + '.');
+        processQueue();
     }
 
     async function downloadZip() {
@@ -627,6 +693,7 @@
         el('pdfi-dropzone').addEventListener('dragleave', function () { el('pdfi-dropzone').classList.remove('is-dragover'); });
         el('pdfi-dropzone').addEventListener('drop', function (event) { event.preventDefault(); el('pdfi-dropzone').classList.remove('is-dragover'); chooseFile(event.dataTransfer.files); });
         el('pdfi-zip').addEventListener('click', downloadZip);
+        if (el('pdfi-page-rotation-apply')) el('pdfi-page-rotation-apply').addEventListener('click', applyPageRotation);
         el('pdfi-preview-page').addEventListener('change', function () {
             var item = currentItem(previewedItemId);
             if (item) renderOriginalPage(item, el('pdfi-preview-page').valueAsNumber);

@@ -24,6 +24,11 @@
 .pdfi-rotation select { width: min(100%, 300px); min-height: 40px; padding: 7px 10px; border: 1px solid #b9a5ca; border-radius: 6px; background: #fff; color: #342a3e; font: inherit; }
 .pdfi-rotation select:focus-visible { outline: 3px solid #7950ad; outline-offset: 3px; }
 .pdfi-rotation p { margin: 0; color: #5f5869; font-size: 13px; line-height: 1.5; }
+.pdfi-page-rotation { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 18px; }
+.pdfi-page-rotation label { flex-basis: 100%; color: #342a3e; font-size: 13px; font-weight: 650; }
+.pdfi-page-rotation select { max-width: 100%; min-height: 40px; padding: 7px 10px; border: 1px solid #b9a5ca; border-radius: 6px; background: #fff; color: #342a3e; font: inherit; }
+.pdfi-page-rotation select:focus-visible { outline: 3px solid #7950ad; outline-offset: 3px; }
+.pdfi-page-rotation p { flex-basis: 100%; margin: 0; color: #5f5869; font-size: 13px; line-height: 1.5; }
 .pdfi-dropzone { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 8px; padding: 30px 20px; border: 2px dashed #b9a5ca; border-radius: 12px; background: #fbf9fd; color: #342a3e; font: inherit; text-align: center; cursor: pointer; }
 .pdfi-dropzone:hover, .pdfi-dropzone.is-dragover { border-color: #6842a0; background: #f4eef9; }
 .pdfi-dropzone-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 12px; background: #f0e9f8; color: #63388e; font-size: 12px; font-weight: 700; }

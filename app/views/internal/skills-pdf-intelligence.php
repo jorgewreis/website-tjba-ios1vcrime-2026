@@ -85,6 +85,17 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
         <dl class="pdfi-report" id="pdfi-report"></dl>
         <details class="pdfi-page-report" id="pdfi-page-report"></details>
         <div id="pdfi-warnings" class="pdfi-warnings" hidden></div>
+        <div class="pdfi-page-rotation">
+            <label for="pdfi-page-rotation">Giro de OCR para a página selecionada na prévia</label>
+            <select id="pdfi-page-rotation" aria-describedby="pdfi-page-rotation-help" disabled>
+                <option value="0">Sem giro adicional</option>
+                <option value="90">90° no sentido horário</option>
+                <option value="180">180°</option>
+                <option value="270">270° no sentido horário</option>
+            </select>
+            <button type="button" class="btn btn-secondary-outline" id="pdfi-page-rotation-apply" disabled>Aplicar e reprocessar PDF</button>
+            <p id="pdfi-page-rotation-help">Selecione a página no PDF original. O documento inteiro será reprocessado; as demais páginas mantêm seus giros. Disponível nos modos OCR e híbrido.</p>
+        </div>
         <div class="pdfi-compare">
             <section aria-labelledby="pdfi-original-title"><h3 id="pdfi-original-title">PDF original</h3><div id="pdfi-original" class="pdfi-original-preview"><div class="pdfi-original-controls"><button type="button" id="pdfi-preview-prev" aria-label="Página anterior" disabled>Anterior</button><label for="pdfi-preview-page">Página</label><input id="pdfi-preview-page" type="number" min="1" value="1" inputmode="numeric" disabled><span id="pdfi-preview-page-count">de 0</span><button type="button" id="pdfi-preview-next" aria-label="Próxima página" disabled>Próxima</button></div><p id="pdfi-preview-status" role="status" aria-live="polite">A prévia renderiza uma página por vez no navegador.</p><div class="pdfi-original-canvas-wrap"><canvas id="pdfi-original-canvas" aria-label="Página do PDF original"></canvas></div></div></section>
             <section aria-labelledby="pdfi-markdown-title"><h3 id="pdfi-markdown-title">Markdown normalizado</h3><pre id="pdfi-markdown"></pre></section>

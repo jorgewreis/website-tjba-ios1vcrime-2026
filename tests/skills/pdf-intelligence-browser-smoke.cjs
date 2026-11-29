@@ -812,6 +812,105 @@ async function main() {
         if (rotationControlFits.labels !== 1 || rotationControlFits.left < 0 || rotationControlFits.right > rotationControlFits.viewport || rotationControlFits.documentWidth > rotationControlFits.viewport) errors.push('O seletor de giro não cabe na tela estreita ou não possui rótulo associado: ' + JSON.stringify(rotationControlFits));
         await integrationPage.setViewportSize({ width: 1280, height: 800 });
         if (process.env.PDFI_ROTATION_SCREENSHOT_PATH) await integrationPage.screenshot({ path: path.resolve(process.env.PDFI_ROTATION_SCREENSHOT_PATH), fullPage: true });
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="hybrid"]').click();
+            document.querySelector('#pdfi-ocr-rotation').value = '0';
+            const images = [0, 90, 180].map((angle, index) => {
+                const base = document.createElement('canvas'); base.width = 1200; base.height = 280;
+                const ctx = base.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, base.width, base.height);
+                ctx.fillStyle = '#111'; ctx.font = 'bold 45px Arial'; ctx.textBaseline = 'top';
+                ctx.fillText('PROCESSO ' + String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001', 20, 24);
+                ctx.fillText('RÉU JOÃO FICTÍCIO', 20, 102); ctx.fillText('VALOR R$ 1.200,50', 20, 180);
+                const sheet = document.createElement('canvas'); sheet.width = 1200; sheet.height = 1200;
+                const out = sheet.getContext('2d'); out.fillStyle = '#fff'; out.fillRect(0, 0, sheet.width, sheet.height);
+                out.translate(600, 600); out.rotate(angle * Math.PI / 180); out.drawImage(base, -base.width / 2, -base.height / 2);
+                return Uint8Array.from(atob(sheet.toDataURL('image/jpeg', 0.95).split(',')[1]), character => character.charCodeAt(0));
+            });
+            const fixture = window.PdfIntelligenceFixtures.createJpegPagesPdf(images, 1200, 1200);
+            const transfer = new DataTransfer(); transfer.items.add(new File([fixture], 'Orientações Fictícias.pdf', { type:'application/pdf', lastModified:4 }));
+            const input = document.querySelector('#pdfi-input'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles:true }));
+        });
+        const mixedRow = integrationPage.locator('.pdfi-file').filter({ hasText: 'Orientações Fictícias.pdf' });
+        await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Orientações Fictícias.pdf') && item.textContent.includes('Concluído')), null, { timeout: 90_000 });
+        await mixedRow.locator('button[data-action="preview"]').click();
+        for (const [pageNumber, correction] of [[2, '270'], [3, '180']]) {
+            await integrationPage.locator('#pdfi-preview-page').fill(String(pageNumber));
+            await integrationPage.locator('#pdfi-preview-page').dispatchEvent('change');
+            await integrationPage.waitForFunction(page => document.querySelector('#pdfi-original-canvas').dataset.pageNumber === String(page) && !document.querySelector('#pdfi-page-rotation-apply').disabled, pageNumber, { timeout: 15_000 });
+            await integrationPage.locator('#pdfi-page-rotation').selectOption(correction);
+            await integrationPage.locator('#pdfi-page-rotation-apply').click();
+            if (!(await mixedRow.locator('button[data-action="md"]').isDisabled())) errors.push('O Markdown anterior permaneceu disponível durante o reprocessamento.');
+            await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Orientações Fictícias.pdf') && item.textContent.includes('Concluído')) && document.querySelector('#pdfi-overall').hidden, null, { timeout: 90_000 });
+            await mixedRow.locator('button[data-action="preview"]').click();
+        }
+        const mixedJsonPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await mixedRow.locator('button[data-action="json"]').click();
+        const mixedJson = JSON.parse((await readDownload(await mixedJsonPromise)).toString('utf8'));
+        const mixedMarkdownPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await mixedRow.locator('button[data-action="md"]').click();
+        const mixedMarkdown = (await readDownload(await mixedMarkdownPromise)).toString('utf8');
+        for (let index = 0; index < 3; index++) {
+            const identifier = String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001';
+            const page = mixedJson.pages[index];
+            if (!page || !page.blocks.some(block => block.text.includes(identifier)) || !mixedMarkdown.includes(identifier)) errors.push('A correção por página perdeu identificador fictício na página ' + (index + 1));
+        }
+        if (!mixedJson.pages[1].occurrences.some(item => item.code === 'ocr-manual-rotation' && item.message.includes('270')) || !mixedJson.pages[2].occurrences.some(item => item.code === 'ocr-manual-rotation' && item.message.includes('180')) || !mixedMarkdown.includes('270°') || !mixedMarkdown.includes('180°')) errors.push('Os giros individuais não foram preservados no JSON e no Markdown após reprocessamentos sucessivos.');
+        const mixedZipPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await integrationPage.locator('#pdfi-zip').click();
+        const mixedZip = await JSZip.loadAsync(await readDownload(await mixedZipPromise));
+        const mixedZipFile = mixedZip.file('Orientações Fictícias.md');
+        const mixedZipText = mixedZipFile ? await mixedZipFile.async('string') : '';
+        if (!mixedZipText.includes('0000002-00.2026.8.05.0001') || !mixedZipText.includes('0000003-00.2026.8.05.0001') || !mixedZipText.includes('270°') || !mixedZipText.includes('180°')) errors.push('O ZIP não contém o resultado corrigido e rastreável das páginas.');
+        await rotatedRow.locator('button[data-action="preview"]').click();
+        await integrationPage.waitForFunction(() => document.querySelector('#pdfi-result-file').textContent === 'Giro Ficticio.pdf' && document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '1' && !document.querySelector('#pdfi-page-rotation-apply').disabled, null, { timeout: 15_000 });
+        await integrationPage.locator('#pdfi-page-rotation').selectOption('270');
+        await integrationPage.locator('#pdfi-page-rotation-apply').click();
+        await integrationPage.waitForFunction(() => document.querySelector('#pdfi-result-file').textContent === 'Giro Ficticio.pdf' && Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Giro Ficticio.pdf') && item.textContent.includes('Concluído')) && document.querySelector('#pdfi-overall').hidden, null, { timeout: 60_000 });
+        await mixedRow.locator('button[data-action="preview"]').click();
+        await integrationPage.locator('#pdfi-preview-page').fill('3');
+        await integrationPage.locator('#pdfi-preview-page').dispatchEvent('change');
+        await integrationPage.waitForFunction(() => document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '3' && !document.querySelector('#pdfi-page-rotation-apply').disabled, null, { timeout: 15_000 });
+        await integrationPage.locator('#pdfi-page-rotation').selectOption('0');
+        await integrationPage.locator('#pdfi-page-rotation-apply').click();
+        await integrationPage.locator('#pdfi-cancel').click();
+        try {
+            await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Orientações Fictícias.pdf') && item.textContent.includes('Processamento cancelado')) && document.querySelector('#pdfi-overall').hidden, null, { timeout: 15_000 });
+        } catch (_error) {
+            const state = await integrationPage.evaluate(() => ({ rows: Array.from(document.querySelectorAll('.pdfi-file-info'), item => item.textContent), overallHidden: document.querySelector('#pdfi-overall').hidden, notice: document.querySelector('#pdfi-announcement').textContent }));
+            throw new Error('Cancelamento de reprocessamento não concluiu: ' + JSON.stringify(state));
+        }
+        if (!(await mixedRow.locator('button[data-action="md"]').isDisabled()) || !(await mixedRow.locator('button[data-action="json"]').isDisabled()) || !(await integrationPage.locator('#pdfi-results').isHidden())) errors.push('O cancelamento do reprocessamento deixou resultado parcial ou antigo disponível.');
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="ocr"]').click();
+            const base = document.createElement('canvas'); base.width = 1200; base.height = 220;
+            const ctx = base.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, base.width, base.height);
+            ctx.fillStyle = '#111'; ctx.font = 'bold 46px Arial'; ctx.textBaseline = 'top';
+            ctx.fillText('PROCESSO 0000000-00.2026.8.05.0001', 25, 40);
+            ctx.fillText('RÉU JOÃO FICTÍCIO', 25, 125);
+            const turned = document.createElement('canvas'); turned.width = base.height; turned.height = base.width;
+            const out = turned.getContext('2d'); out.fillStyle = '#fff'; out.fillRect(0, 0, turned.width, turned.height);
+            out.translate(turned.width / 2, turned.height / 2); out.rotate(Math.PI / 2); out.drawImage(base, -base.width / 2, -base.height / 2);
+            const input = document.querySelector('#pdfi-input');
+            function enqueue(canvas, name, angle) {
+                const jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.95).split(',')[1]), character => character.charCodeAt(0));
+                const fixture = window.PdfIntelligenceFixtures.createJpegImagePdf(jpeg, canvas.width, canvas.height);
+                document.querySelector('#pdfi-ocr-rotation').value = String(angle);
+                const transfer = new DataTransfer(); transfer.items.add(new File([fixture], name, { type:'application/pdf', lastModified:5 }));
+                input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles:true }));
+            }
+            enqueue(turned, 'Fila Girada Ficticia.pdf', 270);
+            enqueue(base, 'Fila Reta Ficticia.pdf', 0);
+        });
+        await integrationPage.waitForFunction(() => ['Fila Girada Ficticia.pdf', 'Fila Reta Ficticia.pdf'].every(name => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes(name) && item.textContent.includes('Concluído'))) && document.querySelector('#pdfi-overall').hidden, null, { timeout: 90_000 });
+        for (const [name, angle] of [['Fila Girada Ficticia.pdf', 270], ['Fila Reta Ficticia.pdf', 0]]) {
+            const row = integrationPage.locator('.pdfi-file').filter({ hasText: name });
+            const downloadPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+            await row.locator('button[data-action="json"]').click();
+            const result = JSON.parse((await readDownload(await downloadPromise)).toString('utf8'));
+            const text = result.pages[0].blocks.map(block => block.text).join(' ');
+            const recorded = result.pages[0].occurrences.some(item => item.code === 'ocr-manual-rotation' && item.message.includes(String(angle)));
+            if (!text.includes('0000000-00.2026.8.05.0001') || (angle ? !recorded : recorded)) errors.push('O arquivo ' + name + ' não manteve a orientação capturada ao entrar na fila.');
+        }
         if (process.env.PDFI_MEASURE_PROCESS_MEMORY === '1' && (!longMemoryResult || !scanMemoryResult || longMemoryResult.peakObservedRssBytes === null || scanMemoryResult.peakObservedRssBytes === null)) {
             errors.push('Medição solicitada não obteve RSS de processos descendentes do runner.');
         }

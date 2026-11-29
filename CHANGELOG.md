@@ -11,6 +11,7 @@
 - fix(pdf): bound native fragments and cancel page waits
 - test(pdf): make OCR model comparison reproducible
 - feat(pdf): support manual rotation for scanned OCR
+- feat(pdf): reprocess individual OCR pages with selected rotation
 
 ## V. 1.88.0093
 

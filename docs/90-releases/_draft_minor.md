@@ -14,4 +14,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(pdf): bound native fragments and cancel page waits** `[625f6c71]`
 - **test(pdf): make OCR model comparison reproducible** `[59f9895c]`
 - **feat(pdf): support manual rotation for scanned OCR** `[63050e0f]`
+- **feat(pdf): reprocess individual OCR pages with selected rotation**
 

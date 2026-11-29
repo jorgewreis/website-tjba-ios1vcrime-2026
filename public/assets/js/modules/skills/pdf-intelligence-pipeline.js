@@ -19,6 +19,21 @@
         if (signal && signal.aborted) throw abortError();
     }
 
+    function pageRotation(defaultRotation, overrides, pageNumber) {
+        if (!Number.isInteger(pageNumber) || pageNumber < 1) throw new TypeError('Número de página inválido.');
+        if ([0, 90, 180, 270].indexOf(defaultRotation) < 0) throw new TypeError('A rotação de OCR deve ser 0, 90, 180 ou 270 graus.');
+        var explicit = !!overrides && Object.prototype.hasOwnProperty.call(overrides, String(pageNumber));
+        var value = explicit ? overrides[String(pageNumber)] : defaultRotation;
+        if ([0, 90, 180, 270].indexOf(value) < 0) throw new TypeError('A rotação de OCR deve ser 0, 90, 180 ou 270 graus.');
+        return { degrees: value, explicit: explicit };
+    }
+
+    function requiredOcrFailure() {
+        var error = new Error('Não foi possível executar o OCR da página corrigida. O resultado parcial foi descartado.');
+        error.code = 'PDF_PAGE_OCR_FAILED';
+        return error;
+    }
+
     function mustPropagate(error) {
         return Boolean(error && (error.name === 'AbortError' || ['PDF_RESOURCE_LIMIT', 'PDF_PAGE_LIMIT', 'PDF_BATCH_PAGE_LIMIT'].indexOf(error.code) >= 0));
     }
@@ -166,7 +181,7 @@
             return core.reconcilePageResults([nativeResult, oxrResult], 'oxr');
         }
 
-        if (mode === 'hybrid') {
+        if (mode === 'hybrid' && dependencies.forceOcr !== true) {
             var nativeText = nativeResult.blocks.map(function (block) { return block.text; }).join(' ');
             var hasRasterContent = false;
             if (typeof pdfjs.hasRasterImages === 'function') {
@@ -190,6 +205,7 @@
         }
 
         if (!ocr || typeof ocr.recognizePage !== 'function') {
+            if (dependencies.forceOcr === true) throw requiredOcrFailure();
             return addOccurrence(core, nativeResult, {
                 code: 'ocr-unavailable-native-fallback',
                 severity: 'warning',
@@ -205,11 +221,18 @@
                 rotationDegrees: ocrRotationDegrees
             }), signal);
             cancelled(signal);
+            if (dependencies.forceOcr === true && ocrRotationDegrees === 0) {
+                ocrResult = addOccurrence(core, ocrResult, {
+                    code: 'ocr-manual-rotation', severity: 'info', pageNumber: pageNumber, engines: ['tesseract.js'],
+                    message: 'OCR realizado com giro manual horário adicional de 0°; confira o resultado na página original.'
+                });
+            }
             var reconciled = core.reconcilePageResults([nativeResult, ocrResult], 'tesseract.js');
             return preserveUnmatchedNativeBlocks(core, reconciled, nativeResult);
         } catch (error) {
             if (mustPropagate(error)) throw error;
             cancelled(signal);
+            if (dependencies.forceOcr === true) throw requiredOcrFailure();
             return addOccurrence(core, nativeResult, {
                 code: 'ocr-failed-native-fallback',
                 severity: 'warning',
@@ -221,5 +244,5 @@
     }
 
     // Rejeita a espera ao cancelar; não encerra a operação subjacente.
-    return { extractPage: extractPage, waitWithAbort: waitWithAbort };
+    return { extractPage: extractPage, waitWithAbort: waitWithAbort, pageRotation: pageRotation };
 }));
