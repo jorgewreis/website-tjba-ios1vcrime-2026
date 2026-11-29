@@ -32,7 +32,7 @@
     }
 
     function normalizeTableComparison(value) {
-        return String(value || '').normalize('NFKC').toLocaleLowerCase('pt-BR')
+        return String(value || '').normalize('NFC')
             .replace(/^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/gm, ' ')
             .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
     }
@@ -44,7 +44,7 @@
             (container || []).forEach(function (item) {
                 if (Array.isArray(item.lines) && item.lines.length) {
                     item.lines.forEach(function (line) {
-                        lines.push({ text: line.text, bbox: line.bbox || item.bbox, confidence: line.confidence });
+                        lines.push({ text: line.text, bbox: line.bbox || item.bbox, confidence: line.confidence, words: line.words });
                     });
                 } else if (Array.isArray(item.paragraphs) && item.paragraphs.length) {
                     visit(item.paragraphs);
@@ -69,7 +69,8 @@
                 else if (Array.isArray(item.blocks) && item.blocks.length) visit(item.blocks);
             });
         }
-        visit(data && data.blocks);
+        if (Array.isArray(data && data.lines) && data.lines.length) visit(data.lines);
+        if (!words.length) visit(data && data.blocks);
         return words;
     }
 
@@ -306,7 +307,8 @@
                 if (isAborted(signal)) throw abortError();
                 var data = recognition && recognition.data || {};
                 var lines = extractLines(data);
-                var table = reconstructAlignedTable(extractWords(data), canvas.width, canvas.height);
+                var words = extractWords(data);
+                var table = reconstructAlignedTable(words, canvas.width, canvas.height);
                 var tableCandidate = table;
                 var blocks = lines.map(function (line, index) {
                     var confidenceValue = line.confidence;
@@ -378,6 +380,67 @@
                         engines: [ENGINE],
                         message: 'Este trecho teve baixa confiança no OCR. Confira o conteúdo diretamente na página original.'
                     };
+                });
+                var lowConfidenceIds = new Set(occurrences.map(function (occurrence) { return occurrence.blockId; }));
+                var unknownWordConfidence = false;
+                var unmatchedLowConfidence = false;
+                var comparisonCount = 0;
+                var comparisonLimit = 500000;
+                var blocksByOrder = new Map(blocks.map(function (block) { return [block.order, block]; }));
+                var lineWordOwners = new Map();
+                if (!table) lines.forEach(function (line, index) {
+                    (Array.isArray(line.words) ? line.words : []).forEach(function (word) {
+                        if (lineWordOwners.has(word) && lineWordOwners.get(word) !== index) lineWordOwners.set(word, -1);
+                        else if (!lineWordOwners.has(word)) lineWordOwners.set(word, index);
+                    });
+                });
+                var wordsWithText = words.filter(function (word) { return Boolean(String(word && word.text || '').trim()); });
+                if (blocks.length && !wordsWithText.length) unknownWordConfidence = true;
+                wordsWithText.forEach(function (word) {
+                    var raw = word.confidence;
+                    var confidence = raw === null || raw === undefined || raw === '' || typeof raw === 'boolean' ? NaN : Number(raw);
+                    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 100) { unknownWordConfidence = true; return; }
+                    if (confidence / 100 >= minBlockConfidence) return;
+                    var match = null;
+                    if (!table) {
+                        var lineIndex = lineWordOwners.get(word);
+                        if (Number.isInteger(lineIndex) && lineIndex >= 0) match = blocksByOrder.get(lineIndex) || null;
+                    }
+                    if (!match) {
+                        var rawBox = word.bbox;
+                        var x0 = Number(rawBox && (rawBox.x0 !== undefined ? rawBox.x0 : rawBox.left));
+                        var y0 = Number(rawBox && (rawBox.y0 !== undefined ? rawBox.y0 : rawBox.top));
+                        var x1 = Number(rawBox && (rawBox.x1 !== undefined ? rawBox.x1 : rawBox.right));
+                        var y1 = Number(rawBox && (rawBox.y1 !== undefined ? rawBox.y1 : rawBox.bottom));
+                        var validBox = rawBox && [x0, y0, x1, y1].every(Number.isFinite) && x0 >= 0 && y0 >= 0 && x1 <= canvas.width && y1 <= canvas.height && x1 > x0 && y1 > y0;
+                        var bbox = validBox ? normalizeBbox(rawBox, canvas.width, canvas.height) : null;
+                        if (bbox && bbox.width > 0 && bbox.height > 0 && comparisonCount + blocks.length <= comparisonLimit) {
+                            comparisonCount += blocks.length;
+                            var candidates = blocks.filter(function (block) {
+                                var box = block.coordinates;
+                                if (!box) return false;
+                                var width = Math.max(0, Math.min(bbox.x + bbox.width, box.x + box.width) - Math.max(bbox.x, box.x));
+                                var height = Math.max(0, Math.min(bbox.y + bbox.height, box.y + box.height) - Math.max(bbox.y, box.y));
+                                return width * height / (bbox.width * bbox.height) >= 0.5;
+                            });
+                            if (candidates.length === 1) match = candidates[0];
+                        }
+                    }
+                    if (!match) { unmatchedLowConfidence = true; return; }
+                    if (lowConfidenceIds.has(match.id)) return;
+                    lowConfidenceIds.add(match.id);
+                    occurrences.push({
+                        code: 'ocr-low-confidence-block', severity: 'warning', pageNumber: pageNumber, blockId: match.id, engines: [ENGINE],
+                        message: 'Este trecho contém palavra de baixa confiança no OCR. Confira o conteúdo diretamente na página original.'
+                    });
+                });
+                if (unmatchedLowConfidence) occurrences.push({
+                    code: 'ocr-low-confidence-unlocated', severity: 'warning', pageNumber: pageNumber, engines: [ENGINE],
+                    message: 'O OCR identificou palavra de baixa confiança sem associação segura a um trecho. Confira toda a página original.'
+                });
+                if (unknownWordConfidence) occurrences.push({
+                    code: 'ocr-word-confidence-unavailable', severity: 'warning', pageNumber: pageNumber, engines: [ENGINE],
+                    message: 'O OCR não forneceu confiança válida para todas as palavras. Confira o texto na página original.'
                 });
                 if (!blocks.length) {
                     occurrences.push({ code: 'ocr-no-text', severity: 'warning', message: 'O OCR não identificou texto nesta página; confira o PDF original.' });
