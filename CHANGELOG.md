@@ -1,47 +1,64 @@
 # Changelog
 
-## V. 1.89.0010
+## V. 1.89.0013
 
-**Data:** 2026-11-29 18:40:55 | **Commit:** `744636c6` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:40:55 | **Commit:** `55478990` | **Tipo:** `patch`
 
 - test(pauta): seed actor for unassigned witness case
 
-## V. 1.89.0009
+## V. 1.89.0012
 
-**Data:** 2026-11-29 18:39:21 | **Commit:** `7c28c8ae` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:39:21 | **Commit:** `644cd906` | **Tipo:** `patch`
 
 - test(dashboard2): model complete guide queue fixtures
 
-## V. 1.89.0008
+## V. 1.89.0011
 
-**Data:** 2026-11-29 18:32:47 | **Commit:** `30e25831` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:32:47 | **Commit:** `09126ac6` | **Tipo:** `patch`
 
 - test(dashboard2): align task movement fixtures
 
-## V. 1.89.0007
+## V. 1.89.0010
 
-**Data:** 2026-11-29 18:22:13 | **Commit:** `193db062` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:22:13 | **Commit:** `6212c06c` | **Tipo:** `patch`
 
 - fix(dashboard2): balance instant completion and test ledger hooks
 
-## V. 1.89.0006
+## V. 1.89.0009
 
-**Data:** 2026-11-29 18:11:15 | **Commit:** `b315757f` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:11:15 | **Commit:** `a22eb02c` | **Tipo:** `patch`
 
 - fix(dashboard2): support PHP 8.2 date chaining
 
-## V. 1.89.0005
+## V. 1.89.0008
 
-**Data:** 2026-11-29 18:08:16 | **Commit:** `807ace19` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:08:16 | **Commit:** `44c8def2` | **Tipo:** `patch`
 
 - fix(dashboard2): clarify movement metrics and completion events
 
+## V. 1.89.0007
+
+**Data:** 2026-11-29 17:22:13 | **Commit:** `8dc33ded` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar métricas operacionais e trilha de tarefas
+
+## V. 1.89.0006
+
+**Data:** 2026-11-29 18:37:53 | **Commit:** `8dc611bd` | **Tipo:** `patch`
+
+- test: allow isolated session directory
+
+## V. 1.89.0005
+
+**Data:** 2026-11-29 18:36:01 | **Commit:** `c32dddb5` | **Tipo:** `patch`
+
+- fix(test): isolate PDF gateway cleanup
+
 ## V. 1.89.0004
 
-**Data:** 2026-11-29 17:42:08 | **Commit:** `5f7e8035` | **Tipo:** `patch`
+**Data:** 2026-11-29 18:31:03 | **Commit:** `1cf37e7e` | **Tipo:** `patch`
 
-- merge: integrar main antes da publicação do Dashboard 2
-
+- test(pdf): exercise authenticated OXR routes
 ## V. 1.89.0003
 
 **Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
@@ -8248,12 +8265,3 @@
 
 
 \n
-
-
-
-
-
-
-
-
-

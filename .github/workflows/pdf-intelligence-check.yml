@@ -9,6 +9,91 @@ permissions:
   contents: read
 
 jobs:
+  authenticated-gateway-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: curl, pdo_mysql
+      - name: Exercise authenticated OXR routes with synthetic MySQL and fake upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          network="pdfi-oxr-auth-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          container="${network}-mysql"
+          volume=""
+          cleanup() {
+            status=$?
+            trap - EXIT
+            cleanup_failed=false
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            if docker inspect "$container" >/dev/null 2>&1; then
+              echo "MySQL test container remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            if [ -n "$volume" ]; then docker volume rm "$volume" >/dev/null 2>&1 || true; fi
+            if [ -n "$volume" ] && docker volume inspect "$volume" >/dev/null 2>&1; then
+              echo "MySQL anonymous test volume remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            docker network rm "$network" >/dev/null 2>&1 || true
+            if docker network inspect "$network" >/dev/null 2>&1; then
+              echo "MySQL test network remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            if [ "$cleanup_failed" = true ]; then exit 1; fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          docker network create --internal "$network" >/dev/null
+          image='mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903'
+          docker run --rm --detach --name "$container" --network "$network" \
+            --env MYSQL_ROOT_PASSWORD=pdfi-root-test-only \
+            --env MYSQL_ROOT_HOST=% \
+            --env MYSQL_DATABASE=pdfi_test_bootstrap \
+            "$image" >/dev/null
+
+          container_id="$(docker inspect --format '{{.Id}}' "$container")"
+          image_name="$image"
+          image_id="$(docker inspect --format '{{.Image}}' "$container")"
+          database_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container")"
+          volume="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$container")"
+          if [ -z "$database_host" ] || [ -z "$volume" ]; then
+            echo "Could not attest the disposable MySQL IP or anonymous volume" >&2
+            exit 1
+          fi
+          port=3306
+          ready=false
+          for _ in $(seq 1 90); do
+            if docker exec "$container" mysqladmin ping -h 127.0.0.1 -uroot -ppdfi-root-test-only --silent >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker logs --tail 30 "$container"
+            exit 1
+          fi
+
+          export PDFI_TEST_DB_HOST="$database_host"
+          export PDFI_TEST_DB_PORT=3306
+          export PDFI_TEST_DB_NAME=pdfi_oxr_test
+          export PDFI_TEST_DB_USER=root
+          export PDFI_TEST_DB_PASS=pdfi-root-test-only
+          export PDFI_TEST_DB_CONTAINER_ID="$container_id"
+          export PDFI_TEST_DB_NETWORK="$network"
+          export PDFI_TEST_DB_IMAGE_NAME="$image_name"
+          export PDFI_TEST_DB_IMAGE_ID="$image_id"
+          export PDFI_TEST_DB_VOLUME="$volume"
+          php tests/skills/pdf-intelligence-oxr-http.test.php
+
   synthetic-checks:
     runs-on: ubuntu-latest
     steps:
@@ -30,7 +115,6 @@ jobs:
           php tests/skills/pdf-intelligence-access.test.php
           php tests/skills/pdf-intelligence-frame.test.php
           php tests/skills/pdf-intelligence-oxr-gateway.test.php
-          php tests/skills/pdf-intelligence-oxr-http.test.php
 
   browser-synthetic:
     runs-on: ubuntu-24.04
