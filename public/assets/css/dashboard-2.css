@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:opsz,wght@17..18,400..700&display=swap');
+
 .dashboard2-page {
   --d2-ink: #24143f;
   --d2-muted: #655878;
@@ -9,12 +11,13 @@
 }
 .dashboard2-page * { box-sizing: border-box; }
 .dashboard2-page .header-page, .dashboard2-page .footer-page { display: none; }
-.dashboard2-page .spacing-top-page { height: 76px !important; }
+.dashboard2-page .spacing-top-page { height: 100px !important; }
 .dashboard2-page [hidden] { display: none !important; }
-.dashboard2-shell { position: relative; width: 100%; max-width: 1760px; min-height: 100vh; margin: 0 auto; padding: 4px 10px 36px 16px; overflow: clip; background: radial-gradient(ellipse at 46% 58%, rgb(228 215 250 / 40%), transparent 58%), linear-gradient(135deg, #f2edfd 0%, #f1eafd 54%, #f5f1fa 100%); }
+.dashboard2-shell { position: relative; width: 100%; max-width: 1760px; min-height: 100vh; margin: 0 auto; padding: 4px 10px 36px 16px; overflow: clip; font-family: 'Google Sans', sans-serif; background: radial-gradient(ellipse at 46% 58%, rgb(228 215 250 / 40%), transparent 58%), linear-gradient(135deg, #f2edfd 0%, #f1eafd 54%, #f5f1fa 100%); }
+.dashboard2-shell * { font-family: 'Google Sans', sans-serif; }
 .dashboard2-welcome { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 52px; margin: 0 0 14px; padding: 0 1px 0 9px; }
 .dashboard2-page-title { min-width: 0; }
-.dashboard2-welcome h1 { margin: 0; color: #241044; font-size: 28px; font-weight: 760; letter-spacing: -.65px; line-height: 1; }
+.dashboard2-welcome h1 { margin: 0; color: #47196f; font-family: 'Bebas Neue', sans-serif; font-size: 42px; font-weight: 400; letter-spacing: 0; line-height: 1; text-transform: uppercase; }
 .dashboard2-welcome p { margin: 3px 0 0; color: #4a3b62; font-size: 13px; line-height: 1.2; white-space: nowrap; }
 .dashboard2-welcome p strong { color: #32164f; font-weight: 700; }
 .dashboard2-toolbar { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
@@ -282,7 +285,7 @@
 }
 @media (max-width: 767px) {
   /* In the TJBA shell the iframe begins behind a fixed 56px mobile navbar (8px top offset). */
-  .dashboard2-page .spacing-top-page { height: 55px !important; }
+  .dashboard2-page .spacing-top-page { height: 80px !important; }
 }
 @media (max-width: 900px) {
   .dashboard2-welcome { align-items: flex-start; flex-direction: column; gap: 10px; padding: 4px 2px 0; }
@@ -295,7 +298,7 @@
 }
 @media (max-width: 600px) {
   .dashboard2-shell { padding: 9px 9px 38px; }
-  .dashboard2-welcome h1 { font-size: 25px; }
+  .dashboard2-welcome h1 { font-size: 36px; }
   .dashboard2-welcome p { max-width: 100%; font-size: 11px; white-space: normal; }
   .dashboard2-toolbar { gap: 6px; }
   .dashboard2-period-wrap { flex: 1 1 145px; }
