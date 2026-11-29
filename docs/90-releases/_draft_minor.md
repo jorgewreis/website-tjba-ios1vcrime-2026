@@ -21,4 +21,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(pdf): reprocess individual OCR pages with selected rotation**
 - **fix(pdf): require OCR review and protect ZIP snapshots** `[e230d7f9]`
 - **fix(pdf): flag unread images in fast extraction** `[d6eba183]`
+- **fix(pdf): alert for vector graphics requiring review** `[5ea5ddd3]`
+
+- **fix: keep received letter management in details** `[426e040e]`
+- **fix: keep received letter management in details** `[437617ec]`
 
