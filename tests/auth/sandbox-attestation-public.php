@@ -1,4 +1,4 @@
 <?php
 declare(strict_types=1);
 
-return hex2bin('162e41a83a4b3a65b249f1169fc3afbc17c9e6316bb057c5dd86da60c70ed17b');
+return hex2bin('0676fa9db45a7033161094e0852de7188a1848f43e6315ef8bb791ded3955514');
