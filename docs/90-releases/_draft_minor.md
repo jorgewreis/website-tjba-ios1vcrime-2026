@@ -13,4 +13,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(dashboard2): model complete guide queue fixtures** `[7c28c8ae]`
 - **test(pauta): seed actor for unassigned witness case** `[744636c6]`
 - **test(pauta): isolate dashboard series failure stage** `[627d1221]`
+- **test(pauta): report dashboard fixture series values** `[0b1f7509]`
 
