@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix(pdf): preserve native alternatives in OXR reconciliation** `[2ec9f2c9]`
+
 - **fix(pdf): detect critical format differences and strengthen OCR metrics** `[14a68326]`
 
 - **fix(pdf): clarify OXR privacy and document OCR attribution** `[2b45b3fa]`
@@ -33,4 +35,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: keep received letter management in details** `[437617ec]`
 - **feat(dashboard2): registrar consultas de fichas** `[7609e908]`
 - **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
+- **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
 

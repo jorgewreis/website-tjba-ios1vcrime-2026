@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0101
+## V. 1.88.0102
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -18,6 +18,13 @@
 - fix(pdf): surface annotations and document release gates
 - fix(pdf): clarify OXR privacy and document OCR attribution
 - fix(pdf): detect critical format differences and strengthen OCR metrics
+- fix(pdf): preserve native alternatives in OXR reconciliation
+
+## V. 1.88.0101
+
+**Data:** 2026-11-29 13:45:59 | **Commit:** `e69767b5` | **Tipo:** `patch`
+
+- fix(dashboard2): preservar pendencias na resposta da API
 
 ## V. 1.88.0100
 

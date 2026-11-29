@@ -1,67 +1,63 @@
 <?php
 declare(strict_types=1);
-
 require_once dirname(__DIR__, 2) . '/app/helpers/Dashboard2Payload.php';
-
-$summary = [
-    'agenda' => ['audiencias_7d' => 0, 'dias_nao_uteis_30d' => 2],
-    'geral' => ['tarefas_abertas' => 4],
+function checkPayload(bool $value, string $message): void { if (!$value) throw new RuntimeException($message); }
+$items = ['cartas_prazos_vencidos'=>2,'cartas_expedidas_envio'=>4,'guias_expedicao'=>3,'guias_envio'=>5,'editais_publicacao'=>1];
+$pending = [
+    'disponivel'=>true, 'escopo'=>'cartorio', 'escopo_prazos'=>'cartas_expedidas_e_recebidas', 'itens'=>$items,
+    'cobertura_guias'=>['completa'=>true,'desconhecidas'=>0,'expedicao_minimo'=>3,'envio_minimo'=>5],
+    'detalhes'=>['cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']]], 'editais_publicacao'=>['tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa']],
 ];
-$payload = Dashboard2Payload::fromResumo($summary);
-if ($payload['periodo_dias'] !== 30) {
-    throw new RuntimeException('O payload deve assumir o período padrão de 30 dias.');
+$summary = ['agenda'=>['audiencias_7d'=>0,'dias_nao_uteis_30d'=>2], 'setor'=>['conectado'=>true,'areas'=>['CARTORIO','GABINETE'],'selecionado'=>null,'filas'=>[]], 'pendencias_cartorio'=>$pending];
+$payload = Dashboard2Payload::fromResumo($summary, 7);
+checkPayload($payload['pendencias_cartorio'] === $pending, 'Contrato estrito deve sobreviver integralmente.');
+checkPayload($payload['periodo_dias'] === 7 && $payload['agenda']['audiencias_7d'] === null, 'Período e proteção da agenda devem ser mantidos.');
+$partial = $summary;
+$partial['pendencias_cartorio']['disponivel'] = false;
+$partial['pendencias_cartorio']['itens']['guias_expedicao'] = null;
+$partial['pendencias_cartorio']['itens']['guias_envio'] = null;
+$partial['pendencias_cartorio']['cobertura_guias'] = ['completa'=>false,'desconhecidas'=>2,'expedicao_minimo'=>3,'envio_minimo'=>0];
+$out = Dashboard2Payload::fromResumo($partial)['pendencias_cartorio'];
+checkPayload($out === $partial['pendencias_cartorio'], 'Mínimos parciais e null não podem ser substituídos por totais ou zeros.');
+foreach ([
+    ['conectado'=>false,'areas'=>['GABINETE'],'selecionado'=>null],
+    ['conectado'=>true,'areas'=>['GABINETE'],'selecionado'=>null],
+    ['conectado'=>true,'areas'=>['CARTORIO','GABINETE'],'selecionado'=>'GABINETE'],
+] as $sector) {
+    $denied = $summary; $denied['setor'] = $sector;
+    $out = Dashboard2Payload::fromResumo($denied)['pendencias_cartorio'];
+    checkPayload($out['disponivel'] === false && count(array_filter($out['itens'], static fn($v)=>$v !== null)) === 0 && !array_key_exists('cobertura_guias', $out) && !array_key_exists('detalhes', $out), 'Setor negado não deve vazar pendências.');
 }
-if ($payload['agenda']['audiencias_7d'] !== null) {
-    throw new RuntimeException('A contagem inclusiva D0..D+7 não pode preencher a faixa de sete dias D0..D+6.');
-}
-if ($payload['agenda']['dias_nao_uteis_30d'] !== 2 || $payload['geral']['tarefas_abertas'] !== 4) {
-    throw new RuntimeException('O adaptador deve preservar os campos que não altera.');
-}
-$periodPayload = Dashboard2Payload::fromResumo($summary, 7);
-if ($periodPayload['periodo_dias'] !== 7 || $periodPayload['geral']['tarefas_abertas'] !== 4) {
-    throw new RuntimeException('O adaptador deve expor o período solicitado sem alterar os demais dados.');
-}
-try {
-    Dashboard2Payload::fromResumo($summary, 14);
-    throw new RuntimeException('O adaptador deve rejeitar períodos não suportados.');
-} catch (InvalidArgumentException) {
-}
-
-$disconnected = Dashboard2Payload::fromResumo(['setor' => ['conectado' => false, 'filas' => []], 'fila_parcial' => false]);
-if ($disconnected['pendencias_cartorio']['disponivel'] !== false || array_filter($disconnected['pendencias_cartorio']['itens'], static fn ($v) => $v !== null)) {
-    throw new RuntimeException('Sem acesso ao cartório nenhuma fila deve ser apresentada.');
-}
-$queues = [
-    ['key' => 'cartas_expedidas', 'type' => 'aguardando_envio', 'count' => 4],
-    ['key' => 'guias', 'type' => 'expedicao_guia', 'count' => 7],
-    ['key' => 'guias', 'type' => 'envio_guia', 'count' => 2],
-];
-$complete = Dashboard2Payload::fromResumo([
-    'setor' => ['conectado' => true, 'filas' => $queues],
-    'geral' => ['radar_prazos_cartas' => ['disponivel' => true, 'escopo' => 'cartas_expedidas_e_recebidas', 'vencidos' => 3]],
-    'fila_parcial' => false,
-]);
-$items = $complete['pendencias_cartorio']['itens'];
-if ($complete['pendencias_cartorio']['escopo'] !== 'cartorio'
-    || $complete['pendencias_cartorio']['escopo_prazos'] !== 'cartas_expedidas_e_recebidas'
-    || $items !== ['cartas_prazos_vencidos' => 3, 'cartas_expedidas_envio' => 4, 'cartas_recebidas_devolucao' => 0, 'guias_expedicao' => 7, 'guias_envio' => 2, 'editais_publicacao' => 0]) {
-    throw new RuntimeException('Filas completas devem preservar contagens, zero e o escopo de prazos de cartas.');
-}
-$withoutRadar = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => $queues], 'fila_parcial' => false]);
-if ($withoutRadar['pendencias_cartorio']['disponivel'] !== false
-    || $withoutRadar['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] !== null) {
-    throw new RuntimeException('A contagem de cartas vencidas não pode ser inferida sem um Radar completo.');
-}
-$partial = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => array_merge($queues, [['key' => 'guias', 'error' => true]])], 'fila_parcial' => true]);
-$items = $partial['pendencias_cartorio']['itens'];
-if ($items['cartas_expedidas_envio'] !== 4 || $items['guias_expedicao'] !== null || $items['guias_envio'] !== null || $items['editais_publicacao'] !== null) {
-    throw new RuntimeException('Filas parciais não devem transformar falha ou ausência em zero.');
-}
-$duplicate = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => [$queues[0], $queues[0]]], 'fila_parcial' => false]);
-if ($duplicate['pendencias_cartorio']['itens']['cartas_expedidas_envio'] !== null) throw new RuntimeException('Etapas duplicadas são ambíguas.');
-$withoutGuideStage = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => []], 'fila_parcial' => false]);
-if ($withoutGuideStage['pendencias_cartorio']['itens']['guias_expedicao'] !== null) throw new RuntimeException('Ausência da etapa de expedição não prova que não existam guias pendentes.');
-$malformed = Dashboard2Payload::fromResumo(['setor' => ['conectado' => true, 'filas' => ['invalid']], 'fila_parcial' => false]);
-if ($malformed['pendencias_cartorio']['disponivel'] !== false) throw new RuntimeException('Fonte malformada deve falhar fechada.');
-
-echo "PASS Dashboard 2 bloqueia a contagem legada de agenda e preserva o restante do resumo\n";
+$noSource = $summary; unset($noSource['pendencias_cartorio']);
+$noSource['setor']['filas'] = []; $noSource['fila_parcial'] = false;
+$out = Dashboard2Payload::fromResumo($noSource)['pendencias_cartorio'];
+checkPayload(count(array_filter($out['itens'], static fn($v)=>$v !== null)) === 0, 'Filas legadas vazias não devem fabricar zeros.');
+$bad = $summary; $bad['pendencias_cartorio']['cobertura_guias']['envio_minimo'] = 99;
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload($out['itens']['guias_expedicao'] === null && $out['itens']['guias_envio'] === null && !isset($out['cobertura_guias']), 'Cobertura incoerente deve falhar fechada.');
+$bad = $summary; unset($bad['pendencias_cartorio']['cobertura_guias']);
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload($out['itens']['guias_expedicao'] === null && $out['itens']['guias_envio'] === null, 'Totais de guias sem cobertura comprovada devem ficar indisponíveis.');
+$bad = $summary; $bad['pendencias_cartorio']['detalhes']['editais_publicacao'] = ['tempo_fila_dias'=>12,'tempo_fila_cobertura'=>'parcial'];
+checkPayload(Dashboard2Payload::fromResumo($bad)['pendencias_cartorio']['detalhes']['editais_publicacao']['tempo_fila_dias'] === null, 'Idade parcial não pode parecer completa.');
+$bad = $summary; $bad['pendencias_cartorio']['itens']['cartas_expedidas_envio'] = '4';
+$bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'','proprio'=>true,'vinculo'=>'regra_envio'];
+$bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'Não autorizado','proprio'=>'true','vinculo'=>'regra_envio'];
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload($out['itens']['cartas_expedidas_envio'] === null && !array_key_exists('detalhes', $out), 'Contrato disponível com tipo inválido deve ser recusado.');
+$bad = $summary;
+$bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'','proprio'=>true,'vinculo'=>'regra_envio'];
+$bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'Não autorizado','proprio'=>'true','vinculo'=>'regra_envio'];
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload(count($out['detalhes']['cartas_expedidas_envio']['responsaveis']) === 1, 'Responsáveis inválidos devem ser filtrados.');
+$bad = $summary; $bad['pendencias_cartorio']['disponivel'] = false;
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload(count(array_filter($out['itens'], static fn($v)=>$v !== null)) === 0 && !array_key_exists('detalhes', $out), 'Contrato marcado indisponível mas totalmente preenchido é incoerente.');
+$bad = $summary; $bad['geral']['radar_prazos_cartas'] = ['escopo'=>'cartas_expedidas_e_recebidas','vencidos'=>3];
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload($out['itens']['cartas_prazos_vencidos'] === null && $out['itens']['guias_envio'] === 5 && $out['disponivel'] === false, 'Divergência do radar deve ocultar somente cartas vencidas.');
+$bad = $summary; $bad['pendencias_cartorio']['escopo'] = 'gabinete';
+$out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
+checkPayload(count(array_filter($out['itens'], static fn($v)=>$v !== null)) === 0 && !array_key_exists('detalhes', $out), 'Escopo de origem incompatível deve falhar fechado.');
+try { Dashboard2Payload::fromResumo($summary, 14); throw new RuntimeException('Período inválido aceito.'); } catch (InvalidArgumentException) {}
+echo "PASS Dashboard 2 preserva contrato estrito e protege escopo\n";
