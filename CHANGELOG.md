@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0095
+## V. 1.88.0097
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -12,6 +12,19 @@
 - test(pdf): make OCR model comparison reproducible
 - feat(pdf): support manual rotation for scanned OCR
 - feat(pdf): reprocess individual OCR pages with selected rotation
+- fix(pdf): require OCR review and protect ZIP snapshots
+
+## V. 1.88.0096
+
+**Data:** 2026-11-29 12:46:25 | **Commit:** `10bc3617` | **Tipo:** `patch`
+
+- feat(dashboard2): detalhar pendencias e registrar fila de editais
+
+## V. 1.88.0095
+
+**Data:** 2026-11-29 12:30:02 | **Commit:** `335ab73c` | **Tipo:** `patch`
+
+- feat(cartas-expedidas): aprimora cabeçalho visual
 
 ## V. 1.88.0094
 
@@ -8113,6 +8126,8 @@
 
 
 \n
+
+
 
 
 

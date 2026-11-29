@@ -7,6 +7,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: align dashboard title with shared typography** `[7185a2a8]`
 - **fix: display available dashboard queue counts** `[4dcb9d7a]`
 - **fix: show verified outgoing letter deadline radar** `[f52cc1e4]`
+- **feat(cartas-expedidas): aprimora cabeçalho visual** `[335ab73c]`
+- **feat(dashboard2): detalhar pendencias e registrar fila de editais** `[10bc3617]`
 - **fix: show card chart tooltip outside canvas** `[0d037403]`
 - **fix(pdf): preserve focus during queue updates** `[bad8c665]`
 - **fix(pdf): show zero counts in quality report** `[1a2906eb]`
@@ -16,4 +18,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(pdf): make OCR model comparison reproducible** `[59f9895c]`
 - **feat(pdf): support manual rotation for scanned OCR** `[63050e0f]`
 - **feat(pdf): reprocess individual OCR pages with selected rotation**
+- **fix(pdf): require OCR review and protect ZIP snapshots** `[e230d7f9]`
 

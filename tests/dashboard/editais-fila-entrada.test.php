@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../../app/services/EditaisService.php';
+
+function check(bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); }
+$db = new PDO('sqlite::memory:');
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$db->sqliteCreateFunction('NOW', static fn() => gmdate('Y-m-d H:i:s'));
+$db->exec('CREATE TABLE classes (id TEXT, nome TEXT, codigo TEXT)');
+$db->exec('CREATE TABLE processos (id TEXT, numero_processo TEXT, classe_id TEXT)');
+$db->exec('CREATE TABLE editais (id TEXT PRIMARY KEY, processo_id TEXT, status TEXT, updated_at TEXT)');
+$db->exec('CREATE TABLE editais_subtarefas (id TEXT PRIMARY KEY, edital_id TEXT, tipo TEXT, status TEXT, updated_at TEXT, dashboard2_fila_entrada_utc TEXT)');
+$db->exec("INSERT INTO editais VALUES ('e',NULL,'cancelada',NULL)");
+$db->exec("INSERT INTO editais_subtarefas VALUES ('s','e','certificacao_publicacao','em_andamento',NULL,NULL)");
+$service = new EditaisService($db);
+$entry = static fn() => $db->query("SELECT dashboard2_fila_entrada_utc FROM editais_subtarefas WHERE id='s'")->fetchColumn();
+$db->beginTransaction();
+check($service->update('e', ['status'=>'pendente']), 'Reabertura deve atualizar o edital.');
+check(is_string($entry()), 'Reabertura deve registrar entrada na mesma transação.');
+$db->rollBack();
+check($entry() === null, 'Rollback deve reverter a entrada.');
+check($service->update('e', ['status'=>'pendente']), 'Reabertura deve ser confirmada.');
+$db->exec("UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc='2020-01-01 00:00:00' WHERE id='s'");
+check($service->update('e', ['status'=>'em_andamento']), 'Mudança de status ativo deve ser aceita.');
+check($entry() === '2020-01-01 00:00:00', 'Mudança entre estados ativos não pode reiniciar tempo.');
+$repository = new EditaisSubtarefasRepository($db);
+$repository->atualizarStatus('s', 'concluida');
+check($entry() === null, 'Saída da etapa remove a entrada atual.');
+$db->beginTransaction();
+$repository->atualizarStatus('s', 'em_andamento');
+check(is_string($entry()), 'Reabertura da etapa registra nova entrada.');
+$db->rollBack();
+check($entry() === null, 'Rollback da reabertura reverte a entrada.');
+$db->exec("UPDATE editais_subtarefas SET status='em_andamento' WHERE id='s'");
+$db->beginTransaction();
+$repository->registrarEntradaPublicacao('e');
+check(is_string($entry()), 'Entrada comprovada na criação é registrada.');
+$db->rollBack();
+check($entry() === null, 'Rollback da criação remove a entrada.');
+echo "PASS: entradas prospectivas e rollback de editais em SQLite sintético\n";

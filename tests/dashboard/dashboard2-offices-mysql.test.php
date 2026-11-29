@@ -329,6 +329,19 @@ $assert(is_array($pending) && $pending['disponivel'] === true
         'pending' => $pending,
         'queues' => $pendingSummary['geral']['filas'] ?? null,
     ], JSON_UNESCAPED_UNICODE));
+$pdo->exec('ALTER TABLE editais_subtarefas ADD COLUMN dashboard2_fila_entrada_utc DATETIME NULL');
+$age = static fn() => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['detalhes']['editais_publicacao'];
+$assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'parcial'], 'Registros anteriores à instrumentação não recebem tempo presumido.');
+$pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() - 9 * 86400 - 60), 'pending-edict-publication']);
+$assert($age() === ['tempo_fila_dias'=>9, 'tempo_fila_cobertura'=>'completa'], 'Tempo deve refletir apenas entrada comprovada em UTC.');
+$pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() + 3600), 'pending-edict-publication']);
+$assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'indisponivel'], 'Data futura não deve gerar tempo válido.');
+$pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() - 9 * 86400 - 60), 'pending-edict-publication']);
+$pdo->exec("INSERT INTO editais (id,status,created_at) VALUES ('pending-edict-old','pendente',NOW())");
+$pdo->exec("INSERT INTO editais_subtarefas (id,edital_id,tipo,status) VALUES ('pending-edict-old-publication','pending-edict-old','certificacao_publicacao','em_andamento')");
+$assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'parcial'], 'Uma pendência sem registro impede apresentar a idade da fila como completa.');
+$pdo->exec("DELETE FROM editais_subtarefas WHERE id='pending-edict-old-publication'");
+$pdo->exec("DELETE FROM editais WHERE id='pending-edict-old'");
 $pdo->exec('DROP TABLE oficios_cartorio, oficios_gabinete, editais, cejusc_registros, sala_audiencias_pauta');
 $pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
