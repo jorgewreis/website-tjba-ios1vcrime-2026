@@ -51,7 +51,7 @@ try {
     }
     $areas = DashboardResumoService::areasAutorizadas($profiles);
     $selected = isset($_GET['setor']) ? strtoupper(trim((string) $_GET['setor'])) : null;
-    $result = (new DashboardResumoService(Conection::getInstance()->getConnection(), true))
+    $result = (new DashboardResumoService(Conection::getInstance()->getConnection(), true, AccessEvaluator::canAccessPage('salapauta', $profiles)))
         ->resumo($userId, $areas, $selected, $periodDays);
     echo json_encode(Dashboard2Payload::fromResumo($result, $periodDays), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (InvalidArgumentException $e) {

@@ -11,6 +11,7 @@ require_once $basePath . '/app/helpers/ApiAccessGuard.php';
 require_once $basePath . '/app/helpers/Conection.php';
 require_once $basePath . '/app/helpers/BootstrapHelper.php';
 require_once $basePath . '/app/helpers/CnjValidator.php';
+require_once $basePath . '/app/helpers/ProcessoFicha.php';
 require_once $basePath . '/app/helpers/ProcessoSetorAuthorization.php';
 require_once $basePath . '/app/repositories/ProcessosRepository.php';
 require_once $basePath . '/app/services/DataJudService.php';
@@ -26,6 +27,26 @@ if (!is_array($payload)) {
 
 $numero = is_string($payload['numero'] ?? null) ? $payload['numero'] : '';
 $fromDetails = ($payload['origem'] ?? null) === 'ficha';
+if (array_key_exists('somente_vazios', $payload) && !is_bool($payload['somente_vazios'])) {
+    http_response_code(400); echo json_encode(['error'=>'Dados de vinculação inválidos.']); exit;
+}
+$somenteVazios = ($payload['somente_vazios'] ?? false) === true;
+$camposSolicitados = $payload['campos'] ?? null;
+$snapshot = $payload['snapshot'] ?? null;
+if ($somenteVazios) {
+    ApiAccessGuard::requireAccess(['consultaprocessosedit'], true);
+    if (!$fromDetails || !is_array($camposSolicitados) || !array_is_list($camposSolicitados) || $camposSolicitados === []
+        || count($camposSolicitados) > 3 || !is_array($snapshot)) {
+        http_response_code(400); echo json_encode(['error'=>'Dados de vinculação inválidos.']); exit;
+    }
+    $validos = [];
+    foreach ($camposSolicitados as $campo) {
+        if (!is_string($campo) || !in_array($campo, ['classe','vara','assuntos'], true) || isset($validos[$campo])) {
+            http_response_code(400); echo json_encode(['error'=>'Dados de vinculação inválidos.']); exit;
+        }
+        $validos[$campo] = true;
+    }
+}
 $expectedId = is_string($payload['processo_id'] ?? null) ? trim($payload['processo_id']) : '';
 $escritaIniciada = false;
 $autorizacaoSetorialNegada = false;
@@ -124,6 +145,19 @@ try {
     // Somente a ação explícita da ficha grava o órgão. O mesmo resultado já
     // passou pelos gates de completude, número, classe/assuntos e sigilo.
     $orgao = $fromDetails ? DataJudOrgaoMetadata::fromMapped($resultadoBusca['orgao_julgador'] ?? null) : [];
+    if ($somenteVazios) {
+        $atual = ProcessoFicha::dataJudPublico($resultadoBusca);
+        if (($atual['estado'] ?? '') !== 'disponivel') {
+            http_response_code(409); echo json_encode(['error'=>'Dados não disponíveis para vinculação.','code'=>'fonte_alterada']); exit;
+        }
+        foreach ($camposSolicitados as $campo) {
+            if (!array_key_exists($campo, $snapshot) || !array_key_exists($campo, $atual)
+                || ($campo === 'assuntos' ? !is_array($atual[$campo]) : !is_string($atual[$campo]))
+                || $snapshot[$campo] !== $atual[$campo] || $atual[$campo] === '' || $atual[$campo] === []) {
+                http_response_code(409); echo json_encode(['error'=>'Os dados consultados mudaram. Consulte novamente.','code'=>'fonte_alterada']); exit;
+            }
+        }
+    }
     if ($classeCodigo === '' && $assuntos === [] && $orgao === []) {
         http_response_code(422);
         echo json_encode([
@@ -169,7 +203,9 @@ try {
         $fromDetails && $estadoAssuntos === 'vazio' ? null : $assuntos,
         !$fromDetails && $estadoAssuntos === 'vazio',
         $beforeWrite,
-        $orgao
+        $orgao,
+        $somenteVazios,
+        $somenteVazios ? $camposSolicitados : []
     );
     $classeResultado = $resultadoSync['classe'];
     $assuntosResultado = $resultadoSync['assuntos'];
@@ -202,13 +238,22 @@ try {
             ? 'Órgão julgador atualizado a partir do DataJud.'
             : 'Órgão julgador já estava sincronizado.';
     }
-    echo json_encode([
+    $alterados = [];
+    if (in_array($classeResultado['action'] ?? '', ['created','updated'], true)) $alterados[] = 'classe';
+    if (in_array($assuntosResultado['action'] ?? '', ['created','updated'], true)) $alterados[] = 'assuntos';
+    if (($orgaoResultado['action'] ?? '') === 'updated') $alterados[] = 'vara';
+    $resposta = [
         'success' => true,
         'message' => implode(' ', $mensagens),
         'classe' => $classeResultado,
         'assuntos' => $assuntosResultado,
         'orgao' => $orgaoResultado,
-    ], JSON_UNESCAPED_UNICODE);
+    ];
+    if ($somenteVazios) {
+        $resposta['alterados'] = $alterados;
+        $resposta['efetivos'] = $resultadoSync['efetivos'];
+    }
+    echo json_encode($resposta, JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $e) {
     if ($autorizacaoSetorialNegada) {
         http_response_code(403);

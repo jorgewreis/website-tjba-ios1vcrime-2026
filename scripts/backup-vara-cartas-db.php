@@ -181,6 +181,10 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         if (!is_executable($dump) || !is_executable('/usr/bin/gzip')) throw new VaraBackupFailure('CLIENT_MISSING');
         require_once $root.'/app/helpers/Conection.php';
         $db = Conection::getInstance()->getConnection();
+        $databaseVersion = (string) $db->query('SELECT VERSION()')->fetchColumn();
+        if (!preg_match('/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?$/D', $databaseVersion)) {
+            throw new VaraBackupFailure('DATABASE_VERSION');
+        }
         $count = (int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
           AND TABLE_NAME='cartas_expedidas' AND TABLE_TYPE='BASE TABLE' AND ENGINE='InnoDB'")->fetchColumn();
         $other = (int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
@@ -190,7 +194,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         $inventory = varaBackupInventory($db);
         $backup = dumpVaraDatabase($dump, $home, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS);
         if (!hash_equals($inventory, varaBackupInventory($db))) throw new VaraBackupFailure('INVENTORY_CHANGED');
-        echo "BACKUP OK {$backup['id']} bytes={$backup['bytes']} sha256={$backup['sha256']} objetos=$inventory\n";
+        echo "BACKUP OK {$backup['id']} bytes={$backup['bytes']} sha256={$backup['sha256']} objetos=$inventory database_version=$databaseVersion\n";
     } catch (Throwable $e) {
         // Never emit SQL, credentials, records or database names into Actions logs.
         $reason = $e instanceof VaraBackupFailure ? $e->reason : 'DATABASE_PREFLIGHT';

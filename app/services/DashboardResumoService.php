@@ -4,12 +4,14 @@ declare(strict_types=1);
 require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
 require_once __DIR__ . '/../helpers/CartasExpedidasEnvioRegra.php';
 require_once __DIR__ . '/Dashboard2GuiasPendencias.php';
+require_once __DIR__ . '/DashboardAgendaDetalhes.php';
 
 /** Consultas agregadas usadas pelo dashboard interno. Filas contam somente subtarefas executáveis. */
 final class DashboardResumoService
 {
     private PDO $pdo;
     private bool $strictDashboard2Metrics;
+    private bool $agendaDetailsAuthorized;
     private const MODULES = [
         'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Cumprimento de carta expedida']],
         'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida']],
@@ -18,10 +20,11 @@ final class DashboardResumoService
         'oficios' => ['label'=>'Ofícios','table' => 'oficios_cartorio_subtarefas', 'parent' => 'oficios_cartorio', 'fk' => 'oficio_cartorio_id', 'route' => 'oficioscartorio', 'types'=>['enviar_oficio'=>'Envio de ofício']],
     ];
 
-    public function __construct(PDO $pdo, bool $strictDashboard2Metrics = false)
+    public function __construct(PDO $pdo, bool $strictDashboard2Metrics = false, bool $agendaDetailsAuthorized = false)
     {
         $this->pdo = $pdo;
         $this->strictDashboard2Metrics = $strictDashboard2Metrics;
+        $this->agendaDetailsAuthorized = $agendaDetailsAuthorized;
     }
 
     public static function areasAutorizadas(array $profiles): array
@@ -798,7 +801,7 @@ final class DashboardResumoService
         return ['labels' => $first['labels'], 'values' => $values, 'total' => $total];
     }
 
-    /** Agenda semanal da Vara sem dados de processo, partes ou links de audiência. */
+    /** Agenda semanal da Vara; detalhes exigem autorização específica. */
     private function strictAgendaWeek(bool $authorized): array
     {
         $timezone = new DateTimeZone('America/Bahia');
@@ -824,27 +827,33 @@ final class DashboardResumoService
 
         try {
             $statement = $this->pdo->prepare(
-                "SELECT `data_audiencia`, `hora_audiencia`, `tipo_audiencia`, `localizacao`, `status` "
+                "SELECT `id_pauta`, `data_audiencia`, `hora_audiencia`, `tipo_audiencia`, `localizacao`, `status` "
                 . "FROM `sala_audiencias_pauta` WHERE `ativo`=1 AND `data_audiencia` BETWEEN ? AND ? "
                 . "AND LOWER(COALESCE(`status`,'')) NOT IN ('cancelada','cancelado') "
                 . 'ORDER BY `data_audiencia`, `hora_audiencia`, `id_pauta`'
             );
             $statement->execute([$dates[0], $dates[6]]);
             $total = 0;
-            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+            $details = $this->agendaDetailsAuthorized ? (new DashboardAgendaDetalhes($this->pdo))->byPautaIds(array_column($rows, 'id_pauta')) : [];
+            foreach ($rows as $row) {
                 $date = (string) ($row['data_audiencia'] ?? '');
                 $time = trim((string) ($row['hora_audiencia'] ?? ''));
                 if (!isset($days[$date]) || !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $time)) return $unavailable;
                 $type = trim((string) ($row['tipo_audiencia'] ?? ''));
                 $location = trim((string) ($row['localizacao'] ?? ''));
                 $status = trim((string) ($row['status'] ?? ''));
-                $days[$date]['eventos'][] = [
+                $event = [
                     'time' => substr($time, 0, 5),
                     'title' => $type !== '' ? $type : 'Audiência',
                     'detail' => $location !== '' ? $location : 'Local não informado',
                     'tag' => $status !== '' ? $status : 'Audiência',
                     'tone' => 'purple',
                 ];
+                if ($this->agendaDetailsAuthorized) {
+                    $event += $details[(string) ($row['id_pauta'] ?? '')] ?? ['processo' => null, 'detalhes' => null];
+                }
+                $days[$date]['eventos'][] = $event;
                 $total++;
             }
             return [

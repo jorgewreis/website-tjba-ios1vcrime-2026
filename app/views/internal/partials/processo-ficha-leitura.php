@@ -22,7 +22,7 @@
                 <dl class="ficha-campos">
                     <dt>Segmento</dt><dd><?= $eFicha($origemFicha['segmento'] ?? 'Não informado') ?></dd>
                     <dt>Tribunal</dt><dd><?= $eFicha($origemFicha['tribunal'] ?? 'Não informado') ?></dd>
-                    <dt>Grau (DataJud)</dt><dd data-ficha-grau>Não consultado nesta visualização</dd>
+                    <dt>Grau</dt><dd data-ficha-grau>Não consultado nesta visualização</dd>
                     <dt>Comarca de origem (CNJ)</dt><dd><?php
                         $origemRotulo = $origemFicha['comarca'] !== null
                             ? $origemFicha['unidade'] . ' - ' . $origemFicha['comarca']
@@ -31,7 +31,7 @@
                     ?></dd>
                     <dt>Vara</dt><dd data-ficha-vara><?= $eFicha($orgaoDataJud['nome'] ?? $varaLocal ?? 'Não informada') ?></dd>
                     <?php if ($orgaoDataJud['municipio_ibge'] !== null): ?>
-                        <dt>Último município informado pelo DataJud (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
+                        <dt>Último município informado (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
                     <?php endif; ?>
                     <dt>Classe</dt><dd data-ficha-classe><?= $eFicha($classeNomeAtual ?: 'Não informada') ?></dd>
                     <dt>Assuntos</dt><dd data-ficha-assuntos><?php
