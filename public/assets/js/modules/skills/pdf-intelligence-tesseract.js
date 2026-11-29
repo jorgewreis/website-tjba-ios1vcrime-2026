@@ -250,7 +250,7 @@
                 workerBlobURL: false,
                 gzip: true,
                 logger: function (status) {
-                    if (typeof onProgress === 'function' && status && Number.isFinite(status.progress)) {
+                    if (generation === workerGeneration && typeof onProgress === 'function' && status && Number.isFinite(status.progress)) {
                         onProgress({ stage: String(status.status || 'ocr'), progress: Math.max(0, Math.min(1, status.progress)) });
                     }
                 }

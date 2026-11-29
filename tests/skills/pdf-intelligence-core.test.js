@@ -736,18 +736,22 @@ test('adaptador OCR respeita cancelamento antes de rasterizar a página', async 
 
 test('OCR cancela inicialização pendente e descarta worker criado depois', async () => {
     const oldDocument = globalThis.document, oldTesseract = globalThis.Tesseract;
-    let finishInitialization, initialized;
+    let finishInitialization, initialized, reportProgress;
     const started = new Promise(resolve => { initialized = resolve; });
     let terminated = 0;
     globalThis.document = { createElement() { return { getContext() { return { fillRect() {} }; } }; } };
-    globalThis.Tesseract = { createWorker() { initialized(); return new Promise(resolve => { finishInitialization = resolve; }); } };
+    globalThis.Tesseract = { createWorker(_language, _oem, options) { reportProgress = options.logger; initialized(); return new Promise(resolve => { finishInitialization = resolve; }); } };
     const adapter = tesseractAdapter.createAdapter();
     const page = { getViewport({ scale }) { return { width: 100 * scale, height: 100 * scale }; }, render() { return { promise: Promise.resolve(), cancel() {} }; } };
     try {
         const controller = new AbortController();
-        const result = adapter.recognizePage(page, 1, { signal: controller.signal });
+        let progressCalls = 0;
+        const result = adapter.recognizePage(page, 1, { signal: controller.signal, onProgress() { progressCalls++; } });
         await started;
+        reportProgress({ status: 'recognizing', progress: 0.1 });
         controller.abort();
+        reportProgress({ status: 'recognizing', progress: 0.9 });
+        assert.equal(progressCalls, 1);
         await assert.rejects(Promise.race([result, new Promise((_, reject) => setTimeout(() => reject(new Error('cancelamento bloqueado')), 500))]), { name: 'AbortError' });
         await adapter.terminate();
         let newWorkerTerminated = 0;
