@@ -455,6 +455,20 @@ final class DashboardResumoService
         return $this->strictRecordedEventSeries('guias_expedidas', $periodDays, $userId);
     }
 
+    private static function strictUtcTimestamp($value): ?DateTimeImmutable
+    {
+        if (!is_string($value) || !preg_match('/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?$/D', $value, $parts)) return null;
+        $normalized = $parts[1] . '.' . str_pad($parts[2] ?? '', 6, '0');
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $normalized, new DateTimeZone('UTC'));
+        return $date && $date->format('Y-m-d H:i:s.u') === $normalized ? $date : null;
+    }
+
+    private static function clocksCompatible(DateTimeImmutable $databaseNow, DateTimeImmutable $phpNow, DateTimeZone $timezone): bool
+    {
+        return abs((float) $databaseNow->format('U.u') - (float) $phpNow->format('U.u')) <= 60.0
+            && $databaseNow->setTimezone($timezone)->format('Y-m-d') === $phpNow->setTimezone($timezone)->format('Y-m-d');
+    }
+
     /** Séries prospectivas; somente tabelas desta lista podem integrar a consulta SQL. */
     private function strictRecordedEventSeries(string $metric, int $periodDays, ?string $userId): array
     {
@@ -489,7 +503,13 @@ final class DashboardResumoService
             $coverageUtcRaw = $coverageQuery->fetchColumn();
             if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') return $unavailable;
 
-            $coverageUtc = new DateTimeImmutable($coverageUtcRaw, new DateTimeZone('UTC'));
+            $coverageUtc = self::strictUtcTimestamp($coverageUtcRaw);
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            // O período usa o relógio PHP; diferenças de até 60 s acomodam
+            // latência e pequenos desvios, sem admitir dias incorretos.
+            if ($coverageUtc === null || $databaseNow === null || $coverageUtc > $databaseNow
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || $databaseNow->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
             $coverageLocal = $coverageUtc->setTimezone($timezone);
             $fromLocal = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
             $untilLocal = $today->modify('+1 day');
@@ -497,7 +517,7 @@ final class DashboardResumoService
             $offset = $coverageLocal->format('P');
             $actorFilter = $userId === null ? '' : ' AND usuario_id = :user_id';
             $statement = $this->pdo->prepare(
-                "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total "
+                "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total, MAX(ocorrido_em_utc) ultimo "
                 . "FROM `{$table}` WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc "
                 . $actorFilter . ' '
                 . "GROUP BY DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset_group))"
@@ -510,6 +530,12 @@ final class DashboardResumoService
             ];
             if ($userId !== null) $bindings[':user_id'] = $userId;
             $statement->execute($bindings);
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+            // Um evento pode ser confirmado enquanto a consulta está em curso.
+            $afterQuery = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($afterQuery === null || $afterQuery < $databaseNow
+                || !self::clocksCompatible($afterQuery, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || $afterQuery->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
 
             $values = [];
             foreach ($dates as $date) {
@@ -517,12 +543,14 @@ final class DashboardResumoService
                 $values[] = $dayStart->modify('+1 day') <= $coverageLocal ? null : 0;
             }
             $seen = [];
-            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            foreach ($rows as $row) {
                 $day = (string) ($row['dia'] ?? '');
                 $index = array_search($day, $dates, true);
                 $count = $row['total'] ?? null;
+                $latestEvent = self::strictUtcTimestamp($row['ultimo'] ?? null);
                 if ($index === false || isset($seen[$day])
-                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0
+                    || $latestEvent === null || $latestEvent > $afterQuery) {
                     throw new RuntimeException('Histórico de expedição de guias inválido.');
                 }
                 $seen[$day] = true;
@@ -540,7 +568,7 @@ final class DashboardResumoService
                 'complete' => $complete,
             ];
         } catch (Throwable $e) {
-            error_log('dashboard resumo [histórico de expedição de guias]: falha interna.');
+            error_log($metric === 'consultas_realizadas' ? 'dashboard resumo [histórico de consultas]: falha interna.' : 'dashboard resumo [histórico de expedição de guias]: falha interna.');
             return $unavailable;
         }
     }

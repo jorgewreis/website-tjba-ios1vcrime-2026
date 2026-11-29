@@ -41,6 +41,20 @@ if ($migration === false || $migrationScript === false) throw new RuntimeExcepti
 try {
     putenv('DASHBOARD2_PROJECT_ROOT=' . $testRoot);
     putenv('DASHBOARD2_MIGRATION_SQL=' . $migration);
+    $expectRefusal = static function (string $message) use ($migrationScript): void {
+        $process = proc_open([PHP_BINARY, $migrationScript], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) throw new RuntimeException('Executor indisponível.');
+        stream_get_contents($pipes[1]); $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        if (proc_close($process) === 0 || !str_contains($stderr, $message)) throw new RuntimeException('Schema incompatível não foi recusado: ' . $message);
+    };
+    $pdo->exec('ALTER TABLE dashboard2_metric_coverage MODIFY coverage_started_at_utc DATETIME NOT NULL');
+    $expectRefusal('schema de cobertura incompatível');
+    if ((int) $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dashboard2_consultas_eventos'")->fetchColumn() !== 0) throw new RuntimeException('Migration criou tabela com cobertura incompatível.');
+    $pdo->exec('ALTER TABLE dashboard2_metric_coverage MODIFY coverage_started_at_utc DATETIME(6) NOT NULL');
+    $pdo->exec('ALTER TABLE dashboard2_metric_coverage DROP PRIMARY KEY');
+    $expectRefusal('schema de cobertura incompatível');
+    $pdo->exec('ALTER TABLE dashboard2_metric_coverage ADD PRIMARY KEY (metric_key)');
     for ($attempt = 0; $attempt < 2; $attempt++) {
         $process = proc_open([PHP_BINARY, $migrationScript], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($process)) throw new RuntimeException('Executor indisponível.');
@@ -59,6 +73,24 @@ try {
         throw new RuntimeException('Índice incompatível não foi recusado.');
     }
     $pdo->exec('CREATE INDEX idx_dashboard2_consultas_usuario_data ON dashboard2_consultas_eventos (usuario_id, ocorrido_em_utc)');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos DROP INDEX uq_dashboard2_consultas_evento');
+    $process = proc_open([PHP_BINARY, $migrationScript], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('Executor indisponível.');
+    stream_get_contents($pipes[1]); $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    if (proc_close($process) === 0 || !str_contains($stderr, 'Chave de idempotência incompatível')) {
+        throw new RuntimeException('Chave de idempotência ausente não foi recusada.');
+    }
+    $pdo->exec('CREATE UNIQUE INDEX uq_dashboard2_consultas_evento ON dashboard2_consultas_eventos (evento_chave)');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY ocorrido_em_utc DATETIME NOT NULL');
+    $expectRefusal('Schema de consultas incompatível');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY ocorrido_em_utc DATETIME(6) NOT NULL');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY evento_chave CHAR(64) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL');
+    $expectRefusal('Schema de consultas incompatível');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY evento_chave CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY id BIGINT NOT NULL AUTO_INCREMENT');
+    $expectRefusal('Schema de consultas incompatível');
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos MODIFY id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT');
 } finally {
     unlink($testRoot . '/app/helpers/Conection.php');
     rmdir($testRoot . '/app/helpers'); rmdir($testRoot . '/app'); rmdir($testRoot);
@@ -75,6 +107,12 @@ try { $service->registrar('outro-usuario', 'processo', str_repeat('1', 48)); thr
 catch (RuntimeException $expected) {}
 require_once __DIR__ . '/../../app/services/DashboardResumoService.php';
 $seriesMethod = new ReflectionMethod(DashboardResumoService::class, 'strictRecordedEventSeries');
+$clockMethod = new ReflectionMethod(DashboardResumoService::class, 'clocksCompatible');
+$bahia = new DateTimeZone('America/Bahia');
+$justBeforeMidnight = new DateTimeImmutable('2026-12-01T02:59:50Z');
+if ($clockMethod->invoke(null, new DateTimeImmutable('2026-12-01T03:00:10Z'), $justBeforeMidnight, $bahia)) throw new RuntimeException('Virada de dia com desvio menor que 60 s não foi recusada.');
+if (!$clockMethod->invoke(null, new DateTimeImmutable('2026-12-01T02:59:30Z'), $justBeforeMidnight, $bahia)) throw new RuntimeException('Relógios compatíveis foram recusados.');
+if ($clockMethod->invoke(null, new DateTimeImmutable('2026-12-01T02:58:00Z'), $justBeforeMidnight, $bahia)) throw new RuntimeException('Desvio de relógio superior a 60 s foi aceito.');
 $summary = new DashboardResumoService($pdo, true);
 foreach ([7, 30, 90] as $days) {
     $series = $seriesMethod->invoke($summary, 'consultas_realizadas', $days, 'usuario-sintetico');
@@ -85,6 +123,43 @@ foreach ([7, 30, 90] as $days) {
     $other = $seriesMethod->invoke($summary, 'consultas_realizadas', $days, 'outro-usuario');
     if ($other['total'] !== 0) throw new RuntimeException('Consulta de outro usuário contaminou o total.');
 }
+$pdo->exec('CREATE TABLE guias_expedicao_historico (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, usuario_id VARCHAR(64) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
+$pdo->exec("INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES ('guias_expedidas', UTC_TIMESTAMP(6) + INTERVAL 1 DAY)");
+$pdo->exec("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6) + INTERVAL 1 DAY WHERE metric_key='consultas_realizadas'");
+foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
+    $series = $seriesMethod->invoke($summary, $metric, 30, 'usuario-sintetico');
+    if ($series['total'] !== null || $series['coverage_started_at'] !== null || count(array_filter($series['values'], static fn ($v): bool => $v !== null)) !== 0) {
+        throw new RuntimeException('Cobertura futura apresentada como válida: ' . $metric);
+    }
+}
+$pdo->exec('UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6) - INTERVAL 1 DAY');
+$now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+$endOfLocalDay = (new DateTimeImmutable('tomorrow', $bahia))->setTimezone(new DateTimeZone('UTC'));
+$futureEvent = min($now->getTimestamp() + 30, $endOfLocalDay->getTimestamp() - 1);
+if ($futureEvent <= $now->getTimestamp() + 1) throw new RuntimeException('Execute a fixture fora do último segundo do dia local.');
+$futureText = gmdate('Y-m-d H:i:s', $futureEvent) . '.000000';
+$pdo->prepare('INSERT INTO dashboard2_consultas_eventos (evento_chave,usuario_id,tipo,ocorrido_em_utc) VALUES (?,?,?,?)')->execute([str_repeat('f', 64), 'usuario-sintetico', 'processo', $futureText]);
+$pdo->prepare('INSERT INTO guias_expedicao_historico (usuario_id,ocorrido_em_utc) VALUES (?,?)')->execute(['usuario-sintetico', $futureText]);
+foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
+    $series = $seriesMethod->invoke($summary, $metric, 30, 'usuario-sintetico');
+    if ($series['total'] !== null || $series['coverage_started_at'] !== null) throw new RuntimeException('Evento futuro foi contabilizado: ' . $metric);
+}
+$pdo->prepare('DELETE FROM dashboard2_consultas_eventos WHERE evento_chave=?')->execute([str_repeat('f', 64)]);
+$pdo->prepare('DELETE FROM guias_expedicao_historico WHERE usuario_id=?')->execute(['usuario-sintetico']);
+$pdo->exec('SET timestamp = ' . (time() + 3600));
+foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
+    $series = $seriesMethod->invoke($summary, $metric, 30, 'usuario-sintetico');
+    if ($series['total'] !== null || $series['coverage_started_at'] !== null) throw new RuntimeException('Relógio divergente aceito: ' . $metric);
+}
+$pdo->exec('SET timestamp = 0');
+$oldMode = $pdo->query('SELECT @@SESSION.sql_mode')->fetchColumn();
+$pdo->exec("SET SESSION sql_mode = ''");
+$pdo->exec("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc='0000-00-00 00:00:00.000000'");
+foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
+    $series = $seriesMethod->invoke($summary, $metric, 30, 'usuario-sintetico');
+    if ($series['total'] !== null || $series['coverage_started_at'] !== null) throw new RuntimeException('Data inválida aceita: ' . $metric);
+}
+$pdo->prepare('SET SESSION sql_mode = ?')->execute([$oldMode]);
 try { $service->registrar('usuario-sintetico', 'invalido', str_repeat('4', 48)); throw new RuntimeException('Tipo inválido aceito.'); }
 catch (InvalidArgumentException $expected) {}
 if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Evento inválido persistido.');

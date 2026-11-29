@@ -776,7 +776,7 @@
       if (partialCoverage) {
         const coverageNote = document.createElement('small');
         coverageNote.className = 'dashboard2-work-coverage-note';
-        coverageNote.textContent = `desde ${coverageLabel}`;
+        coverageNote.textContent = 'no período · registro parcial';
         value.append(coverageNote);
       }
       row.append(value);
@@ -807,7 +807,7 @@
       const measureDescription = !available
         ? `${unavailable} nos últimos ${periodDays} dias`
         : partialCoverage
-          ? `${format(series.total)} desde ${coverageLabel}; o período anterior não tem histórico`
+          ? `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`
           : `${format(series.total)} nos últimos ${periodDays} dias`;
       row.setAttribute('aria-label', `${label}: ${measureDescription}; média da unidade ${unavailable}`);
       container.append(row);
