@@ -406,7 +406,7 @@
             for (var pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
                 checkCancelled();
                 item.page = pageNumber;
-                var page = await pdf.getPage(pageNumber);
+                var page = await window.App.PdfIntelligencePipeline.waitWithAbort(pdf.getPage(pageNumber), activeController.signal);
                 var pageResult;
                 var pageStarted = Date.now();
                 try {

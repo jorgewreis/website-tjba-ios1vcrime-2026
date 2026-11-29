@@ -314,10 +314,26 @@
         var core = typeof globalThis !== 'undefined' && globalThis.App && globalThis.App.PdfIntelligenceCore;
         if (!core) throw new Error('Contrato de extração PDF Intelligence indisponível.');
         var content = await pdfPage.getTextContent();
+        if (!content || !Array.isArray(content.items)) throw new Error('O PDF não retornou uma lista válida de fragmentos de texto.');
+        var sourceItems = content.items;
+        var limits = core.RESOURCE_LIMITS;
+        if (sourceItems.length > limits.maxNativeTextItemsPerPage) {
+            var itemsLimitError = new Error('Limite local de 10.000 fragmentos nativos por página excedido. O processamento foi interrompido e o resultado parcial descartado.');
+            itemsLimitError.code = 'PDF_RESOURCE_LIMIT';
+            throw itemsLimitError;
+        }
+        var nativeCharacters = 0;
+        for (var itemIndex = 0; itemIndex < sourceItems.length; itemIndex += 1) {
+            nativeCharacters += String(sourceItems[itemIndex] && sourceItems[itemIndex].str || '').length;
+            if (nativeCharacters > limits.maxTextCharactersPerDocument) {
+                var textLimitError = new Error('Limite local de texto extraído atingido. O processamento foi interrompido e o resultado parcial descartado.');
+                textLimitError.code = 'PDF_RESOURCE_LIMIT';
+                throw textLimitError;
+            }
+        }
         var viewport = pdfPage.getViewport({ scale: 1 });
         var version = library && library.version ? String(library.version) : null;
-        var table = extractAlignedTable(content.items || [], viewport);
-        var sourceItems = content.items || [];
+        var table = extractAlignedTable(sourceItems, viewport);
         var remainingItems = table && table.block ? sourceItems.filter(function (item) { return !table.usedItems.has(item); }) : sourceItems;
         var multipleColumns = detectColumnSplits(remainingItems, viewport).length > 0;
         var lines = table && !table.block ? groupRows(remainingItems, viewport) : groupTextItems(remainingItems, viewport);

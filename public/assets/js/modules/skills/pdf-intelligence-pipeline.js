@@ -9,11 +9,38 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    function cancelled(signal) {
-        if (!signal || !signal.aborted) return;
+    function abortError() {
         var error = new Error('Processamento cancelado.');
         error.name = 'AbortError';
-        throw error;
+        return error;
+    }
+
+    function cancelled(signal) {
+        if (signal && signal.aborted) throw abortError();
+    }
+
+    function mustPropagate(error) {
+        return Boolean(error && (error.name === 'AbortError' || ['PDF_RESOURCE_LIMIT', 'PDF_PAGE_LIMIT', 'PDF_BATCH_PAGE_LIMIT'].indexOf(error.code) >= 0));
+    }
+
+    function waitWithAbort(value, signal) {
+        var pending = Promise.resolve(value);
+        if (!signal) return pending;
+        return new Promise(function (resolve, reject) {
+            var settled = false;
+            function finish(callback, result) {
+                if (settled) return;
+                settled = true;
+                signal.removeEventListener('abort', onAbort);
+                callback(result);
+            }
+            function onAbort() { finish(reject, abortError()); }
+            // Os handlers permanecem anexados à promessa original após cancelamento,
+            // absorvendo rejeições tardias sem alegar que o motor foi encerrado.
+            pending.then(function (result) { finish(resolve, result); }, function (error) { finish(reject, error); });
+            signal.addEventListener('abort', onAbort, { once: true });
+            if (signal.aborted) onAbort();
+        });
     }
 
     function addOccurrence(core, result, occurrence) {
@@ -121,7 +148,7 @@
             throw new Error('Adaptador PDF.js ou contrato comum indisponível.');
         }
         cancelled(signal);
-        var nativeResult = await pdfjs.extractNativePage(pdfPage, pageNumber, dependencies.library);
+        var nativeResult = await waitWithAbort(pdfjs.extractNativePage(pdfPage, pageNumber, dependencies.library), signal);
         cancelled(signal);
         if (mode === 'fast') return nativeResult;
 
@@ -142,8 +169,9 @@
             var hasRasterContent = false;
             if (typeof pdfjs.hasRasterImages === 'function') {
                 try {
-                    hasRasterContent = await pdfjs.hasRasterImages(pdfPage, dependencies.library);
+                    hasRasterContent = await waitWithAbort(pdfjs.hasRasterImages(pdfPage, dependencies.library), signal);
                 } catch (_error) {
+                    if (mustPropagate(_error)) throw _error;
                     cancelled(signal);
                     return addOccurrence(core, nativeResult, {
                         code: 'raster-content-detection-failed',
@@ -169,15 +197,16 @@
             });
         }
         try {
-            var ocrResult = await ocr.recognizePage(pdfPage, pageNumber, {
+            var ocrResult = await waitWithAbort(ocr.recognizePage(pdfPage, pageNumber, {
                 signal: signal,
                 onProgress: dependencies.onProgress
-            });
+            }), signal);
             cancelled(signal);
             var reconciled = core.reconcilePageResults([nativeResult, ocrResult], 'tesseract.js');
             return preserveUnmatchedNativeBlocks(core, reconciled, nativeResult);
         } catch (error) {
-            if (error && error.name === 'AbortError' || signal && signal.aborted) throw error;
+            if (mustPropagate(error)) throw error;
+            cancelled(signal);
             return addOccurrence(core, nativeResult, {
                 code: 'ocr-failed-native-fallback',
                 severity: 'warning',
@@ -188,5 +217,6 @@
         }
     }
 
-    return { extractPage: extractPage };
+    // Rejeita a espera ao cancelar; não encerra a operação subjacente.
+    return { extractPage: extractPage, waitWithAbort: waitWithAbort };
 }));

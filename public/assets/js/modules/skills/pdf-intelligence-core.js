@@ -20,6 +20,7 @@
     ];
     var RESOURCE_LIMITS = Object.freeze({
         maxPagesPerBatch: 1000,
+        maxNativeTextItemsPerPage: 10000,
         maxTextCharactersPerDocument: 1000000,
         maxTextCharactersPerBatch: 2000000,
         maxBlocksPerDocument: 25000,

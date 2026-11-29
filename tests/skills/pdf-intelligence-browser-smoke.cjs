@@ -495,6 +495,24 @@ async function main() {
         if (!resourceLimitCleanup.markdownDisabled || !resourceLimitCleanup.jsonDisabled || !resourceLimitCleanup.resultsHidden) {
             errors.push('A quota de texto não interrompeu a extração com descarte do resultado parcial: ' + JSON.stringify(resourceLimitCleanup));
         }
+        await uiPage.locator('button[data-action="remove"][aria-label="Remover limite-texto-1.pdf"]').click();
+        await uiPage.evaluate(() => {
+            window.__pdfiPageText = null;
+            window.__pdfiDelayPage = true;
+            window.__pdfiDispatchFiles(window.__pdfiFiles(1, 1, 'pagina-pendente'));
+        });
+        await uiPage.waitForFunction(() => typeof window.__pdfiRejectPage === 'function', null, { timeout: 10_000 });
+        await uiPage.locator('#pdfi-cancel').click();
+        await uiPage.waitForFunction(() => document.querySelector('.pdfi-file-info')?.textContent.includes('Processamento cancelado') && document.querySelector('#pdfi-overall').hidden, null, { timeout: 10_000 });
+        const pendingPageCancellation = await uiPage.evaluate(() => ({
+            markdownDisabled: document.querySelector('button[data-action="md"]').disabled,
+            jsonDisabled: document.querySelector('button[data-action="json"]').disabled,
+            resultsHidden: document.querySelector('#pdfi-results').hidden
+        }));
+        if (!pendingPageCancellation.markdownDisabled || !pendingPageCancellation.jsonDisabled || !pendingPageCancellation.resultsHidden) {
+            errors.push('Cancelamento de página pendente não descartou o resultado parcial: ' + JSON.stringify(pendingPageCancellation));
+        }
+        await uiPage.evaluate(() => window.__pdfiRejectPage(new Error('rejeição sintética tardia')));
         if (!uiServed.includes('/assets/js/modules/skills/pdf-intelligence-core.js') || !uiServed.includes('/assets/js/modules/skills/pdf-intelligence-pipeline.js') || !uiServed.includes('/assets/js/modules/skills/pdf-intelligence.js')) {
             errors.push('O smoke UI não serviu o core, pipeline e processador reais.');
         }
