@@ -233,7 +233,7 @@
 
     function canonicalCriticalValues(values, pattern) {
         return values.map(function (value) {
-            var normalized = value.normalize('NFKC').toLocaleLowerCase('pt-BR');
+            var normalized = value.normalize('NFC').toLocaleLowerCase('pt-BR');
             return pattern.type === 'named-field' ? normalized.replace(/\s+/g, ' ') : normalized.replace(/\s+/g, '');
         }).sort();
     }
@@ -294,7 +294,7 @@
         var primary = normalized.find(function (result) { return result.engine === preferredEngine; }) || normalized[normalized.length - 1];
         var merged = mergePageResults(normalized);
         var textVariants = normalized.map(function (result) {
-            return result.blocks.map(function (block) { return block.text; }).join('\n').normalize('NFKC').replace(/\s+/g, ' ').trim();
+            return result.blocks.map(function (block) { return block.text; }).join('\n').normalize('NFC').replace(/\s+/g, ' ').trim();
         }).filter(Boolean);
         var occurrences = normalized.reduce(function (all, result) { return all.concat(result.occurrences); }, [])
             .concat(merged.occurrences.filter(function (occurrence) { return occurrence.code.indexOf('critical-field-divergence:') === 0; }));

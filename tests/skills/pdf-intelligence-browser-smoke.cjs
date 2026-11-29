@@ -371,6 +371,24 @@ async function main() {
             return canvas.dataset.pageNumber === '1' && canvas.width > 0
                 && document.querySelector('#pdfi-preview-status').textContent.includes('prévia renderizada localmente');
         }, null, { timeout: 10_000 });
+        await uiPage.setViewportSize({ width: 320, height: 800 });
+        const mobileLayout = await uiPage.evaluate(() => {
+            const controls = document.querySelector('.pdfi-original-controls');
+            const bounds = controls.getBoundingClientRect();
+            return {
+                viewportWidth: document.documentElement.clientWidth,
+                documentWidth: document.documentElement.scrollWidth,
+                controlsWidth: controls.clientWidth,
+                controlsScrollWidth: controls.scrollWidth,
+                controlsLeft: bounds.left,
+                controlsRight: bounds.right,
+                columns: getComputedStyle(document.querySelector('.pdfi-compare')).gridTemplateColumns.split(' ').length
+            };
+        });
+        if (mobileLayout.documentWidth > mobileLayout.viewportWidth || mobileLayout.controlsScrollWidth > mobileLayout.controlsWidth || mobileLayout.controlsLeft < 0 || mobileLayout.controlsRight > mobileLayout.viewportWidth || mobileLayout.columns !== 1) {
+            errors.push('A comparação em tela estreita apresenta conteúdo fora da área visível: ' + JSON.stringify(mobileLayout));
+        }
+        await uiPage.setViewportSize({ width: 1280, height: 800 });
         if (process.env.PDFI_UI_SCREENSHOT_PATH) {
             await uiPage.screenshot({ path: path.resolve(process.env.PDFI_UI_SCREENSHOT_PATH), fullPage: true });
         }

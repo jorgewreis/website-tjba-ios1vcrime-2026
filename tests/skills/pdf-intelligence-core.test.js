@@ -925,6 +925,20 @@ test('adaptador PDF.js agrupa fragmentos nativos da mesma linha', async () => {
     assert.ok(result.blocks[0].coordinates.width > 0.25);
 });
 
+test('PDF.js preserva fragmentos contíguos e avisa quando o espaçamento é incerto', async () => {
+    const item = (str, x, width) => ({ str, width, height: 12, transform: [12, 0, 0, 12, x, 700] });
+    const viewport = { width: 612, height: 792, convertToViewportRectangle: rect => rect };
+    const items = [item('0000000', 72, 46.704), item('-00.2026.8.05.0001', 118.704, 105)];
+    assert.equal(pdfJsAdapter.groupTextItems(items, viewport)[0].text, '0000000-00.2026.8.05.0001');
+    assert.equal(pdfJsAdapter.groupTextItems([item('Maria', 72, 30), item('Silva', 106, 25)], viewport)[0].text, 'Maria Silva');
+    assert.equal(pdfJsAdapter.groupTextItems([item('Maria', 72, 30), item(' ', 102, 3), item('Silva', 105, 25)], viewport)[0].text, 'Maria Silva');
+    const result = await pdfJsAdapter.extractNativePage({
+        async getTextContent() { return { items: [item('Maria', 72, 30), item('Silva', 103, 25)] }; },
+        getViewport() { return viewport; }
+    }, 1, { version: '6.5.438' });
+    assert.ok(result.occurrences.some(occurrence => occurrence.code === 'native-spacing-uncertain'));
+});
+
 test('adaptador PDF.js identifica duas colunas, ordena por coluna e exige conferência visual', async () => {
     const make = (str, x, y) => ({ str, width: 200, height: 10, transform: [1, 0, 0, 10, x, y] });
     const result = await pdfJsAdapter.extractNativePage({
@@ -1027,6 +1041,23 @@ test('PDF.js preserva fragmentos de célula e reconstrói todas as linhas comple
     assert.match(table.text, /SERVICO – COMPLEMENTO \| 2 \| R\$ 100,00/);
     assert.match(table.text, /SERVICO B \| 3 \| R\$ 200,00/);
     assert.equal(result.blocks.some(block => block.text === 'CARIMBO FICTICIO'), true);
+});
+
+test('PDF.js preserva identificador e valor em fragmentos contíguos de células', async () => {
+    const make = (str, x, y, width) => ({ str, width, height: 10, transform: [1, 0, 0, 10, x, y] });
+    const items = [
+        make('ITEM', 72, 730, 30), make('QTD', 260, 730, 25), make('VALOR', 440, 730, 40),
+        make('0000000', 72, 700, 46.704), make('-00.2026.8.05.0001', 118.704, 700, 100),
+        make('2', 260, 700, 8), make('R$100,', 440, 700, 30), make('00', 470, 700, 12)
+    ];
+    const result = await pdfJsAdapter.extractNativePage({
+        async getTextContent() { return { items }; },
+        getViewport() { return { width: 612, height: 792, convertToViewportRectangle: rect => rect }; }
+    }, 1, { version: '6.5.438' });
+    const table = result.blocks.find(block => block.type === 'table');
+    assert.ok(table);
+    assert.match(table.text, /\| 0000000-00\.2026\.8\.05\.0001 \| 2 \| R\$100,00 \|/);
+    assert.ok(result.occurrences.some(item => item.code === 'table-structure-reconstructed-heuristically'));
 });
 
 test('PDF.js cancela a reconstrução da tabela se uma linha alinhada estiver incompleta', async () => {

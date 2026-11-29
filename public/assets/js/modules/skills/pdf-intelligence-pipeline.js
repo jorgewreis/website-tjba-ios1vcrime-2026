@@ -30,7 +30,7 @@
     }
 
     function normalizedText(value) {
-        return String(value || '').normalize('NFKC').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ').trim();
+        return String(value || '').normalize('NFC').replace(/\s+/g, ' ').trim();
     }
 
     function containsWholeText(text, fragment) {

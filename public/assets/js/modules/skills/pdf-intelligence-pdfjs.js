@@ -43,7 +43,7 @@
         var rows = [];
         (items || []).forEach(function (item) {
             var text = String(item.str || '');
-            if (!text.trim() && !item.hasEOL) return;
+            if (!text && !item.hasEOL) return;
             var y = item.transform && Number(item.transform[5]);
             var height = Math.abs(Number(item.height || (item.transform && item.transform[3]) || 10));
             var row = rows.find(function (candidate) { return Number.isFinite(y) && Math.abs(candidate.y - y) <= Math.max(2, height * 0.35); });
@@ -58,10 +58,27 @@
             row.items.sort(function (a, b) { return Number(a.transform && a.transform[4] || 0) - Number(b.transform && b.transform[4] || 0); });
             var line = '';
             var boxes = [];
+            var previous = null;
+            var uncertainSpacing = false;
+            var inferredSpacing = false;
             row.items.forEach(function (item) {
                 var text = String(item.str || '');
-                if (line && text && !/\s$/.test(line) && !/^\s/.test(text)) line += ' ';
+                if (line && text && !/\s$/.test(line) && !/^\s/.test(text)) {
+                    inferredSpacing = true;
+                    var a = previous && previous.transform;
+                    var b = item.transform;
+                    var usable = Array.isArray(a) && Array.isArray(b) && previous.dir !== 'rtl' && item.dir !== 'rtl' && Number.isFinite(Number(a[4])) && Number.isFinite(Number(b[4])) && Number.isFinite(Number(a[3])) && Number.isFinite(Number(b[3])) && Number.isFinite(Number(previous.width)) && Number(previous.width) > 0 && Number(a[0]) > 0 && Number(b[0]) > 0 && Math.abs(Number(a[1])) < 0.001 && Math.abs(Number(a[2])) < 0.001 && Math.abs(Number(b[1])) < 0.001 && Math.abs(Number(b[2])) < 0.001;
+                    var gap = usable ? Number(b[4]) - (Number(a[4]) + Number(previous.width)) : null;
+                    var height = usable ? Math.max(Math.abs(Number(a[3])), Math.abs(Number(b[3])), 1) : 0;
+                    if (usable && Math.abs(gap) <= height * 0.02) {
+                        // Caixas contíguas são partes da mesma sequência visual.
+                    } else {
+                        line += ' ';
+                        if (!usable || gap < 0 || gap < height * 0.25) uncertainSpacing = true;
+                    }
+                }
                 line += text;
+                if (text) previous = item;
                 var box = itemBounds(item, viewport);
                 if (box) boxes.push(box);
             });
@@ -73,7 +90,7 @@
                 var bottom = Math.max.apply(Math, boxes.map(function (box) { return box.y + box.height; }));
                 coordinates = { x: left, y: top, width: right - left, height: bottom - top };
             }
-            return { text: line.trim(), coordinates: coordinates };
+            return { text: line.trim(), coordinates: coordinates, uncertainSpacing: uncertainSpacing, inferredSpacing: inferredSpacing };
         }).filter(function (line) { return Boolean(line.text); });
     }
 
@@ -197,11 +214,13 @@
                 }
                 if (index < 0) return null;
                 if (Math.abs(x - anchors[index]) <= 0.035) anchored[index] = true;
-                columns[index].push(String(item.str || '').trim());
+                columns[index].push(item);
             }
+            var lines = columns.map(function (items) { return groupRows(items, viewport); });
             return {
-                cells: columns.map(function (parts) { return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(); }),
-                anchored: anchored
+                cells: lines.map(function (parts) { return parts.map(function (part) { return part.text; }).join(' ').replace(/\s+/g, ' ').trim(); }),
+                anchored: anchored,
+                uncertainSpacing: lines.some(function (parts) { return parts.some(function (part) { return part.uncertainSpacing; }); })
             };
         }
 
@@ -229,6 +248,7 @@
                     break;
                 }
                 var values = bodyColumns.cells;
+                if (bodyColumns.uncertainSpacing) { incomplete = true; break; }
                 var populated = values.filter(Boolean).length;
                 if (!populated) break;
                 if (populated !== anchors.length || bodyColumns.anchored.some(function (value) { return !value; })) {
@@ -330,6 +350,9 @@
                 pageNumber: pageNumber,
                 engines: ['pdf.js'],
                 message: 'Foi detectado possível layout em colunas. A ordem foi agrupada por coluna e precisa ser conferida visualmente no PDF original.'
+            }] : []).concat(lines.some(function (line) { return line.inferredSpacing; }) ? [{
+                code: 'native-spacing-uncertain', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'O espaçamento entre fragmentos de texto foi inferido pela posição e exige conferência no PDF original.'
             }] : []).concat(table ? [Object.assign({}, table.occurrence, { pageNumber: pageNumber })] : [])
         });
     }

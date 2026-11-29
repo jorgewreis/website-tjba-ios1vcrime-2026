@@ -45,6 +45,21 @@ document.addEventListener('DOMContentLoaded', function () {
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
         var corpus = PdfIntelligenceFixtures.createCorpus();
         if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
+        var splitNumberPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: '0000000', x: 72, y: 700, size: 12 },
+            { text: '-00.2026.8.05.0001', x: 118.704, y: 700, size: 12.1 }
+        ] }]));
+        var splitNumber = await App.PdfIntelligencePdfJs.extractNativePage(await splitNumberPdf.getPage(1), 1, pdfjsLib);
+        if (!splitNumber.blocks.some(function (block) { return block.text === '0000000-00.2026.8.05.0001'; })) throw new Error('O identificador dividido em fontes contíguas não foi preservado.');
+        await destroyPdf(splitNumberPdf);
+        var splitTablePdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
+            { text: '0000000', x: 72, y: 700, size: 12 }, { text: '-00.2026.8.05.0001', x: 118.704, y: 700, size: 12.1 },
+            { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 }
+        ] }]));
+        var splitTable = await App.PdfIntelligencePdfJs.extractNativePage(await splitTablePdf.getPage(1), 1, pdfjsLib);
+        if (!splitTable.blocks.some(function (block) { return block.type === 'table' && block.text.includes('0000000-00.2026.8.05.0001'); })) throw new Error('O identificador contíguo na célula da tabela não foi preservado.');
+        await destroyPdf(splitTablePdf);
         var escapedPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
             { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
             { text: 'A \\| B', x: 72, y: 700 }, { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 },
