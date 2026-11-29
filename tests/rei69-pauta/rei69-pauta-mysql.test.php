@@ -60,7 +60,7 @@ $fixtureStage = 'setup_seed_classes';
 $pdo->exec("INSERT INTO classes VALUES ('C','Classe sintetica')");
 $fixtureStage = 'setup_seed_sectors';
 $pdo->exec("INSERT INTO setores VALUES ('SA',1),('SB',1),('SI',0); INSERT INTO usuario_setor VALUES ('synthetic','SA'),('synthetic-other','SB'),('synthetic-inactive','SI')");
-$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES ('synthetic','Usuário','Sintético'),('U1','Usuário','1'),('U2','Usuário','2'),('U3','Usuário','3'),('U4','Usuário','4'),('U5','Usuário','5'),('U6','Usuário','6'),('U7','Usuário','7')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES ('synthetic','Usuário','Sintético'),('synthetic-no-sector','Usuário','Sem Setor'),('U1','Usuário','1'),('U2','Usuário','2'),('U3','Usuário','3'),('U4','Usuário','4'),('U5','Usuário','5'),('U6','Usuário','6'),('U7','Usuário','7')");
 $fixtureStage = 'setup_seed_domain';
 foreach (['A', 'B'] as $key) {
     $pdo->prepare("INSERT INTO processos VALUES (?,?,'C',NULL,0,NOW(),NOW(),?)")->execute([$key, 'CNJ-SINTETICO-' . $key, 'S' . $key]);

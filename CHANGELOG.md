@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0010
+
+**Data:** 2026-11-29 18:40:55 | **Commit:** `744636c6` | **Tipo:** `patch`
+
+- test(pauta): seed actor for unassigned witness case
+
 ## V. 1.89.0009
 
 **Data:** 2026-11-29 18:39:21 | **Commit:** `7c28c8ae` | **Tipo:** `patch`
@@ -8242,6 +8248,7 @@
 
 
 \n
+
 
 
 
