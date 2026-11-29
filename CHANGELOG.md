@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0094
+
+**Data:** 2026-11-29 12:18:58 | **Commit:** `f52cc1e4` | **Tipo:** `patch`
+
+- fix: show verified outgoing letter deadline radar
+
 ## V. 1.88.0093
 
 **Data:** 2026-11-29 | **Tipo:** `patch`
@@ -8094,6 +8100,7 @@
 
 
 \n
+
 
 
 
