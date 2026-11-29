@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0079
+
+**Data:** 2026-11-28 23:17:24 | **Commit:** `32f09916` | **Tipo:** `patch`
+
+- test(dashboard2): proteger migracao de autoria
+
 ## V. 1.88.0078
 
 **Data:** 2026-11-28 23:15:00 | **Commit:** `5f500547` | **Tipo:** `patch`
@@ -8003,6 +8009,7 @@
 
 
 \n
+
 
 
 

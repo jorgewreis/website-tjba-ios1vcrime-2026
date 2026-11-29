@@ -73,12 +73,13 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [*apply, backup_id, digest, '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
-                    elif name == 'migrate-dashboard2-guias-historico.php':
+                    elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php'):
                         refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
                         self.assertEqual(refused.returncode, 2, refused.stderr)
                         self.assertFalse(marker.exists(), 'Dashboard 2 migration reached connector without explicit paths')
-                        migration = root / 'database' / 'migrations' / '20261128_dashboard2_guias_expedicao_historico.sql'
-                        migration.parent.mkdir(parents=True)
+                        migration_name = '20261128_dashboard2_guias_expedicao_historico.sql' if name == 'migrate-dashboard2-guias-historico.php' else '20261128_dashboard2_pessoas_autoria.sql'
+                        migration = root / 'database' / 'migrations' / migration_name
+                        migration.parent.mkdir(parents=True, exist_ok=True)
                         migration.write_text('CREATE TABLE fixture (id INT);', encoding='utf-8')
                         configured_env = {
                             **env,
