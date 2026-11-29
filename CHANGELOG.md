@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0017
+
+**Data:** 2026-11-29 18:59:59 | **Commit:** `485c2014` | **Tipo:** `patch`
+
+- test(pauta): authenticate cabinet letter sequence fixture
+
 ## V. 1.89.0016
 
 **Data:** 2026-11-29 18:56:54 | **Commit:** `981a3900` | **Tipo:** `patch`
@@ -8283,6 +8289,7 @@
 
 
 \n
+
 
 
 

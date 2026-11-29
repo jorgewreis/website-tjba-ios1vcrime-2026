@@ -354,14 +354,14 @@ $old->execute([$ano - 1]);
 $issuer = new OficiosGabineteService($pdo);
 $anotherIssuer = new OficiosGabineteService($peer);
 $oficio = ['tipo_oficio' => 'Outros'];
-$first = $issuer->create($oficio);
+$first = $issuer->create($oficio, 'synthetic');
 $lockName = 'fokus_ofg_' . substr(hash('sha256', 'rei69_pauta_test:' . $ano), 0, 48);
 $controlLock = $pdo->prepare('SELECT GET_LOCK(?,0)');
 $controlLock->execute([$lockName]);
 if ((int) $controlLock->fetchColumn() !== 1) throw new RuntimeException('Lock de controle indisponível.');
 $controlLock->closeCursor();
 try {
-    foreach ([fn () => $anotherIssuer->create($oficio), fn () => $anotherIssuer->delete($first)] as $op) {
+    foreach ([fn () => $anotherIssuer->create($oficio, 'synthetic'), fn () => $anotherIssuer->delete($first, 'synthetic')] as $op) {
         try {
             $op();
             throw new LogicException('Mutação não esperou a reserva anual.');
