@@ -1005,12 +1005,17 @@
       addRow(container, 'Nenhum alerta retornado; cobertura das fontes', null);
       return;
     }
+    const suspendedDeadlineAlerts = new Set(['prazos_proximos', 'cumprimento_expedido_excedido']);
+    let suspended = false;
     alerts.forEach(alert => {
+      if (suspendedDeadlineAlerts.has(alert?.key)) { suspended = true; return; }
+      if (!alert || typeof alert !== 'object') return;
       const copy = `${alert.label || 'Alerta'} ${alert.detail || ''}`.trim();
       const value = safeCount(alert.value);
       const formatted = value === null ? null : alert.unit === 'days' ? `${format(value)} dias` : format(value);
       addRow(container, copy, formatted);
     });
+    if (suspended) addRow(container, 'Alertas de prazo em verificação', null);
   }
 
   function renderVolumeChart(data) {

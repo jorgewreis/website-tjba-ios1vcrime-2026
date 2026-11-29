@@ -158,6 +158,17 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(outgoingRadar.get('d2-radar-total').textContent, 'Indisponível');
   assert.equal(outgoingRadar.get('d2-radar-real-chart')['aria-label'], 'Dados de prazos em verificação');
   assert.equal(outgoingCharts.length, 0, 'radar expedidas não é prova de integridade da fonte');
+  const { elements: mixedAlerts } = await executeDashboard({ alertas: [
+    { key: 'prazos_proximos', label: 'Prazos próximos', value: 25, unit: 'count' },
+    { key: 'cumprimento_expedido_excedido', label: 'Prazo excedido', value: 10, unit: 'days' },
+    { key: 'fila_mais_antiga', label: 'Fila mais antiga', detail: 'Cartas aguardando envio', value: 4, unit: 'days' },
+  ], setor: {} });
+  const alertRows = mixedAlerts.get('d2-alerts-list').children;
+  assert.equal(alertRows.length, 2, 'alertas de prazo são suspensos, sem remover alertas de outra natureza');
+  assert.equal(alertRows[0].children[0].textContent, 'Fila mais antiga Cartas aguardando envio');
+  assert.equal(alertRows[0].children[1].textContent, '4 dias');
+  assert.equal(alertRows[1].children[0].textContent, 'Alertas de prazo em verificação');
+  assert.equal(alertRows[1].children[1].textContent, 'Indisponível');
   const { elements: realPending } = await executeDashboard({
     pendencias_cartorio: {
       disponivel: true,

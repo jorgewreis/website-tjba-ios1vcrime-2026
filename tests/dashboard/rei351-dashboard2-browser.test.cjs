@@ -257,6 +257,7 @@ async function prepare(page) {
     let hearingsTotal = 30;
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
+    let alerts = [];
     let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
@@ -286,7 +287,7 @@ async function prepare(page) {
           audiencias_cadastradas: { periodo: hearings },
         },
         agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 1, dias: agendaDates.map((data, index) => ({ data, eventos: index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [] })) },
-        setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: [], pendencias_cartorio: pending,
+        setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: alerts, pendencias_cartorio: pending,
       } });
     });
     await liveLike.goto(base + '/preview-dashboard2');
@@ -329,6 +330,11 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
     assert.equal(await liveLike.locator('#d2-agenda-demo').isVisible(), true, 'agenda semanal renderiza eventos reais do contrato');
     assert.match(await liveLike.locator('#d2-agenda-demo').innerText(), /Audiência sintética/);
+    alerts = [
+      { key: 'prazos_proximos', label: 'Prazo sintético próximo', value: 25, unit: 'count' },
+      { key: 'cumprimento_expedido_excedido', label: 'Prazo sintético excedido', value: 10, unit: 'days' },
+      { key: 'fila_mais_antiga', label: 'Fila sintética antiga', value: 4, unit: 'days' },
+    ];
     await liveLike.evaluate(() => {
       document.querySelector('#d2-radar-real').hidden = false;
       document.querySelector('#d2-radar-total').textContent = '61';
@@ -344,6 +350,12 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-radar-total').textContent(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-radar-real-chart').getAttribute('aria-label'), 'Dados de prazos em verificação');
     assert.equal(await liveLike.locator('#d2-radar-real-chart-data-table').count(), 0, 'tabela anterior é removida');
+    await liveLike.locator('.dashboard2-pending-alerts summary').focus();
+    await liveLike.keyboard.press('Enter');
+    assert.match(await liveLike.locator('#d2-alerts-list').innerText(), /Fila sintética antiga\s+4 dias/);
+    assert.match(await liveLike.locator('#d2-alerts-list').innerText(), /Alertas de prazo em verificação/);
+    assert.doesNotMatch(await liveLike.locator('#d2-alerts-list').innerText(), /Prazo sintético (próximo|excedido)/);
+    await liveLike.keyboard.press('Enter');
     assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '21');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 7, 'período de sete dias atualiza série real e tabela equivalente');
     await liveLike.locator('#d2-period-toggle').click();
