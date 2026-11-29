@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0092
+
+**Data:** 2026-11-29 11:54:41 | **Commit:** `7185a2a8` | **Tipo:** `patch`
+
+- fix: align dashboard title with shared typography
+
 ## V. 1.88.0091
 
 **Data:** 2026-11-29 11:37:27 | **Commit:** `84850ad4` | **Tipo:** `patch`
@@ -8081,6 +8087,7 @@
 
 
 \n
+
 
 
 
