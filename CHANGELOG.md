@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0099
+## V. 1.88.0100
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -15,6 +15,13 @@
 - fix(pdf): require OCR review and protect ZIP snapshots
 - fix(pdf): flag unread images in fast extraction
 - fix(pdf): alert for vector graphics requiring review
+- fix(pdf): surface annotations and document release gates
+
+## V. 1.88.0099
+
+**Data:** 2026-11-29 13:13:33 | **Commit:** `7609e908` | **Tipo:** `patch`
+
+- feat(dashboard2): registrar consultas de fichas
 
 ## V. 1.88.0098
 

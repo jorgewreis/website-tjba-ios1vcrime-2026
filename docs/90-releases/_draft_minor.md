@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix(pdf): surface annotations and document release gates** `[7517c419]`
+
 - **fix: correct received letters modal asset include** `[b008816f]`
 - **fix: align dashboard title with shared typography** `[7185a2a8]`
 - **fix: display available dashboard queue counts** `[4dcb9d7a]`
@@ -25,4 +27,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 - **fix: keep received letter management in details** `[426e040e]`
 - **fix: keep received letter management in details** `[437617ec]`
+- **feat(dashboard2): registrar consultas de fichas** `[7609e908]`
 

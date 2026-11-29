@@ -109,7 +109,7 @@ $coverageInsert = $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_
 $coverageInsert->execute(['guias_expedidas', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
 $guideInsert = $pdo->prepare('INSERT INTO guias_expedicao_historico (guia_id,subtarefa_id,usuario_id,ocorrido_em_utc) VALUES (?,?,?,?)');
 foreach ([['guide-before', -30], ['guide-first', -29], ['guide-last', 0], ['guide-after', 1]] as [$id, $offset]) {
-    $occurredUtc = $day->modify(sprintf('%+d days', $offset))->setTime(12, 0)->setTimezone(new DateTimeZone('UTC'));
+    $occurredUtc = $day->modify(sprintf('%+d days', $offset))->setTime($offset === 0 ? 0 : 12, 0)->setTimezone(new DateTimeZone('UTC'));
     $guideInsert->execute([$id, $id . '-step', 'synthetic-user', $occurredUtc->format('Y-m-d H:i:s.u')]);
 }
 foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
