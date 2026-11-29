@@ -84,11 +84,12 @@ Reverter o código não desfaz alterações no banco.
    até restaurar esse pré-requisito exclusivamente no ambiente isolado.
    Não execute se o host estiver sob carga, com espaço insuficiente ou sem
    autorização operacional. Sem `RESTORE ISOLADO OK`, não migre.
-   O workflow `Deploy PROD` também oferece o modo manual **Somente validar
-   restauração**, que executa essa verificação no alvo de produção sem sincronizar
-   arquivos nem aplicar migrations. Informe exatamente o ID, SHA-256 e inventário
+   O workflow `Deploy PROD` também oferece a validação manual desse backup. Para
+   somente testar, deixe **Continuar publicação após restauração** desativado. Para
+   publicar na mesma execução, ative-o: migrations e sincronização só começam após
+   `RESTORE ISOLADO OK`. Informe exatamente o ID, SHA-256 e inventário
    `tabelas:views:gatilhos:rotinas:eventos` de `BACKUP OK`; o schema temporário é
-   criado apenas na instância isolada. O dump não é copiado para o runner. O modo
+   criado apenas na instância isolada e o dump não é copiado para o runner. O modo
    recusa a execução quando a carga de 1 minuto alcança o número de CPUs ou
    quando o espaço temporário mínimo não está disponível.
 4. **Migração.** Na janela autorizada, execute o workflow manual na main sem

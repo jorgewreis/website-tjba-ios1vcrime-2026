@@ -39,6 +39,7 @@ class MaintenanceGuardTest(unittest.TestCase):
     def test_restore_only_workflow_skips_deploy_and_schema_changes(self):
         workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
         self.assertIn('somente_validar_restore_vara:', workflow)
+        self.assertIn('continuar_deploy_apos_restore:', workflow)
         self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
         for step in (
             'Verificar armazenamento do limite de login',
@@ -54,6 +55,7 @@ class MaintenanceGuardTest(unittest.TestCase):
             with self.subTest(step=step):
                 block = workflow.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
                 self.assertIn('inputs.somente_validar_restore_vara', block)
+                self.assertIn('!inputs.continuar_deploy_apos_restore', block)
 
     def test_other_mutating_scripts_guard_first(self):
         for name in OTHER_SCRIPTS:

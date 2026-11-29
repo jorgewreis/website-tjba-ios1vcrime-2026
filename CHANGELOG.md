@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0085
+
+**Data:** 2026-11-29 10:31:03 | **Commit:** `51fa5fde` | **Tipo:** `patch`
+
+- feat(deploy): gate production release on restore proof
+
 ## V. 1.88.0084
 
 **Data:** 2026-11-29 10:24:35 | **Commit:** `3dfc7ac7` | **Tipo:** `patch`
@@ -8039,6 +8045,7 @@
 
 
 \n
+
 
 
 
