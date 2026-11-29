@@ -99,7 +99,7 @@ function render(url, perfil) {
         for (const largura of [1440,390,320]) {
             const pg = await browser.newPage({viewport:{width:largura,height:960}});
             pg.setDefaultTimeout(7000);
-            let pedidos = 0, pedidosDjen = 0, grava = 0, falha = true, sigiloGravado = false;
+            let pedidos = 0, pedidosDjen = 0, grava = 0, falha = true, sigiloGravado = false, syncP8 = 0, vinculoP8 = 0;
             await pg.route('**/*', async rt => {
                 const u = new URL(rt.request().url());
                 if(u.hostname !== 'fixture.test') return rt.abort();
@@ -110,6 +110,7 @@ function render(url, perfil) {
                 if(u.pathname === '/api/processos/djen-vincular.php') {
                     const payload = rt.request().postDataJSON();
                     if (payload.processo_id === 'P8') {
+                        vinculoP8++;
                         assert.deepEqual(payload.campos,['vara']);
                         return rt.fulfill({json:{estado:'vinculado',classe:null,vara:'1ª Vara Criminal da Comarca de Ilhéus',alterados:['vara']}});
                     }
@@ -134,7 +135,11 @@ function render(url, perfil) {
                 }
                 if(u.pathname === '/api/processos/datajud-sync.php') {
                     const payload = rt.request().postDataJSON();
-                    if (payload.processo_id === 'P8') return rt.fulfill({status:429,headers:{'Retry-After':'2'},json:{code:'datajud_local_throttled'}});
+                    if (payload.processo_id === 'P8') {
+                        assert.deepEqual(payload.campos,['classe']);
+                        if (++syncP8 === 1) return rt.fulfill({status:429,headers:{'Retry-After':'2'},json:{code:'datajud_local_throttled'}});
+                        return rt.fulfill({json:{success:true,alterados:['classe'],efetivos:{classe:'Classe na fonte',vara:'1ª Vara Criminal da Comarca de Ilhéus',assuntos:[]}}});
+                    }
                     assert.deepEqual(payload,{origem:'ficha',somente_vazios:true,processo_id:'P7',numero:'0001234-76.2026.8.05.0103',campos:['classe','vara','assuntos'],snapshot:{classe:'Classe na fonte',vara:'Vara de destino fictícia',assuntos:['Assunto na fonte']}});
                     return rt.fulfill({json:{success:true,alterados:['classe','vara','assuntos'],efetivos:{classe:'Classe na fonte',vara:'Vara de destino fictícia',assuntos:['Assunto na fonte']}}});
                 }
@@ -347,6 +352,11 @@ function render(url, perfil) {
             await pg.getByText('Parte dos dados foi vinculada. Aguarde 2 s antes de tentar novamente.').waitFor();
             assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe na fonte');
             assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'1ª Vara Criminal da Comarca de Ilhéus');
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).waitFor({state:'visible'});
+            await pg.waitForFunction(() => !document.querySelector('[data-ficha-vincular]').disabled);
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).click();
+            await pg.getByText('Dados vinculados ao processo.').waitFor();
+            assert.equal(vinculoP8,1,'a segunda tentativa não repete campo já vinculado');
             await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P5&modo=editar');
             assert.equal(await pg.getByText('Registro local da Vara indisponível até a atualização do banco.').count(),1);
             assert.equal(await pg.locator('#processo-vara-local').count(),0);
