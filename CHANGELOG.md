@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0009
+
+**Data:** 2026-11-29 18:39:21 | **Commit:** `7c28c8ae` | **Tipo:** `patch`
+
+- test(dashboard2): model complete guide queue fixtures
+
 ## V. 1.89.0008
 
 **Data:** 2026-11-29 18:32:47 | **Commit:** `30e25831` | **Tipo:** `patch`
@@ -8236,6 +8242,7 @@
 
 
 \n
+
 
 
 
