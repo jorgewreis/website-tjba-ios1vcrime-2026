@@ -31,10 +31,13 @@ class MaintenanceGuardTest(unittest.TestCase):
         verifier = (ROOT / 'scripts/verify-vara-db-restore.sh').read_text(encoding='utf-8')
         self.assertIn('scripts/verify-vara-db-restore.sh', helper)
         self.assertIn('RESTORE_INVENTORY', helper)
-        self.assertNotIn('.sql.gz', helper)
+        self.assertNotRegex(helper, r'scp[^\n]*\.sql\.gz')
         self.assertIn('--skip-networking', verifier)
         self.assertIn('--event-scheduler=DISABLED', verifier)
         self.assertIn('load < cpus', verifier)
+        self.assertIn('runuser -u nobody', helper)
+        self.assertIn('install -o nobody', helper)
+        self.assertIn('"$HOME/.vara-db-backups/$id.sql.gz"', helper)
 
     def test_restore_only_workflow_skips_deploy_and_schema_changes(self):
         workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
