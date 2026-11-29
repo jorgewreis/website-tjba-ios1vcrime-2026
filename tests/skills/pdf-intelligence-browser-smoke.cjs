@@ -258,6 +258,28 @@ async function main() {
             });
         });
         await uiPage.goto(UI_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
+        await uiPage.evaluate(() => window.__pdfiDispatchFiles(window.__pdfiFiles(1, 1024, 'foco')));
+        await uiPage.waitForFunction(() => document.querySelector('.pdfi-file-info')?.textContent.includes('Concluído'), null, { timeout: 30_000 });
+        const focusResult = await uiPage.evaluate(async () => {
+            const button = document.querySelector('button[data-action="preview"]');
+            button.focus();
+            window.__pdfiDispatchFiles(window.__pdfiFiles(1, 1024, 'segundo'));
+            const retainedOnAdmission = document.activeElement === button && button.isConnected;
+            await new Promise((resolve, reject) => {
+                const deadline = Date.now() + 10000;
+                const poll = () => {
+                    if (document.querySelectorAll('.pdfi-file-info').length === 2 && Array.from(document.querySelectorAll('.pdfi-file-info')).every(row => row.textContent.includes('Concluído'))) return resolve();
+                    if (Date.now() > deadline) return reject(new Error('Tempo esgotado ao verificar foco durante processamento.'));
+                    setTimeout(poll, 20);
+                };
+                poll();
+            });
+            return { retainedOnAdmission, retainedAfterProcessing: document.activeElement === button && button.isConnected, labels: Array.from(document.querySelectorAll('.pdfi-row-progress progress'), progress => progress.getAttribute('aria-label')) };
+        });
+        if (!focusResult.retainedOnAdmission || !focusResult.retainedAfterProcessing || !focusResult.labels.includes('Progresso de foco-1.pdf') || !focusResult.labels.includes('Progresso de segundo-1.pdf')) {
+            errors.push('A atualização da fila perdeu foco ou deixou progresso sem nome acessível: ' + JSON.stringify(focusResult));
+        }
+        await uiPage.reload({ waitUntil: 'load', timeout: 30_000 });
         await uiPage.evaluate(() => { window.__pdfiTableWarning = true; });
         await uiPage.evaluate(() => window.__pdfiDispatchFiles(window.__pdfiFiles(5, 20 * 1024 * 1024, 'lote')));
         await uiPage.waitForFunction(() => {

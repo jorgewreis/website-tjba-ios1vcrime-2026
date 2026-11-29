@@ -82,11 +82,30 @@
             list.innerHTML = '<p class="pdfi-empty">Os PDFs adicionados aparecerão aqui.</p>';
             return;
         }
-        list.innerHTML = state.map(function (item) {
-            var progress = item.progress === null ? '' : '<div class="pdfi-row-progress"><progress max="100" value="' + item.progress + '"></progress><span>' + item.progress + '% · página ' + item.page + ' de ' + (item.totalPages || '?') + '</span></div>';
+        var existing = new Map(Array.from(list.querySelectorAll('.pdfi-file')).map(function (row) { return [row.dataset.id, row]; }));
+        var empty = list.querySelector('.pdfi-empty');
+        if (empty) empty.remove();
+        state.forEach(function (item) {
             var accessibleName = esc(item.file.name);
-            return '<article class="pdfi-file" data-id="' + item.id + '"><div class="pdfi-file-info"><strong>' + accessibleName + '</strong><span>' + esc(item.status) + (item.engineText ? ' · motor: ' + esc(item.engineText) : '') + (item.processingStage ? ' · ' + esc(item.processingStage) : '') + '</span>' + progress + '</div><div class="pdfi-file-actions"><button type="button" data-action="preview" data-id="' + item.id + '" aria-label="Prévia de ' + accessibleName + '"' + (!item.markdownBlob ? ' disabled' : '') + '>Prévia</button><button type="button" data-action="md" data-id="' + item.id + '" aria-label="Baixar Markdown de ' + accessibleName + '"' + (!item.markdownBlob ? ' disabled' : '') + '>Baixar .md</button><button type="button" data-action="json" data-id="' + item.id + '" aria-label="Baixar JSON de ' + accessibleName + '"' + (!item.jsonBlob ? ' disabled' : '') + '>Baixar JSON</button><button type="button" data-action="remove" data-id="' + item.id + '" aria-label="Remover ' + accessibleName + '"' + (item.converting ? ' disabled' : '') + '>Remover</button></div></article>';
-        }).join('');
+            var progress = item.progress === null ? '' : '<div class="pdfi-row-progress"><progress max="100" value="' + item.progress + '" aria-label="Progresso de ' + accessibleName + '"></progress><span>' + item.progress + '% · página ' + item.page + ' de ' + (item.totalPages || '?') + '</span></div>';
+            var row = existing.get(item.id);
+            if (!row) {
+                row = document.createElement('article');
+                row.className = 'pdfi-file';
+                row.dataset.id = item.id;
+                row.innerHTML = '<div class="pdfi-file-info"></div><div class="pdfi-file-actions"><button type="button" data-action="preview">Prévia</button><button type="button" data-action="md">Baixar .md</button><button type="button" data-action="json">Baixar JSON</button><button type="button" data-action="remove">Remover</button></div>';
+                list.appendChild(row);
+            }
+            existing.delete(item.id);
+            row.querySelector('.pdfi-file-info').innerHTML = '<strong>' + accessibleName + '</strong><span>' + esc(item.status) + (item.engineText ? ' · motor: ' + esc(item.engineText) : '') + (item.processingStage ? ' · ' + esc(item.processingStage) : '') + '</span>' + progress;
+            [['preview', 'Prévia de ', !item.markdownBlob], ['md', 'Baixar Markdown de ', !item.markdownBlob], ['json', 'Baixar JSON de ', !item.jsonBlob], ['remove', 'Remover ', item.converting]].forEach(function (action) {
+                var button = row.querySelector('button[data-action="' + action[0] + '"]');
+                button.dataset.id = item.id;
+                button.setAttribute('aria-label', action[1] + item.file.name);
+                button.disabled = action[2];
+            });
+        });
+        existing.forEach(function (row) { row.remove(); });
     }
 
     function currentItem(id) { return state.find(function (item) { return item.id === id; }); }
