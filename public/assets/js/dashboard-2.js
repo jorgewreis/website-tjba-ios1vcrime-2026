@@ -848,7 +848,7 @@
     }
     const protectionTitle = document.getElementById('d2-unit-protection-title');
     if (protectionTitle && !demo) {
-      protectionTitle.textContent = 'Medidas CEJUSC';
+      protectionTitle.textContent = 'Protetivas (CEJUSC)';
       protectionTitle.setAttribute('aria-label', 'Medidas protetivas cadastradas no CEJUSC');
       protectionTitle.title = 'Medidas protetivas cadastradas no CEJUSC';
     }

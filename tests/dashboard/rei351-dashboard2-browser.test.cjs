@@ -316,7 +316,8 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '90');
     assert.equal(await liveLike.locator('#d2-unit-edicts-value').innerText(), '30');
     assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '30');
-    assert.match(await liveLike.locator('#d2-unit-protection-title').innerText(), /CEJUSC/);
+    assert.equal(await liveLike.locator('#d2-unit-protection-title').innerText(), 'Protetivas (CEJUSC)');
+    assert.equal(await liveLike.locator('#d2-unit-protection-title').getAttribute('aria-label'), 'Medidas protetivas cadastradas no CEJUSC');
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), '30');
     assert.equal(await liveLike.locator('#d2-unit-guides-chart').isVisible(), false, 'sem fonte de expedição validada, o gráfico sintético de guias não aparece');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas mostram seis totais mensais reais');
