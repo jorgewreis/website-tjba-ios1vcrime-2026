@@ -40,7 +40,7 @@ Security::requireAuthentication();
             <div><h2 id="skills-tools-title">Ferramentas disponíveis</h2><p>Confira como funciona e acesse a ferramenta desejada.</p></div>
         </div>
         <div class="skills-list">
-            <?php if (envValue('PDF_INTELLIGENCE_ENABLED', '0') === '1'): ?>
+            <?php if (envValue('PDF_INTELLIGENCE_ENABLED', '1') === '1'): ?>
             <article class="skills-item" aria-labelledby="skills-intelligence-title">
                 <div class="skills-item-heading">
                     <span class="skills-icon" aria-hidden="true">OCR</span>

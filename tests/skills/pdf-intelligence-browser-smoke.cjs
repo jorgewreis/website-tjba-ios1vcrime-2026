@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const MarkdownIt = require('markdown-it');
 const textMetrics = require('./pdf-intelligence-metrics.js');
 const { beginMeasurement } = require('./pdf-intelligence-memory.cjs');
+const { createAlternativeCore } = require('./pdf-intelligence-alternative-core.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const JSZip = require(path.join(ROOT, 'public/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js'));
@@ -17,6 +18,13 @@ const SMOKE_TIMEOUT_MS = 90_000;
 const MODEL_PATH = '/assets/ocr/tesseract/7.0.0/lang/tessdata-best-e12c65a915945e4c28e237a9b52bc4a8f39a0cec/por.traineddata.gz';
 let alternativeModelRequests = 0;
 let alternativeModel = null;
+let alternativeCore = null;
+
+function responseBody(request, filePath) {
+    if (request.method() === 'HEAD') return undefined;
+    if (alternativeCore && alternativeCore.matches(request.url(), request.method())) return alternativeCore.body();
+    return fs.readFileSync(filePath);
+}
 
 function configureAlternativeModel() {
     const input = process.env.PDFI_ALTERNATIVE_MODEL;
@@ -128,6 +136,7 @@ function contentType(filePath) {
 
 async function main() {
     configureAlternativeModel();
+    alternativeCore = createAlternativeCore(process.env.PDFI_ALTERNATIVE_CORE, process.env.PDFI_ALTERNATIVE_CORE_SHA256);
     const { chromium } = loadPlaywright();
     const executablePath = process.env.PDFI_BROWSER_EXECUTABLE;
     const configuredProfileRoot = process.env.PDFI_BROWSER_PROFILE_ROOT;
@@ -180,8 +189,9 @@ async function main() {
                 status: 200,
                 contentType: contentType(filePath),
                 headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-                body: request.method() === 'HEAD' ? undefined : fs.readFileSync(filePath)
+                body: responseBody(request, filePath)
             });
+            if (alternativeCore) alternativeCore.recordFulfilled(request.url(), request.method());
         });
 
         await page.goto(SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
@@ -283,8 +293,9 @@ async function main() {
                 status: 200,
                 contentType: contentType(filePath),
                 headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-                body: request.method() === 'HEAD' ? undefined : fs.readFileSync(filePath)
+                body: responseBody(request, filePath)
             });
+            if (alternativeCore) alternativeCore.recordFulfilled(request.url(), request.method());
         });
         await uiPage.goto(UI_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
         await uiPage.evaluate(() => window.__pdfiDispatchFiles(window.__pdfiFiles(1, 1024, 'foco')));
@@ -573,8 +584,9 @@ async function main() {
                 status: 200,
                 contentType: contentType(filePath),
                 headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-                body: request.method() === 'HEAD' ? undefined : fs.readFileSync(filePath)
+                body: responseBody(request, filePath)
             });
+            if (alternativeCore) alternativeCore.recordFulfilled(request.url(), request.method());
         });
         await integrationPage.goto(INTEGRATION_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
         const integrationPdfJsVersion = await integrationPage.evaluate(() => window.pdfjsLib && window.pdfjsLib.version);
@@ -1029,8 +1041,9 @@ async function main() {
                 status: 200,
                 contentType: contentType(filePath),
                 headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-                body: request.method() === 'HEAD' ? undefined : fs.readFileSync(filePath)
+                body: responseBody(request, filePath)
             });
+            if (alternativeCore) alternativeCore.recordFulfilled(request.url(), request.method());
         });
         await legacyPage.goto(LEGACY_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
         const markdownDownloadPromise = legacyPage.waitForEvent('download', { timeout: 30_000 });
@@ -1064,6 +1077,9 @@ async function main() {
         await legacyPage.close();
 
         if (alternativeModel && !alternativeModelRequests) errors.push('O modelo alternativo não foi solicitado pelo navegador.');
+        if (alternativeCore) {
+            try { alternativeCore.assertUsed(); } catch (error) { errors.push(error.message); }
+        }
         const summary = {
             status: errors.length ? 'FAIL' : 'PASS',
             result,
@@ -1071,6 +1087,7 @@ async function main() {
             externalRequestsBlocked: errors.filter(message => message.startsWith('Host ou protocolo externo/bloqueado:')).length,
             localResources: served.length,
             alternativeModel: alternativeModel ? { sha256: alternativeModel.sha256, requests: alternativeModelRequests } : null,
+            alternativeCore: alternativeCore ? alternativeCore.summary() : null,
             uiLocalResources: uiServed.length,
             legacyRegression: {
                 processorLoaded: legacyServed.includes('/assets/js/modules/skills/pdf-markdown.js'),

@@ -6,7 +6,7 @@ Data: 29/11/2026. Escopo: WebApp da 1ª Vara Crime de Ilhéus, candidato [PR #61
 
 | Item | Evidência e situação | Ação |
 | --- | --- | --- |
-| Site | O PR está aberto. O workflow de produção consultado executou para `main` em outro SHA; não comprova publicação do candidato nem inspeção autenticada. A flag `PDF_INTELLIGENCE_ENABLED` tem padrão `0` no código. | Verificar SHA implantado e ativação separadamente após integração autorizada. |
+| Site | O PR está aberto. O workflow de produção consultado executou para `main` em outro SHA; não comprova publicação do candidato nem inspeção autenticada. | Após a autorização explícita de commit, merge e deploy, habilitar a página experimental por padrão para perfis internos, mantendo a ferramenta antiga e o OXR desligado; confirmar SHA e deploy após a integração. |
 | Base e revisão | Na consulta, o PR em `fb99baf7` estava conflitante com o avanço de `main`; 38 checks daquele HEAD passaram. O diff auditado continha 473 arquivos, em boa parte assets. | Conciliar base preservando trabalho concorrente; revisar o novo diff e repetir checks no SHA final. |
 | Conversor existente | O candidato também modifica a ferramenta anterior para servir dependências locais e usar `isEvalSupported: false`; portanto, mesmo com a nova flag desligada, há alteração no legado. Regressão sintética existente passou, sem prova autenticada em produção. | Revisar e validar explicitamente os dois fluxos; manter rollback do legado. |
 | Experimental | Há modalidades rápida, OCR e híbrida, processamento local, visualização, relatório, JSON e ZIP. Testes sintéticos e navegador demonstram cenários específicos, não fidelidade universal. | Validar fluxo autenticado, acessibilidade, estabilidade e limites com fixtures revisadas antes de ativar. |

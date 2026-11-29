@@ -178,7 +178,7 @@ do {
         break;
     }
 
-    if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '0') !== '1') {
+    if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '1') !== '1') {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
         break;

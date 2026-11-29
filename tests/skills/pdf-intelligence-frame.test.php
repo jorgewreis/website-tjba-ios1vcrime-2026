@@ -44,7 +44,7 @@ try {
         if (!is_dir(dirname($target))) mkdir(dirname($target), 0700, true);
         file_put_contents($target, $contents);
     }
-    if (runRoute($tmp, ['SERVIDOR-CARTORIO'], null) !== 'NOT-FOUND|HTTP:404') throw new RuntimeException('A ferramenta experimental deve estar desabilitada por padrão.');
+    if (runRoute($tmp, ['SERVIDOR-CARTORIO'], null) !== 'SYNTHETIC-PDF-INTELLIGENCE|HTTP:200') throw new RuntimeException('A ferramenta experimental deve estar disponível por padrão para usuários internos.');
     if (runRoute($tmp, ['SERVIDOR-CARTORIO'], 'true') !== 'NOT-FOUND|HTTP:404') throw new RuntimeException('A flag deve exigir o valor exato 1.');
     if (runRoute($tmp, ['SERVIDOR-CARTORIO'], '0') !== 'NOT-FOUND|HTTP:404') throw new RuntimeException('A flag explicitamente fechada deveria ocultar skillspdfintelligence.');
     if (runRoute($tmp, ['SERVIDOR-CARTORIO'], '1') !== 'SYNTHETIC-PDF-INTELLIGENCE|HTTP:200') throw new RuntimeException('Perfil interno autorizado não acessou a página.');

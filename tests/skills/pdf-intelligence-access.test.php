@@ -45,14 +45,14 @@ if (str_contains($localView, 'o arquivo é enviado ao gateway da aplicação') |
     throw new RuntimeException('A privacidade das modalidades locais e a flag OXR desligada devem ser informadas.');
 }
 foreach ([null, '0', 'true', '1'] as $flag) {
-    $enabled = $flag === '1';
+    $enabled = $flag === null || $flag === '1';
     $menu = renderFlaggedView($root . '/app/views/internal/skills.php', $flag);
     $page = renderFlaggedView($root . '/app/views/internal/skills-pdf-intelligence.php', $flag);
     if (str_contains($menu, 'id="skills-intelligence-title"') !== $enabled || !str_contains($menu, 'id="skills-markdown-title"')) {
-        throw new RuntimeException('O menu deve respeitar a flag e manter a ferramenta original.');
+        throw new RuntimeException('O menu deve habilitar a versão experimental por padrão, respeitar a flag e manter a ferramenta original.');
     }
     if ($enabled ? !str_contains($page, 'id="pdfi-input"') || !str_ends_with($page, '|HTTP:200') : $page !== '|HTTP:404') {
-        throw new RuntimeException('A view deve exigir a flag explícita.');
+        throw new RuntimeException('A view deve ficar disponível por padrão e respeitar uma desativação explícita.');
     }
 }
 
