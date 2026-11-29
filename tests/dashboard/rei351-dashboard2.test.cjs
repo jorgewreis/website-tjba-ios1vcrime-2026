@@ -162,6 +162,31 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(guideChart.spec.type, 'area');
   assert.equal(guideChart.spec.datasets[0].data[0], null, 'days before tracking remain uncovered, never zero');
 
+  const personalLabels = Array.from({length: 30}, (_, index) => `D${index + 1}`);
+  const unavailablePersonalSeries = { labels: personalLabels, values: Array(30).fill(null), total: null };
+  const partialPersonalGuides = {
+    labels: guideLabels, values: guideValues, total: 2,
+    coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
+  };
+  const { elements: partialWork } = await executeDashboard({ periodo_dias: 30, usuario: { dashboard2: {
+    periodo_dias: 30,
+    metricas: {
+      cartas_expedidas: unavailablePersonalSeries,
+      oficios_expedidos: unavailablePersonalSeries,
+      editais_cadastrados: unavailablePersonalSeries,
+      medidas_cejusc_cadastradas: unavailablePersonalSeries,
+      guias_expedidas: partialPersonalGuides,
+      pessoas_cadastradas: unavailablePersonalSeries,
+      audiencias_cadastradas: unavailablePersonalSeries,
+      consultas_realizadas: unavailablePersonalSeries,
+    },
+  } }, setor: {}, alertas: [] });
+  const workRows = partialWork.get('d2-work-real').children;
+  const guideWorkRow = workRows[5];
+  assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
+  assert.equal(guideWorkRow.children[1].children[0].textContent, 'desde 28/11/2026', 'partial count declares when coverage began');
+  assert.match(guideWorkRow['aria-label'], /o período anterior não tem histórico/);
+
   const { elements: failed } = await executeDashboard({ error: 'falha sintética' }, false);
   assert.equal(failed.get('dashboard2-error').hidden, false);
   assert.equal(failed.get('d2-unit-letters-value').textContent, 'Indisponível');

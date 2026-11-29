@@ -79,6 +79,7 @@
 .dashboard2-work-demo { min-width: 0; }
 .dashboard2-work-demo-row { display: grid; grid-template-columns: minmax(148px,1.8fr) minmax(62px,.55fr) minmax(64px,.7fr) minmax(100px,1.15fr); align-items: center; gap: 5px; min-height: 36px; border-bottom: 1px solid #ebe5f2; color: #21143a; font-size: 12px; text-align: center; }
 .dashboard2-work-demo-head { min-height: 25px; color: #3d2d53; font-size: 12px; font-weight: 700; }
+.dashboard2-work-coverage-note { display: block; margin-top: 1px; color: #776b88; font-size: 9px; font-weight: 500; line-height: 1.1; white-space: nowrap; }
 .dashboard2-work-demo-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: #30213f; font-weight: 650; text-align: left; white-space: nowrap; }
 .dashboard2-work-demo-label > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .dashboard2-work-row-icon { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #721be3; background: linear-gradient(145deg,#f7edff,#eadbff); }

@@ -721,9 +721,18 @@
       const coveredTotal = series.values.reduce((sum, value) => sum + (value ?? 0), 0);
       return series.total === null || (safeCount(series.total) !== null && coveredTotal === series.total);
     };
+    const guideCoverage = work.metricas.guias_expedidas;
+    const partialGuideCoverage = validSeries(guideCoverage) && safeCount(guideCoverage.total) !== null
+      && guideCoverage?.complete === false
+      && typeof guideCoverage.coverage_started_at === 'string'
+      && !Number.isNaN(new Date(guideCoverage.coverage_started_at).getTime());
+    const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
+    }).format(new Date(value));
     const usable = rows.some(([key]) => {
       const series = work.metricas[key];
-      return validSeries(series) && safeCount(series.total) !== null;
+      return validSeries(series) && safeCount(series.total) !== null
+        && (key !== 'guias_expedidas' || series.complete === true || partialGuideCoverage);
     });
     if (!usable) return;
 
@@ -752,6 +761,16 @@
 
       const value = document.createElement('strong');
       value.textContent = available ? format(series.total) : unavailable;
+      const partialCoverage = available && key === 'guias_expedidas' && series.complete === false
+        && typeof series.coverage_started_at === 'string'
+        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
+      const coverageLabel = partialCoverage ? formatCoverageDate(series.coverage_started_at) : null;
+      if (partialCoverage) {
+        const coverageNote = document.createElement('small');
+        coverageNote.className = 'dashboard2-work-coverage-note';
+        coverageNote.textContent = `desde ${coverageLabel}`;
+        value.append(coverageNote);
+      }
       row.append(value);
 
       const average = document.createElement('span');
@@ -777,13 +796,21 @@
       }
       if (!trend.childElementCount) trend.textContent = available ? 'Sem série' : unavailable;
       row.append(trend);
-      row.setAttribute('aria-label', `${label}: ${available ? format(series.total) : unavailable} nos últimos ${periodDays} dias; média da unidade ${unavailable}`);
+      const measureDescription = !available
+        ? `${unavailable} nos últimos ${periodDays} dias`
+        : partialCoverage
+          ? `${format(series.total)} desde ${coverageLabel}; o período anterior não tem histórico`
+          : `${format(series.total)} nos últimos ${periodDays} dias`;
+      row.setAttribute('aria-label', `${label}: ${measureDescription}; média da unidade ${unavailable}`);
       container.append(row);
     });
     container.hidden = false;
     if (fallback) fallback.hidden = true;
     if (footnote) {
-      footnote.textContent = 'Contagens atribuídas ao usuário por cadastro ou movimentação registrada. Média da unidade, pessoas e consultas permanecem indisponíveis sem fonte completa.';
+      const partialGuidesNote = partialGuideCoverage
+        ? ` Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}; os dias anteriores não têm cobertura.`
+        : '';
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${partialGuidesNote} Média da unidade, pessoas e consultas permanecem indisponíveis sem fonte completa.`;
       footnote.hidden = false;
     }
   }

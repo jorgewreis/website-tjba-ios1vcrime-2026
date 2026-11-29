@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0077
+
+**Data:** 2026-11-28 22:27:56 | **Commit:** `c9943033` | **Tipo:** `patch`
+
+- fix(dashboard2): disclose partial guide history
+
 ## V. 1.88.0076
 
 **Data:** 2026-11-28 21:55:04 | **Commit:** `e90830d8` | **Tipo:** `patch`
@@ -7991,6 +7997,7 @@
 
 
 \n
+
 
 
 
