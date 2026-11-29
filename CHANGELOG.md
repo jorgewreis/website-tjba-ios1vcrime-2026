@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0090
+
+**Data:** 2026-11-29 11:23:48 | **Commit:** `a529b4d9` | **Tipo:** `patch`
+
+- fix: reflect selected period in dashboard charts
+
 ## V. 1.88.0089
 
 **Data:** 2026-11-29 11:09:17 | **Commit:** `29f88e91` | **Tipo:** `patch`
@@ -8069,6 +8075,7 @@
 
 
 \n
+
 
 
 
