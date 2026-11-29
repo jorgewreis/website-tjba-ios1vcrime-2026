@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const MarkdownIt = require('markdown-it');
 const textMetrics = require('./pdf-intelligence-metrics.js');
 const { beginMeasurement } = require('./pdf-intelligence-memory.cjs');
@@ -13,6 +14,22 @@ const UI_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-intelligence-ui-smoke.ht
 const INTEGRATION_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-intelligence-integration-smoke.html';
 const LEGACY_SMOKE_URL = 'http://pdfi.test/tests/skills/pdf-markdown-regression-smoke.html';
 const SMOKE_TIMEOUT_MS = 90_000;
+const MODEL_PATH = '/assets/ocr/tesseract/7.0.0/lang/4.0.0_best_int/por.traineddata.gz';
+let alternativeModelRequests = 0;
+let alternativeModel = null;
+
+function configureAlternativeModel() {
+    const input = process.env.PDFI_ALTERNATIVE_MODEL;
+    const expectedHash = process.env.PDFI_ALTERNATIVE_MODEL_SHA256;
+    if (!input && !expectedHash) return;
+    if (!input || !/^[a-f0-9]{64}$/.test(expectedHash || '')) throw new Error('Benchmark alternativo exige arquivo gzip local e SHA-256 em PDFI_ALTERNATIVE_MODEL_SHA256.');
+    const modelPath = fs.realpathSync.native(path.resolve(input));
+    const stat = fs.statSync(modelPath);
+    if (!stat.isFile() || stat.size < 2 || stat.size > 16 * 1024 * 1024) throw new Error('Arquivo de modelo alternativo inválido ou maior que 16 MiB.');
+    const data = fs.readFileSync(modelPath);
+    if (data[0] !== 0x1f || data[1] !== 0x8b || crypto.createHash('sha256').update(data).digest('hex') !== expectedHash) throw new Error('Modelo alternativo não corresponde ao gzip e SHA-256 informados.');
+    alternativeModel = { path: modelPath, sha256: expectedHash };
+}
 
 async function readDownload(download) {
     const stream = await download.createReadStream();
@@ -50,6 +67,10 @@ function resolveLocalFile(requestUrl) {
     const url = new URL(requestUrl);
     if (url.protocol !== 'http:' || url.hostname !== 'pdfi.test' || url.port) {
         throw new Error('Host ou protocolo externo/bloqueado: ' + requestUrl);
+    }
+    if (alternativeModel && url.pathname === MODEL_PATH && !url.search) {
+        alternativeModelRequests += 1;
+        return alternativeModel.path;
     }
 
     let routeRoot;
@@ -106,6 +127,7 @@ function contentType(filePath) {
 }
 
 async function main() {
+    configureAlternativeModel();
     const { chromium } = loadPlaywright();
     const executablePath = process.env.PDFI_BROWSER_EXECUTABLE;
     const configuredProfileRoot = process.env.PDFI_BROWSER_PROFILE_ROOT;
@@ -843,12 +865,14 @@ async function main() {
         }
         await legacyPage.close();
 
+        if (alternativeModel && !alternativeModelRequests) errors.push('O modelo alternativo não foi solicitado pelo navegador.');
         const summary = {
             status: errors.length ? 'FAIL' : 'PASS',
             result,
             benchmark: result.metrics,
             externalRequestsBlocked: errors.filter(message => message.startsWith('Host ou protocolo externo/bloqueado:')).length,
             localResources: served.length,
+            alternativeModel: alternativeModel ? { sha256: alternativeModel.sha256, requests: alternativeModelRequests } : null,
             uiLocalResources: uiServed.length,
             legacyRegression: {
                 processorLoaded: legacyServed.includes('/assets/js/modules/skills/pdf-markdown.js'),
