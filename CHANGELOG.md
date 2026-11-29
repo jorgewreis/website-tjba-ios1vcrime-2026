@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0014
+
+**Data:** 2026-11-29 18:49:18 | **Commit:** `627d1221` | **Tipo:** `patch`
+
+- test(pauta): isolate dashboard series failure stage
+
 ## V. 1.89.0013
 
 **Data:** 2026-11-29 18:40:55 | **Commit:** `55478990` | **Tipo:** `patch`
@@ -8265,3 +8271,4 @@
 
 
 \n
+

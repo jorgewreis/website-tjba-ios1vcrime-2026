@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 $fixtureStage = 'setup';
 set_exception_handler(static function (Throwable $exception) use (&$fixtureStage): void {
-    $allowed = ['setup', 'setup_env', 'setup_connect', 'setup_database', 'setup_sentinel', 'setup_require', 'setup_mode', 'setup_ddl', 'setup_seed_classes', 'setup_seed_sectors', 'setup_seed_domain', 'setup_seed_links', 'setup_seed_part', 'setup_service', 'positive_update', 'positive_add', 'sector_denial', 'cross_link', 'defender', 'witness', 'pauta_transition_lock', 'pauta_allocation_lock', 'reu_principal_lock', 'pauta_atomic_derived', 'dashboard_strict_series', 'atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'];
+    $allowed = ['setup', 'setup_env', 'setup_connect', 'setup_database', 'setup_sentinel', 'setup_require', 'setup_mode', 'setup_ddl', 'setup_seed_classes', 'setup_seed_sectors', 'setup_seed_domain', 'setup_seed_links', 'setup_seed_part', 'setup_service', 'positive_update', 'positive_add', 'sector_denial', 'cross_link', 'defender', 'witness', 'pauta_transition_lock', 'pauta_allocation_lock', 'reu_principal_lock', 'pauta_atomic_derived', 'dashboard_strict_query', 'dashboard_strict_monthly', 'dashboard_strict_global_weekly', 'dashboard_strict_user_weekly', 'dashboard_strict_user_module', 'atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'];
     $code = in_array($fixtureStage, $allowed, true) ? $fixtureStage : 'unknown';
     fwrite(STDERR, "REI69_FIXTURE_FAILURE code=$code\n");
     if (in_array($code, ['atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'], true)) {
@@ -268,7 +268,7 @@ foreach (['add', 'update'] as $operation) {
 }
 $pdo->exec('DROP TRIGGER fixture_pauta_timing');
 
-$fixtureStage = 'dashboard_strict_series';
+$fixtureStage = 'dashboard_strict_query';
 require_once '/repo/app/services/DashboardResumoService.php';
 $pdo->exec("SET SESSION sql_mode=CONCAT(@@sql_mode,',ONLY_FULL_GROUP_BY')");
 $pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
@@ -279,12 +279,14 @@ $pdo->exec("INSERT INTO dashboard_conclusoes VALUES
     ('U','oficios',CURDATE()),('U','oficios',CURDATE()),('U','cartas_recebidas',DATE_SUB(CURDATE(),INTERVAL 1 DAY)),
     ('outro','oficios',CURDATE())");
 $d = (new DashboardResumoService($pdo))->resumo('U',['CARTORIO'],'CARTORIO');
-if ($d['geral']['cadastros_mensais']['values'][4] !== 1 || $d['geral']['cadastros_mensais']['values'][5] !== 2
-    || $d['geral']['conclusoes_semanais'][5] !== 1 || $d['geral']['conclusoes_semanais'][6] !== 3
-    || $d['usuario']['weekly'][5] !== 1 || $d['usuario']['weekly'][6] !== 2
-    || $d['usuario']['weekly_by_module']['oficios'][6] !== 2) {
-    throw new RuntimeException('As séries não preservaram agrupamentos mensais, globais e por usuário.');
-}
+$fixtureStage = 'dashboard_strict_monthly';
+if ($d['geral']['cadastros_mensais']['values'][4] !== 1 || $d['geral']['cadastros_mensais']['values'][5] !== 2) throw new RuntimeException('Agrupamento mensal incorreto.');
+$fixtureStage = 'dashboard_strict_global_weekly';
+if ($d['geral']['conclusoes_semanais'][5] !== 1 || $d['geral']['conclusoes_semanais'][6] !== 3) throw new RuntimeException('Agrupamento semanal global incorreto.');
+$fixtureStage = 'dashboard_strict_user_weekly';
+if ($d['usuario']['weekly'][5] !== 1 || $d['usuario']['weekly'][6] !== 2) throw new RuntimeException('Agrupamento semanal por usuário incorreto.');
+$fixtureStage = 'dashboard_strict_user_module';
+if ($d['usuario']['weekly_by_module']['oficios'][6] !== 2) throw new RuntimeException('Agrupamento semanal por módulo incorreto.');
 
 $fixtureStage = 'atas_csv';
 require_once '/repo/app/helpers/InternalListExportHandlers.php';
