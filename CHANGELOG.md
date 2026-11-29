@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0103
+
+**Data:** 2026-11-29 14:34:26 | **Commit:** `006ba977` | **Tipo:** `patch`
+
+- fix(dashboard2): indicar minimo de pessoas cadastradas
+
 ## V. 1.88.0102
 
 **Data:** 2026-11-29 14:25:15 | **Commit:** `094e8090` | **Tipo:** `patch`
@@ -8152,6 +8158,7 @@
 
 
 \n
+
 
 
 
