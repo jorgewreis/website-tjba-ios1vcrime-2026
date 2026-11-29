@@ -215,7 +215,165 @@
     ],
   });
 
+  // The details panel is mounted on the document body so the agenda's scrolling
+  // container and the dashboard's card overflow cannot clip it.
+  let agendaDetailsPanel = null;
+  let agendaDetailsTrigger = null;
+  let agendaDetailsTimer = null;
+  let suppressAgendaFocus = false;
+
+  function closeAgendaDetails() {
+    if (agendaDetailsTimer) clearTimeout(agendaDetailsTimer);
+    if (agendaDetailsTrigger) agendaDetailsTrigger.setAttribute('aria-expanded', 'false');
+    if (agendaDetailsPanel) agendaDetailsPanel.hidden = true;
+    agendaDetailsTrigger = null;
+  }
+
+  function scheduleAgendaDetailsClose() {
+    agendaDetailsTimer = setTimeout(() => {
+      if (!agendaDetailsPanel?.contains(document.activeElement) && document.activeElement !== agendaDetailsTrigger) closeAgendaDetails();
+    }, 180);
+  }
+
+  function agendaText(value) {
+    return typeof value === 'string' && value.trim() ? value.trim() : 'Indisponível';
+  }
+
+  function agendaList(value) {
+    if (!Array.isArray(value)) return 'Indisponível';
+    return value.length ? value.map(item => typeof item === 'string' ? item : '').filter(Boolean).join(' · ') || 'Indisponível' : 'Nenhum';
+  }
+
+  function appendAgendaField(parent, label, value) {
+    const row = document.createElement('div');
+    row.className = 'dashboard2-agenda-detail-field';
+    const name = document.createElement('strong');
+    name.textContent = `${label}: `;
+    const content = document.createElement('span');
+    content.textContent = value;
+    row.append(name, content);
+    parent.append(row);
+  }
+
+  function agendaDetailSection(parent, title, icon) {
+    const section = document.createElement('section');
+    section.className = 'dashboard2-agenda-detail-section';
+    const heading = document.createElement('h4');
+    const symbol = document.createElement('span');
+    symbol.className = 'dashboard2-agenda-section-icon';
+    symbol.setAttribute('aria-hidden', 'true');
+    symbol.textContent = icon;
+    heading.append(symbol, document.createTextNode(title));
+    section.append(heading);
+    parent.append(section);
+    return section;
+  }
+
+  function agendaFulfilment(value) {
+    const text = agendaText(value);
+    const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[_-]/g, ' ');
+    let kind = 'unknown';
+    if (/^(cumprido|cumprida|concluido|concluida)$/.test(normalized)) kind = 'done';
+    else if (/^(nao cumprido|nao cumprida)$/.test(normalized)) kind = 'not-done';
+    else if (/^(pendente|aguardando|a cumprir)$/.test(normalized)) kind = 'pending';
+    else if (/^(parcial|parcialmente cumprido|parcialmente cumprida)$/.test(normalized)) kind = 'partial';
+    return { text, kind, icon: { done: '✓', 'not-done': '!', pending: '!', partial: '◐', unknown: '?' }[kind] };
+  }
+
+  function appendAgendaPeople(section, list, isParty) {
+    if (!Array.isArray(list) || !list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'dashboard2-agenda-detail-empty';
+      empty.textContent = !Array.isArray(list) ? 'Informação indisponível' : 'Nenhum registro';
+      section.append(empty);
+      return;
+    }
+    const entries = document.createElement('ul');
+    entries.className = 'dashboard2-agenda-people';
+    list.forEach(person => {
+      const row = document.createElement('li');
+      const icon = document.createElement('span');
+      icon.className = 'dashboard2-agenda-person-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = isParty ? '♙' : '♟';
+      const copy = document.createElement('span');
+      copy.className = 'dashboard2-agenda-person-copy';
+      const name = document.createElement('strong');
+      name.textContent = agendaText(person?.nome);
+      copy.append(name);
+      if (isParty) {
+        const role = document.createElement('small');
+        role.textContent = agendaText(person?.papel);
+        copy.append(role);
+      }
+      row.append(icon, copy);
+      if (isParty) {
+        const state = agendaFulfilment(person?.cumprimento);
+        const badge = document.createElement('span');
+        badge.className = `dashboard2-agenda-fulfilment dashboard2-agenda-fulfilment--${state.kind}`;
+        badge.setAttribute('aria-label', `Cumprimento: ${state.text}`);
+        const symbol = document.createElement('span');
+        symbol.setAttribute('aria-hidden', 'true');
+        symbol.textContent = state.icon;
+        badge.append(symbol, document.createTextNode(state.text));
+        row.append(badge);
+      }
+      entries.append(row);
+    });
+    section.append(entries);
+  }
+
+  function showAgendaDetails(event, trigger) {
+    if (agendaDetailsTimer) clearTimeout(agendaDetailsTimer);
+    if (!agendaDetailsPanel) {
+      agendaDetailsPanel = document.createElement('aside');
+      agendaDetailsPanel.className = 'dashboard2-agenda-details';
+      agendaDetailsPanel.id = 'd2-agenda-details';
+      agendaDetailsPanel.setAttribute('role', 'region');
+      agendaDetailsPanel.setAttribute('aria-label', 'Detalhes da audiência');
+      agendaDetailsPanel.addEventListener('mouseenter', () => clearTimeout(agendaDetailsTimer));
+      agendaDetailsPanel.addEventListener('mouseleave', () => { scheduleAgendaDetailsClose(); });
+      agendaDetailsPanel.addEventListener('keydown', e => { if (e.key === 'Escape') { const previous = agendaDetailsTrigger; closeAgendaDetails(); suppressAgendaFocus = true; previous?.focus(); } });
+      document.body.append(agendaDetailsPanel);
+    }
+    if (agendaDetailsTrigger && agendaDetailsTrigger !== trigger) agendaDetailsTrigger.setAttribute('aria-expanded', 'false');
+    agendaDetailsTrigger = trigger;
+    trigger.setAttribute('aria-expanded', 'true');
+    agendaDetailsPanel.replaceChildren();
+    const header = document.createElement('header');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Detalhes da audiência';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'dashboard2-agenda-details-close';
+    close.setAttribute('aria-label', 'Fechar detalhes da audiência');
+    close.textContent = '×';
+    close.addEventListener('click', () => { closeAgendaDetails(); suppressAgendaFocus = true; trigger.focus(); });
+    header.append(heading, close);
+    agendaDetailsPanel.append(header);
+    const process = event.processo?.sigilo === 'publico' ? event.processo : null;
+    const confidential = event.processo?.sigilo === 'sigiloso' ? 'Sigiloso' : process ? 'Não sigiloso' : 'Indisponível';
+    const fields = agendaDetailSection(agendaDetailsPanel, 'Detalhes', '◇');
+    appendAgendaField(fields, 'Processo', agendaText(process?.numero));
+    appendAgendaField(fields, 'Classe processual', agendaText(process?.classe));
+    appendAgendaField(fields, 'Sigilo', confidential);
+    appendAgendaField(fields, 'Assuntos', agendaList(process?.assuntos));
+    appendAgendaField(fields, 'Prioridades', agendaList(process?.prioridades));
+    appendAgendaField(fields, 'Audiência', agendaText(event.title));
+    appendAgendaField(fields, 'Status', agendaText(event.tag));
+    const info = process ? event.detalhes : null;
+    appendAgendaPeople(agendaDetailSection(agendaDetailsPanel, 'Alocados', '♙'), info?.alocados, false);
+    appendAgendaPeople(agendaDetailSection(agendaDetailsPanel, 'Partes', '♧'), info?.partes, true);
+    agendaDetailsPanel.hidden = false;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(420, window.innerWidth - 24);
+    const left = rect.right + width + 12 <= window.innerWidth ? rect.right + 8 : Math.max(12, rect.left - width - 8);
+    agendaDetailsPanel.style.left = `${left}px`;
+    agendaDetailsPanel.style.top = `${Math.max(12, Math.min(rect.top, window.innerHeight - agendaDetailsPanel.offsetHeight - 12))}px`;
+  }
+
   function appendAgendaEvents(container, events) {
+    closeAgendaDetails();
     if (!events.length) {
       const empty = document.createElement('p');
       empty.className = 'dashboard2-agenda-empty';
@@ -227,19 +385,37 @@
     timeline.className = 'dashboard2-agenda-events';
     events.forEach(event => {
       const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'dashboard2-agenda-event';
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', 'd2-agenda-details');
       const time = document.createElement('time');
       time.textContent = event.time;
       const details = document.createElement('span');
       details.className = 'dashboard2-agenda-event-copy';
+      const process = event.processo?.sigilo === 'publico' ? event.processo : null;
       const title = document.createElement('strong');
-      title.textContent = event.title;
-      const subtitle = document.createElement('small');
-      subtitle.textContent = event.detail;
-      details.append(title, subtitle);
+      title.textContent = process?.numero || event.title;
+      const meta = document.createElement('span');
+      meta.className = 'dashboard2-agenda-event-meta';
+      [event.title, process?.classe ? `Classe: ${process.classe}` : 'Classe indisponível', event.processo?.sigilo === 'sigiloso' ? 'Sigiloso' : process ? 'Não sigiloso' : 'Sigilo indisponível', process?.assuntos ? `Assuntos: ${agendaList(process.assuntos)}` : 'Assuntos indisponíveis', process?.prioridades ? `Prioridades: ${agendaList(process.prioridades)}` : 'Prioridades indisponíveis'].forEach(value => {
+        const chip = document.createElement('span');
+        chip.textContent = value;
+        meta.append(chip);
+      });
+      details.append(title, meta);
       const tag = document.createElement('span');
-      tag.className = `dashboard2-agenda-tag dashboard2-agenda-tag--${event.tone}`;
+      tag.className = 'dashboard2-agenda-tag';
       tag.textContent = event.tag;
-      item.append(time, details, tag);
+      button.append(time, details, tag);
+      button.addEventListener('mouseenter', () => { if (window.innerWidth > 600 && window.matchMedia('(hover: hover)').matches) showAgendaDetails(event, button); });
+      button.addEventListener('mouseleave', () => { scheduleAgendaDetailsClose(); });
+      button.addEventListener('focus', () => { if (suppressAgendaFocus) { suppressAgendaFocus = false; return; } if (button.matches(':focus-visible')) showAgendaDetails(event, button); });
+      button.addEventListener('blur', e => { if (!agendaDetailsPanel?.contains(e.relatedTarget)) scheduleAgendaDetailsClose(); });
+      button.addEventListener('click', () => { showAgendaDetails(event, button); agendaDetailsPanel.querySelector('button').focus(); });
+      button.addEventListener('keydown', e => { if (e.key === 'Escape') closeAgendaDetails(); });
+      item.append(button);
       timeline.append(item);
     });
     container.append(timeline);
