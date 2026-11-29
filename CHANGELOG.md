@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0084
+
+**Data:** 2026-11-29 10:24:35 | **Commit:** `3dfc7ac7` | **Tipo:** `patch`
+
+- feat(deploy): verify private database restore safely
+
 ## V. 1.88.0083
 
 **Data:** 2026-11-29 10:13:31 | **Commit:** `90d9f4e4` | **Tipo:** `patch`
@@ -8033,6 +8039,7 @@
 
 
 \n
+
 
 
 

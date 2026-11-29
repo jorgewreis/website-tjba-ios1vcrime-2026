@@ -26,6 +26,35 @@ class MaintenanceGuardTest(unittest.TestCase):
                 self.assertIn(f'$remote_stage/{migration_name}', source)
                 self.assertNotIn('${remote}:${remote_stage}/migration.sql', source)
 
+    def test_private_restore_verifier_keeps_backup_on_server(self):
+        helper = (ROOT / '.github/scripts/verify-private-vara-backup-restore.sh').read_text(encoding='utf-8')
+        verifier = (ROOT / 'scripts/verify-vara-db-restore.sh').read_text(encoding='utf-8')
+        self.assertIn('scripts/verify-vara-db-restore.sh', helper)
+        self.assertIn('RESTORE_INVENTORY', helper)
+        self.assertNotIn('.sql.gz', helper)
+        self.assertIn('--skip-networking', verifier)
+        self.assertIn('--event-scheduler=DISABLED', verifier)
+        self.assertIn('load < cpus', verifier)
+
+    def test_restore_only_workflow_skips_deploy_and_schema_changes(self):
+        workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
+        self.assertIn('somente_validar_restore_vara:', workflow)
+        self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
+        for step in (
+            'Verificar armazenamento do limite de login',
+            'Garantir diretório destino (PROD)',
+            'Migrar setor responsável de processos (PROD, antes do sync)',
+            'Aplicar migration de cartas antes da publicação (PROD)',
+            'Aplicar migration de idempotência de guias antes da publicação (PROD)',
+            'Preparar schema do histórico de expedição de guias antes da publicação (PROD)',
+            'Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)',
+            'Sync files to server (PROD)',
+            'Post-deploy (PROD)',
+        ):
+            with self.subTest(step=step):
+                block = workflow.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
+                self.assertIn('inputs.somente_validar_restore_vara', block)
+
     def test_other_mutating_scripts_guard_first(self):
         for name in OTHER_SCRIPTS:
             with self.subTest(name=name):
