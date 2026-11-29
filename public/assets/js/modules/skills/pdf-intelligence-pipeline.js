@@ -36,10 +36,10 @@
     function containsWholeText(text, fragment) {
         var start = text.indexOf(fragment);
         while (start >= 0) {
-            // At most two UTF-16 units are needed to examine each adjacent code point.
-            var before = text.slice(Math.max(0, start - 2), start);
-            var after = text.slice(start + fragment.length, start + fragment.length + 2);
-            if (!/[\p{L}\p{N}\p{M}_]$/u.test(before) && !/^[\p{L}\p{N}\p{M}_]/u.test(after)) return true;
+            var before = start > 0 ? text.charAt(start - 1) : '';
+            var after = text.charAt(start + fragment.length);
+            // A punctuation-adjacent fragment can be part of a name or identifier.
+            if ((!before || /\s/.test(before)) && (!after || /\s/.test(after))) return true;
             start = text.indexOf(fragment, start + 1);
         }
         return false;

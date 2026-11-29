@@ -160,6 +160,10 @@ test('híbrido preserva nome nativo que é prefixo de palavra OCR, sem duplicar 
     assert.deepEqual(included.blocks.map(block => block.text), ['ASSINADO RODAPÉ FICTÍCIO']);
     const accented = await run('ANA', 'ÂNANA');
     assert.equal(accented.blocks.length, 2);
+    const surname = await run('JOAO DA SILVA', 'JOAO DA SILVA-JUNIOR');
+    assert.equal(surname.blocks.length, 2);
+    const identifier = await run('VALOR 100,00', 'VALOR 100,00.1');
+    assert.equal(identifier.blocks.length, 2);
 });
 
 test('pipeline não deduplica textos iguais em regiões distintas ou sem coordenadas', async () => {
