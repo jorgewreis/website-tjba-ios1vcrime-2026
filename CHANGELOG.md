@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0004
+
+**Data:** 2026-11-29 18:31:03 | **Commit:** `1cf37e7e` | **Tipo:** `patch`
+
+- test(pdf): exercise authenticated OXR routes
+
 ## V. 1.89.0003
 
 **Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
@@ -8206,5 +8212,6 @@
 
 
 \n
+
 
 
