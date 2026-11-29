@@ -122,6 +122,41 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         await destroyPdf(overLimitPdf);
 
+        // Documento inteiramente fictício; mede o caminho nativo com 100 páginas.
+        var longFixture = PdfIntelligenceFixtures.createTextPdf(Array.from({ length: 100 }, function (_value, index) {
+            return { lines: [
+                { text: 'PAGINA FICTICIA ' + (index + 1), x: 72, y: 730 },
+                { text: 'PROCESSO FICTICIO 0000000-00.2026.8.05.0001', x: 72, y: 700 }
+            ] };
+        }));
+        var longInputBytes = longFixture.byteLength;
+        var longHeapBefore = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        var longStarted = performance.now();
+        var longPdf = await loadPdf(longFixture);
+        if (longPdf.numPages !== 100) throw new Error('A fixture extensa não contém 100 páginas.');
+        var longPages = [];
+        for (var longIndex = 1; longIndex <= longPdf.numPages; longIndex += 1) {
+            var longPage = await longPdf.getPage(longIndex);
+            var longResult = await App.PdfIntelligencePdfJs.extractNativePage(longPage, longIndex, pdfjsLib);
+            if (!longResult.blocks.some(function (block) { return block.text === 'PAGINA FICTICIA ' + longIndex; })) throw new Error('Página fictícia ausente ou fora de ordem: ' + longIndex);
+            if (!longResult.blocks.some(function (block) { return block.text.includes('0000000-00.2026.8.05.0001'); })) throw new Error('Identificador fictício ausente na página ' + longIndex);
+            longPages.push(longResult);
+            longPage.cleanup();
+        }
+        var longMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Documento extenso fictício', pages: longPages });
+        var longValid = App.PdfIntelligenceCore.validateMarkdown(longMarkdown).valid;
+        if (!longValid || !longMarkdown.includes('Página 100') || !longMarkdown.includes('PAGINA FICTICIA 100')) throw new Error('Markdown do documento extenso incompleto.');
+        var previousReference = -1;
+        for (var referencePage = 1; referencePage <= 100; referencePage += 1) {
+            var referencePosition = longMarkdown.indexOf('## Página ' + referencePage + '\n');
+            if (referencePosition <= previousReference) throw new Error('Referência ausente ou fora de ordem: ' + referencePage);
+            previousReference = referencePosition;
+        }
+        var longDuration = performance.now() - longStarted;
+        var longHeapAfter = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        var longMetrics = { pages: longPages.length, inputBytes: longInputBytes, durationMs: longDuration, jsHeapDeltaBytes: longHeapBefore !== null && longHeapAfter !== null ? longHeapAfter - longHeapBefore : null, markdownValid: longValid };
+        await destroyPdf(longPdf);
+
         var corruptRejected = false;
         try { await loadPdf(corpus.corrupt); } catch (_error) { corruptRejected = true; }
         if (!corruptRejected) throw new Error('O PDF deliberadamente corrompido foi aceito.');
@@ -375,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var zip = await new JSZip().file('fixture.md', extracted.join('\n')).generateAsync({ type: 'uint8array' });
         if (!zip.length) throw new Error('O ZIP local não gerou bytes.');
         output.textContent = 'PASS · PDF.js ' + pdfjsLib.version + ' · JSZip ' + JSZip.version + ' · CER/WER nativo por página ' + nativeMetrics.map(function (metric) { return metric.cer.toFixed(4) + '/' + metric.wer.toFixed(4); }).join(', ') + ' · campos críticos ' + nativeCriticalMetrics.preserved + '/' + nativeCriticalMetrics.total + ' · tabela multilinha CER/WER ' + multirowTableMetrics.cer.toFixed(4) + '/' + multirowTableMetrics.wer.toFixed(4) + ' · OCR comum CER/WER ' + ocrMetrics.cer.toFixed(4) + '/' + ocrMetrics.wer.toFixed(4) + ' · baixa resolução CER/WER ' + lowResolutionMetrics.cer.toFixed(4) + '/' + lowResolutionMetrics.wer.toFixed(4) + ' · tabela OCR campos ' + scannedTableMetrics.criticalFields.preserved + '/' + scannedTableMetrics.criticalFields.total + ' com alerta estrutural · WinAnsi, OCR pt-BR, multipágina, rotação, tabela, colunas e truncamento';
-        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics });
+        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
         output.dataset.status = 'pass';
     } catch (error) {
         output.textContent = 'FAIL · ' + (error && error.message ? error.message : String(error));

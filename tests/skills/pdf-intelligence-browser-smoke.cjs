@@ -186,6 +186,9 @@ async function main() {
         if (result.metrics && result.metrics.nativeCriticalFields.recall !== 1) {
             errors.push('A fidelidade dos campos críticos nativos divergiu do gabarito sintético.');
         }
+        if (result.metrics && (!result.metrics.longNative || result.metrics.longNative.pages !== 100 || !result.metrics.longNative.markdownValid || !Number.isFinite(result.metrics.longNative.durationMs) || result.metrics.longNative.inputBytes <= 0)) {
+            errors.push('A fixture nativa extensa não preservou as 100 páginas ou suas métricas.');
+        }
         if (result.metrics && (!result.metrics.rotationGeometry || result.metrics.rotationGeometry.rotation !== 90 || result.metrics.rotationGeometry.width <= result.metrics.rotationGeometry.height)) {
             errors.push('A página rotacionada não produziu geometria horizontal na viewport PDF.js.');
         }
@@ -605,6 +608,40 @@ async function main() {
         if (!hybridZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !hybridZipMarkdown.includes('R$ 200,00') || !nativeZipMarkdown.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002') || nativeZipMarkdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001')) {
             errors.push('As entradas do ZIP não mantêm o conteúdo do PDF correspondente.');
         }
+        const longUiStarted = Date.now();
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="fast"]').click();
+            const fixture = window.PdfIntelligenceFixtures.createTextPdf(Array.from({ length: 100 }, (_, index) => ({ lines: [
+                { text: 'PAGINA FICTICIA ' + (index + 1), x: 72, y: 730 },
+                { text: 'PROCESSO FICTICIO ' + String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001', x: 72, y: 700 }
+            ] })));
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([fixture], 'Extenso Ficticio.pdf', { type: 'application/pdf', lastModified: 1 }));
+            const input = document.querySelector('#pdfi-input');
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Extenso Ficticio.pdf') && item.textContent.includes('Concluído')), null, { timeout: 60_000 });
+        const longUiDurationMs = Date.now() - longUiStarted;
+        const longRow = integrationPage.locator('.pdfi-file').filter({ hasText: 'Extenso Ficticio.pdf' });
+        const longMarkdownPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await longRow.locator('button[data-action="md"]').click();
+        const longMarkdown = (await readDownload(await longMarkdownPromise)).toString('utf8');
+        const longJsonPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await longRow.locator('button[data-action="json"]').click();
+        const longJson = JSON.parse((await readDownload(await longJsonPromise)).toString('utf8'));
+        let lastReference = -1;
+        for (let pageNumber = 1; pageNumber <= 100; pageNumber++) {
+            const reference = longMarkdown.indexOf('## Página ' + pageNumber + '\n');
+            const identifier = String(pageNumber).padStart(7, '0') + '-00.2026.8.05.0001';
+            const page = longJson.pages[pageNumber - 1];
+            if (reference <= lastReference || !page || page.pageNumber !== pageNumber || !page.blocks.some(block => block.text.includes(identifier)) || !longMarkdown.includes(identifier)) {
+                errors.push('Documento extenso perdeu ordem ou identificador fictício na página ' + pageNumber);
+                break;
+            }
+            lastReference = reference;
+        }
+        if (longJson.source.pageCount !== 100 || longJson.pages.length !== 100 || !longJson.validation.valid) errors.push('Exportação estruturada do PDF extenso inválida.');
         for (const required of [
             '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs',
             '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs',
@@ -625,6 +662,7 @@ async function main() {
             pageEngines: [hybridData && hybridData.pages.map(page => page.engine), nativeData && nativeData.pages.map(page => page.engine)],
             zipMarkdownNames: Object.keys(zippedMarkdown).sort(),
             zipContainsCorrectContents: Boolean(hybridZipMarkdown && nativeZipMarkdown),
+            longNativeUi: { pages: longJson.pages.length, durationMs: longUiDurationMs, markdownValid: longJson.validation.valid },
             localResources: integrationServed.length
         };
         await integrationPage.close();
