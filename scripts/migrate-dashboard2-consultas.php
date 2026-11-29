@@ -19,6 +19,7 @@ if (strtolower((string) $exists->fetchColumn()) !== 'innodb') {
 }
 $sql = file_get_contents($path);
 if (!is_string($sql) || trim($sql) === '') { fwrite(STDERR, "Migration indisponível.\n"); exit(4); }
+$pdo->exec('SET SESSION lock_wait_timeout = 5');
 $pdo->exec($sql);
 $exists->execute(['dashboard2_consultas_eventos']);
 if (strtolower((string) $exists->fetchColumn()) !== 'innodb') { fwrite(STDERR, "Tabela incompatível.\n"); exit(5); }
