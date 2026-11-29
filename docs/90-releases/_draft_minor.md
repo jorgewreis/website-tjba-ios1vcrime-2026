@@ -11,4 +11,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: preserve tool path in isolated restore** `[2a64861b]`
 - **fix: validate backups with isolated MySQL 8.4** `[904b811e]`
 - **fix: restore isolated MySQL view definers** `[d3a1acb4]`
+- **fix: ignore DOMContentLoaded event in dashboard load** `[29f88e91]`
 

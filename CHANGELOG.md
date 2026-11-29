@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0089
+
+**Data:** 2026-11-29 11:09:17 | **Commit:** `29f88e91` | **Tipo:** `patch`
+
+- fix: ignore DOMContentLoaded event in dashboard load
+
 ## V. 1.88.0088
 
 **Data:** 2026-11-29 10:58:20 | **Commit:** `d3a1acb4` | **Tipo:** `patch`
@@ -8063,6 +8069,7 @@
 
 
 \n
+
 
 
 

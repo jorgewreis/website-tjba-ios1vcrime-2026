@@ -1174,5 +1174,5 @@
   setLoading(true);
   initExpandableCards();
   initDashboardControls();
-  document.addEventListener('DOMContentLoaded', load);
+  document.addEventListener('DOMContentLoaded', () => load());
 })();
