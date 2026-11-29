@@ -6,4 +6,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 - **feat(dashboard2): integrar métricas operacionais e trilha de tarefas** `[0e7d556e]`
 - **merge: integrar main antes da publicação do Dashboard 2** `[5f7e8035]`
+- **fix(dashboard2): clarify movement metrics and completion events** `[807ace19]`
 
