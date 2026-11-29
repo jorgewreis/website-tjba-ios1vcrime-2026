@@ -314,7 +314,7 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /7 dias/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Você \(Pessoa Exemplo\).*regra de envio/);
     assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), 'is-own');
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['0', '2', '3', 'Indisponível', '5']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '2', '3', 'Indisponível', '5']);
     assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
     await liveLike.locator('.dashboard2-pending-alerts summary').focus();
@@ -329,9 +329,21 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
     assert.equal(await liveLike.locator('#d2-agenda-demo').isVisible(), true, 'agenda semanal renderiza eventos reais do contrato');
     assert.match(await liveLike.locator('#d2-agenda-demo').innerText(), /Audiência sintética/);
+    await liveLike.evaluate(() => {
+      document.querySelector('#d2-radar-real').hidden = false;
+      document.querySelector('#d2-radar-total').textContent = '61';
+      document.querySelector('#d2-radar-real-chart').hidden = false;
+      document.querySelector('#d2-radar-real-chart').setAttribute('aria-label', 'dado antigo');
+      const stale = document.createElement('table'); stale.id = 'd2-radar-real-chart-data-table';
+      document.querySelector('#d2-radar-real').append(stale);
+    });
     await liveLike.locator('#d2-period-toggle').click();
     await liveLike.getByRole('option', { name: 'Últimos 7 dias' }).click();
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
+    assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-radar-total').textContent(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-radar-real-chart').getAttribute('aria-label'), 'Dados de prazos em verificação');
+    assert.equal(await liveLike.locator('#d2-radar-real-chart-data-table').count(), 0, 'tabela anterior é removida');
     assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '21');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 7, 'período de sete dias atualiza série real e tabela equivalente');
     await liveLike.locator('#d2-period-toggle').click();
@@ -393,11 +405,11 @@ async function prepare(page) {
     outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 61, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 61 };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /somente de cartas expedidas, recebidas não incluídas/);
-    assert.match(await liveLike.locator('#d2-pending-list tr').first().innerText(), /Cartas expedidas com prazo vencido/);
-    assert.equal(await liveLike.locator('#d2-pending-list tr').first().locator('strong').innerText(), '61');
-    assert.match(await liveLike.locator('#d2-pending-list tr').first().locator('strong').getAttribute('aria-label'), /recebidas não incluídas/);
-    await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-somente-expedidas-mobile.png') });
+    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /dados de prazos em verificação/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').first().locator('strong').innerText(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-radar-unavailable').innerText(), 'Dados de prazos em verificação.');
+    assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), false);
+    await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-prazos-verificacao-mobile.png') });
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();

@@ -146,20 +146,18 @@ async function executeDashboard(payload, responseOk = true) {
     disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3,
     apos_48_horas_ate_7_dias: 4, proximos_7_dias: 9, total_monitorado: 13,
   } }, setor: {}, alertas: [] });
-  assert.equal(radarElements.get('d2-radar-total').textContent, '13');
-  assert.equal(radarElements.get('d2-radar-overdue').textContent, '4 (31%)');
-  assert.equal(radarElements.get('d2-radar-today').textContent, '2 (15%)');
-  assert.equal(radarElements.get('d2-radar-48h').textContent, '3 (23%)');
-  assert.equal(radarElements.get('d2-radar-week').textContent, '4 (31%)');
-  assert.equal(radarCharts.length, 1);
-  assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 2, 3, 4]);
+  assert.equal(radarElements.get('d2-radar-total').textContent, 'Indisponível');
+  assert.equal(radarElements.get('d2-radar-overdue').textContent, 'Indisponível');
+  assert.equal(radarElements.get('d2-radar-real').hidden, true);
+  assert.equal(radarElements.get('d2-radar-unavailable').textContent, 'Dados de prazos em verificação.');
+  assert.equal(radarCharts.length, 0, 'radar combinado não é prova de integridade da fonte');
   const { elements: outgoingRadar, renderedCharts: outgoingCharts } = await executeDashboard({ geral: {
     radar_prazos_cartas: { disponivel: false },
     radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 1, vence_hoje: 1, proximas_48_horas: 2, apos_48_horas_ate_7_dias: 1, proximos_7_dias: 4, total_monitorado: 5 },
   }, setor: {}, alertas: [] });
-  assert.equal(outgoingRadar.get('d2-radar-total').textContent, '5');
-  assert.match(outgoingRadar.get('d2-radar-real-chart')['aria-label'], /cartas expedidas; recebidas indisponíveis/);
-  assert.deepEqual(Array.from(outgoingCharts[0].spec.datasets[0].data), [1, 1, 2, 1]);
+  assert.equal(outgoingRadar.get('d2-radar-total').textContent, 'Indisponível');
+  assert.equal(outgoingRadar.get('d2-radar-real-chart')['aria-label'], 'Dados de prazos em verificação');
+  assert.equal(outgoingCharts.length, 0, 'radar expedidas não é prova de integridade da fonte');
   const { elements: realPending } = await executeDashboard({
     pendencias_cartorio: {
       disponivel: true,
@@ -172,22 +170,20 @@ async function executeDashboard(payload, responseOk = true) {
   });
   const pendingRows = realPending.get('d2-pending-list').children;
   assert.equal(pendingRows.length, 5, 'real pending card renders all approved categories');
-  assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'expired-letter counts show the verified outgoing scope');
+  assert.equal(pendingRows[0].children[1].children[0].textContent, 'Indisponível', 'valor fica indisponível até integridade de prazo comprovada');
   assert.equal(pendingRows[1].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
 
   const pendingRadar = (scope, count) => ({ disponivel: true, escopo: scope, vencidos: count, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: count });
   const allowedSector = { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' };
   async function overdueRow(general, sector = allowedSector, sourceCount = 61) {
-    const result = await executeDashboard({ geral: general, setor: sector, pendencias_cartorio: { escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: sourceCount } }, alertas: [] });
+    const result = await executeDashboard({ geral: general, setor: sector, pendencias_cartorio: { escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: sourceCount }, detalhes: { cartas_prazos_vencidos: { tempo_fila_dias: 500, prazo_dias: -5 } } }, alertas: [] });
     return result.elements.get('d2-pending-list').children[0];
   }
   for (const count of [0, 61]) {
     const row = await overdueRow({ radar_prazos_cartas: { disponivel: false }, radar_prazos_cartas_expedidas: pendingRadar('cartas_expedidas', count) });
-    assert.equal(row.children[1].children[0].textContent, String(count));
-    assert.match(row.children[1].children[0]['aria-label'], /cartas expedidas com prazo vencido; recebidas não incluídas/);
-    assert.equal(row.children[1].children[1].textContent, 'recebidas não incluídas');
-    assert.match(row.children[0].children[0].children[1].children[0].textContent, /Cartas expedidas/);
-    if (count === 0) assert.equal(row.children[0].children[0].children[1].children[1].textContent, 'Sem vencidas neste escopo');
+    assert.equal(row.children[1].children[0].textContent, 'Indisponível', 'radar expedidas não autoriza número nem zero até validação da fonte');
+    assert.equal(row.children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
+    assert.equal(row.children[2].textContent, 'Indisponível', 'nenhuma idade de prazo é exibida enquanto a fonte está em verificação');
   }
   const wrongTotal = { ...pendingRadar('cartas_expedidas_e_recebidas', 61), total_monitorado: 1 };
   assert.equal((await overdueRow({ radar_prazos_cartas: wrongTotal })).children[1].children[0].textContent, 'Indisponível', 'radar incoerente não autoriza total');
