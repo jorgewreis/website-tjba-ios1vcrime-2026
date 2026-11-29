@@ -1,3 +1,15 @@
+CREATE TABLE IF NOT EXISTS `alocacoes_regras` (
+    `id` CHAR(30) NOT NULL PRIMARY KEY,
+    `regra` VARCHAR(120) NOT NULL,
+    `descricao` VARCHAR(255) NOT NULL,
+    `usuario_id` CHAR(30) NOT NULL,
+    `usuario_atualiza_id` CHAR(30) DEFAULT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_alocacoes_regras_regra` (`regra`),
+    KEY `idx_alocacoes_regras_usuario` (`usuario_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `cartorio_alocacoes_regras_historico` (
     `id` CHAR(30) NOT NULL PRIMARY KEY,
     `regra` VARCHAR(120) NOT NULL,

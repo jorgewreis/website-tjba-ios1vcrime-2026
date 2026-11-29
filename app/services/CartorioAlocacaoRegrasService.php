@@ -43,8 +43,9 @@ final class CartorioAlocacaoRegrasService
         }
 
         $rules = [];
+        $rulesTableAvailable = $this->rulesTableAvailable();
         foreach (CartorioAlocacaoRegrasCatalogo::all() as $rule) {
-            $row = $this->rulesRepository->findByRegra($rule['code']);
+            $row = $rulesTableAvailable ? $this->rulesRepository->findByRegra($rule['code']) : null;
             $userId = trim((string) ($row['usuario_id'] ?? ''));
             $rule['assignedUserId'] = $userId;
             $rule['assignedUserName'] = $userId === ''
@@ -59,6 +60,9 @@ final class CartorioAlocacaoRegrasService
     public function assignedUser(string $ruleCode): ?string
     {
         if (CartorioAlocacaoRegrasCatalogo::find($ruleCode) === null) {
+            return null;
+        }
+        if (!$this->rulesTableAvailable()) {
             return null;
         }
         $row = $this->rulesRepository->findByRegra($ruleCode);
@@ -95,6 +99,9 @@ final class CartorioAlocacaoRegrasService
         if ($rule === null || $userId === '' || $actorId === '') {
             throw new InvalidArgumentException('Regra e servidor são obrigatórios.');
         }
+        if (!$this->rulesTableAvailable()) {
+            throw new RuntimeException('A tabela de regras ainda não está disponível. Execute a migração do Cartório.');
+        }
         if (!in_array($userId, array_column($this->eligibleUsers(), 'id'), true)) {
             throw new InvalidArgumentException('Selecione um servidor interno ativo e elegível.');
         }
@@ -123,6 +130,9 @@ final class CartorioAlocacaoRegrasService
         if ($rule === null || $actorId === '') {
             throw new InvalidArgumentException('Regra inválida.');
         }
+        if (!$this->rulesTableAvailable()) {
+            throw new RuntimeException('A tabela de regras ainda não está disponível. Execute a migração do Cartório.');
+        }
 
         $this->connection->beginTransaction();
         try {
@@ -150,6 +160,20 @@ final class CartorioAlocacaoRegrasService
             return 'Usuário não encontrado';
         }
         return trim(trim((string) ($user['nome'] ?? '')) . ' ' . trim((string) ($user['sobrenome'] ?? '')));
+    }
+
+    private function rulesTableAvailable(): bool
+    {
+        try {
+            $this->connection->query('SELECT 1 FROM `alocacoes_regras` LIMIT 0');
+            return true;
+        } catch (PDOException $error) {
+            $details = strtolower(implode(' ', array_map('strval', $error->errorInfo ?? [])) . ' ' . $error->getMessage());
+            if (str_contains($details, '1146') || str_contains($details, 'no such table')) {
+                return false;
+            }
+            throw $error;
+        }
     }
 
     private function recordChange(string $ruleCode, ?string $oldUserId, ?string $newUserId, string $actorId, string $action): void

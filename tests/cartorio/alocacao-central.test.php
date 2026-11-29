@@ -28,6 +28,11 @@ allocationExpect(CartorioAlocacaoRegrasService::userCanManage(['ADMIN']), 'Admin
 allocationExpect(CartorioAlocacaoRegrasService::userCanManage(['CHEFIA']), 'Chefia deve poder gerir regras.');
 allocationExpect(!CartorioAlocacaoRegrasService::userCanManage(['SERVIDOR-CARTORIO']), 'Servidor sem chefia não pode gerir regras.');
 
+$dbWithoutRuleTable = new PDO('sqlite::memory:');
+$dbWithoutRuleTable->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$serviceWithoutRuleTable = new CartorioAlocacaoRegrasService($dbWithoutRuleTable);
+allocationExpect($serviceWithoutRuleTable->assignedUser('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO') === null, 'Sem tabela de regras, tarefa não deve falhar nem receber alocação automática.');
+
 $service = new CartorioAlocacaoRegrasService($db);
 $eligible = $service->eligibleUsers();
 allocationExpect(count($eligible) === 1 && $eligible[0]['id'] === 'u-worker', 'Elegibilidade deve excluir estudantes, inativos e perfis de chefia.');
