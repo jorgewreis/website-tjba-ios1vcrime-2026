@@ -6,4 +6,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 - **fix(dashboard2): preserve migration filenames during staging** `[90d9f4e4]`
 - **feat(deploy): verify private database restore safely** `[3dfc7ac7]`
+- **feat(deploy): gate production release on restore proof** `[51fa5fde]`
 
