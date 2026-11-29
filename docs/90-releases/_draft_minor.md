@@ -11,4 +11,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(dashboard2): integrar autoria de pessoas e pendências** `[5f500547]`
 - **test(dashboard2): proteger migracao de autoria** `[32f09916]`
 - **fix(dashboard2): validar pendências e autoria** `[8caa93bf]`
+- **fix(dashboard2): propagar autor em fluxos de cadastro** `[330ccf68]`
 
