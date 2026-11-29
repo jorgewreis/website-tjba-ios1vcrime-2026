@@ -283,6 +283,21 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(guideChart.spec.type, 'area');
   assert.equal(guideChart.spec.datasets[0].data[0], null, 'days before tracking remain uncovered, never zero');
 
+  const identified = { labels: ['D1','D2','D3','D4','D5','D6','D7'], values: [null,2,null,null,null,1,null], total: 3, coverage_started_at: null, complete: false, identified_partial: true };
+  const { elements: identifiedElements, renderedCharts: identifiedCharts } = await executeDashboard({ periodo_dias: 7, geral: { guias_expedidas: { periodo: identified } }, usuario: { dashboard2: { periodo_dias: 7, metricas: { guias_expedidas: identified, pessoas_cadastradas: identified } } }, setor: {}, alertas: [] });
+  assert.equal(identifiedElements.get('d2-unit-guides-value').textContent, '≥ 3');
+  assert.match(identifiedElements.get('d2-unit-guides-delta').textContent, /histórico incompleto/i);
+  assert.match(identifiedElements.get('d2-unit-guides-chart')['aria-label'], /pelo menos 3 movimentações/);
+  assert.equal(identifiedCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart').spec.datasets[0].data[0], null);
+  assert.equal(identifiedCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart').spec.datasets[0].data[1], 2);
+  assert.equal(identifiedElements.get('d2-work-real').children[5].children[1].textContent, '≥ 3');
+  assert.match(identifiedElements.get('d2-work-real').children[6]['aria-label'], /Pelo menos 3.*histórico incompleto/);
+  assert.match(identifiedElements.get('d2-work-real').children[6]['aria-label'], /sem autoria e registros excluídos não são contabilizados/);
+  assert.match(identifiedElements.get('d2-work-footnote').textContent, /Guias: mínimo.*Pessoas: mínimo/);
+  const malformedStart = { ...identified, coverage_started_at: 'não é data' };
+  const { elements: malformedElements } = await executeDashboard({ periodo_dias: 7, usuario: { dashboard2: { periodo_dias: 7, metricas: { pessoas_cadastradas: malformedStart } } }, setor: {}, alertas: [] });
+  assert.match(malformedElements.get('d2-work-real').children[6]['aria-label'], /Pelo menos 3.*histórico incompleto/);
+
   const personalLabels = Array.from({length: 30}, (_, index) => `D${index + 1}`);
   const unavailablePersonalSeries = { labels: personalLabels, values: Array(30).fill(null), total: null };
   const partialPersonalGuides = {

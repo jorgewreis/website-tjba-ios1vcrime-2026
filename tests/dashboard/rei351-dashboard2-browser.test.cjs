@@ -286,6 +286,7 @@ async function prepare(page) {
           medidas_cejusc_cadastradas: { periodo: protection, ultimos_6_meses: { labels: ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], values: [1, 2, 3, 4, 5, 6], total: 21 } },
           audiencias_cadastradas: { periodo: hearings },
         },
+        usuario: { dashboard2: { periodo_dias: days, metricas: { pessoas_cadastradas: { labels, values: labels.map((_, i) => i === 0 ? 2 : null), total: 2, coverage_started_at: '2026-01-01T00:00:00Z', complete: false, identified_partial: true } } } },
         agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 1, dias: agendaDates.map((data, index) => ({ data, eventos: index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [] })) },
         setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: alerts, pendencias_cartorio: pending,
       } });
@@ -308,6 +309,9 @@ async function prepare(page) {
     };
     await checkKpiTypography();
     assert.equal(await liveLike.locator('#d2-unit-letters-title').getAttribute('aria-label'), 'Cartas expedidas e recebidas cadastradas');
+    assert.match(await liveLike.locator('#d2-work-real [aria-label^="Pessoas cadastradas:"]').getAttribute('aria-label'), /Pelo menos 2.*sem autoria e registros excluídos/);
+    assert.match(await liveLike.locator('#d2-work-real [aria-label^="Pessoas cadastradas:"]').innerText(), /≥ 2/);
+    assert.equal(await liveLike.locator('#d2-work-real [aria-label^="Consultas realizadas:"]').evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-work').getBoundingClientRect().bottom), true, 'última linha de Meu trabalho permanece visível');
     assert.equal(await liveLike.locator('#d2-unit-letters-value').innerText(), '30 / 60');
     assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '90');
     assert.equal(await liveLike.locator('#d2-unit-edicts-value').innerText(), '30');

@@ -124,7 +124,7 @@
 
   // Preserve the approved micro-chart shapes while keeping every bucket tied to
   // exact source rows. No interpolation or sampling discards activity counts.
-  function bucketSeries(labels, values, bucketCount) {
+  function bucketSeries(labels, values, bucketCount, identifiedPartial = false) {
     if (!Array.isArray(labels) || !Array.isArray(values) || labels.length !== values.length
       || !Number.isInteger(bucketCount) || bucketCount < 1 || bucketCount > values.length) return null;
     const buckets = [];
@@ -133,7 +133,10 @@
       const end = Math.floor((bucket + 1) * values.length / bucketCount);
       const rawValues = values.slice(start, end);
       if (!rawValues.length || rawValues.some(value => value !== null && safeCount(value) === null)) return null;
-      const total = rawValues.some(value => value === null) ? null : rawValues.reduce((sum, value) => sum + value, 0);
+      const known = rawValues.filter(value => value !== null);
+      const knownTotal = known.reduce((sum, value) => sum + value, 0);
+      const total = rawValues.some(value => value === null)
+        ? (identifiedPartial && knownTotal > 0 ? knownTotal : null) : knownTotal;
       if (total !== null && safeCount(total) === null) return null;
       const first = String(labels[start]);
       const last = String(labels[end - 1]);
@@ -725,8 +728,8 @@
       const series = work.metricas[key];
       return validSeries(series) && safeCount(series.total) !== null
         && series?.complete === false
-        && typeof series.coverage_started_at === 'string'
-        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
+        && ((series.identified_partial === true && series.total > 0)
+          || (typeof series.coverage_started_at === 'string' && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
     };
     const guideCoverage = work.metricas.guias_expedidas;
     const peopleCoverage = work.metricas.pessoas_cadastradas;
@@ -752,7 +755,9 @@
     container.replaceChildren(head);
     rows.forEach(([key, label], index) => {
       const series = work.metricas[key];
-      const available = validSeries(series) && safeCount(series.total) !== null;
+      const available = validSeries(series) && safeCount(series.total) !== null
+        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
+          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
       const row = document.createElement('div');
       row.className = 'dashboard2-work-demo-row';
 
@@ -768,15 +773,16 @@
       row.append(activity);
 
       const value = document.createElement('strong');
-      value.textContent = available ? format(series.total) : unavailable;
+      const identifiedPartial = available && series.identified_partial === true && series.complete === false;
+      value.textContent = available ? `${identifiedPartial ? '≥ ' : ''}${format(series.total)}` : unavailable;
       const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas' || key === 'consultas_realizadas')
-        && series.complete === false && typeof series.coverage_started_at === 'string'
-        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
-      const coverageLabel = partialCoverage ? formatCoverageDate(series.coverage_started_at) : null;
+        && series.complete === false && (identifiedPartial || (typeof series.coverage_started_at === 'string'
+          && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
+      const coverageLabel = partialCoverage && typeof series.coverage_started_at === 'string' && !Number.isNaN(new Date(series.coverage_started_at).getTime()) ? formatCoverageDate(series.coverage_started_at) : null;
       if (partialCoverage) {
         const coverageNote = document.createElement('small');
         coverageNote.className = 'dashboard2-work-coverage-note';
-        coverageNote.textContent = 'no período · registro parcial';
+        coverageNote.textContent = identifiedPartial ? 'mínimo identificado' : 'no período · registro parcial';
         value.append(coverageNote);
       }
       row.append(value);
@@ -790,15 +796,16 @@
       trend.className = 'dashboard2-work-sparkline';
       if (available && series.values.some(point => point !== null) && window.Dashboard2Charts) {
         const bucketCount = periodDays === 7 ? 7 : 6;
-        const buckets = bucketSeries(series.labels, series.values, bucketCount);
+        const buckets = bucketSeries(series.labels, series.values, bucketCount, identifiedPartial);
         if (buckets) {
           const canvas = document.createElement('canvas');
           canvas.id = `d2-work-real-sparkline-${index + 1}`;
           canvas.className = 'dashboard2-work-sparkline-chart';
           canvas.tabIndex = 0;
           canvas.setAttribute('role', 'img');
-          canvas.setAttribute('aria-label', `${label} nos últimos ${periodDays} dias: ${buckets.labels.map((bucket, bucketIndex) => `${bucket}: ${buckets.values[bucketIndex] === null ? unavailable : format(buckets.values[bucketIndex])}`).join('; ')}`);
-          window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [{ label, data: buckets.values, color: '#7b20e8', tension: .2, pointRadius: 0, fill: true }], options: { hideAxes: true } });
+          const seriesLabel = identifiedPartial ? `${label} — mínimo identificado` : label;
+          canvas.setAttribute('aria-label', `${seriesLabel} nos últimos ${periodDays} dias: ${buckets.labels.map((bucket, bucketIndex) => `${bucket}: ${buckets.values[bucketIndex] === null ? unavailable : format(buckets.values[bucketIndex])}`).join('; ')}`);
+          window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [{ label: seriesLabel, data: buckets.values, color: '#7b20e8', tension: .2, pointRadius: identifiedPartial ? 3 : 0, fill: true, spanGaps: false }], options: { hideAxes: true } });
           trend.append(canvas);
         }
       }
@@ -807,7 +814,7 @@
       const measureDescription = !available
         ? `${unavailable} nos últimos ${periodDays} dias`
         : partialCoverage
-          ? `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`
+          ? (identifiedPartial ? `Pelo menos ${format(series.total)} nos últimos ${periodDays} dias; histórico incompleto${key === 'pessoas_cadastradas' ? '; cadastros sem autoria e registros excluídos não são contabilizados' : ''}${coverageLabel ? `; trilha nova desde ${coverageLabel}` : ''}` : `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`)
           : `${format(series.total)} nos últimos ${periodDays} dias`;
       row.setAttribute('aria-label', `${label}: ${measureDescription}; média da unidade ${unavailable}`);
       container.append(row);
@@ -816,9 +823,9 @@
     if (fallback) fallback.hidden = true;
     if (footnote) {
       const partialNotes = [
-        partialGuideCoverage ? `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}` : '',
-        partialPeopleCoverage ? `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}` : '',
-        partialConsultCoverage ? `Consultas: aberturas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : '',
+        partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
+        partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
+        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas: aberturas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
       footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade permanece indisponível sem fonte completa.`;
@@ -1138,6 +1145,7 @@
     const series = data.geral?.guias_expedidas?.periodo;
     const periodDays = data.periodo_dias;
     const labels = series?.labels, values = series?.values;
+    const identifiedPartial = series?.identified_partial === true && series?.complete === false && safeCount(series?.total) !== null && series.total > 0;
     const valid = [7, 30, 90].includes(periodDays) && Array.isArray(labels) && labels.length === periodDays
       && labels.every(label => typeof label === 'string' && label.length > 0)
       && Array.isArray(values) && values.length === periodDays
@@ -1145,25 +1153,27 @@
       && values.some(value => value !== null)
       && safeCount(series?.total) !== null
       && values.reduce((sum, value) => sum + (value ?? 0), 0) === series.total
-      && typeof series.coverage_started_at === 'string';
+      && (identifiedPartial || typeof series.coverage_started_at === 'string');
     if (!valid || !canvas || !window.Dashboard2Charts) return;
-    const buckets = bucketSeries(labels, values, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9);
+    const buckets = bucketSeries(labels, values, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9, identifiedPartial);
     if (!buckets) return;
-    const start = new Date(series.coverage_started_at);
-    if (Number.isNaN(start.getTime())) return;
-    const startedAt = new Intl.DateTimeFormat('pt-BR', {
+    const start = typeof series.coverage_started_at === 'string' ? new Date(series.coverage_started_at) : null;
+    if (start && Number.isNaN(start.getTime())) return;
+    const startedAt = start ? new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    }).format(start);
-    setText('d2-unit-guides-value', format(series.total));
+    }).format(start) : null;
+    setText('d2-unit-guides-value', `${identifiedPartial ? '≥ ' : ''}${format(series.total)}`);
     const delta = document.getElementById('d2-unit-guides-delta');
     if (delta) {
-      delta.textContent = series.complete === true ? 'Variação indisponível' : `Histórico desde ${startedAt}`;
+      delta.textContent = identifiedPartial ? 'Mínimo identificado · histórico incompleto' : series.complete === true ? 'Variação indisponível' : `Histórico desde ${startedAt}`;
       delta.dataset.unavailable = 'true';
     }
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias, com histórico de expedição desde ${startedAt}: ${format(series.total)} guias. Os pontos anteriores ao início da trilha aparecem sem cobertura, não como zero.`);
+    canvas.setAttribute('aria-label', identifiedPartial
+      ? `Últimos ${periodDays} dias: pelo menos ${format(series.total)} movimentações de expedição identificadas; histórico incompleto. Pontos sem registros comprovados aparecem sem cobertura.`
+      : `Últimos ${periodDays} dias, com histórico de expedição desde ${startedAt}: ${format(series.total)} guias. Os pontos anteriores ao início da trilha aparecem sem cobertura, não como zero.`);
     window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [
-      { label: 'Guias expedidas', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: 0, spanGaps: false },
+      { label: identifiedPartial ? 'Expedições — mínimo identificado' : 'Guias expedidas', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: identifiedPartial ? 3 : 0, spanGaps: false },
     ], options: { hideAxes: true } });
   }
 

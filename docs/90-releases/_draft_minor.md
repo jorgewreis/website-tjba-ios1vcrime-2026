@@ -10,4 +10,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
 - **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
 - **fix(dashboard2): suspender prazos sem data comprovada** `[094e8090]`
+- **fix(dashboard2): indicar minimo de pessoas cadastradas** `[006ba977]`
 
