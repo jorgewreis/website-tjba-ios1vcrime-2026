@@ -364,6 +364,8 @@ final class SalaAudienciasPautaService
                 $this->recordTaskMovement($id, null, $event, 'designacao', $statusAtualNorm, $status, $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
                 if ($status === 'em_andamento') {
                     $this->recordTaskMovement($id, null, 'stage_started', 'realizacao', null, 'em_andamento', $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
+                } elseif ($status === 'finalizada') {
+                    $this->recordTaskMovement($id, null, 'stage_completed', 'realizacao', $statusAtualNorm, 'finalizada', $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
                 }
             }
             if ($dataAtual !== $data || $this->horaAudienciaAlterada($hora, $horaAtualRaw) || trim((string) ($atual['tipo_audiencia'] ?? '')) !== $tipo) {
@@ -459,6 +461,8 @@ final class SalaAudienciasPautaService
         }
         if ($acao === 'iniciar' && $stAtual !== 'em_andamento') {
             $this->recordTaskMovement($idPauta, null, 'stage_started', 'realizacao', null, 'em_andamento', $usuarioId, $this->responsibleUserId($idPauta), (string) ($pauta['processo'] ?? ''));
+        } elseif ($acao === 'encerrar' && $statusFinal === 'finalizada') {
+            $this->recordTaskMovement($idPauta, null, 'stage_completed', 'realizacao', 'em_andamento', 'finalizada', $usuarioId, $this->responsibleUserId($idPauta), (string) ($pauta['processo'] ?? ''));
         }
         $this->sincronizarDuracaoEHorariosPauta($idPauta);
     }

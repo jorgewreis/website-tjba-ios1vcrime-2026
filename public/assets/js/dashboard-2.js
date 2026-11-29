@@ -1147,7 +1147,10 @@
       const priority = scores.length ? Math.max(...scores) : null;
       const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
-      const knownPriority = priority !== null && (coverage || priority === 4);
+      // Use the highest urgency level proven by any available criterion; missing
+      // age/deadline data makes the level a lower bound, not an unknown color.
+      const knownPriority = priority !== null;
+      const priorityIsPartial = knownPriority && !coverage && priority < 4;
       row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -1161,7 +1164,7 @@
       name.textContent = label;
       const badge = document.createElement('span');
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? priorityLabels[priority] : `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityIsPartial ? `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais` : priorityLabels[priority];
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -1442,16 +1445,16 @@
     if (fallback) fallback.hidden = true;
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
-    if (note) { note.hidden = false; note.textContent = ''; }
+    if (note) { note.hidden = false; note.textContent = 'Posição atual das guias por etapa; não representa conversão histórica.'; }
 
     const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
     const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
     if (complete && total === 0) {
-      if (note) note.textContent = 'Nenhuma guia no fluxo atual.';
+      if (note) note.textContent = 'Nenhuma guia no fluxo atual. Posição atual, não conversão histórica.';
       return;
     }
     if (!complete || total === null || safeCount(total) === null) {
-      if (note) note.textContent = 'Cobertura parcial; etapas sem contagem comprovada não entram na distribuição.';
+      if (note) note.textContent = 'Posição atual das guias com cobertura parcial; etapas sem contagem comprovada não entram na distribuição.';
       return;
     }
     if (!progress || !legend) return;
@@ -1471,7 +1474,7 @@
     progress.setAttribute('aria-label', `Distribuição completa das ${format(total)} guias: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
     progress.hidden = total === 0;
     legend.hidden = total === 0;
-    if (note) note.hidden = true;
+    if (note) note.hidden = false;
   }
 
   function coverageText(value) {
@@ -1496,7 +1499,8 @@
     if (!series) return;
     const days = data.periodo_dias;
     const { labels, entradas, conclusoes, saldo } = series;
-    const valid = [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
+    const valid = series.escopo === 'tarefas_com_trilha' && series.interpretacao === 'variacao_acumulada_sem_estoque_inicial'
+      && [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
       && labels.every(label => typeof label === 'string' && label.length > 0)
       && [entradas, conclusoes, saldo].every(values => Array.isArray(values) && values.length === days)
       && [...entradas, ...conclusoes].every(value => value === null || safeCount(value) !== null)
@@ -1512,17 +1516,17 @@
     if (!incoming || !completed || !net) return;
     const startedAt = coverageText(series.cobertura_inicio);
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `Entradas e conclusões de tarefas no período selecionado. ${series.completa ? 'Cobertura completa.' : `Cobertura parcial${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}.`} Valores do saldo mostram o último ponto conhecido em cada faixa.`);
+    canvas.setAttribute('aria-label', `Entradas e conclusões registradas para as tarefas instrumentadas no período selecionado. ${series.completa ? 'Cobertura completa desde o início do período.' : `Cobertura parcial${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}.`} O saldo é a variação acumulada de entradas menos conclusões, não o tamanho absoluto da fila.`);
     fallback.hidden = true;
     region.hidden = false;
-    note.hidden = series.completa === true;
-    note.textContent = series.completa ? '' : `Histórico parcial${startedAt ? ` desde ${startedAt}` : '; início indisponível'}; faixas sem cobertura aparecem vazias.`;
+    note.hidden = false;
+    note.textContent = `${series.completa ? 'Cobertura completa do período' : `Histórico parcial${startedAt ? ` desde ${startedAt}` : '; início indisponível'}`}. Saldo acumulado = entradas menos conclusões; não representa o tamanho absoluto da fila.${series.completa ? '' : ' Faixas sem cobertura aparecem vazias.'}`;
     window.Dashboard2Charts.render(canvas, {
       type: 'barline', labels: incoming.labels,
       datasets: [
         { type: 'bar', label: series.completa ? 'Entradas' : 'Entradas — mínimo identificado', data: incoming.values, color: '#8a36ec' },
         { type: 'bar', label: series.completa ? 'Conclusões' : 'Conclusões — mínimo identificado', data: completed.values, color: '#38bd63' },
-        { type: 'line', label: 'Saldo do período', data: net.values, color: '#30106a', stepped: true, pointRadius: 2 },
+        { type: 'line', label: 'Saldo acumulado de movimentos', data: net.values, color: '#30106a', stepped: true, pointRadius: 2 },
       ],
       options: { groupedBars: true, barPercentage: .68, categoryPercentage: .72, maxTicks: 6 },
     });
@@ -1543,7 +1547,7 @@
     if (!series) return;
     const days = data.periodo_dias;
     const { labels, atividades, total } = series;
-    const valid = [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
+    const valid = series.escopo === 'etapas_concluidas_trilha' && [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
       && labels.every(label => typeof label === 'string' && label.length > 0)
       && Array.isArray(atividades) && atividades.length === days
       && atividades.every(value => value === null || safeCount(value) !== null)
@@ -1579,14 +1583,14 @@
     const buckets = bucketSeries(labels, atividades, days === 7 ? 7 : days === 30 ? 6 : 9, partial);
     if (!buckets) return;
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `${partial ? 'Pelo menos ' : ''}${format(total)} etapas concluídas na Vara nos últimos ${days} dias${partial ? `; histórico parcial${startedAt ? ` desde ${startedAt}` : ', início da cobertura indisponível'}` : ''}.`);
+    canvas.setAttribute('aria-label', `${partial ? 'Pelo menos ' : ''}${format(total)} etapas concluídas registradas na trilha operacional da Vara nos últimos ${days} dias${partial ? `; histórico parcial${startedAt ? ` desde ${startedAt}` : ', início da cobertura indisponível'}` : ''}.`);
     fallback.hidden = true;
     region.hidden = false;
-    note.hidden = !partial;
-    note.textContent = partial ? `Mínimo identificado${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}; dias sem cobertura não são estimados.` : '';
+    note.hidden = false;
+    note.textContent = partial ? `Mínimo de etapas concluídas registradas na trilha${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}; dias sem cobertura não são estimados.` : 'Métrica limitada às etapas concluídas registradas na trilha operacional; cobertura desde a data informada.';
     window.Dashboard2Charts.render(canvas, {
       type: 'area', labels: buckets.labels,
-      datasets: [{ label: partial ? 'Etapas concluídas — mínimo identificado' : 'Etapas concluídas', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: partial ? 2.5 : 0, spanGaps: false }],
+      datasets: [{ label: partial ? 'Etapas concluídas — mínimo identificado' : 'Etapas concluídas registradas na trilha', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: partial ? 2.5 : 0, spanGaps: false }],
       options: { hideAxes: true },
     });
   }

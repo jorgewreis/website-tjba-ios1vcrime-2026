@@ -65,7 +65,7 @@ async function prepare(page) {
       if (name === 'dashboard2') {
         const rows = await desktop.locator('.dashboard2-row').evaluateAll(items => items.map(row => [...row.querySelectorAll(':scope > section h2')].map(h => h.textContent.trim())));
         assert.deepEqual(rows, [
-          ['Meu trabalho', 'Fluxo operacional de expedientes', 'Radar de prazos', 'Evolução da fila de trabalho', 'Pendências da unidade'],
+          ['Meu trabalho', 'Fluxo operacional de guias', 'Radar de prazos', 'Evolução da fila de trabalho', 'Pendências da unidade'],
           ['Agenda da unidade', 'Visão da Vara (período selecionado)', 'Envelhecimento das pendências', 'Prontidão das audiências'],
         ]);
         assert.equal(await desktop.locator('.dashboard2-unit-kpi').count(), 6, 'seis indicadores da produtividade geral no topo');
@@ -280,8 +280,8 @@ async function prepare(page) {
       const hearings = series(1, days === 30 ? hearingsTotal : days);
       const protection = series(1, days === 30 ? protectionTotal : days);
       const flow = { disponivel: true, escopo: 'guias', cobertura: 'completa', etapas: { cadastradas: days, aguardando_expedicao: 4, expedidas: 3, enviadas: 2, cumpridas: 1 } };
-      const queue = { labels, entradas: Array(days).fill(2), conclusoes: Array(days).fill(1), saldo: Array.from({ length: days }, (_, index) => index - 10), cobertura_inicio: null, completa: true };
-      const vision = { labels, atividades: Array(days).fill(1), total: days, periodo_anterior_total: days - 5, cobertura_inicio: null, completa: true };
+      const queue = { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels, entradas: Array(days).fill(2), conclusoes: Array(days).fill(1), saldo: Array.from({ length: days }, (_, index) => index - 10), cobertura_inicio: null, completa: true };
+      const vision = { escopo: 'etapas_concluidas_trilha', labels, atividades: Array(days).fill(1), total: days, periodo_anterior_total: days - 5, cobertura_inicio: null, completa: true };
       const ageing = { faixas: [{ key: 'ate_7', label: 'Até 7 dias', count: 4 }, { key: '8_15', label: 'De 8 a 15 dias', count: 3 }, { key: '16_30', label: 'De 16 a 30 dias', count: 2 }, { key: 'mais_30', label: 'Mais de 30 dias', count: 1 }], rastreadas: 10, total_pendencias: 10, sem_data: 0, completa: true };
       return route.fulfill({ json: {
         periodo_dias: days,

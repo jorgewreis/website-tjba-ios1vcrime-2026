@@ -118,6 +118,7 @@ final class Dashboard2OperationalMetricsService
                 "SELECT {$localDate} dia,"
                 . "SUM(evento='stage_started') entradas,SUM(evento='stage_completed') conclusoes "
                 . "FROM tarefa_movimentacoes WHERE ocorrido_em_utc>=:from AND ocorrido_em_utc<:until "
+                . "AND entidade_tipo IN ('carta_expedida','carta_recebida','guia','oficio_cartorio','oficio_gabinete','edital','audiencia','monitoramento_eletronico') "
                 . "AND evento IN ('stage_started','stage_completed') GROUP BY {$localDate}"
             );
             $stmt->execute([
@@ -142,7 +143,7 @@ final class Dashboard2OperationalMetricsService
                 $known = true; $running += $entries[$index] - $complete[$index]; $saldo[$index] = $running;
             }
             if (!$known) return $empty;
-            return ['labels'=>$labels,'entradas'=>$entries,'conclusoes'=>$complete,'saldo'=>$saldo,'cobertura_inicio'=>$coverageLocal->format(DateTimeInterface::ATOM),'completa'=>$coverage <= $range['start']];
+            return ['labels'=>$labels,'entradas'=>$entries,'conclusoes'=>$complete,'saldo'=>$saldo,'cobertura_inicio'=>$coverageLocal->format(DateTimeInterface::ATOM),'completa'=>$coverage <= $range['start'],'interpretacao'=>'variacao_acumulada_sem_estoque_inicial','escopo'=>'tarefas_com_trilha'];
         } catch (Throwable $e) {
             error_log('dashboard resumo [evolução de etapas]: '.$e->getMessage());
             return $empty;
@@ -152,7 +153,7 @@ final class Dashboard2OperationalMetricsService
     /** Counts only stages with a recorded completion timestamp, never a synthetic backfill. */
     public function unitActivities(int $periodDays): array
     {
-        $empty = ['labels'=>$this->labels($periodDays),'atividades'=>array_fill(0,$periodDays,null),'periodo_anterior'=>array_fill(0,$periodDays,null),'total'=>null,'periodo_anterior_total'=>null,'cobertura_inicio'=>null,'completa'=>false];
+        $empty = ['labels'=>$this->labels($periodDays),'atividades'=>array_fill(0,$periodDays,null),'periodo_anterior'=>array_fill(0,$periodDays,null),'total'=>null,'periodo_anterior_total'=>null,'cobertura_inicio'=>null,'completa'=>false,'escopo'=>'etapas_concluidas_trilha'];
         $range = $this->range($periodDays);
         if ($range === null || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
         try {
@@ -165,6 +166,7 @@ final class Dashboard2OperationalMetricsService
             $stmt = $this->pdo->prepare(
                 "SELECT {$localDate} dia,COUNT(*) total "
                 . "FROM tarefa_movimentacoes WHERE evento='stage_completed' AND ocorrido_em_utc>=:from AND ocorrido_em_utc<:until "
+                . "AND entidade_tipo IN ('carta_expedida','carta_recebida','guia','oficio_cartorio','oficio_gabinete','edital','audiencia','monitoramento_eletronico') "
                 . "GROUP BY {$localDate}"
             );
             $stmt->execute([':from'=>$from->format('Y-m-d H:i:s.u'),':until'=>$range['until']->format('Y-m-d H:i:s.u')]);
@@ -194,7 +196,7 @@ final class Dashboard2OperationalMetricsService
                 'total'=>array_sum($currentKnown),
                 'periodo_anterior_total'=>count($previousKnown)===$periodDays ? array_sum($previousKnown) : null,
                 'cobertura_inicio'=>$coverageLocal->format(DateTimeInterface::ATOM),
-                'completa'=>$coverage <= $previousStart,
+                'completa'=>$coverage <= $previousStart,'escopo'=>'etapas_concluidas_trilha',
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [atividades da unidade]: falha interna.');

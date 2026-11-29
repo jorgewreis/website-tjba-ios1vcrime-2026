@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0005
+
+**Data:** 2026-11-29 18:08:16 | **Commit:** `807ace19` | **Tipo:** `patch`
+
+- fix(dashboard2): clarify movement metrics and completion events
+
 ## V. 1.89.0004
 
 **Data:** 2026-11-29 17:42:08 | **Commit:** `5f7e8035` | **Tipo:** `patch`
@@ -8212,6 +8218,7 @@
 
 
 \n
+
 
 
 

@@ -28,7 +28,7 @@ assert.match(view, /dashboard2-radar[\s\S]*Radar de prazos[\s\S]*Evolução da f
 assert.match(view, /Agenda da unidade[\s\S]*d2-agenda-prev[\s\S]*d2-agenda-next/);
 assert.match(view, /dashboard2-unit-footer[\s\S]*dashboard2-unit-period[\s\S]*Últimos 30 dias/);
 assert.match(view, /d2-period-toggle[\s\S]*d2-filter-toggle[\s\S]*d2-layout-toggle[\s\S]*d2-customize-toggle[\s\S]*d2-add-widget/);
-assert.match(view, /Fluxo operacional de expedientes[\s\S]*dashboard2-flow-stage-icon/);
+assert.match(view, /Fluxo operacional de guias[\s\S]*dashboard2-flow-stage-icon/);
 assert.match(oldView, /dashboard-interno\.js/);
 
 class Element {
@@ -228,15 +228,15 @@ async function executeDashboard(payload, responseOk = true) {
   assert.match(guideRows[2].children[1].children[0]['aria-label'], /2 guias com situação desconhecida/);
   assert.equal(guideRows[2].children[1].children[1].textContent, 'dados parciais');
   assert.equal(guideRows[2].children[0].children[0].children[1].children[1].textContent, 'No mínimo normal · dados parciais');
-  assert.match(guideRows[2].children[0].children[0].children[1].children[1].className, /--unknown$/, 'urgência parcial tem cor neutra');
+  assert.match(guideRows[2].children[0].children[0].children[1].children[1].className, /--verde$/, 'a cor usa a urgência mínima comprovada pela quantidade conhecida');
   assert.equal(guideRows[3].children[1].children[0].textContent, '≥ 0', 'mínimo zero não afirma ausência de pendências');
   assert.equal(guideRows[3].children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
 
   const days30 = Array.from({ length: 30 }, (_, index) => `D${index + 1}`);
   const completeWidgets = await executeDashboard({ periodo_dias: 30, geral: {
     fluxo_operacional: { disponivel: true, escopo: 'guias', cobertura: 'completa', etapas: { cadastradas: 10, aguardando_expedicao: 4, expedidas: 3, enviadas: 2, cumpridas: 1 } },
-    evolucao_fila: { labels: days30, entradas: Array(30).fill(2), conclusoes: Array(30).fill(1), saldo: Array.from({ length: 30 }, (_, index) => index - 10), cobertura_inicio: null, completa: true },
-    visao_vara: { labels: days30, atividades: Array(30).fill(1), total: 30, periodo_anterior_total: 25, cobertura_inicio: null, completa: true },
+    evolucao_fila: { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels: days30, entradas: Array(30).fill(2), conclusoes: Array(30).fill(1), saldo: Array.from({ length: 30 }, (_, index) => index - 10), cobertura_inicio: null, completa: true },
+    visao_vara: { escopo: 'etapas_concluidas_trilha', labels: days30, atividades: Array(30).fill(1), total: 30, periodo_anterior_total: 25, cobertura_inicio: null, completa: true },
     envelhecimento_pendencias: { faixas: [
       { key: 'ate_7', label: 'Até 7 dias', count: 4 }, { key: '8_15', label: 'De 8 a 15 dias', count: 3 },
       { key: '16_30', label: 'De 16 a 30 dias', count: 2 }, { key: 'mais_30', label: 'Mais de 30 dias', count: 1 },
@@ -250,18 +250,20 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(liveWidgets.get('d2-flow-real-progress').children.length, 5, 'fluxo completo distribui as cinco situações atuais');
   assert.match(liveWidgets.get('d2-flow-real-progress').getAttribute('aria-label'), /distribuição completa/i);
   assert.equal(liveWidgets.get('d2-queue-real').hidden, false);
-  assert.equal(liveWidgets.get('d2-queue-note').hidden, true);
+  assert.equal(liveWidgets.get('d2-queue-note').hidden, false, 'a legenda explica que saldo acumulado não é estoque total da fila');
+  assert.match(liveWidgets.get('d2-queue-note').textContent, /não representa o tamanho absoluto da fila/);
   assert.equal(liveCharts.find(chart => chart.canvas.id === 'd2-queue-evolution-real-chart').spec.type, 'barline');
   assert.equal(liveWidgets.get('d2-unit-vision-total').textContent, '30');
   assert.match(liveWidgets.get('d2-unit-vision-compare').textContent, /\+20%/);
   assert.equal(liveCharts.find(chart => chart.canvas.id === 'd2-unit-vision-real-chart').spec.type, 'area');
   assert.equal(liveWidgets.get('d2-ageing-list').children.length, 4);
   assert.equal(liveWidgets.get('d2-ageing-note').hidden, true);
+  assert.match(liveWidgets.get('d2-flow-note').textContent, /Posição atual das guias/);
 
   const partialWidgets = await executeDashboard({ periodo_dias: 30, geral: {
     fluxo_operacional: { disponivel: false, escopo: 'guias', cobertura: 'parcial', etapas: { cadastradas: 10, aguardando_expedicao: null, expedidas: 3, enviadas: 2, cumpridas: null } },
-    evolucao_fila: { labels: days30, entradas: Array.from({ length: 30 }, (_, index) => index < 6 ? 2 : null), conclusoes: Array.from({ length: 30 }, (_, index) => index < 6 ? 1 : null), saldo: Array.from({ length: 30 }, (_, index) => index < 6 ? index : null), cobertura_inicio: '2026-11-01T00:00:00-03:00', completa: false },
-    visao_vara: { labels: days30, atividades: Array.from({ length: 30 }, (_, index) => index < 6 ? 2 : null), total: 12, periodo_anterior_total: null, cobertura_inicio: '2026-11-01T00:00:00-03:00', completa: false },
+    evolucao_fila: { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels: days30, entradas: Array.from({ length: 30 }, (_, index) => index < 6 ? 2 : null), conclusoes: Array.from({ length: 30 }, (_, index) => index < 6 ? 1 : null), saldo: Array.from({ length: 30 }, (_, index) => index < 6 ? index : null), cobertura_inicio: '2026-11-01T00:00:00-03:00', completa: false },
+    visao_vara: { escopo: 'etapas_concluidas_trilha', labels: days30, atividades: Array.from({ length: 30 }, (_, index) => index < 6 ? 2 : null), total: 12, periodo_anterior_total: null, cobertura_inicio: '2026-11-01T00:00:00-03:00', completa: false },
     envelhecimento_pendencias: { faixas: [
       { key: 'ate_7', label: 'Até 7 dias', count: 2 }, { key: '8_15', label: 'De 8 a 15 dias', count: null },
       { key: '16_30', label: 'De 16 a 30 dias', count: null }, { key: 'mais_30', label: 'Mais de 30 dias', count: null },
@@ -272,7 +274,7 @@ async function executeDashboard(payload, responseOk = true) {
   assert.match(partialUi.get('d2-flow-note').textContent, /cobertura parcial/i);
   assert.equal(partialUi.get('d2-flow-awaiting-expedition').textContent, 'Indisponível');
   assert.equal(partialUi.get('d2-queue-real').hidden, false, 'séries parciais exibem faixas conhecidas');
-  assert.match(partialUi.get('d2-queue-note').textContent, /faixas sem cobertura aparecem vazias/);
+  assert.match(partialUi.get('d2-queue-note').textContent, /faixas sem cobertura aparecem vazias/i);
   assert.equal(partialUi.get('d2-unit-vision-total').textContent, '≥ 12');
   assert.match(partialUi.get('d2-unit-vision-note').textContent, /não são estimados/);
   assert.equal(partialUi.get('d2-ageing-list').children[0].children[2].textContent, '≥ 2');
@@ -281,7 +283,7 @@ async function executeDashboard(payload, responseOk = true) {
 
   const badComplete = await executeDashboard({ periodo_dias: 30, geral: {
     fluxo_operacional: { disponivel: true, escopo: 'guias', cobertura: 'completa', etapas: { cadastradas: 0, aguardando_expedicao: 0, expedidas: 0, enviadas: 0, cumpridas: 0 } },
-    evolucao_fila: { labels: days30, entradas: [null, ...Array(29).fill(0)], conclusoes: Array(30).fill(0), saldo: Array(30).fill(0), completa: true },
+    evolucao_fila: { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels: days30, entradas: [null, ...Array(29).fill(0)], conclusoes: Array(30).fill(0), saldo: Array(30).fill(0), completa: true },
   }, setor: {}, alertas: [] });
   assert.equal(badComplete.elements.get('d2-queue-real').hidden, true, 'não aceita lacuna rotulada como cobertura completa');
   assert.equal(badComplete.elements.get('d2-flow-real-progress').hidden, true, 'zero total não desenha uma barra vazia');

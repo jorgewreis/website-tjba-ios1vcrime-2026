@@ -189,17 +189,24 @@ $guideCompletionEvent = $guideStartEvent;
 $guideCompletionEvent['subtask_id']='guide-stage-2'; $guideCompletionEvent['event']='stage_completed'; $guideCompletionEvent['stage']='calculo_pena_multa';
 $guideCompletionEvent['from']='em_andamento'; $guideCompletionEvent['to']='concluida'; $guideCompletionEvent['idempotency_key']=hash('sha256','guide-flow-stage-complete');
 $pdo->beginTransaction(); $repository->record($pdo,$guideCompletionEvent); $pdo->commit();
+$hearingStartEvent = $guideStartEvent;
+$hearingStartEvent['entity_type']='audiencia'; $hearingStartEvent['entity_id']='hearing-flow-1'; $hearingStartEvent['subtask_id']=null;
+$hearingStartEvent['stage']='realizacao'; $hearingStartEvent['idempotency_key']=hash('sha256','hearing-flow-stage-start');
+$hearingCompleteEvent = $hearingStartEvent; $hearingCompleteEvent['event']='stage_completed';
+$hearingCompleteEvent['from']='em_andamento'; $hearingCompleteEvent['to']='finalizada'; $hearingCompleteEvent['idempotency_key']=hash('sha256','hearing-flow-stage-complete');
+$pdo->beginTransaction(); $repository->record($pdo,$hearingStartEvent); $repository->record($pdo,$hearingCompleteEvent); $pdo->commit();
 $operational = new Dashboard2OperationalMetricsService($pdo);
 $flow = $operational->guideFlow(true);
 if ($flow['cobertura']!=='completa' || $flow['etapas']['aguardando_expedicao']!==1 || $flow['etapas']['expedidas']!==0 || $flow['total']!==1) {
     throw new RuntimeException('Fluxo de guias não foi classificado pelo estado atual validado.');
 }
 $evolution = $operational->queueEvolution(7); $last = count($evolution['labels'])-1;
-if ($evolution['entradas'][$last]!==1 || $evolution['conclusoes'][$last]!==1 || $evolution['saldo'][$last]!==0) {
+if ($evolution['entradas'][$last]!==2 || $evolution['conclusoes'][$last]!==2 || $evolution['saldo'][$last]!==0
+    || $evolution['interpretacao']!=='variacao_acumulada_sem_estoque_inicial' || $evolution['escopo']!=='tarefas_com_trilha') {
     throw new RuntimeException('Evolução diária não agregou os eventos reais de etapa: '.var_export($evolution,true));
 }
 $activity = $operational->unitActivities(7);
-if ($activity['atividades'][$last]!==1 || $activity['total']!==1 || $activity['periodo_anterior_total']!==0) {
+if ($activity['atividades'][$last]!==2 || $activity['total']!==2 || $activity['periodo_anterior_total']!==0) {
     throw new RuntimeException('Visão da Vara não agrupou as conclusões por período.');
 }
 $aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
