@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0003
+
+**Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
+
+- fix(pdf): call OXR PHP routes directly
+
 ## V. 1.89.0002
 
 **Data:** 2026-11-29 17:27:40 | **Commit:** `a057340b` | **Tipo:** `patch`
@@ -8200,4 +8206,5 @@
 
 
 \n
+
 

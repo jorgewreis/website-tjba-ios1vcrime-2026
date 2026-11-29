@@ -652,11 +652,12 @@ test('OXR indisponível no health check não envia o PDF ao endpoint parse', asy
     });
     const availability = await adapter.checkAvailability(new AbortController().signal);
     assert.equal(availability.available, false);
-    assert.deepEqual(calls, [{ url: 'https://fokus.test/api/internal/pdf-intelligence/oxr/health', method: 'GET', credentials: 'same-origin' }]);
+    assert.deepEqual(calls, [{ url: 'https://fokus.test/api/internal/pdf-intelligence/oxr/health.php', method: 'GET', credentials: 'same-origin' }]);
 });
 
 test('adaptador OXR envia o token CSRF da sessão no POST do gateway', async () => {
     let request;
+    let requestUrl;
     class FormDataStub { append() {} }
     const adapter = oxrAdapter.createAdapter({
         enabled: true,
@@ -665,13 +666,16 @@ test('adaptador OXR envia o token CSRF da sessão no POST do gateway', async () 
             FormData: FormDataStub,
             document: { querySelector: () => ({ content: 'csrf-ficticio' }) }
         },
-        fetch: async (_url, options) => {
+        fetch: async (url, options) => {
+            requestUrl = url;
             request = options;
             return { ok: true, async json() { return { code: 0, data: { result: { outputs: { json: { pages: [] } } } } }; } };
         },
         core
     });
     await adapter.parseDocument({ name: 'ficticio.pdf', type: 'application/pdf' });
+    assert.equal(request.method, 'POST');
+    assert.equal(requestUrl, 'https://fokus.test/api/internal/pdf-intelligence/oxr/parse.php');
     assert.equal(request.headers['X-CSRF-Token'], 'csrf-ficticio');
     assert.equal(request.credentials, 'same-origin');
 });
