@@ -56,4 +56,4 @@ jobs:
             --env PDFI_BROWSER_PROFILE_ROOT=/tmp/pdfi-browser-profiles \
             --env PDFI_MEASURE_PROCESS_MEMORY=1 \
             mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 \
-            sh -c 'node tests/skills/pdf-intelligence-browser-smoke.cjs && node tests/skills/pdf-intelligence-model-cache.cjs'
+            sh -c 'node tests/skills/pdf-intelligence-browser-smoke.cjs && node tests/skills/pdf-intelligence-model-cache.cjs && node tests/skills/pdf-intelligence-action-smoke.cjs'

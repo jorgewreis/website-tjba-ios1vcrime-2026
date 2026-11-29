@@ -23,3 +23,5 @@ Upstream sources: [Tesseract.js](https://github.com/naptha/tesseract.js), [Tesse
 The worker bundle's abbreviated notices name four additional dependency families; source-map inspection identified five more. Full license texts from versions in the upstream v7.0.0 lockfile are indexed under [worker-build-candidates](licenses/worker-build-candidates/README.md). Relevant source files in the published map matched those packages; completeness of the build and notice inventory remains unverified.
 
 This software is based in part on the work of the Independent JPEG Group. The selected WASM contains the JPEG copyright string from the libjpeg revision referenced by the upstream build; the corresponding [source README](licenses/third-party-build-sources/libjpeg-readme.txt) describes this attribution. This does not resolve the complete WASM notice inventory.
+
+The selected WASM also contains a path to Emscripten's `libcxxabi/src/private_typeinfo.cpp`. The pinned source's libc++ and libc++abi credits are indexed with the build-source license texts for review. This string does not establish a complete link map or the applicability of every listed credit.
