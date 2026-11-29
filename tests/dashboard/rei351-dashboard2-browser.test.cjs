@@ -345,7 +345,7 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), Array(5).fill('Indisponível'));
+    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
