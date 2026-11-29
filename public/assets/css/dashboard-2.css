@@ -177,6 +177,7 @@
 .dashboard2-pending-priority--roxo { color: #572492; background: #e9dcfa; }
 .dashboard2-pending-priority--unknown { color: #51465e; background: #eeeaf2; }
 .dashboard2-pending-table-count { display: inline-block; min-width: 28px; padding: 3px 6px; border-radius: 6px; background: #eee5fb; color: #38156b; text-align: center; }
+.dashboard2-pending-count-note { display: block; color: #655878; font-size: 10px; }
 .dashboard2-pending-owner--self { display: inline-block; padding: 3px 6px; border-radius: 6px; background: #5925a0; color: #fff; font-weight: 700; }
 @container (max-width: 540px) {
   .dashboard2-pending-table { min-width: 0; }

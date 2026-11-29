@@ -922,7 +922,12 @@
     ];
     rows.forEach(([key, label, icon]) => {
       const detail = items ? pending?.detalhes?.[key] || {} : {};
-      const count = safeCount(items?.[key]);
+      const guideCoverage = items && ['guias_expedicao', 'guias_envio'].includes(key) ? pending?.cobertura_guias : null;
+      const minimumKey = key === 'guias_expedicao' ? 'expedicao_minimo' : 'envio_minimo';
+      const minimum = safeCount(guideCoverage?.[minimumKey]);
+      const unknownGuides = safeCount(guideCoverage?.desconhecidas);
+      const partialCount = safeCount(items?.[key]) === null && guideCoverage?.completa === false && unknownGuides !== null && unknownGuides > 0 && minimum !== null;
+      const count = partialCount ? minimum : safeCount(items?.[key]);
       const age = safeCount(detail.tempo_fila_dias);
       const deadline = Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
@@ -935,7 +940,7 @@
       if (deadline !== null) scores.push(deadlineRank(deadline));
       if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
       const priority = scores.length ? Math.max(...scores) : null;
-      const coverage = count !== null && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
+      const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -950,7 +955,7 @@
       const badge = document.createElement('span');
       const knownPriority = priority !== null && (coverage || priority === 4);
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -958,15 +963,22 @@
       countCell.setAttribute('data-label', 'Quantidade');
       const value = document.createElement('strong');
       value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
-      value.textContent = count === null ? unavailable : format(count);
+      value.textContent = count === null ? unavailable : partialCount ? `≥ ${format(count)}` : format(count);
+      if (partialCount) value.setAttribute('aria-label', `Pelo menos ${format(count)}; ${format(unknownGuides)} guias com situação desconhecida`);
       countCell.append(value);
+      if (partialCount) {
+        const note = document.createElement('small');
+        note.className = 'dashboard2-pending-count-note';
+        note.textContent = 'dados parciais';
+        countCell.append(note);
+      }
       const ageCell = document.createElement('td');
       ageCell.setAttribute('data-label', 'Tempo na fila');
-      ageCell.textContent = count === 0 ? '—' : age === null ? unavailable : `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
+      ageCell.textContent = count === 0 && !partialCount ? '—' : age === null ? unavailable : `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
       const ownerCell = document.createElement('td');
       ownerCell.setAttribute('data-label', 'Responsável');
       const owners = Array.isArray(detail.responsaveis) ? detail.responsaveis.filter(person => person && typeof person.nome === 'string' && person.nome.trim()) : [];
-      if (count === 0) ownerCell.textContent = '—';
+      if (count === 0 && !partialCount) ownerCell.textContent = '—';
       else if (!owners.length) ownerCell.textContent = unavailable;
       else owners.forEach((person, index) => {
         if (index) ownerCell.append(document.createTextNode(', '));
