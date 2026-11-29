@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0102
+
+**Data:** 2026-11-29 14:25:15 | **Commit:** `094e8090` | **Tipo:** `patch`
+
+- fix(dashboard2): suspender prazos sem data comprovada
+
 ## V. 1.88.0101
 
 **Data:** 2026-11-29 13:45:59 | **Commit:** `e69767b5` | **Tipo:** `patch`
@@ -8146,6 +8152,7 @@
 
 
 \n
+
 
 
 
