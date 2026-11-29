@@ -163,6 +163,17 @@ $pdo->prepare('SET SESSION sql_mode = ?')->execute([$oldMode]);
 try { $service->registrar('usuario-sintetico', 'invalido', str_repeat('4', 48)); throw new RuntimeException('Tipo inválido aceito.'); }
 catch (InvalidArgumentException $expected) {}
 if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Evento inválido persistido.');
+$pdo->exec("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6) - INTERVAL 1 DAY WHERE metric_key='consultas_realizadas'");
+$coverage = $pdo->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'")->fetchColumn();
+$pdo->exec("DELETE FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'");
+foreach ([str_repeat('1', 48), str_repeat('4', 48)] as $nonce) {
+    try { $service->registrar('usuario-sintetico', 'processo', $nonce); throw new LogicException('Evento aceito sem cobertura anterior.'); }
+    catch (RuntimeException $expected) {
+        if (!str_contains($expected->getMessage(), 'cobertura') && !str_contains($expected->getMessage(), 'Cobertura')) throw $expected;
+    }
+}
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Evento foi persistido com cobertura ausente.');
+$pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)')->execute(['consultas_realizadas', $coverage]);
 $pdo->exec('DROP TABLE dashboard2_metric_coverage');
 try { $service->registrar('usuario-sintetico', 'parte', str_repeat('4', 48)); throw new RuntimeException('Falha de cobertura ignorada.'); }
 catch (PDOException $expected) {}
