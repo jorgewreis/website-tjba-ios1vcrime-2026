@@ -85,10 +85,11 @@
 .dashboard2-expand-toggle svg circle { fill: currentColor; stroke: none; }
 .dashboard2-expand-toggle:hover { border-color: #e4daf1; background: #f5f0fb; }
 .dashboard2-work > header { min-height: 43px; }
+.dashboard2-work-footnote { margin: 0 0 4px; color: #655878; font-size: 10px; line-height: 1.25; }
 .dashboard2-evolution > header { min-height: 28px; margin-bottom: 0; }
 .dashboard2-alerts > header { min-height: 20px; margin-bottom: 3px; }
 .dashboard2-work-demo { min-width: 0; }
-.dashboard2-work-demo-row { display: grid; grid-template-columns: minmax(148px,1.8fr) minmax(62px,.55fr) minmax(64px,.7fr) minmax(100px,1.15fr); align-items: center; gap: 5px; min-height: 36px; border-bottom: 1px solid #ebe5f2; color: #21143a; font-size: 12px; text-align: center; }
+.dashboard2-work-demo-row { display: grid; grid-template-columns: minmax(148px,1.8fr) minmax(62px,.55fr) minmax(64px,.7fr) minmax(100px,1.15fr); align-items: center; gap: 5px; min-height: 32px; border-bottom: 1px solid #ebe5f2; color: #21143a; font-size: 12px; text-align: center; }
 .dashboard2-work-demo-head { min-height: 25px; color: #3d2d53; font-size: 12px; font-weight: 700; }
 .dashboard2-work-coverage-note { display: block; margin-top: 1px; color: #776b88; font-size: 9px; font-weight: 500; line-height: 1.1; white-space: nowrap; }
 .dashboard2-work-demo-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: #30213f; font-weight: 650; text-align: left; white-space: nowrap; }
@@ -361,7 +362,7 @@
   .dashboard2-card { padding: 11px; }
   .dashboard2-card h2 { font-size: 16px; }
   .dashboard2-work { min-height: 390px !important; }
-  .dashboard2-work-demo-row { grid-template-columns: minmax(112px,1.9fr) minmax(30px,.4fr) minmax(49px,.7fr) minmax(64px,.9fr); gap: 3px; min-height: 36px; font-size: 9px; }
+  .dashboard2-work-demo-row { grid-template-columns: minmax(112px,1.9fr) minmax(30px,.4fr) minmax(49px,.7fr) minmax(64px,.9fr); gap: 3px; min-height: 32px; font-size: 9px; }
   .dashboard2-work-demo-head { font-size: 8px; }
   .dashboard2-trend { font-size: 9px; }
   .dashboard2-work-sparkline { height: 18px; }
