@@ -1,11 +1,18 @@
 # Changelog
 
-## V. 1.88.0090
+## V. 1.88.0091
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
 - fix(pdf): preserve focus during queue updates
 - fix(pdf): show zero counts in quality report
+- fix(pdf): preserve text across extraction fragments
+
+## V. 1.88.0090
+
+**Data:** 2026-11-29 11:23:48 | **Commit:** `a529b4d9` | **Tipo:** `patch`
+
+- fix: reflect selected period in dashboard charts
 
 ## V. 1.88.0089
 
@@ -8076,6 +8083,7 @@
 
 
 \n
+
 
 
 
