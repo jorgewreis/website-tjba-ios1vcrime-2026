@@ -40,6 +40,7 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertIn('--apply-isolated', verifier)
         self.assertIn('VALIDATE_DJEN_MIGRATION', helper)
         self.assertIn('MIGRACAO DJEN ISOLADA OK', verifier)
+        self.assertGreater(verifier.index('RESTORE ISOLADO OK'), verifier.index('|| fail LEITURA'))
         self.assertNotIn('mariadb', verifier.lower())
         self.assertIn('CREATE USER IF NOT EXISTS', verifier)
         self.assertIn('GRANT SELECT, EXECUTE ON', verifier)
@@ -55,6 +56,9 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertIn('continuar_deploy_apos_restore:', workflow)
         self.assertIn('validar_migracao_djen_restaurada:', workflow)
         self.assertNotIn('backup_vinculo_djen_id:', workflow)
+        preflight = workflow.split('- name: Validar pré-condições da migração DJEN', 1)[1].split('\n      - name:', 1)[0]
+        self.assertIn('REF_NAME', preflight)
+        self.assertIn('ONLY_BACKUP', preflight)
         self.assertIn('Validar restauração privada na versão exata em MySQL isolado (sem deploy)', workflow)
         self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
         for step in (
@@ -104,6 +108,9 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertLess(source.index('assertDjenLinkTableSchema($db, false)'), source.index('ALTER TABLE processos MODIFY COLUMN'))
         self.assertIn("if ($version !== $expectedVersion)", source)
         self.assertIn("$argv[1] ?? '') === '--apply-isolated'", source)
+        self.assertIn("'auto_increment'", source)
+        self.assertIn("'processo_djen_vinculos_processo_idx'", source)
+        self.assertIn('assertDjenMigrationPrivileges($db)', source)
     def test_cgi_rejection_and_cli_stub(self):
         php, cgi = shutil.which('php'), shutil.which('php-cgi')
         self.assertTrue(php, 'php CLI is required')

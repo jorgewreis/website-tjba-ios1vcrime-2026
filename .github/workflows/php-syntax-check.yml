@@ -51,6 +51,7 @@ jobs:
           php tests/datajud/datajud-sessao-concorrencia.test.php
           python3 -B tests/datajud/djen-ficha-http.test.py
           php tests/datajud/djen-vinculo.test.php
+          php tests/datajud/djen-migration-privileges.test.php
           python3 -B tests/datajud/djen-vincular-http.test.py
           php tests/datajud/sync-somente-vazios.test.php
           python3 -B tests/datajud/sync-somente-vazios-http.test.py
@@ -73,6 +74,7 @@ jobs:
         run: |
           php tests/datajud/queue-mariadb.test.php
           php tests/cartas-expedidas/rei345-migracao-mariadb.test.php
+          php tests/datajud/djen-migration-schema-mariadb.test.php
       - name: Simular instalação sem gravar dependências
         run: composer install --dry-run --no-dev --no-interaction --no-progress --no-scripts --no-plugins
       - name: Testar listagem unificada de usuários com perfis mistos

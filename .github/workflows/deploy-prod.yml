@@ -181,6 +181,8 @@ jobs:
       - name: Validar pré-condições da migração DJEN
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.migrar_vinculo_djen }}
         env:
+          REF_NAME: ${{ github.ref }}
+          ONLY_BACKUP: ${{ inputs.somente_backup_vara }}
           ONLY_RESTORE: ${{ inputs.somente_validar_restore_vara }}
           CONTINUE_DEPLOY: ${{ inputs.continuar_deploy_apos_restore }}
           VALIDATE_DJEN: ${{ inputs.validar_migracao_djen_restaurada }}
@@ -191,7 +193,8 @@ jobs:
           RECUPERACAO_VALIDADA: ${{ inputs.recuperacao_vinculo_djen_validada }}
         run: |
           set -euo pipefail
-          [[ "$ONLY_RESTORE" == true && "$CONTINUE_DEPLOY" == true && "$VALIDATE_DJEN" == true \
+          [[ "$REF_NAME" == refs/heads/main && "$ONLY_BACKUP" == false \
+            && "$ONLY_RESTORE" == true && "$CONTINUE_DEPLOY" == true && "$VALIDATE_DJEN" == true \
             && "$RECUPERACAO_VALIDADA" == true \
             && "$BACKUP_ID" =~ ^vara-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ \
             && "$BACKUP_SHA256" =~ ^[a-f0-9]{64}$ \

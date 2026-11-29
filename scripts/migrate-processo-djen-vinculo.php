@@ -29,12 +29,57 @@ function verifyDjenBackup(string $home, string $id, string $sha256): void
     }
 }
 
+function djenGrantsAllowSchemaDdl(array $grants, string $database): bool
+{
+    $targetSchema = strtoupper(str_replace('`', '', $database)).'.*';
+    $hasCreate = false;
+    $hasAlter = false;
+    $hasAll = false;
+    $deniedDdl = false;
+    foreach ($grants as $grant) {
+        $statement = trim((string) $grant);
+        if (preg_match('/^REVOKE\s+(.+?)\s+ON\s+(.+?)\s+FROM\s+/i', $statement, $denial)) {
+            $scope = strtoupper(str_replace(['`', ' '], '', $denial[2]));
+            if ($scope === '*.*' || $scope === $targetSchema) {
+                $denied = array_map('trim', explode(',', strtoupper($denial[1])));
+                if (in_array('ALL', $denied, true) || in_array('ALL PRIVILEGES', $denied, true)
+                    || in_array('CREATE', $denied, true) || in_array('ALTER', $denied, true)) {
+                    $deniedDdl = true;
+                }
+            }
+            continue;
+        }
+        if (!preg_match('/^GRANT\s+(.+?)\s+ON\s+(.+?)\s+TO\s+/i', $statement, $match)) continue;
+        $scope = strtoupper(str_replace(['`', ' '], '', $match[2]));
+        if ($scope !== '*.*' && $scope !== $targetSchema) continue;
+        $privileges = array_map('trim', explode(',', strtoupper($match[1])));
+        if (in_array('ALL', $privileges, true) || in_array('ALL PRIVILEGES', $privileges, true)) {
+            $hasAll = true;
+            continue;
+        }
+        $hasCreate = $hasCreate || in_array('CREATE', $privileges, true);
+        $hasAlter = $hasAlter || in_array('ALTER', $privileges, true);
+    }
+    return !$deniedDdl && ($hasAll || ($hasCreate && $hasAlter));
+}
+
+function assertDjenMigrationPrivileges(PDO $db): void
+{
+    $database = (string) $db->query('SELECT DATABASE()')->fetchColumn();
+    if ($database === '') throw new RuntimeException('MIGRATION_DATABASE');
+    $grants = $db->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN);
+    if (!djenGrantsAllowSchemaDdl($grants, $database)) {
+        throw new RuntimeException('MIGRATION_PRIVILEGES');
+    }
+}
+
 function migrateProcessoDjenVinculo(PDO $db, string $expectedVersion): void
 {
     $version = (string) $db->query('SELECT VERSION()')->fetchColumn();
     if ($version !== $expectedVersion) {
         throw new RuntimeException('DATABASE_VERSION_MISMATCH');
     }
+    assertDjenMigrationPrivileges($db);
     $db->exec('SET SESSION lock_wait_timeout = 5');
     $lockName = 'processo_djen_vinculo:'.substr(hash('sha256', (string) $db->query('SELECT DATABASE()')->fetchColumn()), 0, 36);
     $lock = $db->prepare('SELECT GET_LOCK(?, 5)');
@@ -77,29 +122,48 @@ function migrateProcessoDjenVinculo(PDO $db, string $expectedVersion): void
 
 function assertDjenLinkTableSchema(PDO $db, bool $required): void
 {
-    $table = $db->query("SELECT TABLE_TYPE, ENGINE FROM information_schema.TABLES
+    $table = $db->query("SELECT TABLE_TYPE, ENGINE, TABLE_COLLATION FROM information_schema.TABLES
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos'")->fetch(PDO::FETCH_ASSOC);
     if ($table === false && !$required) return;
-    if (!is_array($table) || $table['TABLE_TYPE'] !== 'BASE TABLE' || $table['ENGINE'] !== 'InnoDB') {
+    if (!is_array($table) || $table['TABLE_TYPE'] !== 'BASE TABLE' || $table['ENGINE'] !== 'InnoDB'
+        || !str_starts_with((string) $table['TABLE_COLLATION'], 'utf8mb4_')) {
         throw new RuntimeException('DJEN_LINK_SCHEMA');
     }
-    $columns = $db->query("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS
+    $columns = $db->query("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, EXTRA, COLUMN_KEY FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos'")->fetchAll(PDO::FETCH_ASSOC);
     $expected = [
-        'id' => ['bigint unsigned', 'NO'], 'processo_id' => ['varchar(80)', 'NO'],
-        'campo' => ['varchar(16)', 'NO'], 'valor' => ['varchar(180)', 'NO'],
-        'data_publicacao' => ['date', 'NO'], 'usuario_id' => ['varchar(80)', 'NO'],
-        'created_at' => ['datetime', 'NO'],
+        'id' => ['bigint unsigned', 'NO', 'auto_increment', 'PRI'],
+        'processo_id' => ['varchar(80)', 'NO', '', 'MUL'],
+        'campo' => ['varchar(16)', 'NO', '', ''], 'valor' => ['varchar(180)', 'NO', '', ''],
+        'data_publicacao' => ['date', 'NO', '', ''], 'usuario_id' => ['varchar(80)', 'NO', '', ''],
+        'created_at' => ['datetime', 'NO', '', ''],
     ];
     foreach ($columns as $column) {
         $expectedColumn = $expected[$column['COLUMN_NAME']] ?? null;
-        if (!$expectedColumn || strtolower($column['COLUMN_TYPE']) !== $expectedColumn[0]
-            || $column['IS_NULLABLE'] !== $expectedColumn[1]) {
+        $columnType = strtolower((string) $column['COLUMN_TYPE']);
+        $columnType = preg_replace('/\b(bigint|int|mediumint|smallint|tinyint)\([0-9]+\)/', '$1', $columnType) ?? $columnType;
+        if (!$expectedColumn || $columnType !== $expectedColumn[0]
+            || $column['IS_NULLABLE'] !== $expectedColumn[1]
+            || strtolower($column['EXTRA']) !== $expectedColumn[2]
+            || $column['COLUMN_KEY'] !== $expectedColumn[3]) {
             throw new RuntimeException('DJEN_LINK_SCHEMA');
         }
         unset($expected[$column['COLUMN_NAME']]);
     }
     if ($expected !== []) throw new RuntimeException('DJEN_LINK_SCHEMA');
+    $indexes = $db->query("SELECT INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS COLUMNS_IN_INDEX
+        FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos'
+        GROUP BY INDEX_NAME, NON_UNIQUE")->fetchAll(PDO::FETCH_ASSOC);
+    $actualIndexes = [];
+    foreach ($indexes as $index) {
+        $actualIndexes[$index['INDEX_NAME']] = [(int) $index['NON_UNIQUE'], $index['COLUMNS_IN_INDEX']];
+    }
+    $expectedIndexes = ['PRIMARY' => [0, 'id'], 'processo_djen_vinculos_processo_idx' => [1, 'processo_id']];
+    ksort($actualIndexes);
+    ksort($expectedIndexes);
+    if ($actualIndexes !== $expectedIndexes) {
+        throw new RuntimeException('DJEN_LINK_SCHEMA');
+    }
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
@@ -146,8 +210,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         migrateProcessoDjenVinculo(Conection::getInstance()->getConnection(), $version);
         fwrite(STDOUT, "OK processo_djen_vinculos e classe_origem verificados.\n");
     } catch (Throwable $e) {
-        $gate = str_starts_with($e->getMessage(), 'BACKUP_') || $e->getMessage() === 'DATABASE_VERSION_REFERENCE'
-            || $e->getMessage() === 'DATABASE_VERSION_MISMATCH' || $e->getMessage() === 'HOME_PATH';
+        $gate = str_starts_with($e->getMessage(), 'BACKUP_') || in_array($e->getMessage(), [
+            'DATABASE_VERSION_REFERENCE', 'DATABASE_VERSION_MISMATCH', 'HOME_PATH', 'MIGRATION_PRIVILEGES',
+        ], true);
         fwrite(STDERR, $gate ? 'Migração bloqueada antes do DDL: '.$e->getMessage()."\n"
             : "Migração DJEN não confirmada; validar esquema antes de repetir.\n");
         exit(1);

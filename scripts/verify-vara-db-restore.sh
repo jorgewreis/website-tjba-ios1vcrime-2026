@@ -111,14 +111,6 @@ inventory=$("${client[@]}" --database="$schema" -e "
 mapfile -t n <<< "$inventory"
 [[ ${#n[@]} == 6 && ${n[0]} =~ ^[0-9]+$ && ${n[1]} =~ ^[0-9]+$ && ${n[2]} =~ ^[0-9]+$     && ${n[3]} =~ ^[0-9]+$ && ${n[4]} =~ ^[0-9]+$ && ${n[5]} == 3 ]] || fail INVENTARIO
 [[ "${n[0]}:${n[1]}:${n[2]}:${n[3]}:${n[4]}" == "$expected" ]] || fail INVENTARIO_DIVERGENTE
-printf 'RESTORE ISOLADO OK %s sha256=%s database_version=%s tabelas=%s views=%s gatilhos=%s rotinas=%s eventos=%s\n' \
-    "$id" "$sha" "$isolated_version" "${n[0]}" "${n[1]}" "${n[2]}" "${n[3]}" "${n[4]}"
-if [[ "$validate_djen" == true ]]; then
-    migration_script="$(dirname "$0")/migrate-processo-djen-vinculo.php"
-    [[ -f "$migration_script" && ! -L "$migration_script" ]] || fail MIGRATION_AUSENTE
-    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-first.log" 2>&1 || fail MIGRATION
-    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-repeat.log" 2>&1 || fail MIGRATION_REAPLICACAO
-fi
 # Cada view precisa aceitar preparação/execução sem ler registros. Se faltarem
 # os definidores na instância de teste, registrar a falha e não declarar sucesso.
 "${client[@]}" --raw --database="$schema" -e "
@@ -130,6 +122,14 @@ fi
     SELECT COUNT(*) FROM processos; SELECT COUNT(*) FROM cartas_expedidas;
     SELECT COUNT(*) FROM cartas_expedidas_subtarefas;
 ' >/dev/null 2>"$area/read.log" || fail LEITURA
+printf 'RESTORE ISOLADO OK %s sha256=%s database_version=%s tabelas=%s views=%s gatilhos=%s rotinas=%s eventos=%s\n' \
+    "$id" "$sha" "$isolated_version" "${n[0]}" "${n[1]}" "${n[2]}" "${n[3]}" "${n[4]}"
+if [[ "$validate_djen" == true ]]; then
+    migration_script="$(dirname "$0")/migrate-processo-djen-vinculo.php"
+    [[ -f "$migration_script" && ! -L "$migration_script" ]] || fail MIGRATION_AUSENTE
+    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-first.log" 2>&1 || fail MIGRATION
+    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-repeat.log" 2>&1 || fail MIGRATION_REAPLICACAO
+fi
 if [[ "$validate_djen" == true ]]; then
     printf 'MIGRACAO DJEN ISOLADA OK backup=%s database_version=%s repetitions=2\n' "$id" "$isolated_version"
 fi
