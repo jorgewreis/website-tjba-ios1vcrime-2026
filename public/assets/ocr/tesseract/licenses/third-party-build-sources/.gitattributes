@@ -1,3 +1,6 @@
 libwebp-PATENTS -text
 libcxxabi-emscripten-4.0.15-CREDITS.txt -text whitespace=-blank-at-eof
 libcxx-emscripten-4.0.15-CREDITS.txt -text
+emscripten-4.0.15-AUTHORS.txt -text
+compiler-rt-20d4e5cb-LICENSE.txt -text
+compiler-rt-20d4e5cb-CREDITS.txt -text
