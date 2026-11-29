@@ -46,6 +46,23 @@ document.addEventListener('DOMContentLoaded', function () {
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
         var corpus = PdfIntelligenceFixtures.createCorpus();
         if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
+        for (var vectorFixture of ['curve', 'line', 'none']) {
+            var vectorPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ vectorFixture: vectorFixture, lines: [
+                { text: 'DECISAO FICTICIA CONTEUDO NATIVO SUFICIENTE PARA EXTRACAO SEM OCR', x: 72, y: 720 }
+            ] }]));
+            var vectorPage = await vectorPdf.getPage(1);
+            for (var vectorMode of ['fast', 'hybrid']) {
+                var vectorResult = await App.PdfIntelligencePipeline.extractPage(vectorPage, 1, vectorMode, {
+                    core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib,
+                    ocr: { recognizePage: function () { throw new Error('OCR inesperado em página nativa.'); } }
+                });
+                var vectorWarning = vectorResult.occurrences.some(function (item) { return item.code === 'native-vector-review-required'; });
+                var vectorMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Documento fictício', pages: [vectorResult] });
+                if (vectorWarning !== (vectorFixture !== 'none') || vectorResult.engine !== 'pdf.js' || !vectorMarkdown.includes('DECISAO FICTICIA')) throw new Error('Inspeção vetorial ou extração nativa incorreta: ' + vectorFixture + '/' + vectorMode);
+                if (vectorWarning && !vectorMarkdown.includes('Elementos gráficos vetoriais exigem conferência')) throw new Error('Aviso vetorial ausente do Markdown.');
+            }
+            await destroyPdf(vectorPdf);
+        }
         var splitNumberPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
             { text: '0000000', x: 72, y: 700, size: 12 },
             { text: '-00.2026.8.05.0001', x: 118.704, y: 700, size: 12.1 }

@@ -40,7 +40,8 @@
                 var y = Number(line.y) || 720;
                 return 'BT /F1 ' + size + ' Tf ' + x + ' ' + y + ' Td (' + pdfLiteral(line.text) + ') Tj ET';
             });
-            var stream = lines.join('\n');
+            var vector = page.vectorFixture === 'curve' ? 'q 2 w 80 100 m 100 140 130 60 160 100 c S Q' : page.vectorFixture === 'line' ? 'q 2 w 80 100 m 200 100 l S Q' : '';
+            var stream = lines.concat(vector ? [vector] : []).join('\n');
             var rotation = rotate ? ' /Rotate ' + rotate : '';
             objects.push(pageId + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + width + ' ' + height + ']' + rotation + ' /Resources << /Font << /F1 3 0 R >> >> /Contents ' + streamId + ' 0 R >>\nendobj\n');
             objects.push(streamId + ' 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n');

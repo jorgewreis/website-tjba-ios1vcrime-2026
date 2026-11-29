@@ -167,27 +167,54 @@
         cancelled(signal);
         var nativeResult = await waitWithAbort(pdfjs.extractNativePage(pdfPage, pageNumber, dependencies.library), signal);
         cancelled(signal);
-        if (mode === 'fast') {
-            if (typeof pdfjs.hasRasterImages !== 'function') return addOccurrence(core, nativeResult, {
+        var visualInspection = null;
+        if (mode === 'fast' || mode === 'ocr' || mode === 'hybrid') {
+            var rasterUnavailable = false;
+            var vectorUnavailable = false;
+            try {
+                if (typeof pdfjs.inspectVisualContent === 'function') {
+                    visualInspection = await waitWithAbort(pdfjs.inspectVisualContent(pdfPage, dependencies.library), signal);
+                    if (!visualInspection || typeof visualInspection.raster !== 'boolean' || typeof visualInspection.vector !== 'boolean') throw new Error('Inspeção visual inválida.');
+                } else if (typeof pdfjs.hasRasterImages === 'function') {
+                    var legacyRaster = await waitWithAbort(pdfjs.hasRasterImages(pdfPage, dependencies.library), signal);
+                    if (typeof legacyRaster !== 'boolean') throw new Error('Inspeção visual inválida.');
+                    visualInspection = { raster: legacyRaster, vector: false };
+                    vectorUnavailable = true;
+                } else {
+                    rasterUnavailable = true;
+                    vectorUnavailable = true;
+                    // Compatibilidade: classificar por texto quando o adaptador antigo não inspeciona imagens.
+                    visualInspection = { raster: false, vector: false };
+                }
+                cancelled(signal);
+            } catch (error) {
+                if (mustPropagate(error)) throw error;
+                cancelled(signal);
+                visualInspection = null;
+                rasterUnavailable = true;
+                vectorUnavailable = true;
+            }
+            if (rasterUnavailable) nativeResult = addOccurrence(core, nativeResult, {
                 code: 'native-raster-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
                 message: 'Não foi possível verificar imagens na página. Confira o original para localizar conteúdo não extraído.'
             });
-            try {
-                var hasImages = await waitWithAbort(pdfjs.hasRasterImages(pdfPage, dependencies.library), signal);
-                cancelled(signal);
-                if (hasImages) return addOccurrence(core, nativeResult, {
+            if (vectorUnavailable) nativeResult = addOccurrence(core, nativeResult, {
+                code: 'native-vector-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'Não foi possível verificar elementos gráficos vetoriais nesta página. Confira o original para localizar conteúdo não extraído.'
+            });
+            if (visualInspection && visualInspection.vector) nativeResult = addOccurrence(core, nativeResult, {
+                code: 'native-vector-review-required', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'A página contém elementos gráficos vetoriais que podem não estar representados na extração. Confira o original.'
+            });
+            if (mode === 'fast') {
+                if (visualInspection && visualInspection.raster) nativeResult = addOccurrence(core, nativeResult, {
                     code: 'native-raster-not-extracted', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
                     message: 'Esta página contém imagem que não foi lida no modo rápido. Confira o original ou use OCR.'
                 });
                 return nativeResult;
-            } catch (error) {
-                if (mustPropagate(error)) throw error;
-                cancelled(signal);
-                return addOccurrence(core, nativeResult, {
-                    code: 'native-raster-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
-                    message: 'Não foi possível verificar imagens na página. Confira o original para localizar conteúdo não extraído.'
-                });
             }
+            // Se a inspeção falhou, o híbrido automático mantém o texto com alerta.
+            if (mode === 'hybrid' && dependencies.forceOcr !== true && rasterUnavailable && !visualInspection) return nativeResult;
         }
 
         if (mode === 'oxr') {
@@ -204,22 +231,7 @@
 
         if (mode === 'hybrid' && dependencies.forceOcr !== true) {
             var nativeText = nativeResult.blocks.map(function (block) { return block.text; }).join(' ');
-            var hasRasterContent = false;
-            if (typeof pdfjs.hasRasterImages === 'function') {
-                try {
-                    hasRasterContent = await waitWithAbort(pdfjs.hasRasterImages(pdfPage, dependencies.library), signal);
-                } catch (_error) {
-                    if (mustPropagate(_error)) throw _error;
-                    cancelled(signal);
-                    return addOccurrence(core, nativeResult, {
-                        code: 'raster-content-detection-failed',
-                        severity: 'warning',
-                        pageNumber: pageNumber,
-                        engines: ['pdf.js'],
-                        message: 'Não foi possível classificar imagens desta página; confira a extração diretamente no original.'
-                    });
-                }
-            }
+            var hasRasterContent = visualInspection.raster;
             cancelled(signal);
             var classification = core.classifyPage({ pageNumber: pageNumber, text: nativeText, hasRasterContent: hasRasterContent });
             if (classification.route === 'native-text') return nativeResult;

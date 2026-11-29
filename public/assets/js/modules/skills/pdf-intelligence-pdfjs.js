@@ -296,18 +296,39 @@
         return null;
     }
 
-    async function hasRasterImages(pdfPage, library) {
-        if (!pdfPage || typeof pdfPage.getOperatorList !== 'function') throw new Error('Inspeção de imagens indisponível.');
-        var operatorList = await pdfPage.getOperatorList();
+    function rasterOperations(library) {
         var operations = library && library.OPS || {};
-        var imageOperationNames = [
+        var names = [
             'paintImageXObject', 'paintImageXObjectRepeat', 'paintInlineImageXObject',
             'paintInlineImageXObjectGroup', 'paintImageMaskXObject', 'paintImageMaskXObjectGroup',
             'paintJpegXObject'
         ];
-        var imageOperations = new Set(imageOperationNames.map(function (name) { return operations[name]; }).filter(Number.isInteger));
-        if (!imageOperations.size || !operatorList || (!Array.isArray(operatorList.fnArray) && !ArrayBuffer.isView(operatorList.fnArray))) throw new Error('Inspeção de imagens indisponível.');
-        return operatorList.fnArray.some(function (operation) { return imageOperations.has(operation); });
+        return new Set(names.map(function (name) { return operations[name]; }).filter(Number.isInteger));
+    }
+
+    async function operatorFunctions(pdfPage) {
+        if (!pdfPage || typeof pdfPage.getOperatorList !== 'function') throw new Error('Inspeção visual indisponível.');
+        var list = await pdfPage.getOperatorList();
+        if (!list || (!Array.isArray(list.fnArray) && !ArrayBuffer.isView(list.fnArray))) throw new Error('Inspeção visual indisponível.');
+        return list.fnArray;
+    }
+
+    async function hasRasterImages(pdfPage, library) {
+        var images = rasterOperations(library);
+        if (!images.size) throw new Error('Inspeção de imagens indisponível.');
+        var operations = await operatorFunctions(pdfPage);
+        return operations.some(function (operation) { return images.has(operation); });
+    }
+
+    async function inspectVisualContent(pdfPage, library) {
+        var images = rasterOperations(library);
+        var vector = library && library.OPS && library.OPS.constructPath;
+        if (!images.size || !Number.isInteger(vector)) throw new Error('Inspeção visual indisponível.');
+        var operations = await operatorFunctions(pdfPage);
+        return {
+            raster: operations.some(function (operation) { return images.has(operation); }),
+            vector: operations.some(function (operation) { return operation === vector; })
+        };
     }
 
     async function extractNativePage(pdfPage, pageNumber, library) {
@@ -373,5 +394,5 @@
         });
     }
 
-    return { detectColumnSplit: detectColumnSplit, detectColumnSplits: detectColumnSplits, extractAlignedTable: extractAlignedTable, extractNativePage: extractNativePage, hasRasterImages: hasRasterImages, itemBounds: itemBounds, joinTextItems: joinTextItems, groupTextItems: groupTextItems };
+    return { detectColumnSplit: detectColumnSplit, detectColumnSplits: detectColumnSplits, extractAlignedTable: extractAlignedTable, extractNativePage: extractNativePage, hasRasterImages: hasRasterImages, inspectVisualContent: inspectVisualContent, itemBounds: itemBounds, joinTextItems: joinTextItems, groupTextItems: groupTextItems };
 }));

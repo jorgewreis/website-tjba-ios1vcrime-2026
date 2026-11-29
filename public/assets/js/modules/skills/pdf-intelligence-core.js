@@ -346,6 +346,12 @@
             if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'native-raster-detection-unavailable'; })) {
                 lines.push('[Imagens não verificadas; confira o PDF original para localizar conteúdo não extraído.]', '');
             }
+            if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'native-vector-review-required'; })) {
+                lines.push('[Elementos gráficos vetoriais exigem conferência no PDF original.]', '');
+            }
+            if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'native-vector-detection-unavailable'; })) {
+                lines.push('[Elementos gráficos vetoriais não verificados; confira o PDF original.]', '');
+            }
             if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'ocr-human-review-required'; })) {
                 lines.push('[Texto produzido por OCR; confira caracteres e campos no PDF original.]', '');
             }
