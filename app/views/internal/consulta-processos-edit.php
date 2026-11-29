@@ -574,5 +574,6 @@ $partesDocumentosRepoFicha = new PartesDocumentosRepository($connection);
             App.ConsultaProcessosEdit.initialize();
         })();
     </script>
+<?php $dashboardConsultaTipo = 'processo'; require __DIR__ . '/_dashboard-consulta-evento.php'; ?>
 </body>
 </html>

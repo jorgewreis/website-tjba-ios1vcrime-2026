@@ -194,5 +194,6 @@ if ($backPage === 'salapautaedit' && $backId !== '') {
             });
         })();
     </script>
+<?php $dashboardConsultaTipo = 'parte'; require __DIR__ . '/_dashboard-consulta-evento.php'; ?>
 </body>
 </html>
