@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0104
+## V. 1.88.0105
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -22,6 +22,13 @@
 - fix(pdf): preserve table order and isolate OCR model cache
 - feat(pdf): use traceable official Portuguese OCR model
 - test(pdf): verify recognized document actions remain inactive
+- docs(pdf): assess bundled OCR risks and verify embedded WASM
+
+## V. 1.88.0104
+
+**Data:** 2026-11-29 14:47:34 | **Commit:** `df2a25ec` | **Tipo:** `patch`
+
+- fix(dashboard2): refinar titulos valores e responsaveis
 
 ## V. 1.88.0103
 

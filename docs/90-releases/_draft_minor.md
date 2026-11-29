@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **docs(pdf): assess bundled OCR risks and verify embedded WASM** `[f2439392]`
+
 - **test(pdf): verify recognized document actions remain inactive** `[bcadcf69]`
 
 - **feat(pdf): use traceable official Portuguese OCR model** `[94338a23]`
@@ -44,4 +46,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
 - **fix(dashboard2): suspender prazos sem data comprovada** `[094e8090]`
 - **fix(dashboard2): indicar minimo de pessoas cadastradas** `[006ba977]`
+- **fix(dashboard2): refinar titulos valores e responsaveis** `[df2a25ec]`
 
