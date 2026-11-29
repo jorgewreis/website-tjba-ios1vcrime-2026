@@ -328,6 +328,7 @@ final class OficiosCartorioService
                 $s2 = $this->subtarefasRepository->findByOficioIdEOrdem($oficioId, 2);
                 if ($s2 !== null) {
                     $this->subtarefasRepository->atualizarStatus((string) $s2['id'], 'em_andamento');
+                    $this->applyRuleAllocation('ALLOCATE-CARTORIOOFICIOS-JUNTADA', $oficioId);
                 }
                 $result = ['tarefa_principal_concluida' => false];
             } else {
@@ -491,5 +492,13 @@ final class OficiosCartorioService
         }
 
         return [];
+    }
+    private function applyRuleAllocation(string $ruleCode, string $oficioId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
+            $this->alocadosRepository->addAlocado($oficioId, $userId, OficiosCartorioAlocadosRepository::TIPO_RULE);
+        });
     }
 }

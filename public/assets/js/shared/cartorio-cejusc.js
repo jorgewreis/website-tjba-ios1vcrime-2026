@@ -51,7 +51,7 @@
         const dataEnvio = dateInput.value.trim();
         if (!nomeParte) throw new Error('O nome da parte é obrigatório.');
         if (nomeParte.length > 180) throw new Error('O nome da parte deve ter no máximo 180 caracteres.');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dataEnvio) || Number.isNaN(Date.parse(dataEnvio))) throw new Error('Informe uma data de envio válida.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dataEnvio) || Number.isNaN(Date.parse(dataEnvio))) throw new Error('Informe uma data de encaminhamento válida.');
         return {
             numero_processo: numeroProcesso,
             classe_codigo: (form.querySelector('[name="classe_codigo"]') || {}).value || '',
@@ -109,13 +109,13 @@
                 setBusy(button, true, 'Cadastrando...');
                 const data = await send('/api/cartorio-cejusc/create.php', payload);
                 if (!data.id) throw new Error('O cadastro não foi confirmado pelo servidor.');
-                if (App.Page && typeof App.Page.queuePostReloadToast === 'function') App.Page.queuePostReloadToast('success', 'Sucesso', 'Registro CEJUSC cadastrado.', 'cartorio.postReloadToast');
-                global.location.href = '/frame.php?page=cejusc';
+                if (App.Page && typeof App.Page.queuePostReloadToast === 'function') App.Page.queuePostReloadToast('success', 'Sucesso', 'Medida Protetiva cadastrada.', 'cartorio.postReloadToast');
+                global.location.href = '/frame.php?page=medidasprotetivas';
             } catch (error) {
                 setBusy(button, false);
                 if (error && error.status === 409 && error.data && error.data.requires_confirmation) {
                     const duplicate = error.data.duplicate || {};
-                    const msg = 'Já existe um cadastro CEJUSC para este processo e este réu.'
+                    const msg = 'Já existe uma Medida Protetiva para este processo e este réu.'
                         + '\n\nProcesso: ' + (duplicate.numero_processo || '')
                         + '\nRéu: ' + (duplicate.nome_parte || '')
                         + '\n\nDeseja cadastrar mesmo assim?';
@@ -147,20 +147,20 @@
                 const data = await send('/api/cartorio-cejusc/update.php', payload);
                 if (!data.success) throw new Error(data.error || 'O registro não foi atualizado.');
                 if (App.Page && typeof App.Page.queuePostReloadToast === 'function') App.Page.queuePostReloadToast('success', 'Sucesso', 'Alterações salvas.', 'cartorio.postReloadToast');
-                global.location.href = '/frame.php?page=cejusc';
+                global.location.href = '/frame.php?page=medidasprotetivas';
             } catch (error) {
                 setBusy(saveButton, false);
                 notify('error', 'Validação', error.message || 'Não foi possível salvar as alterações.');
             }
         });
         if (deleteButton) deleteButton.addEventListener('click', async function () {
-            if (deleteButton.disabled || !global.confirm('Excluir este registro CEJUSC?')) return;
+            if (deleteButton.disabled || !global.confirm('Excluir esta Medida Protetiva?')) return;
             setBusy(deleteButton, true, 'Excluindo...');
             try {
                 const data = await send('/api/cartorio-cejusc/delete.php', { id: form.querySelector('[name="id"]').value });
                 if (!data.deleted) throw new Error(data.error || 'O registro não foi excluído.');
-                if (App.Page && typeof App.Page.queuePostReloadToast === 'function') App.Page.queuePostReloadToast('success', 'Sucesso', 'Registro CEJUSC excluído.', 'cartorio.postReloadToast');
-                global.location.href = '/frame.php?page=cejusc';
+                if (App.Page && typeof App.Page.queuePostReloadToast === 'function') App.Page.queuePostReloadToast('success', 'Sucesso', 'Medida Protetiva excluída.', 'cartorio.postReloadToast');
+                global.location.href = '/frame.php?page=medidasprotetivas';
             } catch (error) {
                 setBusy(deleteButton, false);
                 notify('error', 'Erro', error.message || 'Não foi possível excluir o registro.');

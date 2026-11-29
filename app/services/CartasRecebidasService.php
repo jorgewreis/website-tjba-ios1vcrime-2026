@@ -181,6 +181,7 @@ final class CartasRecebidasService
 
         $repo = $this->subtarefasRepository;
         $repo->create($idCarta, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
+        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS', $idCarta);
         $repo->create($idCarta, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
 
         $this->repository->update($idCarta, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO]);
@@ -309,6 +310,7 @@ final class CartasRecebidasService
                             $this->subtarefasRepository->atualizarStatus((string) ($existente['id'] ?? ''), 'em_andamento');
                         }
                     }
+                    $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId);
                     $this->repository->update($cartaId, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO]);
                     $result = ['tarefa_principal_concluida' => false];
                 } else {
@@ -535,5 +537,13 @@ final class CartasRecebidasService
         $repo->create($cartaId, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
         $repo->create($cartaId, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
         $this->repository->update($cartaId, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO]);
+    }
+    private function applyRuleAllocation(string $ruleCode, string $cartaId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
+            $this->alocadosRepository->addAlocado($cartaId, $userId, CartasRecebidasAlocadosRepository::TIPO_RULE);
+        });
     }
 }

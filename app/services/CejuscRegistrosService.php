@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../repositories/CejuscRegistrosRepository.php';
+require_once __DIR__ . '/../repositories/CejuscRegistrosAlocadosRepository.php';
 require_once __DIR__ . '/../repositories/PartesRepository.php';
 require_once __DIR__ . '/../repositories/ProcessosPartesRepository.php';
 require_once __DIR__ . '/../repositories/ProcessosRepository.php';
@@ -12,7 +13,7 @@ final class CejuscRegistroDuplicadoException extends RuntimeException
 {
     public function __construct(private array $duplicate)
     {
-        parent::__construct('Já existe cadastro CEJUSC para este processo e este réu.');
+        parent::__construct('Já existe uma Medida Protetiva para este processo e este réu.');
     }
 
     public function duplicate(): array
@@ -33,7 +34,13 @@ final class CejuscRegistrosService
     public function list(array $filters, int $limit, int $offset): array
     {
         $filters = $this->normalizeFilters($filters);
-        return ['rows' => $this->repository->list($filters, $limit, $offset), 'total' => $this->repository->count($filters)];
+        $rows = $this->repository->list($filters, $limit, $offset);
+        $allocations = (new CejuscRegistrosAlocadosRepository($this->connection))->listNamesByRegistroIds(array_column($rows, 'id'));
+        foreach ($rows as &$row) {
+            $row['responsaveis_alocados'] = $allocations[(string) ($row['id'] ?? '')] ?? [];
+        }
+        unset($row);
+        return ['rows' => $rows, 'total' => $this->repository->count($filters)];
     }
 
     public function listAll(array $filters): array
@@ -66,6 +73,11 @@ final class CejuscRegistrosService
         try {
             $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
             $id = $this->repository->insert($data);
+            require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+            $responsavelId = (new CartorioAlocacaoRegrasService($this->connection))->assignedUser('ALLOCATE-MEDIDAS-PROTETIVAS');
+            if ($responsavelId !== null) {
+                (new CejuscRegistrosAlocadosRepository($this->connection))->addAlocado($id, $responsavelId, 'rule');
+            }
             $this->connection->commit();
             return $id;
         } catch (Throwable $error) {
@@ -97,7 +109,7 @@ final class CejuscRegistrosService
             // outras causas que o esquema atual não consegue distinguir. Garanta a do destino.
             $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
             if (!$this->repository->update($id, $data)) {
-                throw new RuntimeException('Não foi possível atualizar o registro CEJUSC.');
+                throw new RuntimeException('Não foi possível atualizar a Medida Protetiva.');
             }
             $this->connection->commit();
             return true;
