@@ -10,6 +10,7 @@ $configRoot = Join-Path $repoRoot 'config'
 $authTestEnvFile = Join-Path $testsRoot 'auth/.env.example'
 $testFile = Join-Path $testRoot 'rei105-conclusao-mysql.test.php'
 $workerFile = Join-Path $testRoot 'rei105-conclusao-mysql-worker.php'
+$migrationFile = Join-Path $repoRoot 'database/migrations/20261128_dashboard2_guias_expedicao_historico.sql'
 $mysqlImageRef = 'mysql@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902'
 $phpImageRef = 'fokus-law-linux-qa@sha256:459cc8bd25b38009a8cf9a0ef5399d131f4f2001a1376d89389f673a92de430b'
 
@@ -18,7 +19,7 @@ $phpImageRef = 'fokus-law-linux-qa@sha256:459cc8bd25b38009a8cf9a0ef5399d131f4f20
 if (Test-Path -LiteralPath (Join-Path $repoRoot '.env')) {
     throw 'Runner recusado: checkout contém .env.'
 }
-foreach ($path in @($testsRoot, $testRoot, $appRoot, $configRoot, $testFile, $workerFile, $authTestEnvFile)) {
+foreach ($path in @($testsRoot, $testRoot, $appRoot, $configRoot, (Join-Path $repoRoot 'database'), (Join-Path $repoRoot 'database/migrations'), $testFile, $workerFile, $migrationFile, $authTestEnvFile)) {
     $item = Get-Item -LiteralPath $path -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw 'Runner recusado: source do teste contém reparse point.'
@@ -165,6 +166,7 @@ try {
         '--mount', "type=bind,source=$configRoot,target=/repo/config,readonly",
         '--mount', "type=bind,source=$testFile,target=/test/rei105-conclusao-mysql.test.php,readonly",
         '--mount', "type=bind,source=$workerFile,target=/test/rei105-conclusao-mysql-worker.php,readonly",
+        '--mount', "type=bind,source=$migrationFile,target=/test/20261128_dashboard2_guias_expedicao_historico.sql,readonly",
         '--mount', "type=bind,source=$authTestEnvFile,target=/repo/tests/auth/.env.example,readonly",
         '--mount', "type=volume,source=$socketVolume,target=/var/run/mysqld",
         '--env', 'APP_ENV=testing', '--env', 'AUTH_TEST_ENV_FILE=/repo/tests/auth/.env.example',
@@ -176,12 +178,13 @@ try {
     $phpMounts = @($php.Mounts)
     $phpPortBindings = if ($php.HostConfig.PortBindings) { @($php.HostConfig.PortBindings.PSObject.Properties).Count } else { 0 }
     $phpInvalid = $php.Image -ne $phpImage.Id -or $php.HostConfig.NetworkMode -ne 'none' -or $php.HostConfig.Privileged
-    $phpInvalid = $phpInvalid -or $phpPortBindings -ne 0 -or $phpMounts.Count -ne 6 -or -not $php.HostConfig.ReadonlyRootfs
+    $phpInvalid = $phpInvalid -or $phpPortBindings -ne 0 -or $phpMounts.Count -ne 7 -or -not $php.HostConfig.ReadonlyRootfs
     $phpInvalid = $phpInvalid -or @($php.HostConfig.CapDrop) -notcontains 'ALL' -or @($php.HostConfig.SecurityOpt) -notcontains 'no-new-privileges=true'
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/repo/app' -and -not $_.RW }).Count -ne 1
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/repo/config' -and -not $_.RW }).Count -ne 1
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/test/rei105-conclusao-mysql.test.php' -and -not $_.RW }).Count -ne 1
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/test/rei105-conclusao-mysql-worker.php' -and -not $_.RW }).Count -ne 1
+    $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/test/20261128_dashboard2_guias_expedicao_historico.sql' -and -not $_.RW }).Count -ne 1
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'bind' -and $_.Destination -eq '/repo/tests/auth/.env.example' -and -not $_.RW }).Count -ne 1
     $phpInvalid = $phpInvalid -or @($phpMounts | Where-Object { $_.Type -eq 'volume' -and $_.Name -eq $socketVolume -and $_.Destination -eq '/var/run/mysqld' }).Count -ne 1
     $tmpfsTmp = $php.HostConfig.Tmpfs.PSObject.Properties['/tmp'].Value

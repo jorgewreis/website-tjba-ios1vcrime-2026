@@ -32,11 +32,19 @@ foreach ([
     'CREATE TABLE dashboard_conclusoes (id CHAR(36) PRIMARY KEY, usuario_id VARCHAR(64), modulo VARCHAR(64), area VARCHAR(32), referencia_interna VARCHAR(64), concluido_em DATETIME) ENGINE=InnoDB',
     'CREATE TABLE guias_alocados (id VARCHAR(30) PRIMARY KEY, guia_id VARCHAR(64), usuario_id VARCHAR(64), tipo VARCHAR(32), created_at DATETIME, UNIQUE KEY (guia_id, usuario_id)) ENGINE=InnoDB',
 ] as $sql) $db->exec($sql);
+$migrationSql = file_get_contents('/test/20261128_dashboard2_guias_expedicao_historico.sql');
+if (!is_string($migrationSql) || trim($migrationSql) === '') throw new RuntimeException('Expedition history migration fixture is unavailable.');
+$db->exec($migrationSql);
+$db->exec($migrationSql);
+if ((int) $db->query("SELECT COUNT(*) FROM dashboard2_metric_coverage WHERE metric_key='guias_expedidas'")->fetchColumn() !== 0) {
+    throw new RuntimeException('Schema preparation must not begin coverage before the event writer is active.');
+}
 
 $names = ['detalhamento_informacoes', 'calculo_pena_multa', 'expedicao_guia', 'aguardando_assinatura', 'juntada_automatica', 'gerar_pdf', 'envio_guia', 'juntada_termo_envio'];
 $seed = static function (PDO $pdo, int $current) use ($names): void {
     $pdo->exec('DELETE FROM dashboard_conclusoes');
     $pdo->exec('DELETE FROM guias_alocados');
+    $pdo->exec('DELETE FROM guias_expedicao_historico');
     $pdo->exec('DELETE FROM guias_subtarefas');
     $pdo->exec('DELETE FROM guias');
     $pdo->exec("INSERT INTO guias (id,numero_processo,denunciado,tipo,status) VALUES ('G1','synthetic','fixture','Guia','em_andamento')");
@@ -53,6 +61,8 @@ $snapshot = static fn (PDO $pdo): string => json_encode([
     $pdo->query('SELECT * FROM guias_subtarefas ORDER BY ordem')->fetchAll(PDO::FETCH_ASSOC),
     $pdo->query('SELECT * FROM dashboard_conclusoes ORDER BY referencia_interna')->fetchAll(PDO::FETCH_ASSOC),
     $pdo->query('SELECT * FROM guias_alocados ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+    $pdo->query('SELECT * FROM guias_expedicao_historico ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+    $pdo->query('SELECT * FROM dashboard2_metric_coverage ORDER BY metric_key')->fetchAll(PDO::FETCH_ASSOC),
 ], JSON_THROW_ON_ERROR);
 $reject = static function (PDO $pdo, string $id, ?string $payload) use ($snapshot): void {
     $before = $snapshot($pdo);
@@ -69,6 +79,16 @@ $seed($db, 1); $reject($db, 'ST1', '{"data_fato":"2999-01-01","dias_multa":3}');
 $seed($db, 1); $reject($db, 'ST1', '{"data_fato":"2025-02-30","dias_multa":3}');
 $seed($db, 3); $reject($db, 'ST3', '{}');
 $seed($db, 3); $reject($db, 'ST3', '{"tipo_guia":"invalid"}');
+$seed($db, 3);
+$beforeMissingActor = $snapshot($db);
+try {
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}');
+    throw new RuntimeException('Expedition completion without an authenticated actor should fail.');
+} catch (RuntimeException $exception) {
+    if (!str_contains($exception->getMessage(), 'Usuário autenticado obrigatório') || $db->inTransaction() || $snapshot($db) !== $beforeMissingActor) {
+        throw new RuntimeException('Missing expedition actor did not fail closed.', 0, $exception);
+    }
+}
 $seed($db, 5); $reject($db, 'ST5', '{}');
 $seed($db, 5); $reject($db, 'ST5', '{"tipo_juntada":"invalid"}');
 $seed($db, 6); $reject($db, 'ST6', '{}');
@@ -90,7 +110,7 @@ $seed($db, 3);
 $beforeAllocationFailure = $snapshot($db);
 $db->exec("CREATE TRIGGER fail_allocation BEFORE INSERT ON guias_alocados FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='allocation failure fixture'");
 try {
-    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva","usuario_id":"USR-TESTE"}');
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva","usuario_id":"USR-TESTE"}', 'USR-TESTE');
     throw new RuntimeException('Expected the synthetic allocation insert failure.');
 } catch (PDOException $exception) {
     if (!str_contains($exception->getMessage(), 'allocation failure fixture') || $db->inTransaction() || $snapshot($db) !== $beforeAllocationFailure) {
@@ -100,9 +120,37 @@ try {
 $db->exec('DROP TRIGGER fail_allocation');
 
 $seed($db, 3);
+$beforeHistoryFailure = $snapshot($db);
+$db->exec("CREATE TRIGGER fail_expedition_history BEFORE INSERT ON guias_expedicao_historico FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='history failure fixture'");
+try {
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
+    throw new RuntimeException('Expected the synthetic expedition history insert failure.');
+} catch (PDOException $exception) {
+    if (!str_contains($exception->getMessage(), 'history failure fixture') || $db->inTransaction() || $snapshot($db) !== $beforeHistoryFailure) {
+        throw new RuntimeException('History write failure did not roll back the guide transition.', 0, $exception);
+    }
+}
+$db->exec('DROP TRIGGER fail_expedition_history');
+
+$seed($db, 3);
 (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST4'")->fetchColumn() !== 'em_andamento'
     || $db->query("SELECT tipo FROM guias WHERE id='G1'")->fetchColumn() !== 'Guia de Execução Definitiva') throw new RuntimeException('Valid transition did not advance stage/type.');
+$event = $db->query("SELECT guia_id,subtarefa_id,usuario_id,ocorrido_em_utc FROM guias_expedicao_historico")->fetch(PDO::FETCH_ASSOC);
+$coverageStart = $db->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='guias_expedidas'")->fetchColumn();
+if (!$event || $event['guia_id'] !== 'G1' || $event['subtarefa_id'] !== 'ST3' || $event['usuario_id'] !== 'USR-TESTE'
+    || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', (string) $event['ocorrido_em_utc'])
+    || $coverageStart !== $event['ocorrido_em_utc']
+    || (int) $db->query('SELECT COUNT(*) FROM guias_expedicao_historico')->fetchColumn() !== 1) {
+    throw new RuntimeException('Expedition history and its coverage start were not committed with the same synthetic UTC event.');
+}
+$summary = (new DashboardResumoService($db, true))->resumo('USR-TESTE', ['CARTORIO']);
+$guideSeries = $summary['geral']['guias_expedidas']['ultimos_30_dias'] ?? null;
+if (!is_array($guideSeries) || $guideSeries['total'] !== 1 || $guideSeries['coverage_started_at'] === null
+    || count($guideSeries['values']) !== 30 || $guideSeries['values'][0] !== null
+    || array_sum(array_filter($guideSeries['values'], 'is_int')) !== 1) {
+    throw new RuntimeException('Dashboard 2 did not expose the real guide expedition event and coverage window.');
+}
 $beforeRetry = $snapshot($db);
 (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Recolhimento Definitiva"}', 'USR-TESTE');
 if ($snapshot($db) !== $beforeRetry) throw new RuntimeException('Retry changed an already completed stage.');

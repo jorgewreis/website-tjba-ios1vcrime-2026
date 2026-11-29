@@ -23,7 +23,13 @@ if (!is_array($parsed)) {
 
 try {
     $service = new PessoasService($connection);
-    $newId = $service->create($parsed);
+    $actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+    if ($actorId === '') {
+        http_response_code(401);
+        echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $newId = $service->create($parsed, $actorId);
     http_response_code(201);
     echo json_encode(['id' => $newId], JSON_UNESCAPED_UNICODE);
 } catch (DocumentoResultadoIncerto $exception) {

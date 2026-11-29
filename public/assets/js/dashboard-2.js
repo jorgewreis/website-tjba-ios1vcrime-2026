@@ -12,6 +12,7 @@
   let previousFocus = null;
   let lastUnitPayload = null;
   let selectedPeriod = 30;
+  let latestLoad = 0;
 
   function setLoading(isLoading) {
     const shell = document.getElementById('dashboard2');
@@ -120,6 +121,26 @@
     guides: { value: '52', delta: '↑ +14%', negative: false, chart: { type: 'area', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Guias expedidas', data: [6, 11, 9, 15, 14, 21], color: '#7b20e8', fill: true, pointRadius: 0 }], options: { hideAxes: true } } },
     hearings: { value: '39', delta: '↓ −8%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Audiências cadastradas', data: [7, 9, 8, 12, 10, 15], color: '#7b20e8', stepped: true, pointRadius: 0 }], options: { hideAxes: true } } },
   };
+
+  // Preserve the approved micro-chart shapes while keeping every bucket tied to
+  // exact source rows. No interpolation or sampling discards activity counts.
+  function bucketSeries(labels, values, bucketCount) {
+    if (!Array.isArray(labels) || !Array.isArray(values) || labels.length !== values.length
+      || !Number.isInteger(bucketCount) || bucketCount < 1 || bucketCount > values.length) return null;
+    const buckets = [];
+    for (let bucket = 0; bucket < bucketCount; bucket++) {
+      const start = Math.floor(bucket * values.length / bucketCount);
+      const end = Math.floor((bucket + 1) * values.length / bucketCount);
+      const rawValues = values.slice(start, end);
+      if (!rawValues.length || rawValues.some(value => value !== null && safeCount(value) === null)) return null;
+      const total = rawValues.some(value => value === null) ? null : rawValues.reduce((sum, value) => sum + value, 0);
+      if (total !== null && safeCount(total) === null) return null;
+      const first = String(labels[start]);
+      const last = String(labels[end - 1]);
+      buckets.push({ label: start === end - 1 ? first : `${first}–${last}`, value: total });
+    }
+    return { labels: buckets.map(bucket => bucket.label), values: buckets.map(bucket => bucket.value) };
+  }
 
   const iconMarkup = Object.freeze({
     mail: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect><path d="m4.5 7 7.5 5.5L19.5 7"></path></svg>',
@@ -278,6 +299,209 @@
     render();
   }
 
+  function renderRealAgenda(agenda) {
+    const container = document.getElementById('d2-agenda-demo');
+    const unavailableNode = document.getElementById('d2-agenda');
+    const navigation = document.querySelector('.dashboard2-agenda-week-nav');
+    if (!container || !unavailableNode) return;
+    const days = agenda?.disponivel === true && agenda?.escopo === 'audiencias_ativas_na_unidade' ? agenda.dias : null;
+    const valid = Array.isArray(days) && days.length === 7
+      && days.every(day => /^\d{4}-\d{2}-\d{2}$/.test(day?.data || '') && Array.isArray(day.eventos)
+        && day.eventos.every(event => /^\d{2}:\d{2}$/.test(event.time || '') && typeof event.title === 'string' && event.title.length > 0
+          && typeof event.detail === 'string' && typeof event.tag === 'string'))
+      && agenda.inicio === days[0]?.data && agenda.fim === days[6]?.data
+      && days.every((day, index) => Date.parse(`${day.data}T00:00:00Z`) === Date.parse(`${days[0].data}T00:00:00Z`) + index * 86400000)
+      && safeCount(agenda.total) !== null
+      && days.reduce((total, day) => total + day.eventos.length, 0) === agenda.total;
+    if (!valid) {
+      container.hidden = true;
+      unavailableNode.hidden = false;
+      if (navigation) navigation.hidden = true;
+      return;
+    }
+
+    const shortWeekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'America/Bahia' });
+    const longDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bahia' });
+    const asDate = value => new Date(`${value}T12:00:00-03:00`);
+    const selectedIndex = Math.max(0, days.findIndex(day => day.data === agenda.inicio));
+    const list = document.createElement('div');
+    list.className = 'dashboard2-agenda-days';
+    const region = document.createElement('section');
+    region.className = 'dashboard2-agenda-event-region';
+    region.setAttribute('aria-live', 'polite');
+    const renderSelected = index => {
+      list.replaceChildren();
+      days.forEach((day, dayIndex) => {
+        const date = asDate(day.data);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'dashboard2-agenda-day';
+        button.setAttribute('aria-pressed', String(dayIndex === index));
+        button.setAttribute('aria-label', `${longDate.format(date)}; ${day.eventos.length} ${day.eventos.length === 1 ? 'audiência' : 'audiências'}`);
+        const name = document.createElement('span');
+        name.textContent = shortWeekday.format(date).replace('.', '');
+        const dateLabel = document.createElement('strong');
+        dateLabel.textContent = String(date.getDate()).padStart(2, '0');
+        button.append(name, dateLabel);
+        button.addEventListener('click', () => renderSelected(dayIndex));
+        list.append(button);
+      });
+      const selected = days[index];
+      region.replaceChildren();
+      const header = document.createElement('header');
+      header.className = 'dashboard2-agenda-selected-day';
+      const title = document.createElement('h3');
+      title.textContent = longDate.format(asDate(selected.data));
+      const count = document.createElement('span');
+      count.className = 'dashboard2-agenda-count';
+      count.textContent = `${selected.eventos.length} ${selected.eventos.length === 1 ? 'audiência' : 'audiências'}`;
+      header.append(title, count);
+      region.append(header);
+      appendAgendaEvents(region, selected.eventos);
+    };
+    renderSelected(selectedIndex);
+    container.replaceChildren(list, region);
+    container.hidden = false;
+    unavailableNode.hidden = true;
+    if (navigation) navigation.hidden = true;
+  }
+
+  function initLayoutEditor(shell) {
+    const customize = document.getElementById('d2-customize-toggle');
+    const reset = document.getElementById('d2-layout-reset');
+    const instructions = document.getElementById('d2-layout-instructions');
+    const status = document.getElementById('d2-customize-status');
+    const groups = [...shell.querySelectorAll('.dashboard2-unit-kpis, .dashboard2-row-primary, .dashboard2-row-secondary')];
+    const original = groups.map(group => [...group.children].filter(card => card.matches('.dashboard2-card, .dashboard2-unit-kpi')));
+    const storageKey = shell.dataset.layoutKey ? `dashboard2-layout-v1:${shell.dataset.layoutKey}` : null;
+    const announce = message => { if (status) status.textContent = message; };
+    const id = card => card.querySelector('h2[id], h3[id]')?.id || '';
+    const name = card => card.querySelector('h2, h3')?.textContent.trim() || 'Card';
+    const columnCount = group => Math.max(1, getComputedStyle(group).gridTemplateColumns.split(/\s+/).length);
+    const size = (card, axis) => Number(card.dataset[axis]) || (axis === 'rows' && (card.matches('.dashboard2-work') || card.parentElement?.matches('.dashboard2-row-secondary')) ? 2 : 1);
+    const rowHeight = group => {
+      const style = getComputedStyle(group);
+      const resolved = parseFloat(style.gridTemplateRows.split(/\s+/)[0]);
+      const minimum = parseFloat(style.gridAutoRows.match(/[\d.]+/)?.[0]);
+      return Number.isFinite(resolved) && resolved > 0 ? resolved : Number.isFinite(minimum) && minimum > 0 ? minimum : 90;
+    };
+    const setSize = (card, col, row) => {
+      card.dataset.cols = String(col); card.dataset.rows = String(row);
+      card.style.setProperty('--d2-card-cols', col); card.style.setProperty('--d2-card-rows', row);
+      card.style.setProperty('--d2-effective-cols', Math.min(col, columnCount(card.parentElement)));
+    };
+    const syncSpans = () => groups.forEach(group => {
+      const columns = columnCount(group);
+      [...group.children].filter(card => id(card)).forEach(card => card.style.setProperty('--d2-effective-cols', Math.min(size(card, 'cols'), columns)));
+    });
+    window.addEventListener('resize', syncSpans);
+    const save = () => {
+      shell.classList.add('has-custom-layout');
+      if (!storageKey) { announce('Layout alterado, mas não foi possível identificá-lo para salvar.'); return false; }
+      try {
+        const layout = groups.map(group => [...group.children].filter(card => id(card)).map(card => ({ id: id(card), cols: size(card, 'cols'), rows: size(card, 'rows') })));
+        localStorage.setItem(storageKey, JSON.stringify(layout));
+        return true;
+      } catch (_) { announce('Layout alterado nesta página, mas o navegador não permitiu salvá-lo.'); return false; }
+    };
+    if (storageKey) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+        if (Array.isArray(saved) && saved.length === original.length && saved.every((items, index) => {
+          const expected = original[index].map(id);
+          return Array.isArray(items) && items.length === expected.length && new Set(items.map(item => item?.id)).size === expected.length
+            && items.every(item => expected.includes(item?.id) && Number.isInteger(item.cols) && item.cols >= 1 && item.cols <= 6 && Number.isInteger(item.rows) && item.rows >= 1 && item.rows <= 3);
+        })) {
+          saved.forEach((items, index) => items.forEach(item => {
+            const card = original[index].find(candidate => id(candidate) === item.id);
+            setSize(card, item.cols, item.rows); groups[index].append(card);
+          }));
+          shell.classList.add('has-custom-layout');
+          syncSpans();
+        }
+      } catch (_) { /* Dados inválidos ou armazenamento indisponível: mantém o layout original. */ }
+    }
+    customize?.addEventListener('click', () => {
+      const active = shell.classList.toggle('is-customizing');
+      customize.setAttribute('aria-pressed', String(active));
+      customize.querySelector('span').textContent = active ? 'Concluir' : 'Personalizar';
+      if (reset) reset.hidden = !active;
+      if (instructions) instructions.hidden = !active;
+      syncSpans();
+      announce(active ? 'Modo de edição. Mova e redimensione os cards dentro de cada faixa.' : 'Personalização concluída.');
+    });
+    reset?.addEventListener('click', () => {
+      original.forEach((cards, index) => cards.forEach(card => {
+        groups[index].append(card); delete card.dataset.cols; delete card.dataset.rows;
+        card.style.removeProperty('--d2-card-cols'); card.style.removeProperty('--d2-card-rows');
+        card.style.removeProperty('--d2-effective-cols');
+      }));
+      shell.classList.remove('has-custom-layout');
+      try { if (storageKey) localStorage.removeItem(storageKey); } catch (_) { announce('Não foi possível remover o layout salvo neste navegador.'); return; }
+      announce('Layout original restaurado.');
+    });
+    original.forEach((cards, groupIndex) => cards.forEach(card => {
+      const group = groups[groupIndex];
+      const move = document.createElement('button');
+      move.type = 'button'; move.className = 'dashboard2-layout-handle dashboard2-move-handle';
+      move.setAttribute('aria-label', `Mover ${name(card)} dentro desta faixa`);
+      move.setAttribute('aria-describedby', 'd2-layout-instructions'); move.textContent = '⠿';
+      const resize = document.createElement('button');
+      resize.type = 'button'; resize.className = 'dashboard2-layout-handle dashboard2-resize-handle';
+      resize.setAttribute('aria-label', `Redimensionar ${name(card)}; setas ajustam largura e altura`);
+      resize.setAttribute('aria-describedby', 'd2-layout-instructions'); resize.textContent = '↘';
+      card.append(move, resize);
+      const moveCard = direction => {
+        const siblings = [...group.children].filter(item => id(item));
+        const index = siblings.indexOf(card), target = siblings[index + direction];
+        if (!target) return false;
+        group.insertBefore(card, direction > 0 ? target.nextSibling : target);
+        if (save()) announce(`${name(card)} movido dentro da faixa.`); return true;
+      };
+      move.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault(); moveCard(['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1); move.focus();
+      });
+      resize.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const col = Math.max(1, Math.min(columnCount(group), size(card, 'cols') + (event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0)));
+        const row = Math.max(1, Math.min(3, size(card, 'rows') + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0)));
+        setSize(card, col, row); if (save()) announce(`${name(card)}: ${col} colunas e ${row} linhas.`);
+      });
+      [move, resize].forEach(handle => {
+        let gesture = null;
+        handle.addEventListener('pointerdown', event => {
+          if (!shell.classList.contains('is-customizing') || event.button !== 0) return;
+          event.preventDefault(); handle.setPointerCapture(event.pointerId);
+          gesture = { x: event.clientX, y: event.clientY, cols: size(card, 'cols'), rows: size(card, 'rows'), changed: false };
+        });
+        handle.addEventListener('pointermove', event => {
+          if (!gesture || !handle.hasPointerCapture(event.pointerId)) return;
+          if (handle === move) {
+            const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.dashboard2-card, .dashboard2-unit-kpi');
+            if (!target || target.parentElement !== group || target === card) return;
+            const siblings = [...group.children];
+            group.insertBefore(card, siblings.indexOf(card) < siblings.indexOf(target) ? target.nextSibling : target);
+            gesture.changed = true;
+            // Mover o nó pode liberar a captura de toque antes de pointerup.
+            if (save()) announce(`${name(card)} movido dentro da faixa.`);
+          } else {
+            const columns = columnCount(group), cell = group.getBoundingClientRect().width / columns;
+            const col = Math.max(1, Math.min(columns, gesture.cols + Math.round((event.clientX - gesture.x) / cell)));
+            const row = Math.max(1, Math.min(3, gesture.rows + Math.round((event.clientY - gesture.y) / rowHeight(group))));
+            if (col !== size(card, 'cols') || row !== size(card, 'rows')) { setSize(card, col, row); gesture.changed = true; }
+          }
+        });
+        const finish = () => {
+          if (gesture?.changed && save()) announce(`${name(card)} ${handle === move ? 'movido' : 'redimensionado'} dentro da faixa.`);
+          gesture = null;
+        };
+        handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish);
+      });
+    }));
+  }
+
   function initDashboardControls() {
     const shell = document.getElementById('dashboard2');
     if (!shell || typeof shell.querySelectorAll !== 'function') return;
@@ -301,6 +525,8 @@
       if (lastUnitPayload?.visual_demo === true) {
         renderUnitMetrics(lastUnitPayload);
         renderDemoPanels(lastUnitPayload);
+      } else {
+        load(selectedPeriod);
       }
       periodToggle?.focus();
     }));
@@ -333,56 +559,7 @@
       event.currentTarget.setAttribute('aria-pressed', String(compact));
       event.currentTarget.setAttribute('aria-label', compact ? 'Usar espaçamento confortável' : 'Usar espaçamento compacto');
     });
-    const customize = document.getElementById('d2-customize-toggle');
-    customize?.addEventListener('click', () => {
-      const active = document.getElementById('dashboard2')?.classList.toggle('is-customizing') === true;
-      customize.setAttribute('aria-pressed', String(active));
-      customize.querySelector('span').textContent = active ? 'Concluir' : 'Personalizar';
-      document.querySelectorAll('.dashboard2-card, .dashboard2-unit-kpi').forEach(card => {
-        card.draggable = active;
-        card.tabIndex = active ? 0 : -1;
-      });
-      const status = document.getElementById('d2-customize-status');
-      if (status) status.textContent = active ? 'Modo de edição. Arraste os cards ou use as setas para cima e para baixo.' : 'Personalização concluída.';
-    });
-    document.querySelectorAll('.dashboard2-row, .dashboard2-unit-kpis').forEach(group => {
-      group.addEventListener('dragstart', event => {
-        const card = event.target.closest('.dashboard2-card, .dashboard2-unit-kpi');
-        if (!card || !document.getElementById('dashboard2')?.classList.contains('is-customizing')) { event.preventDefault(); return; }
-        card.classList.add('is-dragging');
-        event.dataTransfer?.setData('text/plain', card.id || card.className);
-      });
-      group.addEventListener('dragend', event => event.target.closest('.is-dragging')?.classList.remove('is-dragging'));
-      group.addEventListener('dragover', event => {
-        if (document.getElementById('dashboard2')?.classList.contains('is-customizing')) event.preventDefault();
-      });
-      group.addEventListener('drop', event => {
-        if (!document.getElementById('dashboard2')?.classList.contains('is-customizing')) return;
-        const source = group.querySelector('.is-dragging');
-        const target = event.target.closest('.dashboard2-card, .dashboard2-unit-kpi');
-        if (!source || !target || source === target) return;
-        event.preventDefault();
-        const sourceIndex = [...group.children].indexOf(source);
-        const targetIndex = [...group.children].indexOf(target);
-        group.insertBefore(source, sourceIndex < targetIndex ? target.nextSibling : target);
-        const status = document.getElementById('d2-customize-status');
-        if (status) status.textContent = `${source.querySelector('h2, h3')?.textContent.trim() || 'Card'} movido.`;
-      });
-      group.addEventListener('keydown', event => {
-        if (!['ArrowUp', 'ArrowDown'].includes(event.key) || !document.getElementById('dashboard2')?.classList.contains('is-customizing')) return;
-        const card = event.target.closest('.dashboard2-card, .dashboard2-unit-kpi');
-        if (!card) return;
-        const siblings = [...group.querySelectorAll(':scope > .dashboard2-card, :scope > .dashboard2-unit-kpi')];
-        const index = siblings.indexOf(card);
-        const target = siblings[index + (event.key === 'ArrowDown' ? 1 : -1)];
-        if (!target) return;
-        event.preventDefault();
-        group.insertBefore(card, event.key === 'ArrowDown' ? target.nextSibling : target);
-        card.focus();
-        const status = document.getElementById('d2-customize-status');
-        if (status) status.textContent = `${card.querySelector('h2, h3')?.textContent.trim() || 'Card'} reposicionado.`;
-      });
-    });
+    initLayoutEditor(shell);
     document.getElementById('d2-filter-toggle')?.addEventListener('click', event => {
       const panel = document.getElementById('d2-filter-notice');
       if (!panel) return;
@@ -400,8 +577,8 @@
     const demo = data.visual_demo === true;
     shell.querySelectorAll('.dashboard2-demo').forEach(node => { node.hidden = !demo; });
     shell.querySelectorAll('.dashboard2-card .dashboard2-unavailable').forEach(node => { node.hidden = demo; });
-    const apiAlerts = document.getElementById('d2-alerts-list');
-    if (apiAlerts) apiAlerts.hidden = demo;
+    const realPending = document.getElementById('d2-pending-real');
+    if (realPending) realPending.hidden = demo;
     const personalList = shell.querySelector('.dashboard2-work-unavailable');
     const personalFootnote = shell.querySelector('.dashboard2-work-footnote');
     if (personalList) personalList.hidden = demo;
@@ -517,15 +694,147 @@
     if (readiness) window.Dashboard2Charts?.render(readiness, { type: 'doughnut', labels: ['Prontas', 'Pendentes'], datasets: [{ label: 'Audiências', data: [86, 14], color: '#7b20e8' }], options: { segmentColors: ['#7b20e8', '#22a875'] } });
   }
 
+  function renderWorkMetrics(data) {
+    const container = document.getElementById('d2-work-real');
+    const fallback = document.querySelector('.dashboard2-work-unavailable');
+    const footnote = document.querySelector('.dashboard2-work-footnote');
+    if (!container || data.visual_demo === true) return;
+    const work = data.usuario?.dashboard2;
+    const periodDays = data.periodo_dias;
+    const rows = [
+      ['cartas_expedidas', 'Cartas expedidas'],
+      ['oficios_expedidos', 'Ofícios expedidos'],
+      ['editais_cadastrados', 'Editais expedidos'],
+      ['medidas_cejusc_cadastradas', 'Medidas protetivas cadastradas'],
+      ['guias_expedidas', 'Guias expedidas'],
+      ['pessoas_cadastradas', 'Pessoas cadastradas'],
+      ['audiencias_cadastradas', 'Audiências cadastradas'],
+      ['consultas_realizadas', 'Consultas realizadas'],
+    ];
+    if (![7, 30, 90].includes(periodDays) || work?.periodo_dias !== periodDays || !work.metricas) return;
+
+    const validSeries = series => {
+      if (!Array.isArray(series?.labels) || series.labels.length !== periodDays
+        || !Array.isArray(series.values) || series.values.length !== periodDays
+        || !series.labels.every(label => typeof label === 'string' && label.length > 0)
+        || !series.values.every(value => value === null || safeCount(value) !== null)) return false;
+      const coveredTotal = series.values.reduce((sum, value) => sum + (value ?? 0), 0);
+      return series.total === null || (safeCount(series.total) !== null && coveredTotal === series.total);
+    };
+    const partialCoverageFor = key => {
+      const series = work.metricas[key];
+      return validSeries(series) && safeCount(series.total) !== null
+        && series?.complete === false
+        && typeof series.coverage_started_at === 'string'
+        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
+    };
+    const guideCoverage = work.metricas.guias_expedidas;
+    const peopleCoverage = work.metricas.pessoas_cadastradas;
+    const partialGuideCoverage = partialCoverageFor('guias_expedidas');
+    const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
+    const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
+    }).format(new Date(value));
+    const usable = rows.some(([key]) => {
+      const series = work.metricas[key];
+      return validSeries(series) && safeCount(series.total) !== null
+        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
+          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
+    });
+    if (!usable) return;
+
+    window.Dashboard2Charts?.destroyAll(container);
+    const columns = ['Atividade', 'No período', 'Média da unidade', 'Tendência'];
+    const head = document.createElement('div');
+    head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
+    columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
+    container.replaceChildren(head);
+    rows.forEach(([key, label], index) => {
+      const series = work.metricas[key];
+      const available = validSeries(series) && safeCount(series.total) !== null;
+      const row = document.createElement('div');
+      row.className = 'dashboard2-work-demo-row';
+
+      const activity = document.createElement('span');
+      activity.className = 'dashboard2-work-demo-label';
+      const icon = document.createElement('span');
+      icon.className = 'dashboard2-work-row-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = workIcons[index];
+      const name = document.createElement('span');
+      name.textContent = label;
+      activity.append(icon, name);
+      row.append(activity);
+
+      const value = document.createElement('strong');
+      value.textContent = available ? format(series.total) : unavailable;
+      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas')
+        && series.complete === false && typeof series.coverage_started_at === 'string'
+        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
+      const coverageLabel = partialCoverage ? formatCoverageDate(series.coverage_started_at) : null;
+      if (partialCoverage) {
+        const coverageNote = document.createElement('small');
+        coverageNote.className = 'dashboard2-work-coverage-note';
+        coverageNote.textContent = `desde ${coverageLabel}`;
+        value.append(coverageNote);
+      }
+      row.append(value);
+
+      const average = document.createElement('span');
+      average.className = 'dashboard2-work-average-unavailable';
+      average.textContent = unavailable;
+      row.append(average);
+
+      const trend = document.createElement('span');
+      trend.className = 'dashboard2-work-sparkline';
+      if (available && series.values.some(point => point !== null) && window.Dashboard2Charts) {
+        const bucketCount = periodDays === 7 ? 7 : 6;
+        const buckets = bucketSeries(series.labels, series.values, bucketCount);
+        if (buckets) {
+          const canvas = document.createElement('canvas');
+          canvas.id = `d2-work-real-sparkline-${index + 1}`;
+          canvas.className = 'dashboard2-work-sparkline-chart';
+          canvas.tabIndex = 0;
+          canvas.setAttribute('role', 'img');
+          canvas.setAttribute('aria-label', `${label} nos últimos ${periodDays} dias: ${buckets.labels.map((bucket, bucketIndex) => `${bucket}: ${buckets.values[bucketIndex] === null ? unavailable : format(buckets.values[bucketIndex])}`).join('; ')}`);
+          window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [{ label, data: buckets.values, color: '#7b20e8', tension: .2, pointRadius: 0, fill: true }], options: { hideAxes: true } });
+          trend.append(canvas);
+        }
+      }
+      if (!trend.childElementCount) trend.textContent = available ? 'Sem série' : unavailable;
+      row.append(trend);
+      const measureDescription = !available
+        ? `${unavailable} nos últimos ${periodDays} dias`
+        : partialCoverage
+          ? `${format(series.total)} desde ${coverageLabel}; o período anterior não tem histórico`
+          : `${format(series.total)} nos últimos ${periodDays} dias`;
+      row.setAttribute('aria-label', `${label}: ${measureDescription}; média da unidade ${unavailable}`);
+      container.append(row);
+    });
+    container.hidden = false;
+    if (fallback) fallback.hidden = true;
+    if (footnote) {
+      const partialNotes = [
+        partialGuideCoverage ? `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}` : '',
+        partialPeopleCoverage ? `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}` : '',
+      ].filter(Boolean);
+      const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade e consultas permanecem indisponíveis sem fonte completa.`;
+      footnote.hidden = false;
+    }
+  }
+
   function renderUnitMetrics(data) {
     lastUnitPayload = data;
     const demo = data.visual_demo === true;
     const lettersTitle = document.getElementById('d2-unit-letters-title');
-    if (lettersTitle && !demo) lettersTitle.textContent = 'Cartas cadastradas (expedidas / recebidas)';
+    if (lettersTitle && !demo) lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
+    const protectionTitle = document.getElementById('d2-unit-protection-title');
+    if (protectionTitle && !demo) protectionTitle.textContent = 'Medidas protetivas cadastradas (CEJUSC)';
     const periodControl = document.getElementById('d2-period-toggle');
     if (periodControl) {
-      periodControl.disabled = !demo;
-      periodControl.title = demo ? 'Selecionar período dos dados sintéticos' : 'Período sem suporte no resumo de dados atual';
+      periodControl.disabled = false;
+      periodControl.title = demo ? 'Selecionar período dos dados sintéticos' : 'Selecionar período dos indicadores disponíveis';
     }
     Object.entries(unitDemoMetrics).forEach(([key, metric]) => {
       setText(`d2-unit-${key}-value`, demo ? metric.value : null);
@@ -582,6 +891,40 @@
     });
   }
 
+  function renderPending(pending) {
+    const container = document.getElementById('d2-pending-list');
+    if (!container) return;
+    container.replaceChildren();
+    const items = pending?.disponivel === true && pending?.escopo === 'cartorio' ? pending.itens : null;
+    const scope = document.querySelector('.dashboard2-pending-scope');
+    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas'
+      ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
+      : 'Escopo: cartório; cobertura de prazos indisponível.';
+    const rows = [
+      ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail', 'red'],
+      ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail', 'amber'],
+      ['guias_expedicao', 'Guias pendentes ou em andamento', 'guide', 'amber'],
+      ['guias_envio', 'Guias aguardando envio', 'guide', 'amber'],
+      ['editais_publicacao', 'Editais aguardando certificação de publicação', 'announcement', 'blue'],
+    ];
+    rows.forEach(([key, label, icon, tone]) => {
+      const row = document.createElement('li');
+      const pictogram = document.createElement('span');
+      pictogram.className = `dashboard2-pending-icon dashboard2-pending-icon--${tone}`;
+      pictogram.setAttribute('aria-hidden', 'true');
+      pictogram.innerHTML = iconMarkup[icon];
+      const name = document.createElement('span');
+      name.textContent = label;
+      const value = document.createElement('strong');
+      const count = safeCount(items?.[key]);
+      if (count === null) row.classList.add('is-unavailable');
+      value.className = count === null ? 'dashboard2-pending-unavailable' : `dashboard2-pending-count dashboard2-pending-count--${tone}`;
+      value.textContent = count === null ? unavailable : format(count);
+      row.append(pictogram, name, value);
+      container.append(row);
+    });
+  }
+
   function renderAlerts(alerts) {
     const container = document.getElementById('d2-alerts-list');
     if (!container) return;
@@ -591,7 +934,8 @@
       return;
     }
     if (alerts.length === 0) {
-      addRow(container, 'Alertas de cartas cobertos pelo resumo', '0');
+      // A lista vazia também ocorre quando a fonte de um alerta está indisponível.
+      addRow(container, 'Nenhum alerta retornado; cobertura das fontes', null);
       return;
     }
     alerts.forEach(alert => {
@@ -605,38 +949,193 @@
   function renderVolumeChart(data) {
     if (data.visual_demo === true) return;
     const canvas = document.getElementById('d2-unit-letters-chart');
-    const series = data.geral?.cartas_cadastradas?.ultimos_30_dias;
-    const totals = data.geral?.cartas_cadastradas;
+    const series = data.geral?.cartas_cadastradas?.periodo;
+    const periodDays = data.periodo_dias;
     const labels = series?.labels, sent = series?.expedidas, received = series?.recebidas;
     const sum = values => values.reduce((total, value) => total + value, 0);
-    const valid = Array.isArray(labels) && labels.length === 30
+    const valid = [7, 30, 90].includes(periodDays) && Array.isArray(labels) && labels.length === periodDays
       && labels.every(label => typeof label === 'string' && label.length > 0)
-      && Array.isArray(sent) && sent.length === 30 && Array.isArray(received) && received.length === 30
+      && Array.isArray(sent) && sent.length === periodDays && Array.isArray(received) && received.length === periodDays
       && [...sent, ...received].every(value => safeCount(value) !== null)
-      && safeCount(totals?.expedidas) !== null && safeCount(totals?.recebidas) !== null
       && safeCount(sum(sent)) !== null && safeCount(sum(received)) !== null
-      && sum(sent) === totals.expedidas && sum(received) === totals.recebidas;
+      && Number.isInteger(sum(sent)) && Number.isInteger(sum(received));
     if (!valid || !canvas || !window.Dashboard2Charts) return;
-    setText('d2-unit-letters-value', `${format(totals.expedidas)} / ${format(totals.recebidas)}`);
+    const bucketCount = periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9;
+    const expedidas = bucketSeries(labels, sent, bucketCount);
+    const recebidasEmBalde = bucketSeries(labels, received, bucketCount);
+    if (!expedidas || !recebidasEmBalde) return;
+    setText('d2-unit-letters-value', `${format(sum(sent))} / ${format(sum(received))}`);
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `Cartas cadastradas nos últimos 30 dias: ${format(totals.expedidas)} expedidas e ${format(totals.recebidas)} recebidas`);
-    window.Dashboard2Charts.render(canvas, { type: 'barline', labels, datasets: [
-      { type: 'bar', label: 'Expedidas', data: sent, color: '#7b20e8' },
-      { type: 'bar', label: 'Recebidas', data: received, color: '#38bd63' },
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(sum(sent))} cartas expedidas e ${format(sum(received))} cartas recebidas cadastradas`);
+    window.Dashboard2Charts.render(canvas, { type: 'barline', labels: expedidas.labels, datasets: [
+      { type: 'bar', label: 'Expedidas', data: expedidas.values, color: '#7b20e8' },
+      { type: 'bar', label: 'Recebidas cadastradas', data: recebidasEmBalde.values, color: '#38bd63' },
     ], options: { hideAxes: true, groupedBars: true, barPercentage: .7, categoryPercentage: .72 } });
   }
 
-  async function load() {
+  function renderOfficesChart(data) {
+    if (data.visual_demo === true) return;
+    const canvas = document.getElementById('d2-unit-offices-chart');
+    const series = data.geral?.oficios_cadastrados?.periodo;
+    const periodDays = data.periodo_dias;
+    const labels = series?.labels, cartorio = series?.cartorio, gabinete = series?.gabinete, totals = series?.totais;
+    const sum = values => values.reduce((total, value) => total + value, 0);
+    const valid = [7, 30, 90].includes(periodDays) && Array.isArray(labels) && labels.length === periodDays && labels.every(label => typeof label === 'string' && label.length > 0)
+      && Array.isArray(cartorio) && cartorio.length === periodDays && Array.isArray(gabinete) && gabinete.length === periodDays
+      && [...cartorio, ...gabinete].every(value => safeCount(value) !== null)
+      && safeCount(totals?.cartorio) !== null && safeCount(totals?.gabinete) !== null
+      && safeCount(sum(cartorio)) !== null && safeCount(sum(gabinete)) !== null
+      && sum(cartorio) === totals.cartorio && sum(gabinete) === totals.gabinete;
+    if (!valid || !canvas || !window.Dashboard2Charts) return;
+    const daily = cartorio.map((value, index) => value + gabinete[index]);
+    const buckets = bucketSeries(labels, daily, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9);
+    const total = totals.cartorio + totals.gabinete;
+    if (!buckets || safeCount(total) === null || daily.some(value => safeCount(value) === null)) return;
+    setText('d2-unit-offices-value', format(total));
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(total)} ofícios expedidos, ${format(totals.cartorio)} do cartório e ${format(totals.gabinete)} do gabinete`);
+    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: buckets.labels, datasets: [
+      { label: 'Ofícios expedidos', data: buckets.values, color: '#7b20e8' },
+    ], options: { hideAxes: true } });
+  }
+
+  function renderDailyUnitChart(data, { metric, key, label, type, bucketCount = null, datasetOptions = {} }) {
+    if (data.visual_demo === true) return;
+    const canvas = document.getElementById(`d2-unit-${key}-chart`);
+    const series = data.geral?.[metric]?.periodo;
+    const periodDays = data.periodo_dias;
+    const labels = series?.labels, values = series?.values;
+    const valid = [7, 30, 90].includes(periodDays) && Array.isArray(labels) && labels.length === periodDays && labels.every(label => typeof label === 'string' && label.length > 0)
+      && Array.isArray(values) && values.length === periodDays && values.every(value => safeCount(value) !== null)
+      && safeCount(series?.total) !== null;
+    if (!valid || !canvas || !window.Dashboard2Charts) return;
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (safeCount(total) === null || total !== series.total) return;
+    const buckets = bucketSeries(labels, values, bucketCount || (periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9));
+    if (!buckets) return;
+    setText(`d2-unit-${key}-value`, format(total));
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(total)} ${label.toLowerCase()}, agrupados em ${buckets.labels.length} faixas sequenciais`);
+    window.Dashboard2Charts.render(canvas, { type, labels: buckets.labels, datasets: [
+      { label, data: buckets.values, color: '#7b20e8', ...datasetOptions },
+    ], options: { hideAxes: true } });
+  }
+
+  function renderProtectionMonthlyChart(data) {
+    if (data.visual_demo === true) return;
+    const canvas = document.getElementById('d2-unit-protection-chart');
+    const recent = data.geral?.medidas_cejusc_cadastradas?.periodo;
+    const monthly = data.geral?.medidas_cejusc_cadastradas?.ultimos_6_meses;
+    const periodDays = data.periodo_dias;
+    const validDaily = [7, 30, 90].includes(periodDays) && Array.isArray(recent?.labels) && recent.labels.length === periodDays
+      && Array.isArray(recent?.values) && recent.values.length === periodDays
+      && recent.values.every(value => safeCount(value) !== null)
+      && safeCount(recent?.total) !== null
+      && recent.values.reduce((sum, value) => sum + value, 0) === recent.total;
+    const validMonthly = Array.isArray(monthly?.labels) && monthly.labels.length === 6
+      && monthly.labels.every(label => typeof label === 'string' && label.length > 0)
+      && Array.isArray(monthly?.values) && monthly.values.length === 6
+      && monthly.values.every(value => safeCount(value) !== null)
+      && safeCount(monthly?.total) !== null
+      && monthly.values.reduce((sum, value) => sum + value, 0) === monthly.total;
+    if (!canvas || !window.Dashboard2Charts || !validDaily || !validMonthly) return;
+    setText('d2-unit-protection-value', format(recent.total));
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(recent.total)} medidas protetivas cadastradas no CEJUSC. Evolução mensal nos últimos seis meses: ${monthly.labels.map((month, index) => `${month}: ${format(monthly.values[index])}`).join(', ')}.`);
+    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: monthly.labels, datasets: [
+      { label: 'Medidas protetivas cadastradas no CEJUSC', data: monthly.values, color: '#6726e5' },
+    ], options: { hideAxes: true } });
+  }
+
+  function renderLetterDeadlineRadar(data) {
+    if (data.visual_demo === true) return;
+    const radar = data.geral?.radar_prazos_cartas;
+    const overdue = safeCount(radar?.vencidos);
+    const today = safeCount(radar?.vence_hoje);
+    const next48Hours = safeCount(radar?.proximas_48_horas);
+    const restOfWeek = safeCount(radar?.apos_48_horas_ate_7_dias);
+    const upcoming = safeCount(radar?.proximos_7_dias);
+    const total = safeCount(radar?.total_monitorado);
+    const valid = radar?.disponivel === true && radar?.escopo === 'cartas_expedidas_e_recebidas'
+      && overdue !== null && today !== null && next48Hours !== null && restOfWeek !== null
+      && upcoming === today + next48Hours + restOfWeek
+      && total === overdue + today + next48Hours + restOfWeek;
+    const body = document.getElementById('d2-radar-real');
+    const unavailableNode = document.getElementById('d2-radar-unavailable');
+    if (!valid || !body || !window.Dashboard2Charts) {
+      if (unavailableNode) unavailableNode.hidden = false;
+      return;
+    }
+    body.hidden = false;
+    if (unavailableNode) unavailableNode.hidden = true;
+    setText('d2-radar-total', format(total));
+    setText('d2-radar-overdue', `${format(overdue)} (${total ? Math.round(overdue / total * 100) : 0}%)`);
+    setText('d2-radar-today', `${format(today)} (${total ? Math.round(today / total * 100) : 0}%)`);
+    setText('d2-radar-48h', `${format(next48Hours)} (${total ? Math.round(next48Hours / total * 100) : 0}%)`);
+    setText('d2-radar-week', `${format(restOfWeek)} (${total ? Math.round(restOfWeek / total * 100) : 0}%)`);
+    const canvas = document.getElementById('d2-radar-real-chart');
+    if (!canvas) return;
+    canvas.setAttribute('aria-label', `${format(total)} prazos monitorados em cartas: ${format(overdue)} vencidos, ${format(today)} vencem hoje, ${format(next48Hours)} nas próximas 48 horas e ${format(restOfWeek)} depois das próximas 48 horas até sete dias`);
+    window.Dashboard2Charts.render(canvas, { type: 'doughnut', labels: ['Vencidos', 'Vencendo hoje', 'Próx. 48 horas', 'Próx. 7 dias'], datasets: [
+      { label: 'Prazos de cartas', data: [overdue, today, next48Hours, restOfWeek], color: '#7827de' },
+    ], options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'] } });
+  }
+
+  function renderGuideExpeditionChart(data) {
+    if (data.visual_demo === true) return;
+    const canvas = document.getElementById('d2-unit-guides-chart');
+    const series = data.geral?.guias_expedidas?.periodo;
+    const periodDays = data.periodo_dias;
+    const labels = series?.labels, values = series?.values;
+    const valid = [7, 30, 90].includes(periodDays) && Array.isArray(labels) && labels.length === periodDays
+      && labels.every(label => typeof label === 'string' && label.length > 0)
+      && Array.isArray(values) && values.length === periodDays
+      && values.every(value => value === null || safeCount(value) !== null)
+      && values.some(value => value !== null)
+      && safeCount(series?.total) !== null
+      && values.reduce((sum, value) => sum + (value ?? 0), 0) === series.total
+      && typeof series.coverage_started_at === 'string';
+    if (!valid || !canvas || !window.Dashboard2Charts) return;
+    const buckets = bucketSeries(labels, values, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9);
+    if (!buckets) return;
+    const start = new Date(series.coverage_started_at);
+    if (Number.isNaN(start.getTime())) return;
+    const startedAt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(start);
+    setText('d2-unit-guides-value', format(series.total));
+    const delta = document.getElementById('d2-unit-guides-delta');
+    if (delta) {
+      delta.textContent = series.complete === true ? 'Variação indisponível' : `Histórico desde ${startedAt}`;
+      delta.dataset.unavailable = 'true';
+    }
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias, com histórico de expedição desde ${startedAt}: ${format(series.total)} guias. Os pontos anteriores ao início da trilha aparecem sem cobertura, não como zero.`);
+    window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [
+      { label: 'Guias expedidas', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: 0, spanGaps: false },
+    ], options: { hideAxes: true } });
+  }
+
+  async function load(periodDays = selectedPeriod) {
+    const requestId = ++latestLoad;
     const error = document.getElementById('dashboard2-error');
     setLoading(true);
     try {
-      const response = await fetch('/api/dashboard/resumo-v2.php', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const response = await fetch(`/api/dashboard/resumo-v2.php?dias=${periodDays}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       const data = await response.json();
+      if (requestId !== latestLoad) return;
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os indicadores.');
 
       renderUnitMetrics(data);
       renderDemoPanels(data);
+      renderWorkMetrics(data);
       renderVolumeChart(data);
+      renderOfficesChart(data);
+      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
+      renderProtectionMonthlyChart(data);
+      renderGuideExpeditionChart(data);
+      renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', datasetOptions: { stepped: true, pointRadius: 0 } });
+      renderLetterDeadlineRadar(data);
 
       const offices = data.geral?.oficios_cadastrados?.ano;
       const cartorio = safeCount(offices?.cartorio);
@@ -648,7 +1147,10 @@
       // The legacy contract covers D0..D+7 and uses CURDATE; the approved card needs D0..D+6 in America/Bahia.
       renderQueues(data);
       renderAlerts(data.alertas);
+      renderPending(data.pendencias_cartorio);
+      if (data.visual_demo !== true) renderRealAgenda(data.agenda);
     } catch (cause) {
+      if (requestId !== latestLoad) return;
       if (error) {
         error.textContent = cause?.message || 'Não foi possível carregar os indicadores.';
         error.hidden = false;
@@ -665,7 +1167,8 @@
         const container = document.getElementById(id);
         if (container) { container.replaceChildren(); addRow(container, 'Dados', null); }
       });
-    } finally { setLoading(false); }
+      renderPending(null);
+    } finally { if (requestId === latestLoad) setLoading(false); }
   }
 
   setLoading(true);

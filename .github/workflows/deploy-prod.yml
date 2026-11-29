@@ -231,6 +231,22 @@ jobs:
           DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
         run: bash .github/scripts/deploy-staged-guias-migration.sh
 
+      - name: Preparar schema do histórico de expedição de guias antes da publicação (PROD)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        env:
+          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
+          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
+          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
+        run: bash .github/scripts/deploy-staged-dashboard2-guias-history.sh
+
+      - name: Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
+        env:
+          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
+          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
+          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
+        run: bash .github/scripts/deploy-staged-dashboard2-pessoas-authorship.sh
+
       - name: Sync files to server (PROD)
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.somente_backup_vara) }}
         env:

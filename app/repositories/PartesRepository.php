@@ -22,6 +22,7 @@ final class PartesRepository
     private PDO $connection;
     private string $table;
     private string $documentosTable;
+    private ?bool $hasCreatedByColumnCache = null;
 
     public function __construct(PDO $connection, string $table = 'partes', string $documentosTable = 'partes_documentos')
     {
@@ -331,7 +332,7 @@ final class PartesRepository
         return [$where, $params, $joinClause];
     }
 
-    public function insert(array $row): string
+    public function insert(array $row, ?string $actorId = null): string
     {
         $nomeCompleto = TextFormatter::formatProperName((string) ($row['nome_completo'] ?? ''), 255);
         if ($nomeCompleto === '') {
@@ -346,7 +347,7 @@ final class PartesRepository
             throw new InvalidArgumentException('CPF inválido. Verifique os dígitos.');
         }
 
-        return ParteDocumentoLock::run($this->connection, 'CPF', $cpf, function () use ($row, $nomeCompleto, $cpf, $sexo, $dataNascimento): string {
+        return ParteDocumentoLock::run($this->connection, 'CPF', $cpf, function () use ($row, $nomeCompleto, $cpf, $sexo, $dataNascimento, $actorId): string {
             $ownsTransaction = !$this->connection->inTransaction();
             if ($ownsTransaction && !$this->connection->beginTransaction()) {
                 throw new RuntimeException('Não foi possível iniciar o cadastro da parte.');
@@ -370,19 +371,43 @@ final class PartesRepository
                     $profissao = null;
                 }
 
-                $statement = $this->connection->prepare(
-                    sprintf(
-                        'INSERT INTO `%s` (`id`, `cpf`, `nome_completo`, `sexo`, `data_nascimento`, `profissao`, `created_at`, `updated_at`) VALUES (:id, :cpf, :nome_completo, :sexo, :data_nascimento, :profissao, NOW(), NOW())',
-                        $this->table
-                    )
+                $includeCreator = $this->hasCreatedByColumn();
+                $creator = trim((string) $actorId);
+                if ($creator === '' || strlen($creator) > 30) $creator = null;
+                $coverageStartedAtUtc = null;
+                if ($includeCreator && $creator !== null) {
+                    $coverageStartedAtUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+                    if (!is_string($coverageStartedAtUtc) || trim($coverageStartedAtUtc) === '') {
+                        throw new RuntimeException('Não foi possível iniciar a cobertura de autoria de pessoas.');
+                    }
+                }
+                $sql = sprintf(
+                    'INSERT INTO `%s` (`id`, `cpf`, `nome_completo`, `sexo`, `data_nascimento`, `profissao`%s, `created_at`, `updated_at`) VALUES (:id, :cpf, :nome_completo, :sexo, :data_nascimento, :profissao%s, NOW(), NOW())',
+                    $this->table,
+                    $includeCreator ? ', `criado_por`' : '',
+                    $includeCreator ? ', :criado_por' : ''
                 );
+                $statement = $this->connection->prepare($sql);
                 $statement->bindValue(':id', $id);
                 $statement->bindValue(':cpf', $cpf === '' ? null : $cpf);
                 $statement->bindValue(':nome_completo', $nomeCompleto);
                 $statement->bindValue(':sexo', $sexo === '' ? null : $sexo);
                 $statement->bindValue(':data_nascimento', $dataNascimento === '' ? null : $dataNascimento);
                 $statement->bindValue(':profissao', $profissao);
+                if ($includeCreator) {
+                    $statement->bindValue(':criado_por', $creator, $creator === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+                }
                 $statement->execute();
+
+                // Start an honest personal-history window with the first
+                // authenticated creation. Older global parties are not backfilled.
+                if ($coverageStartedAtUtc !== null) {
+                    $coverage = $this->connection->prepare(
+                        "INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) "
+                        . "VALUES ('pessoas_cadastradas', :coverage_started_at_utc)"
+                    );
+                    $coverage->execute([':coverage_started_at_utc' => $coverageStartedAtUtc]);
+                }
 
                 if ($cpf !== '') {
                     $this->garantirDocumentoCpf($id, $cpf);
@@ -406,6 +431,29 @@ final class PartesRepository
                 throw $error;
             }
         });
+    }
+
+    private function hasCreatedByColumn(): bool
+    {
+        if ($this->hasCreatedByColumnCache !== null) return $this->hasCreatedByColumnCache;
+        if (preg_match('/^[A-Za-z0-9_]+$/D', $this->table) !== 1) return $this->hasCreatedByColumnCache = false;
+        try {
+            if ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $columns = $this->connection->query('PRAGMA table_info(`' . $this->table . '`)')->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($columns as $column) {
+                    if (($column['name'] ?? null) === 'criado_por') return $this->hasCreatedByColumnCache = true;
+                }
+                return $this->hasCreatedByColumnCache = false;
+            }
+            $statement = $this->connection->prepare(
+                'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column LIMIT 1'
+            );
+            $statement->execute([':table' => $this->table, ':column' => 'criado_por']);
+            return $this->hasCreatedByColumnCache = (bool) $statement->fetchColumn();
+        } catch (Throwable) {
+            error_log('partes: não foi possível confirmar o schema de autoria; registro será salvo sem atribuição.');
+            return $this->hasCreatedByColumnCache = false;
+        }
     }
 
     /** Atualiza a coluna legada `partes.cpf` a partir dos documentos dentro de uma transação. */
@@ -538,7 +586,7 @@ final class PartesRepository
         return $statement->rowCount() > 0;
     }
 
-    public function ensureParte(string $cpf, string $nomeCompleto, string $sexo, string $dataNascimento): string
+    public function ensureParte(string $cpf, string $nomeCompleto, string $sexo, string $dataNascimento, ?string $actorId = null): string
     {
         $cpf = $this->normalizeCpf($cpf);
         $nomeCompleto = TextFormatter::formatProperName($nomeCompleto, 255);
@@ -549,7 +597,7 @@ final class PartesRepository
             throw new InvalidArgumentException('CPF, nome completo, sexo e data de nascimento são obrigatórios.');
         }
 
-        return ParteDocumentoLock::run($this->connection, 'CPF', $cpf, function () use ($cpf, $nomeCompleto, $sexo, $dataNascimento): string {
+        return ParteDocumentoLock::run($this->connection, 'CPF', $cpf, function () use ($cpf, $nomeCompleto, $sexo, $dataNascimento, $actorId): string {
             $existing = $this->findByCpfParaMutacao($cpf);
             if ($existing !== null) {
                 $this->update((string) $existing['id'], [
@@ -565,7 +613,7 @@ final class PartesRepository
                 'nome_completo' => $nomeCompleto,
                 'sexo' => $sexo,
                 'data_nascimento' => $dataNascimento,
-            ]);
+            ], $actorId);
         });
     }
 
@@ -574,7 +622,7 @@ final class PartesRepository
      * Se CPF informado: busca por CPF; se não achar, insere com nome e CPF.
      * Se só nome: busca por nome_completo exato; se não achar, insere só com nome.
      */
-    public function ensureParteByNomeOuCpf(string $nomeCompleto, ?string $cpf = null, ?string $profissao = null): string
+    public function ensureParteByNomeOuCpf(string $nomeCompleto, ?string $cpf = null, ?string $profissao = null, ?string $actorId = null): string
     {
         $nomeCompleto = TextFormatter::formatProperName(trim($nomeCompleto), 255);
         if ($nomeCompleto === '') {
@@ -589,7 +637,7 @@ final class PartesRepository
             if (!Security::validarCPF($cpfNormalized)) {
                 throw new InvalidArgumentException('CPF inválido. Verifique os dígitos.');
             }
-            return ParteDocumentoLock::run($this->connection, 'CPF', $cpfNormalized, function () use ($nomeCompleto, $profissaoNorm, $cpfNormalized): string {
+            return ParteDocumentoLock::run($this->connection, 'CPF', $cpfNormalized, function () use ($nomeCompleto, $profissaoNorm, $cpfNormalized, $actorId): string {
                 $existing = $this->findByCpfParaMutacao($cpfNormalized);
                 if ($existing !== null) {
                     $up = ['nome_completo' => $nomeCompleto];
@@ -605,7 +653,7 @@ final class PartesRepository
                     'sexo' => null,
                     'data_nascimento' => null,
                     'profissao' => $profissaoNorm,
-                ]);
+                ], $actorId);
             });
         }
 
@@ -622,7 +670,7 @@ final class PartesRepository
             'sexo' => null,
             'data_nascimento' => null,
             'profissao' => $profissaoNorm,
-        ]);
+        ], $actorId);
     }
 
     private function garantirDocumentoCpf(string $parteId, string $cpf): void

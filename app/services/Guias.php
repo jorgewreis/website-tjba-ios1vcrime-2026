@@ -132,9 +132,9 @@ class Guias
     /**
      * Cadastra um novo réu
      */
-    public function cadastrarReu(string $nome, ?string $cpf = null): ?string
+    public function cadastrarReu(string $nome, ?string $cpf = null, ?string $actorId = null): ?string
     {
-        return $this->reuManager->cadastrarReu($nome, $cpf);
+        return $this->reuManager->cadastrarReu($nome, $cpf, $actorId);
     }
 
     /**
@@ -156,15 +156,15 @@ class Guias
     /**
      * Cadastra uma nova guia com todas as informações relacionadas
      */
-    public function cadastrarGuia(array $dados): array
+    public function cadastrarGuia(array $dados, ?string $actorId = null): array
     {
         if ($this->pdo->inTransaction()) {
             return ['ok' => false, 'id' => null, 'message' => 'Não foi possível cadastrar a guia.'];
         }
         $resultado = null;
         try {
-            return $this->comLockCpfDaGuia($dados, function () use ($dados, &$resultado): array {
-                return $resultado = $this->cadastrarGuiaComTransacao($dados);
+            return $this->comLockCpfDaGuia($dados, function () use ($dados, $actorId, &$resultado): array {
+                return $resultado = $this->cadastrarGuiaComTransacao($dados, $actorId);
             });
         } catch (Throwable $error) {
             error_log('Falha de coordenação no cadastro de guia: ' . get_class($error));
@@ -172,7 +172,7 @@ class Guias
         }
     }
 
-    private function cadastrarGuiaComTransacao(array $dados): array
+    private function cadastrarGuiaComTransacao(array $dados, ?string $actorId = null): array
     {
         $agora = (new DateTime('now', new DateTimeZone('America/Bahia')))->format('Y-m-d H:i:s');
         $idGuia = null;
@@ -210,7 +210,7 @@ class Guias
                 } else {
                     $cpf = $dados['cpf'] ?? null;
                     $reuExistia = $this->buscarReu($reuRaw);
-                    $idReu = $this->cadastrarReu($reuRaw, $cpf);
+                    $idReu = $this->cadastrarReu($reuRaw, $cpf, $actorId);
                     if ($idReu === null || trim($idReu) === '') {
                         throw new RuntimeException('Não foi possível obter a parte informada para a guia.');
                     }
@@ -408,7 +408,7 @@ class Guias
     /**
      * Atualiza uma guia existente com as informações relacionadas
      */
-    public function atualizarGuia(array $dados): array
+    public function atualizarGuia(array $dados, ?string $actorId = null): array
     {
         $idGuia = trim((string) ($dados['id_guia'] ?? ''));
         if ($idGuia === '') {
@@ -419,8 +419,8 @@ class Guias
         }
         $resultado = null;
         try {
-            return $this->comLockCpfDaGuia($dados, function () use ($dados, &$resultado): array {
-                return $resultado = $this->atualizarGuiaComTransacao($dados);
+            return $this->comLockCpfDaGuia($dados, function () use ($dados, $actorId, &$resultado): array {
+                return $resultado = $this->atualizarGuiaComTransacao($dados, $actorId);
             });
         } catch (Throwable $error) {
             error_log('Falha de coordenação na atualização de guia: ' . get_class($error));
@@ -428,7 +428,7 @@ class Guias
         }
     }
 
-    private function atualizarGuiaComTransacao(array $dados): array
+    private function atualizarGuiaComTransacao(array $dados, ?string $actorId = null): array
     {
         $agora = (new DateTime('now', new DateTimeZone('America/Bahia')))->format('Y-m-d H:i:s');
         $idGuia = trim((string)($dados['id_guia'] ?? ''));
@@ -461,7 +461,7 @@ class Guias
                     $idReu = $reuRaw;
                 } else {
                     $cpf = $dados['cpf'] ?? null;
-                    $idReu = $this->cadastrarReu($reuRaw, $cpf);
+                    $idReu = $this->cadastrarReu($reuRaw, $cpf, $actorId);
                     if ($idReu === null || trim($idReu) === '') {
                         throw new RuntimeException('Não foi possível obter a parte informada para a guia.');
                     }
