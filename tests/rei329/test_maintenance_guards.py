@@ -73,6 +73,23 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [*apply, backup_id, digest, '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
+                    elif name == 'migrate-dashboard2-guias-historico.php':
+                        refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
+                        self.assertEqual(refused.returncode, 2, refused.stderr)
+                        self.assertFalse(marker.exists(), 'Dashboard 2 migration reached connector without explicit paths')
+                        migration = root / 'database' / 'migrations' / '20261128_dashboard2_guias_expedicao_historico.sql'
+                        migration.parent.mkdir(parents=True)
+                        migration.write_text('CREATE TABLE fixture (id INT);', encoding='utf-8')
+                        configured_env = {
+                            **env,
+                            'DASHBOARD2_PROJECT_ROOT': str(root),
+                            'DASHBOARD2_MIGRATION_SQL': str(migration),
+                        }
+                        result = subprocess.run([php, str(script)], cwd=root, env=configured_env, capture_output=True, timeout=10)
+                        self.assertNotEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(marker.read_text(), 'stub')
+                        marker.unlink()
+                        continue
                     else:
                         result = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
                     # Windows PHP normalizes exit codes above 31 to 1. The marker

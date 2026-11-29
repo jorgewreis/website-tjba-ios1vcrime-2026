@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0075
+
+**Data:** 2026-11-28 21:49:55 | **Commit:** `0071e648` | **Tipo:** `patch`
+
+- test(dashboard2): verify history migration guards
+
 ## V. 1.88.0074
 
 **Data:** 2026-11-28 21:47:41 | **Commit:** `46b2a946` | **Tipo:** `patch`
@@ -7979,6 +7985,7 @@
 
 
 \n
+
 
 
 
