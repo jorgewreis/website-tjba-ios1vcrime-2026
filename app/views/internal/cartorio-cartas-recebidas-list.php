@@ -133,7 +133,7 @@ foreach (['user-context.js', 'page-helpers.js', 'toast-catalog.js', 'list-search
 <main class="ce-workspace cr-workspace">
     <section class="ce-queue cr-queue" aria-label="Fila de cartas recebidas">
         <header class="ce-header cr-header">
-            <div><p class="ce-eyebrow">Cartório / Recebimento</p><h1>Cartas Recebidas</h1><p>1ª Vara Crime · Cumprimento de cartas recebidas</p></div>
+            <div class="ce-header-copy"><p class="ce-eyebrow">Cartório / Recebimento</p><h1>Cartas Recebidas</h1><p class="ce-support">Acompanhe as cartas recebidas e organize as etapas de cumprimento e devolução.</p></div>
             <div class="ce-tools">
                 <a class="ce-button primary" href="?page=cartasrecebidascreate&amp;piloto=1" data-cr-frame data-title="Nova carta recebida">+ Novo cadastro</a>
             </div>
