@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0095
+
+**Data:** 2026-11-29 12:30:02 | **Commit:** `335ab73c` | **Tipo:** `patch`
+
+- feat(cartas-expedidas): aprimora cabeçalho visual
+
 ## V. 1.88.0094
 
 **Data:** 2026-11-29 12:18:58 | **Commit:** `f52cc1e4` | **Tipo:** `patch`
@@ -8100,6 +8106,7 @@
 
 
 \n
+
 
 
 
