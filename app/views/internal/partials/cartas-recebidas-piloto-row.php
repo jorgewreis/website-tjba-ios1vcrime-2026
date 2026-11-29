@@ -77,10 +77,6 @@ $detailId = 'cr-detail-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $idCarta);
         <details class="ce-dropdown"><summary aria-label="Ações da carta <?= $e($numero) ?>">⋯</summary><div>
             <button type="button" data-cr-details="<?= $e($detailId) ?>">Ver detalhes</button>
             <?php if (!$abrirDisabled && $abrirHref !== ''): ?><a href="<?= $e($abrirHref) ?>">Abrir processo</a><?php endif; ?>
-            <?php if ($showEdit && !empty($metadata['edit_href'])): ?><a href="<?= $e($metadata['edit_href']) ?>&amp;piloto=1" data-cr-frame data-title="Editar carta recebida">Editar</a><?php endif; ?>
-            <?php if ($showCancel): ?><button type="button" data-cr-action="cancelar" data-id="<?= $e($idCarta) ?>">Cancelar carta</button><?php endif; ?>
-            <?php if ($canDelete): ?><button type="button" data-cr-action="excluir" data-id="<?= $e($idCarta) ?>">Excluir carta</button><?php endif; ?>
-            <?php if ($showReset): ?><button type="button" data-cr-action="reiniciar" data-id="<?= $e($idCarta) ?>">Reiniciar etapas</button><?php endif; ?>
         </div></details>
     </div>
 </div>
