@@ -42,6 +42,8 @@ Em 29/11/2026, o smoke no Edge 159.0.4402.13 processou também um PDF nativo fic
 
 Na mesma plataforma, uma fixture com dez páginas JPEG distintas, cada uma contendo duas linhas e identificador fictício próprio, foi processada pela interface no modo OCR local. Em duas execuções, da criação da fixture até a conclusão passaram 3.960 e 6.971 ms; os tempos reportados por página variaram entre 325 e 1.134 ms. Os dez identificadores foram reconhecidos nas duas execuções, com CER e WER zero em cada página dessa amostra, e os downloads mantiveram os identificadores e a ordem das referências. Os downloads não estão incluídos no tempo. São imagens nítidas e layout repetitivo; isso não estabelece desempenho, taxa de falhas ou precisão em digitalizações variadas, não mede RAM nem VRAM e não representa o OXR.
 
+O mesmo smoke passou localmente na imagem Linux Playwright fixada por digest, com checkout montado somente para leitura e rede do contêiner desativada; o OCR das dez páginas preservou 10/10 identificadores. Um job separado foi preparado para repetir esse smoke no PR usando a mesma imagem e dependências fixadas. Sua presença no workflow não é evidência de execução remota: conferir o resultado do job no commit exato. A rota de teste é simulada e não substitui o E2E autenticado do servidor.
+
 ### Integração e retorno da versão paralela
 
 1. Revisar o candidato e as licenças/notices ainda pendentes, confirmar a infraestrutura e completar a homologação formal antes de integrar. O push em `main` aciona o workflow de produção; suas migrações e efeitos estão em [deploy de produção](../../90-releases/deploy-producao.md). Um PR ou teste local não prova que o deploy executou ou que o host publicado corresponde ao esperado.

@@ -29,3 +29,30 @@ jobs:
         run: |
           php tests/skills/pdf-intelligence-access.test.php
           php tests/skills/pdf-intelligence-frame.test.php
+
+  browser-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser and test libraries
+        run: |
+          npm ci --prefix tests/ata --ignore-scripts
+          npm ci --prefix tests/skills --ignore-scripts
+      - name: Fetch pinned browser image
+        run: docker pull mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
+      - name: Run local-only synthetic browser smoke
+        run: |
+          docker run --rm --network none --label fokus.pdfi-smoke=synthetic \
+            --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+            --workdir /workspace \
+            --env PDFI_PLAYWRIGHT_MODULE=/workspace/tests/ata/node_modules/playwright-core \
+            --env PDFI_BROWSER_EXECUTABLE=/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell \
+            --env PDFI_BROWSER_PROFILE_ROOT=/tmp/pdfi-browser-profiles \
+            mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 \
+            node tests/skills/pdf-intelligence-browser-smoke.cjs
