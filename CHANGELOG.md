@@ -17,6 +17,7 @@
 - fix(pdf): alert for vector graphics requiring review
 - fix(pdf): surface annotations and document release gates
 - fix(pdf): clarify OXR privacy and document OCR attribution
+- fix(pdf): detect critical format differences and strengthen OCR metrics
 
 ## V. 1.88.0100
 

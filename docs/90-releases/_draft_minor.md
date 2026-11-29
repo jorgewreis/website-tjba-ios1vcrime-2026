@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix(pdf): detect critical format differences and strengthen OCR metrics** `[14a68326]`
+
 - **fix(pdf): clarify OXR privacy and document OCR attribution** `[2b45b3fa]`
 
 - **fix(pdf): surface annotations and document release gates** `[7517c419]`
