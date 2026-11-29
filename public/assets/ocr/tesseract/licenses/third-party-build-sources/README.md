@@ -1,6 +1,6 @@
 # OCR build source license texts
 
-These files are copies from revisions referenced by the `tesseract.js-core` 7.0.0 build source tree. They are collected for redistribution review; their presence does not prove which components are embedded in the selected LSTM WASM or that its notices are complete. The source URLs and SHA-256 values below identify the retrieved bytes on 28 November 2026.
+These files are copies from revisions referenced by the `tesseract.js-core` 7.0.0 build source tree. They are collected for redistribution review; their presence does not prove which components are embedded in the selected LSTM WASM or that its notices are complete. The source URLs and SHA-256 values below identify bytes retrieved on 28–29 November 2026.
 
 | File | Source | SHA-256 |
 | --- | --- | --- |
@@ -15,5 +15,7 @@ These files are copies from revisions referenced by the `tesseract.js-core` 7.0.
 | `libtiff-mirror.txt` | [libtiff COPYRIGHT at pinned commit, public mirror](https://github.com/libsdl-org/libtiff/blob/b51bb157123264e26d34c09cc673d213aea61fc7/COPYRIGHT) | `fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7` |
 | `emscripten-4.0.15.txt` | [Emscripten 4.0.15 license](https://github.com/emscripten-core/emscripten/blob/4.0.15/LICENSE) | `620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86` |
 | `musl-emscripten-4.0.15.txt` | [musl COPYRIGHT in Emscripten 4.0.15](https://github.com/emscripten-core/emscripten/blob/4.0.15/system/lib/libc/musl/COPYRIGHT) | `f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af` |
+| `libcxx-emscripten-4.0.15.txt` | [libc++ license in Emscripten 4.0.15](https://github.com/emscripten-core/emscripten/blob/4.0.15/system/lib/libcxx/LICENSE.TXT) | `539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b` |
+| `libcxxabi-emscripten-4.0.15.txt` | [libc++abi license in Emscripten 4.0.15](https://github.com/emscripten-core/emscripten/blob/4.0.15/system/lib/libcxxabi/LICENSE.TXT) | `e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c` |
 
-The libtiff source points to GitLab, whose raw URL returned HTTP 403; its text above was obtained from a public mirror at the same commit and still requires upstream verification. Emscripten is a build tool here; inclusion of its runtime and any additional compiler/runtime notices in the distributed binary remains unverified. See the upstream [build tree](https://github.com/naptha/tesseract.js-core/tree/v7.0.0/third_party) and [license discussion](https://github.com/naptha/tesseract.js-core/issues/44).
+The libtiff source points to GitLab, whose raw URL returned HTTP 403 to the local client; its text above was obtained from a public mirror at the same commit. A web-rendered view of the [official COPYRIGHT](https://gitlab.com/libtiff/libtiff/-/raw/b51bb157123264e26d34c09cc673d213aea61fc7/COPYRIGHT) was compared textually on 29 November 2026, but byte identity remains unverified. Emscripten is a build tool here; inclusion of its runtime and any additional compiler/runtime notices in the distributed binary remains unverified. See the upstream [build tree](https://github.com/naptha/tesseract.js-core/tree/v7.0.0/third_party) and [license discussion](https://github.com/naptha/tesseract.js-core/issues/44).
