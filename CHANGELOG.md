@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0006
+
+**Data:** 2026-11-29 18:11:15 | **Commit:** `b315757f` | **Tipo:** `patch`
+
+- fix(dashboard2): support PHP 8.2 date chaining
+
 ## V. 1.89.0005
 
 **Data:** 2026-11-29 18:08:16 | **Commit:** `807ace19` | **Tipo:** `patch`
@@ -8218,6 +8224,7 @@
 
 
 \n
+
 
 
 

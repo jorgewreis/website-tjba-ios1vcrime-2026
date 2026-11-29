@@ -182,7 +182,7 @@ final class Dashboard2OperationalMetricsService
                 if ($count === null) throw new RuntimeException('Contagem de atividades inválida.');
                 $currentIndex = array_search($day,$range['dates'],true);
                 if ($currentIndex !== false) { $current[$currentIndex] = $count; continue; }
-                $previousDate = new DateTimeImmutable($day.' 00:00:00',$this->timezone)->modify('+'.$periodDays.' days')->format('Y-m-d');
+                $previousDate = (new DateTimeImmutable($day.' 00:00:00',$this->timezone))->modify('+'.$periodDays.' days')->format('Y-m-d');
                 $previousIndex = array_search($previousDate,$range['dates'],true);
                 if ($previousIndex !== false) $previous[$previousIndex] = $count;
                 else throw new RuntimeException('Dia fora dos períodos solicitados.');
