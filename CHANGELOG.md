@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0097
+
+**Data:** 2026-11-29 12:53:08 | **Commit:** `b008816f` | **Tipo:** `patch`
+
+- fix: correct received letters modal asset include
+
 ## V. 1.88.0096
 
 **Data:** 2026-11-29 12:46:25 | **Commit:** `10bc3617` | **Tipo:** `patch`
@@ -8112,6 +8118,7 @@
 
 
 \n
+
 
 
 
