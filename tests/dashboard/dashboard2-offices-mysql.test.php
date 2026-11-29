@@ -13,6 +13,7 @@ if (getenv('D2OFFICES_TEST_DISPOSABLE') !== '1'
     exit(90);
 }
 require_once '/repo/app/services/DashboardResumoService.php';
+require_once '/repo/app/helpers/Dashboard2Payload.php';
 $pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 20]);
 $guard = $pdo->prepare('SELECT COUNT(*) FROM d2offices_disposable_guard WHERE run_id=:run_id AND marker=:marker');
 $guard->execute([':run_id' => $runId, ':marker' => $marker]);
@@ -315,6 +316,10 @@ $guideStep->execute(['guide-send','guide-pending-status','envio_guia',7,'em_anda
 $guideStep->execute(['guide-term','guide-pending-status','juntada_termo_envio',8,'pendente',null]);
 $pdo->prepare('INSERT INTO editais (id,criado_por,created_at) VALUES (?,?,?)')->execute(['pending-edict', null, $day->format('Y-m-d') . ' 09:00:00']);
 $pdo->prepare('INSERT INTO editais_subtarefas (id,edital_id,tipo,status,updated_at) VALUES (?,?,?,?,?)')->execute(['pending-edict-publication','pending-edict','certificacao_publicacao','em_andamento',$day->format('Y-m-d') . ' 09:00:00']);
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('synthetic-user','Pessoa','Sintética',1)");
+$pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('synthetic-user','SERVIDOR-CARTORIO')");
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra sintética','synthetic-user')");
+$wire = static fn(array $summary) => json_decode(json_encode(Dashboard2Payload::fromResumo($summary), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 $pendingSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']);
 $pending = $pendingSummary['pendencias_cartorio'] ?? null;
 $assert(is_array($pending) && $pending['disponivel'] === true
@@ -329,6 +334,15 @@ $assert(is_array($pending) && $pending['disponivel'] === true
         'pending' => $pending,
         'queues' => $pendingSummary['geral']['filas'] ?? null,
     ], JSON_UNESCAPED_UNICODE));
+$jsonPending = $wire($pendingSummary)['pendencias_cartorio'];
+$assert($jsonPending['itens'] === $pending['itens'] && $jsonPending['cobertura_guias'] === $pending['cobertura_guias'], 'Serviço → adaptador → JSON deve preservar totais e cobertura.');
+$assert(($jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']], 'JSON deve preservar responsável e destaque do usuário.');
+foreach ([ [['GABINETE'], null], [['CARTORIO','GABINETE'], 'GABINETE'] ] as [$allowedAreas, $selectedArea]) {
+    $deniedSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', $allowedAreas, $selectedArea);
+    $deniedPending = $wire($deniedSummary)['pendencias_cartorio'];
+    $assert($deniedPending['disponivel'] === false && count(array_filter($deniedPending['itens'], static fn($v)=>$v !== null)) === 0
+        && !array_key_exists('cobertura_guias', $deniedPending) && !array_key_exists('detalhes', $deniedPending), 'JSON de gabinete não deve expor pendências do cartório.');
+}
 $businessNames = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','aguardando_assinatura','juntada_automatica','gerar_pdf','envio_guia','juntada_termo_envio'];
 for ($current=1; $current<=8; $current++) {
     $pdo->prepare('INSERT INTO guias (id,status,created_at) VALUES (?, ?, NOW())')->execute(['business-guide-'.$current, 'em_andamento']);
@@ -354,6 +368,8 @@ $partialSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-us
 $business = $partialSummary['itens'];
 $assert($business['guias_expedicao'] === null && $business['guias_envio'] === null, 'Duplicata deve tornar ambos os totais indisponíveis.');
 $assert(($partialSummary['cobertura_guias'] ?? null) === ['completa'=>false,'desconhecidas'=>1,'expedicao_minimo'=>2,'envio_minimo'=>5], 'Cobertura parcial deve preservar mínimos comprovados sem apresentá-los como totais.');
+$jsonPartial = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
+$assert(($jsonPartial['cobertura_guias'] ?? null) === $partialSummary['cobertura_guias'] && $jsonPartial['itens']['guias_expedicao'] === null && $jsonPartial['itens']['guias_envio'] === null, 'JSON deve preservar mínimos parciais sem fabricar totais.');
 $pdo->exec("DELETE FROM guias_subtarefas WHERE id='business-duplicate'");
 $pdo->exec("UPDATE guias SET status='concluída' WHERE id='business-guide-7'");
 $business = $businessPending();
@@ -377,6 +393,8 @@ $age = static fn() => (new DashboardResumoService($pdo, true))->resumo('syntheti
 $assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'parcial'], 'Registros anteriores à instrumentação não recebem tempo presumido.');
 $pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() - 9 * 86400 - 60), 'pending-edict-publication']);
 $assert($age() === ['tempo_fila_dias'=>9, 'tempo_fila_cobertura'=>'completa'], 'Tempo deve refletir apenas entrada comprovada em UTC.');
+$jsonAge = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio']['detalhes']['editais_publicacao'] ?? null;
+$assert($jsonAge === ['tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa'], 'JSON deve preservar tempo completo da fila de editais.');
 $pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() + 3600), 'pending-edict-publication']);
 $assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'indisponivel'], 'Data futura não deve gerar tempo válido.');
 $pdo->prepare('UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc=? WHERE id=?')->execute([gmdate('Y-m-d H:i:s', time() - 9 * 86400 - 60), 'pending-edict-publication']);
