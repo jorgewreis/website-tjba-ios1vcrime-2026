@@ -60,7 +60,7 @@ try {
 
     $connection = Conection::getInstance()->getConnection();
     $service = new GuiasService($connection);
-    $newId = $service->create($parsed);
+    $newId = $service->create($parsed, $usuarioCadastroId);
     $replayed = $service->wasIdempotencyReplay();
     $body = ['id' => $newId];
     try {

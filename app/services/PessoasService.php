@@ -70,7 +70,7 @@ final class PessoasService
         return $parte;
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
         $documentosPayload = $this->normalizarDocumentosPayload($payload);
         if ($documentosPayload === [] && !empty($payload['cpf'])) {
@@ -93,7 +93,7 @@ final class PessoasService
                     'sexo' => $payload['sexo'] ?? '',
                     'data_nascimento' => $payload['data_nascimento'] ?? '',
                     'profissao' => $this->resolverProfissaoParaPayload($payload, null),
-                ]);
+                ], $actorId);
 
                 $this->persistirDocumentos($id, $documentosPayload);
 

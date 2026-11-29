@@ -721,18 +721,25 @@
       const coveredTotal = series.values.reduce((sum, value) => sum + (value ?? 0), 0);
       return series.total === null || (safeCount(series.total) !== null && coveredTotal === series.total);
     };
+    const partialCoverageFor = key => {
+      const series = work.metricas[key];
+      return validSeries(series) && safeCount(series.total) !== null
+        && series?.complete === false
+        && typeof series.coverage_started_at === 'string'
+        && !Number.isNaN(new Date(series.coverage_started_at).getTime());
+    };
     const guideCoverage = work.metricas.guias_expedidas;
-    const partialGuideCoverage = validSeries(guideCoverage) && safeCount(guideCoverage.total) !== null
-      && guideCoverage?.complete === false
-      && typeof guideCoverage.coverage_started_at === 'string'
-      && !Number.isNaN(new Date(guideCoverage.coverage_started_at).getTime());
+    const peopleCoverage = work.metricas.pessoas_cadastradas;
+    const partialGuideCoverage = partialCoverageFor('guias_expedidas');
+    const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
     const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(value));
     const usable = rows.some(([key]) => {
       const series = work.metricas[key];
       return validSeries(series) && safeCount(series.total) !== null
-        && (key !== 'guias_expedidas' || series.complete === true || partialGuideCoverage);
+        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
+          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
     });
     if (!usable) return;
 
@@ -761,8 +768,8 @@
 
       const value = document.createElement('strong');
       value.textContent = available ? format(series.total) : unavailable;
-      const partialCoverage = available && key === 'guias_expedidas' && series.complete === false
-        && typeof series.coverage_started_at === 'string'
+      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas')
+        && series.complete === false && typeof series.coverage_started_at === 'string'
         && !Number.isNaN(new Date(series.coverage_started_at).getTime());
       const coverageLabel = partialCoverage ? formatCoverageDate(series.coverage_started_at) : null;
       if (partialCoverage) {
@@ -807,10 +814,12 @@
     container.hidden = false;
     if (fallback) fallback.hidden = true;
     if (footnote) {
-      const partialGuidesNote = partialGuideCoverage
-        ? ` Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}; os dias anteriores não têm cobertura.`
-        : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${partialGuidesNote} Média da unidade, pessoas e consultas permanecem indisponíveis sem fonte completa.`;
+      const partialNotes = [
+        partialGuideCoverage ? `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}` : '',
+        partialPeopleCoverage ? `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}` : '',
+      ].filter(Boolean);
+      const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade e consultas permanecem indisponíveis sem fonte completa.`;
       footnote.hidden = false;
     }
   }
@@ -887,9 +896,13 @@
     if (!container) return;
     container.replaceChildren();
     const items = pending?.disponivel === true && pending?.escopo === 'cartorio' ? pending.itens : null;
+    const scope = document.querySelector('.dashboard2-pending-scope');
+    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas'
+      ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
+      : 'Escopo: cartório; cobertura de prazos indisponível.';
     const rows = [
-      ['cartas_expedidas_envio', 'Cartas expedidas aguardando envio', 'mail', 'amber'],
-      ['cartas_recebidas_devolucao', 'Cartas recebidas aguardando devolução', 'mail', 'amber'],
+      ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail', 'red'],
+      ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail', 'amber'],
       ['guias_expedicao', 'Guias pendentes ou em andamento', 'guide', 'amber'],
       ['guias_envio', 'Guias aguardando envio', 'guide', 'amber'],
       ['editais_publicacao', 'Editais aguardando certificação de publicação', 'announcement', 'blue'],

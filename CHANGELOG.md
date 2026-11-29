@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0078
+
+**Data:** 2026-11-28 23:15:00 | **Commit:** `5f500547` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar autoria de pessoas e pendências
+
 ## V. 1.88.0077
 
 **Data:** 2026-11-28 22:27:56 | **Commit:** `c9943033` | **Tipo:** `patch`
@@ -7997,6 +8003,7 @@
 
 
 \n
+
 
 
 

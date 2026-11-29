@@ -48,7 +48,12 @@ async function executeDashboard(payload, responseOk = true) {
   getElementById('d2-agenda').textContent = 'Agenda de compromissos não disponível neste resumo.';
   getElementById('d2-radar-real').hidden = true;
   let onReady;
-  const document = { getElementById, createElement: () => new Element(), querySelector: () => null, addEventListener: (_name, callback) => { onReady = callback; } };
+  const document = {
+    getElementById,
+    createElement: () => new Element(),
+    querySelector: selector => selector === '.dashboard2-work-footnote' ? getElementById('d2-work-footnote') : null,
+    addEventListener: (_name, callback) => { onReady = callback; },
+  };
   const sandbox = {
     document,
     window: { Dashboard2Charts: { render: (canvas, spec) => renderedCharts.push({ canvas, spec }), destroyAll: () => {} } },
@@ -128,6 +133,19 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(radarElements.get('d2-radar-upcoming').textContent, '9');
   assert.equal(radarCharts.length, 1);
   assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 9]);
+  const { elements: realPending } = await executeDashboard({
+    pendencias_cartorio: {
+      disponivel: true,
+      escopo: 'cartorio',
+      escopo_prazos: 'cartas_expedidas_e_recebidas',
+      itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3 },
+    },
+    setor: {}, alertas: [],
+  });
+  const pendingRows = realPending.get('d2-pending-list').children;
+  assert.equal(pendingRows.length, 5, 'real pending card renders all approved categories');
+  assert.equal(pendingRows[0].children[2].textContent, '4', 'expired-letter counts show the verified letters-only scope');
+  assert.equal(pendingRows[1].children[2].textContent, '6', 'letter dispatch queue uses the real pending count');
 
   const realAgendaDays = Array.from({ length: 7 }, (_, index) => ({
     data: new Date(Date.UTC(2026, 10, 28 + index)).toISOString().slice(0, 10),
@@ -176,7 +194,10 @@ async function executeDashboard(payload, responseOk = true) {
       editais_cadastrados: unavailablePersonalSeries,
       medidas_cejusc_cadastradas: unavailablePersonalSeries,
       guias_expedidas: partialPersonalGuides,
-      pessoas_cadastradas: unavailablePersonalSeries,
+      pessoas_cadastradas: {
+        labels: guideLabels, values: guideValues, total: 2,
+        coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
+      },
       audiencias_cadastradas: unavailablePersonalSeries,
       consultas_realizadas: unavailablePersonalSeries,
     },
@@ -186,6 +207,11 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
   assert.equal(guideWorkRow.children[1].children[0].textContent, 'desde 28/11/2026', 'partial count declares when coverage began');
   assert.match(guideWorkRow['aria-label'], /o período anterior não tem histórico/);
+  const peopleWorkRow = workRows[6];
+  assert.equal(peopleWorkRow.children[1].textContent, '2', 'partial person history shows authenticated creations since tracking began');
+  assert.equal(peopleWorkRow.children[1].children[0].textContent, 'desde 28/11/2026', 'person count declares its attribution coverage date');
+  assert.match(peopleWorkRow['aria-label'], /o período anterior não tem histórico/);
+  assert.match(partialWork.get('d2-work-footnote')?.textContent ?? '', /Pessoas: autoria rastreável desde/);
 
   const { elements: failed } = await executeDashboard({ error: 'falha sintética' }, false);
   assert.equal(failed.get('dashboard2-error').hidden, false);

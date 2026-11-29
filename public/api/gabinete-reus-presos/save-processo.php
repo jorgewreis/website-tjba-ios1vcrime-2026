@@ -24,7 +24,13 @@ if (!is_array($parsed)) {
 
 try {
     $service = new GabineteReusPresosService($connection, (($_GET['contexto'] ?? '') === 'substituto'));
-    $linkId = $service->saveProcessoLink($parsed);
+    $actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+    if ($actorId === '') {
+        http_response_code(401);
+        echo json_encode(['error' => 'Sessão expirada. Faça login novamente.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $linkId = $service->saveProcessoLink($parsed, $actorId);
     echo json_encode(['link_id' => $linkId], JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {
     http_response_code(400);

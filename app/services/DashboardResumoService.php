@@ -285,6 +285,22 @@ final class DashboardResumoService
                 }
             } catch(Throwable $e) { error_log('dashboard resumo [prazos vencidos recebidas]: '.$e->getMessage()); }
         }
+        $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
+            ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
+            : null;
+        $pendingCartorioItems = [
+            'cartas_prazos_vencidos' => $overdueLetters,
+            'cartas_expedidas_envio' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_envio'),
+            'guias_expedicao' => $this->queueCount($queues, 'guias', 'expedicao_guia'),
+            'guias_envio' => $this->queueCount($queues, 'guias', 'envio_guia'),
+            'editais_publicacao' => $this->queueCount($queues, 'editais', 'certificacao_publicacao'),
+        ];
+        $pendingCartorio = [
+            'disponivel' => $includeCartorio && !in_array(null, $pendingCartorioItems, true),
+            'escopo' => 'cartorio',
+            'escopo_prazos' => 'cartas_expedidas_e_recebidas',
+            'itens' => $pendingCartorioItems,
+        ];
         $responsaveisRegras = [];
         $responsaveisProprios = [];
         if ($includeCartorio) {
@@ -359,6 +375,7 @@ final class DashboardResumoService
                     ? $overdueLetters + $deadlinesSoon
                     : null,
             ];
+            $result['pendencias_cartorio'] = $pendingCartorio;
         }
         return $result;
     }
@@ -454,6 +471,82 @@ final class DashboardResumoService
         }
     }
 
+    /** Global party records only become attributable after an authenticated insert is recorded. */
+    private function strictUserPeopleSeries(string $userId, int $periodDays): array
+    {
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $dates = [];
+        $labels = [];
+        for ($index = $periodDays - 1; $index >= 0; $index--) {
+            $day = $today->modify('-' . $index . ' days');
+            $dates[] = $day->format('Y-m-d');
+            $labels[] = $day->format('d/m');
+        }
+        $unavailable = [
+            'labels' => $labels,
+            'values' => array_fill(0, $periodDays, null),
+            'total' => null,
+            'coverage_started_at' => null,
+            'complete' => false,
+        ];
+        if ($userId === '' || !$this->databaseTimezoneAligned()) return $unavailable;
+
+        try {
+            if (!$this->tableExists('partes') || !$this->tableExists('dashboard2_metric_coverage')) return $unavailable;
+            $coverageQuery = $this->pdo->prepare(
+                'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
+            );
+            $coverageQuery->execute([':metric' => 'pessoas_cadastradas']);
+            $coverageRaw = $coverageQuery->fetchColumn();
+            if (!is_string($coverageRaw) || trim($coverageRaw) === '') return $unavailable;
+
+            $coverageUtc = new DateTimeImmutable($coverageRaw, new DateTimeZone('UTC'));
+            $coverageLocal = $coverageUtc->setTimezone($timezone);
+            $coverageDate = $coverageLocal->format('Y-m-d');
+            $fromDate = max($dates[0], $coverageDate);
+            $until = $today->modify('+1 day')->format('Y-m-d 00:00:00');
+            $statement = $this->pdo->prepare(
+                'SELECT DATE(created_at) dia, COUNT(*) total FROM partes '
+                . 'WHERE criado_por = :user_id AND created_at >= :from_date AND created_at < :until '
+                . 'GROUP BY DATE(created_at)'
+            );
+            $statement->execute([
+                ':user_id' => $userId,
+                ':from_date' => $fromDate . ' 00:00:00',
+                ':until' => $until,
+            ]);
+
+            $values = [];
+            foreach ($dates as $date) $values[] = $date < $coverageDate ? null : 0;
+            $seen = [];
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $day = (string) ($row['dia'] ?? '');
+                $index = array_search($day, $dates, true);
+                $count = $row['total'] ?? null;
+                if ($index === false || $day < $coverageDate || isset($seen[$day])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count < 0) {
+                    throw new RuntimeException('Série de pessoas cadastradas inconsistente.');
+                }
+                $seen[$day] = true;
+                $values[$index] = (int) $count;
+            }
+
+            $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
+            $periodStart = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
+            return [
+                'labels' => $labels,
+                'values' => $values,
+                'total' => array_sum($coveredValues),
+                'coverage_started_at' => $coverageLocal->format(DateTimeInterface::ATOM),
+                'complete' => $coverageLocal <= $periodStart,
+            ];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [histórico de cadastro de pessoas]: falha interna.');
+            return $unavailable;
+        }
+    }
+
     /** @return array{labels:list<string>, expedidas:list<?int>, recebidas:list<?int>} */
     private function strictPeriodLetters(int $periodDays): array
     {
@@ -490,7 +583,7 @@ final class DashboardResumoService
                 'editais_cadastrados' => $edicts,
                 'medidas_cejusc_cadastradas' => $protection,
                 'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
-                'pessoas_cadastradas' => $unavailable,
+                'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
                 'audiencias_cadastradas' => $hearings,
                 'consultas_realizadas' => $unavailable,
             ],

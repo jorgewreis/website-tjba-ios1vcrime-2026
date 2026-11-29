@@ -62,9 +62,16 @@ $cleanupFailure = $null
 $cleanupFailed = $false
 
 function Invoke-DockerSafe([string[]]$argsList) {
-    $output = & docker --host $dockerEndpoint @argsList 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw "Docker falhou em '$($argsList[0])' (código $LASTEXITCODE): $($output -join ' ')"
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & docker --host $dockerEndpoint @argsList 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
+    if ($exitCode -ne 0) {
+        throw "Docker falhou em '$($argsList[0])' (código $exitCode): $($output -join ' ')"
     }
     return $output
 }

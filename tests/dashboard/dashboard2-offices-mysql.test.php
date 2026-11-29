@@ -22,6 +22,9 @@ $pdo->exec("SET SESSION time_zone='-03:00'");
 date_default_timezone_set('America/Bahia');
 $day = new DateTimeImmutable('today');
 $pdo->exec("CREATE TABLE cartas_expedidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('CREATE TABLE alocacoes_regras (id VARCHAR(40) PRIMARY KEY, regra VARCHAR(120) NOT NULL, descricao VARCHAR(255) NOT NULL, usuario_id VARCHAR(40) NULL, usuario_atualiza_id VARCHAR(40) NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(120) NOT NULL, sobrenome VARCHAR(120) NULL, cadastro_ativo TINYINT(1) NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE usuario_perfil (usuario VARCHAR(40) NOT NULL, perfil VARCHAR(40) NOT NULL) ENGINE=InnoDB');
 $pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, data_recebimento DATE NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_expedida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
@@ -30,6 +33,7 @@ foreach (['oficios_cartorio', 'oficios_gabinete'] as $table) {
 }
 $pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('CREATE TABLE partes (id VARCHAR(40) PRIMARY KEY, cpf VARCHAR(14) NULL, nome_completo VARCHAR(255) NOT NULL, sexo VARCHAR(20) NULL, data_nascimento DATE NULL, profissao VARCHAR(120) NULL, criado_por CHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL, KEY idx_partes_criador_created_at (criado_por, created_at)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
 $empty = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['oficios_cadastrados']['ultimos_30_dias'];
 if ($empty['cartorio'] !== array_fill(0, 30, 0) || $empty['gabinete'] !== array_fill(0, 30, 0)
@@ -93,6 +97,10 @@ foreach ([7, 30, 90] as $periodDays) {
 }
 $pdo->exec('CREATE TABLE guias_expedicao_historico (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NOT NULL, usuario_id VARCHAR(64) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_ocorrido (ocorrido_em_utc)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
+$pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['legacy-attribution-unknown', 'Pessoa legada', 'synthetic-user', $day->modify('-3 days')->format('Y-m-d') . ' 12:00:00']);
+$pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['tracked-person-unattributed', 'Pessoa sem autoria', null, $day->format('Y-m-d') . ' 10:00:00']);
+require_once '/repo/app/repositories/PartesRepository.php';
+(new PartesRepository($pdo))->insert(['id' => 'tracked-person', 'nome_completo' => 'Pessoa Sintética'], 'synthetic-user');
 $coverageInsert = $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)');
 $coverageInsert->execute(['guias_expedidas', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
 $guideInsert = $pdo->prepare('INSERT INTO guias_expedicao_historico (guia_id,subtarefa_id,usuario_id,ocorrido_em_utc) VALUES (?,?,?,?)');
@@ -297,8 +305,13 @@ foreach (['cartas_expedidas' => 1, 'oficios_expedidos' => 2, 'editais_cadastrado
     $series = $personalMetrics[$metric] ?? null;
     $assert(is_array($series) && count($series['values'] ?? []) === 30 && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Personal attribution does not reconcile for ' . $metric . ': ' . json_encode($series, JSON_UNESCAPED_UNICODE));
 }
-$assert(is_array($personalMetrics['pessoas_cadastradas'] ?? null) && $personalMetrics['pessoas_cadastradas']['total'] === null
-    && is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
-    'Unsupported personal metrics must remain explicitly unavailable.');
+$people = $personalMetrics['pessoas_cadastradas'] ?? null;
+$assert(is_array($people) && $people['total'] === 1 && $people['complete'] === false
+    && is_string($people['coverage_started_at'] ?? null) && count($people['values'] ?? []) === 30
+    && array_slice($people['values'], 0, 29) === array_fill(0, 29, null) && $people['values'][29] === 1
+    && array_sum($people['values']) === 1,
+    'Person creator counts must exclude pre-coverage attribution and mark uncovered days.');
+$assert(is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
+    'Unsupported consultation metric must remain explicitly unavailable.');
 $assert($personal['comparativo_unidade'] === null, 'Unit average must remain unavailable without a proven unit denominator.');
 echo "PASS: Dashboard 2 office series on disposable MySQL/InnoDB\n";

@@ -539,7 +539,7 @@ final class SalaAudienciasPautaService
                 if ($isTestemunha) {
                     $parteGlobalId = '';
                 } else {
-                    $parteGlobalId = $this->partesRepository->ensureParteByNomeOuCpf($nome, null);
+                    $parteGlobalId = $this->partesRepository->ensureParteByNomeOuCpf($nome, null, null, $usuarioId);
                 }
             }
 
@@ -662,7 +662,7 @@ final class SalaAudienciasPautaService
                 $this->assertVinculoPauta($processoParteId, $processoId, $parteGlobalId);
             }
             if ($parteGlobalId === '' && !$isTestemunha) {
-                $parteGlobalId = $this->partesRepository->ensureParteByNomeOuCpf($nome, null);
+                $parteGlobalId = $this->partesRepository->ensureParteByNomeOuCpf($nome, null, null, $usuarioId);
             } elseif ($parteGlobalId !== '') {
                 $parteGlobal = $this->partesRepository->findById($parteGlobalId);
                 if ($parteGlobal === null) {
@@ -915,7 +915,7 @@ final class SalaAudienciasPautaService
 
                     return;
                 }
-                $payload['defensor_publico_id'] = $this->partesRepository->ensureParteByNomeOuCpf($outro, null, PartesRepository::PROFISSAO_DEFENSOR_PUBLICO);
+                $payload['defensor_publico_id'] = $this->partesRepository->ensureParteByNomeOuCpf($outro, null, PartesRepository::PROFISSAO_DEFENSOR_PUBLICO, $usuarioId);
                 $payload['defensor_publico_outro'] = null;
             } else {
                 if ($id === '') {
@@ -945,7 +945,7 @@ final class SalaAudienciasPautaService
 
                 return;
             }
-            $payload['defensor_privado_id'] = $this->partesRepository->ensureParteByNomeOuCpf($outro, null, PartesRepository::PROFISSAO_ADVOGADO);
+                $payload['defensor_privado_id'] = $this->partesRepository->ensureParteByNomeOuCpf($outro, null, PartesRepository::PROFISSAO_ADVOGADO, $usuarioId);
             $payload['defensor_privado_outro'] = null;
         } else {
             if ($id === '') {
