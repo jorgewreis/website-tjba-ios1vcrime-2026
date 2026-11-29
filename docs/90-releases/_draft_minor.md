@@ -4,5 +4,9 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix: keep received letter management in details** `[426e040e]`
+- **fix: keep received letter management in details** `[437617ec]`
+- **feat(dashboard2): registrar consultas de fichas** `[7609e908]`
+- **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
 - **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
 
