@@ -8,4 +8,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: display available dashboard queue counts** `[4dcb9d7a]`
 - **fix: show verified outgoing letter deadline radar** `[f52cc1e4]`
 - **feat(cartas-expedidas): aprimora cabeçalho visual** `[335ab73c]`
+- **feat(dashboard2): detalhar pendencias e registrar fila de editais** `[10bc3617]`
 

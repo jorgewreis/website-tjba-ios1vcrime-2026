@@ -25,6 +25,13 @@ $db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobren
 $db->exec('CREATE TABLE alocacoes_regras (regra TEXT PRIMARY KEY, usuario_id TEXT)');
 $db->exec("INSERT INTO usuarios VALUES ('u1','Ana','Souza'),('u2','Bruno','Lima')");
 $db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-GUIAS','u1'),('ALLOCATE-CARTORIOOFICIOS','u2')");
+$db->exec('ALTER TABLE usuarios ADD COLUMN cadastro_ativo INTEGER DEFAULT 1');
+$db->exec('CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT)');
+$db->exec("INSERT INTO usuario_perfil VALUES ('u1','SERVIDOR')");
+$db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','u1')");
+foreach (['id','descricao','usuario_atualiza_id','created_at','updated_at'] as $column) {
+    $db->exec("ALTER TABLE alocacoes_regras ADD COLUMN `$column` TEXT");
+}
 $modules = [
     ['cartas_expedidas','cartas_expedidas_subtarefas','carta_expedida_id'],
     ['cartas_recebidas','cartas_recebidas_subtarefas','carta_recebida_id'],
@@ -47,14 +54,21 @@ foreach ($steps as $i => $type) {
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['guias'=>'Ana Souza','oficios'=>'Bruno Lima'], 'Responsáveis devem refletir as regras específicas.');
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['guias'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','guias'=>'Ana Souza','oficios'=>'Bruno Lima'], 'Responsáveis devem refletir as regras específicas.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'guias'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
 $result = $service->resumo('u1', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['guias'=>true,'oficios'=>false], 'Somente a regra do usuário da sessão deve ser marcada como própria.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'guias'=>true,'oficios'=>false], 'Somente a regra do usuário da sessão deve ser marcada como própria.');
+$strict = new DashboardResumoService($db, true);
+$mine = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null;
+verificar($mine === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_envio']], 'Responsável deve indicar vínculo da regra e usuário ativo.');
+$other = $strict->resumo('u2', ['CARTORIO'])['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null;
+verificar($other === [['nome'=>'Ana Souza','proprio'=>false,'vinculo'=>'regra_envio']], 'Outro usuário não deve receber destaque próprio.');
+$hidden = $strict->resumo('u1', ['GABINETE'])['pendencias_cartorio']['detalhes'] ?? null;
+verificar($hidden === [], 'Não expor responsáveis do cartório a outro setor.');
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u2' WHERE regra='ALLOCATE-GUIAS'");
 $db->exec("DELETE FROM alocacoes_regras WHERE regra='ALLOCATE-CARTORIOOFICIOS'");
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['guias'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo seguinte.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','guias'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo seguinte.');
 $result = $service->resumo('usuario', ['GABINETE']);
 verificar(($result['setor']['responsaveis_regras'] ?? null) === [], 'Gabinete não deve receber responsáveis do Cartório.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === [], 'Gabinete não deve receber identidade da regra do Cartório.');

@@ -341,6 +341,21 @@ final class DashboardResumoService
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
         }
+        // This is the person designated by the dispatch rule, not proof of
+        // individual assignment for every letter in the aggregate.
+        $pendingCartorio['detalhes'] = [];
+        if (isset($responsaveisRegras['cartas_expedidas_envio'])) {
+            $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
+                'responsaveis' => [[
+                    'nome' => $responsaveisRegras['cartas_expedidas_envio'],
+                    'proprio' => $responsaveisProprios['cartas_expedidas_envio'] ?? false,
+                    'vinculo' => 'regra_envio',
+                ]],
+            ];
+        }
+        if ($includeCartorio && $this->strictDashboard2Metrics) {
+            $pendingCartorio['detalhes']['editais_publicacao'] = $this->tempoFilaEditaisPublicacao($pendingCartorioItems['editais_publicacao']);
+        }
         $sectorQueues=$includeCartorio?$queues:[];$reportedTotal=$hasQueueErrors?null:$total;$sectorTotal=$includeCartorio?$reportedTotal:null;
         $alerts=$this->letterAlerts($oldest,$oldestLabel,$cartasEmDevolucao,$oldestReturns,$deadlinesSoon,$nearestDeadline,$mostOverdueExpedidaDays);
         $result = ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>$officeSeries],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
@@ -1011,6 +1026,30 @@ final class DashboardResumoService
         foreach($queues as $queue){if(($queue['key']??'')===$key&&($queue['error']??false))return null;}
         foreach($queues as $queue){if(($queue['key']??'')===$key&&($queue['type']??'')===$type)return $queue['count']===null?null:(int)$queue['count'];}
         return 0;
+    }
+
+    /** A data só é apresentada se todas as etapas atuais tiverem entrada comprovada. */
+    private function tempoFilaEditaisPublicacao(?int $expectedCount): array
+    {
+        $unavailable = ['tempo_fila_dias' => null, 'tempo_fila_cobertura' => 'indisponivel'];
+        if ($expectedCount === null || $expectedCount === 0 || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return $unavailable;
+        try {
+            $schema = $this->pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='editais_subtarefas' AND COLUMN_NAME='dashboard2_fila_entrada_utc'");
+            $schema->execute();
+            if ((int) $schema->fetchColumn() !== 1) return $unavailable;
+            $query = $this->pdo->query("SELECT COUNT(*) total, COUNT(s.dashboard2_fila_entrada_utc) rastreadas, MIN(s.dashboard2_fila_entrada_utc) entrada, MAX(s.dashboard2_fila_entrada_utc) ultima FROM editais_subtarefas s JOIN editais p ON p.id=s.edital_id WHERE s.tipo='certificacao_publicacao' AND s.status='em_andamento' AND LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row) || (int) $row['total'] !== $expectedCount || (int) $row['rastreadas'] !== $expectedCount) {
+                return ['tempo_fila_dias' => null, 'tempo_fila_cobertura' => 'parcial'];
+            }
+            $entry = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string) $row['entrada'], new DateTimeZone('UTC'));
+            $latest = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string) $row['ultima'], new DateTimeZone('UTC'));
+            if (!$entry || !$latest || $entry->format('Y-m-d H:i:s') !== $row['entrada'] || $latest->format('Y-m-d H:i:s') !== $row['ultima'] || $latest->getTimestamp() > time()) return $unavailable;
+            return ['tempo_fila_dias' => intdiv(time() - $entry->getTimestamp(), 86400), 'tempo_fila_cobertura' => 'completa'];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [tempo fila editais]: falha interna.');
+            return $unavailable;
+        }
     }
 
     private function tableExists(string $table): bool

@@ -6,6 +6,8 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $appRoot = Join-Path $repoRoot 'app'
 $testRoot = $PSScriptRoot
 $testFile = Join-Path $testRoot 'rei100-create-atomicity-mysql.test.php'
+$migrationScript = Join-Path $repoRoot 'scripts/migrate-dashboard2-editais-fila.php'
+$migrationSql = Join-Path $repoRoot 'database/migrations/20261129_dashboard2_editais_fila.sql'
 $mysqlImage = 'mysql@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902'
 $phpImage = 'fokus-law-linux-qa@sha256:459cc8bd25b38009a8cf9a0ef5399d131f4f2001a1376d89389f673a92de430b'
 $label = 'com.fokus.rei100-isolated-test'
@@ -26,7 +28,7 @@ $volumeCreated = $false
 $failure = $null
 
 if (Test-Path -LiteralPath (Join-Path $repoRoot '.env')) { throw 'Runner recusado: checkout contém .env.' }
-foreach ($path in @($appRoot, $testRoot, $testFile)) {
+foreach ($path in @($appRoot, $testRoot, $testFile, $migrationScript, $migrationSql)) {
     if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Runner recusado: origem contém reparse point.' }
 }
 foreach ($root in @($appRoot, $testRoot)) {
@@ -91,6 +93,8 @@ try {
         'run', '--rm', '--network', $network, '--label', "$label=$runId",
         '--mount', "type=bind,source=$appRoot,target=/workspace/app,readonly",
         '--mount', "type=bind,source=$testRoot,target=/workspace/tests/editais,readonly",
+        '--mount', "type=bind,source=$migrationScript,target=/workspace/migrate-dashboard2-editais-fila.php,readonly",
+        '--mount', "type=bind,source=$migrationSql,target=/workspace/20261129_dashboard2_editais_fila.sql,readonly",
         '--env', 'REI100_TEST_ISOLATION=disposable-rei100-mysql', '--env', "REI100_RUN_ID=$runId", '--env', "REI100_MARKER=$marker",
         '--env', 'REI100_MYSQL_DSN=mysql:host=mysql;port=3306;dbname=rei100_test;charset=utf8mb4', '--env', "REI100_MYSQL_PASSWORD=$mysqlPassword",
         $phpImage, 'php', '/workspace/tests/editais/rei100-create-atomicity-mysql.test.php'

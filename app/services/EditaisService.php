@@ -177,6 +177,7 @@ final class EditaisService
                 // The main record, both workflow stages and the derived status are
                 // committed together. The endpoint's later retry remains harmless.
                 $this->criarPrimeiraSubtarefa($idEdital);
+                $this->subtarefasRepository->registrarEntradaPublicacao($idEdital);
             }
 
             if ($ownsTransaction) {
@@ -237,7 +238,9 @@ final class EditaisService
             throw new InvalidArgumentException('Identificador do edital é obrigatório.');
         }
         $this->reconciliarComEditalBloqueado($editalId, function () use ($editalId): void {
-            if ($this->repository->findById($editalId) === null) {
+            $editalAnterior = $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? $this->repository->findByIdForUpdate($editalId) : $this->repository->findById($editalId);
+            if ($editalAnterior === null) {
                 throw new InvalidArgumentException('Edital não encontrado.');
             }
 
@@ -268,6 +271,9 @@ final class EditaisService
                 $status = 'concluída';
             }
             $this->repository->update($editalId, ['status' => $status]);
+            $anteriorFechado = in_array(mb_strtolower(trim((string) ($editalAnterior['status'] ?? '')), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
+            $novoFechado = in_array(mb_strtolower(trim((string) $status), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
+            if ($anteriorFechado && !$novoFechado) $repo->registrarEntradaPublicacao($editalId);
             $this->tentarFinalizacaoAutomaticaPorDecurso($editalId);
         });
     }
@@ -1023,7 +1029,21 @@ final class EditaisService
         if (empty($data)) {
             return false;
         }
-        return $this->repository->update($id, $data);
+        if (!array_key_exists('status', $data)) {
+            return $this->repository->update($id, $data);
+        }
+        return $this->reconciliarComEditalBloqueado($id, function () use ($id, $data): bool {
+            $previous = $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? $this->repository->findByIdForUpdate($id) : $this->repository->findById($id);
+            if ($previous === null) return false;
+            $wasClosed = in_array(mb_strtolower(trim((string) ($previous['status'] ?? '')), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
+            $willClose = in_array(mb_strtolower(trim((string) $data['status']), 'UTF-8'), ['concluída', 'concluida', 'cancelada', 'finalizada'], true);
+            $updated = $this->repository->update($id, $data);
+            if ($updated && $wasClosed && !$willClose) {
+                $this->subtarefasRepository->registrarEntradaPublicacao($id);
+            }
+            return $updated;
+        });
     }
 
     public function cancel(string $id): bool

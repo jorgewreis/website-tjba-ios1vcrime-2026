@@ -912,26 +912,69 @@
       ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
       : 'Escopo: cartório; cobertura de prazos indisponível.';
     const rows = [
-      ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail', 'red'],
-      ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail', 'amber'],
-      ['guias_expedicao', 'Guias pendentes ou em andamento', 'guide', 'amber'],
-      ['guias_envio', 'Guias aguardando envio', 'guide', 'amber'],
-      ['editais_publicacao', 'Editais aguardando certificação de publicação', 'announcement', 'blue'],
+      ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
+      ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail'],
+      ['guias_expedicao', 'Guias aguardando expedição', 'guide'],
+      ['guias_envio', 'Guias aguardando envio', 'guide'],
+      ['editais_publicacao', 'Editais aguardando certificação de publicação', 'announcement'],
     ];
-    rows.forEach(([key, label, icon, tone]) => {
-      const row = document.createElement('li');
+    rows.forEach(([key, label, icon]) => {
+      const detail = items ? pending?.detalhes?.[key] || {} : {};
+      const count = safeCount(items?.[key]);
+      const age = safeCount(detail.tempo_fila_dias);
+      const deadline = Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
+      const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
+      const ageRank = n => n >= 30 ? 4 : n >= 15 ? 3 : n >= 7 ? 2 : n >= 3 ? 1 : 0;
+      const deadlineRank = n => n < 0 ? 4 : n <= 3 ? 3 : n <= 7 ? 2 : n <= 15 ? 1 : 0;
+      const levels = ['roxo', 'verde', 'amarelo', 'laranja', 'vermelho'];
+      const scores = [];
+      if (count !== null && count > 0) scores.push(rank(count));
+      if (age !== null) scores.push(ageRank(age));
+      if (deadline !== null) scores.push(deadlineRank(deadline));
+      if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
+      const priority = scores.length ? Math.max(...scores) : null;
+      const coverage = count !== null && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
+      const row = document.createElement('tr');
+      const nameCell = document.createElement('td');
+      const nameWrap = document.createElement('div');
+      nameWrap.className = 'dashboard2-pending-name';
       const pictogram = document.createElement('span');
-      pictogram.className = `dashboard2-pending-icon dashboard2-pending-icon--${tone}`;
+      pictogram.className = 'dashboard2-pending-icon';
       pictogram.setAttribute('aria-hidden', 'true');
       pictogram.innerHTML = iconMarkup[icon];
+      const nameText = document.createElement('span');
       const name = document.createElement('span');
       name.textContent = label;
+      const badge = document.createElement('span');
+      const knownPriority = priority !== null && (coverage || priority === 4);
+      badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
+      badge.textContent = count === 0 ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
+      nameText.append(name, badge);
+      nameWrap.append(pictogram, nameText);
+      nameCell.append(nameWrap);
+      const countCell = document.createElement('td');
+      countCell.setAttribute('data-label', 'Quantidade');
       const value = document.createElement('strong');
-      const count = safeCount(items?.[key]);
-      if (count === null) row.classList.add('is-unavailable');
-      value.className = count === null ? 'dashboard2-pending-unavailable' : `dashboard2-pending-count dashboard2-pending-count--${tone}`;
+      value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
       value.textContent = count === null ? unavailable : format(count);
-      row.append(pictogram, name, value);
+      countCell.append(value);
+      const ageCell = document.createElement('td');
+      ageCell.setAttribute('data-label', 'Tempo na fila');
+      ageCell.textContent = count === 0 ? '—' : age === null ? unavailable : `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
+      const ownerCell = document.createElement('td');
+      ownerCell.setAttribute('data-label', 'Responsável');
+      const owners = Array.isArray(detail.responsaveis) ? detail.responsaveis.filter(person => person && typeof person.nome === 'string' && person.nome.trim()) : [];
+      if (count === 0) ownerCell.textContent = '—';
+      else if (!owners.length) ownerCell.textContent = unavailable;
+      else owners.forEach((person, index) => {
+        if (index) ownerCell.append(document.createTextNode(', '));
+        const owner = document.createElement('span');
+        owner.className = person.proprio === true ? 'dashboard2-pending-owner--self' : '';
+        owner.textContent = `${person.proprio === true ? `Você (${person.nome})` : person.nome}${person.vinculo === 'regra_envio' ? ' · regra de envio' : ''}`;
+        ownerCell.append(owner);
+        if (person.proprio === true) row.classList.add('is-own');
+      });
+      row.append(nameCell, countCell, ageCell, ownerCell);
       container.append(row);
     });
   }

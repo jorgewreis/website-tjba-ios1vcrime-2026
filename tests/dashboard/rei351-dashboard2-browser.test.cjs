@@ -257,7 +257,7 @@ async function prepare(page) {
     let hearingsTotal = 30;
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
-    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] } } };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
     const agendaDates = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day) + index)).toISOString().slice(0, 10));
     await liveLike.route('**/api/dashboard/resumo-v2.php*', route => {
@@ -305,16 +305,21 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas cadastradas/);
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
-    assert.equal(await liveLike.locator('#d2-pending-list li').count(), 5);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), ['0', '2', '3', 'Indisponível', '5']);
-    assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias pendentes ou em andamento/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /amarelo/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /7 dias/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Você \(Pessoa Exemplo\).*regra de envio/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), 'is-own');
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['0', '2', '3', 'Indisponível', '5']);
+    assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
     await liveLike.locator('.dashboard2-pending-alerts summary').focus();
     await liveLike.keyboard.press('Enter');
     assert.equal(await liveLike.locator('.dashboard2-pending-alerts').getAttribute('open'), '');
     assert.match(await liveLike.locator('#d2-alerts-list').innerText(), /Nenhum alerta retornado; cobertura das fontes\s+Indisponível/);
     await liveLike.keyboard.press('Enter');
-    assert.equal(await liveLike.locator('#d2-pending-list li').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências cabem no card fechado');
+    assert.equal(await liveLike.locator('.dashboard2-pending-table').count(), 1, 'a tabela de pendências é exibida');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências ficam visíveis no desktop');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart').evaluate(el => !!Chart.getChart(el)), true);
     assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 6, 'cartas mostram seis pares agregados no formato aprovado');
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
@@ -346,8 +351,9 @@ async function prepare(page) {
     assert.ok(mobileTopbar.spacer >= 80, 'reserva espaço para a barra fixa mobile do shell TJBA');
     assert.ok(mobileTopbar.titleTop >= mobileTopbar.barBottom, 'barra superior mobile não cobre o título do dashboard');
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').evaluate(el => el.getBoundingClientRect().right <= el.closest('.dashboard2-unit-kpi').getBoundingClientRect().right), true, 'variação indisponível cabe no card de cartas');
-    assert.equal(await liveLike.locator('#d2-pending-list li').count(), 5);
-    assert.equal(await liveLike.locator('#d2-pending-list li').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências cabem no celular');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
+    assert.equal(await liveLike.locator('.dashboard2-pending-table-wrap').getAttribute('tabindex'), '0', 'a tabela pode ser percorrida pelo teclado no celular');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências ficam visíveis no celular');
     await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-mobile.png'), fullPage: true });
     sentTotal = 31;
     lettersAvailable = false;
@@ -369,11 +375,11 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), Array(5).fill('Indisponível'));
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), Array(5).fill('Indisponível'));
     await liveLike.close();
     console.log(`PASS desktop/mobile para as duas páginas; evidências sintéticas: ${evidence}`);
   } finally {
