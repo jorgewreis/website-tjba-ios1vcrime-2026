@@ -33,6 +33,18 @@
         return String(value || '').normalize('NFKC').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ').trim();
     }
 
+    function containsWholeText(text, fragment) {
+        var start = text.indexOf(fragment);
+        while (start >= 0) {
+            // At most two UTF-16 units are needed to examine each adjacent code point.
+            var before = text.slice(Math.max(0, start - 2), start);
+            var after = text.slice(start + fragment.length, start + fragment.length + 2);
+            if (!/[\p{L}\p{N}\p{M}_]$/u.test(before) && !/^[\p{L}\p{N}\p{M}_]/u.test(after)) return true;
+            start = text.indexOf(fragment, start + 1);
+        }
+        return false;
+    }
+
     function overlapRatio(left, right) {
         if (!left || !right) return 0;
         var width = Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x));
@@ -50,7 +62,7 @@
             if (comparisonLimited) return true;
             return !reconciled.blocks.some(function (ocrBlock) {
                 var ocrText = normalizedText(ocrBlock.text);
-                return ocrText && ocrText.indexOf(nativeText) >= 0 && overlapRatio(nativeBlock.coordinates, ocrBlock.coordinates) >= 0.35;
+                return ocrText && containsWholeText(ocrText, nativeText) && overlapRatio(nativeBlock.coordinates, ocrBlock.coordinates) >= 0.35;
             });
         });
         if (!supplemental.length) return reconciled;

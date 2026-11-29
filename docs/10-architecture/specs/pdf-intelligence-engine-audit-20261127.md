@@ -36,6 +36,8 @@ Em 28/11/2026, o E2E local com PowerShell 7 e sandbox Docker descartável termin
 
 Após identificar travamento no cancelamento com workers sintéticos pendentes, o adaptador passou a interromper as esperas de inicialização e reconhecimento e a encerrar workers que inicializem após o cancelamento. Os 66 testes Node, o smoke de OCR real no navegador e o E2E autenticado repetido passaram. Se a biblioteca não concluir a própria inicialização, o cancelamento não pode provar o encerramento interno de um worker que ela ainda não entregou; o adaptador descarta e encerra a instância caso ela seja entregue posteriormente.
 
+Em revisão posterior de fidelidade, fixtures sintéticas revelaram colisão entre nomes ao remover espaços, ausência de alerta específico quando apenas um motor identificava um campo e descarte de texto nativo que era prefixo de uma palavra OCR. A conciliação passou a preservar grafias originais nos candidatos, alertar leitura não identificada sem completá-la e exigir limites de palavra para deduplicar texto sobreposto. Os 69 testes Node passaram, incluindo nomes, datas, números e valores fictícios. A detecção continua restrita aos padrões implementados e não substitui a conferência humana do original.
+
 ### Integração e retorno da versão paralela
 
 1. Revisar o candidato e as licenças/notices ainda pendentes, confirmar a infraestrutura e completar a homologação formal antes de integrar. O push em `main` aciona o workflow de produção; suas migrações e efeitos estão em [deploy de produção](../../90-releases/deploy-producao.md). Um PR ou teste local não prova que o deploy executou ou que o host publicado corresponde ao esperado.

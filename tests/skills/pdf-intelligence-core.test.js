@@ -141,6 +141,27 @@ test('pipeline preserva número processual nativo omitido pelo OCR na mesma regi
     assert.equal(new Set(result.blocks.map(block => block.id)).size, result.blocks.length);
 });
 
+test('híbrido preserva nome nativo que é prefixo de palavra OCR, sem duplicar correspondência inteira', async () => {
+    const coordinates = { x: 0.1, y: 0.1, width: 0.6, height: 0.05 };
+    async function run(nativeText, ocrText) {
+        return pipeline.extractPage({}, 1, 'hybrid', {
+            core,
+            pdfjs: { async extractNativePage() { return core.createPageResult({ pageNumber: 1, engine: 'pdf.js', blocks: [{ text: nativeText, coordinates }] }); }, async hasRasterImages() { return true; } },
+            ocr: { async recognizePage() { return core.createPageResult({ pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: ocrText, coordinates }] }); } }
+        });
+    }
+    const conflict = await run('JOAO DA SILVA', 'JOAO DA SILVANO');
+    assert.deepEqual(conflict.blocks.map(block => block.text), ['JOAO DA SILVANO', 'JOAO DA SILVA']);
+    assert.ok(conflict.occurrences.some(item => item.code === 'native-text-preserved-alongside-ocr'));
+    const markdown = core.normalizeMarkdown({ pages: [conflict] });
+    assert.match(markdown, /JOAO DA SILVA/);
+    assert.match(markdown, /JOAO DA SILVANO/);
+    const included = await run('RODAPÉ', 'ASSINADO RODAPÉ FICTÍCIO');
+    assert.deepEqual(included.blocks.map(block => block.text), ['ASSINADO RODAPÉ FICTÍCIO']);
+    const accented = await run('ANA', 'ÂNANA');
+    assert.equal(accented.blocks.length, 2);
+});
+
 test('pipeline não deduplica textos iguais em regiões distintas ou sem coordenadas', async () => {
     for (const coordinates of [{ x: 0.1, y: 0.8, width: 0.5, height: 0.05 }, null]) {
         const result = await pipeline.extractPage({}, 1, 'hybrid', {
@@ -376,6 +397,54 @@ test('marca divergência de nome apenas em campo explicitamente rotulado', () =>
         { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: 'Marina Exemplo' }] }
     ]);
     assert.equal(unlabeled.occurrences.some(item => item.code === 'critical-field-divergence:named-field'), false);
+});
+
+test('reconhece nomes diferentes que só coincidem quando se removem espaços e preserva as leituras originais', () => {
+    const native = 'Nome: José da Silva';
+    const ocr = 'Nome: José das Ilva';
+    const merged = core.mergePageResults([
+        { pageNumber: 1, engine: 'pdf.js', blocks: [{ text: native }] },
+        { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: ocr }] }
+    ]);
+    const divergence = merged.occurrences.find(item => item.code === 'critical-field-divergence:named-field');
+    assert.ok(divergence);
+    assert.deepEqual(divergence.candidates.map(candidate => candidate.values), [[native], [ocr]]);
+    assert.match(divergence.message, /José da Silva/);
+    assert.match(divergence.message, /José das Ilva/);
+    const reconciled = core.reconcilePageResults([
+        { pageNumber: 1, engine: 'pdf.js', blocks: [{ text: native }] },
+        { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: ocr }] }
+    ], 'tesseract.js');
+    const markdown = core.normalizeMarkdown({ pages: [reconciled] });
+    assert.match(markdown, /José da Silva/);
+    assert.match(markdown, /José das Ilva/);
+    const equivalent = core.mergePageResults([
+        { pageNumber: 1, engine: 'pdf.js', blocks: [{ text: 'Nome: Maria  Exemplo' }] },
+        { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: 'Nome: Maria Exemplo' }] }
+    ]);
+    assert.equal(equivalent.occurrences.some(item => item.code === 'critical-field-divergence:named-field'), false);
+});
+
+test('alerta quando outro motor com texto não identifica campo crítico, sem completar leitura ilegível', () => {
+    const cases = [
+        ['date', 'Data: 10/11/2026', 'Data: 10/1I/2026', '10/11/2026'],
+        ['process-number', 'Processo: 0000000-00.2026.8.05.0001', 'Processo: 0000000-00.2026.8.05.000I', '0000000-00.2026.8.05.0001'],
+        ['currency', 'Valor: R$ 100,00', 'Valor: R$ 1O0,00', 'R$ 100,00']
+    ];
+    for (const [type, native, ocr, expected] of cases) {
+        const reconciled = core.reconcilePageResults([
+            { pageNumber: 1, engine: 'pdf.js', blocks: [{ text: native }] },
+            { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: ocr }] }
+        ], 'tesseract.js');
+        const note = reconciled.occurrences.find(item => item.code === 'critical-field-divergence:' + type);
+        assert.ok(note, type);
+        assert.deepEqual(note.candidates.map(candidate => candidate.values), [[expected], []]);
+        assert.match(note.message, /não identificado/);
+        const markdown = core.normalizeMarkdown({ pages: [reconciled] });
+        assert.ok(markdown.includes(ocr));
+        assert.ok(markdown.includes(expected));
+        assert.match(markdown, /não identificado/);
+    }
 });
 
 test('preserva tabela textual sem inventar grade e mantém tabela Markdown já estruturada', () => {

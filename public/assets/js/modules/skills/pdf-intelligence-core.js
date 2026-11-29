@@ -227,7 +227,14 @@
 
     function criticalValues(text, pattern) {
         return (String(text || '').match(pattern.regex) || []).map(function (value) {
-            return value.normalize('NFKC').replace(/\s+/g, '').toLocaleLowerCase('pt-BR');
+            return value.trim();
+        }).sort();
+    }
+
+    function canonicalCriticalValues(values, pattern) {
+        return values.map(function (value) {
+            var normalized = value.normalize('NFKC').toLocaleLowerCase('pt-BR');
+            return pattern.type === 'named-field' ? normalized.replace(/\s+/g, ' ') : normalized.replace(/\s+/g, '');
         }).sort();
     }
 
@@ -244,13 +251,15 @@
             var engines = Array.from(new Set(pageResults.map(function (result) { return result.engine; })));
             CRITICAL_PATTERNS.forEach(function (pattern) {
                 var candidates = pageResults.map(function (result) {
+                    var pageText = result.blocks.map(function (block) { return block.text; }).join('\n');
                     return {
                         engine: result.engine,
-                        values: criticalValues(result.blocks.map(function (block) { return block.text; }).join('\n'), pattern)
+                        values: criticalValues(pageText, pattern),
+                        hasText: Boolean(pageText.trim())
                     };
-                }).filter(function (candidate) { return candidate.values.length > 0; });
-                if (candidates.length < 2) return;
-                var serialized = new Set(candidates.map(function (candidate) { return JSON.stringify(candidate.values); }));
+                }).filter(function (candidate) { return candidate.hasText; });
+                if (candidates.length < 2 || !candidates.some(function (candidate) { return candidate.values.length > 0; })) return;
+                var serialized = new Set(candidates.map(function (candidate) { return JSON.stringify(canonicalCriticalValues(candidate.values, pattern)); }));
                 if (serialized.size > 1) {
                     occurrences.push(createOccurrence({
                         code: 'critical-field-divergence:' + pattern.type,
@@ -259,7 +268,7 @@
                         engines: engines,
                         candidates: candidates,
                         message: 'Leituras divergentes (' + pattern.type + '): ' + candidates.map(function (candidate) {
-                            return candidate.engine + ' [' + candidate.values.join(' / ') + ']';
+                            return candidate.engine + ' [' + (candidate.values.join(' / ') || 'não identificado') + ']';
                         }).join('; ') + '. Nenhuma leitura foi confirmada; confira a página original.'
                     }));
                 }
@@ -403,7 +412,7 @@
             }).forEach(function (occurrence) {
                 var field = occurrence.code.slice('critical-field-divergence:'.length);
                 var readings = occurrence.candidates.map(function (candidate) {
-                    return escapeExtractedText(candidate.engine + ': ' + candidate.values.join(' / '));
+                    return escapeExtractedText(candidate.engine + ': ' + (candidate.values.join(' / ') || 'não identificado'));
                 }).join('; ');
                 lines.push('[Leituras divergentes (' + field + '): ' + readings + '. Não confirmado; confira a página ' + page.pageNumber + ' no PDF original.]');
             });
