@@ -31,11 +31,13 @@ class MaintenanceGuardTest(unittest.TestCase):
         verifier = (ROOT / 'scripts/verify-vara-db-restore.sh').read_text(encoding='utf-8')
         self.assertIn('scripts/verify-vara-db-restore.sh', helper)
         self.assertIn('RESTORE_INVENTORY', helper)
+        self.assertIn('RESTORE_DATABASE_VERSION', helper)
         self.assertNotRegex(helper, r'scp[^\n]*\.sql\.gz')
         self.assertIn('--skip-networking', verifier)
         self.assertIn('--event-scheduler=DISABLED', verifier)
         self.assertIn('--initialize-insecure', verifier)
-        self.assertIn('mysqld[[:space:]]+Ver[[:space:]]+8[.]4[.]', verifier)
+        self.assertIn('isolated_version', verifier)
+        self.assertIn('MIGRATION_REAPLICACAO', verifier)
         self.assertNotIn('mariadb', verifier.lower())
         self.assertIn('CREATE USER IF NOT EXISTS', verifier)
         self.assertIn('GRANT SELECT, EXECUTE ON', verifier)
@@ -53,6 +55,7 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
         for step in (
             'Verificar armazenamento do limite de login',
+            'Migrar vínculo DJEN (PROD, opt-in)',
             'Garantir diretório destino (PROD)',
             'Migrar setor responsável de processos (PROD, antes do sync)',
             'Aplicar migration de cartas antes da publicação (PROD)',
@@ -66,7 +69,10 @@ class MaintenanceGuardTest(unittest.TestCase):
             with self.subTest(step=step):
                 block = workflow.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
                 self.assertIn('inputs.somente_validar_restore_vara', block)
-                self.assertIn('!inputs.continuar_deploy_apos_restore', block)
+                if step == 'Migrar vínculo DJEN (PROD, opt-in)':
+                    self.assertIn('inputs.continuar_deploy_apos_restore', block)
+                else:
+                    self.assertIn('!inputs.continuar_deploy_apos_restore', block)
 
     def test_other_mutating_scripts_guard_first(self):
         for name in OTHER_SCRIPTS:
@@ -129,6 +135,25 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [*apply, backup_id, digest, '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
+                    elif name == 'migrate-processo-djen-vinculo.php':
+                        (root / '.env').touch()
+                        refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
+                        self.assertEqual(refused.returncode, 1, refused.stderr)
+                        self.assertFalse(marker.exists(), 'CLI reached connection stub without explicit restore evidence')
+                        with tempfile.TemporaryDirectory(prefix='rei329-backup-home-') as backup_home:
+                            backup_dir = Path(backup_home) / '.vara-db-backups'
+                            backup_dir.mkdir(mode=0o700)
+                            backup_dir.chmod(0o700)
+                            backup_id = 'vara-20261127T000000Z-123456789abc'
+                            artifact = backup_dir / f'{backup_id}.sql.gz'
+                            artifact.write_bytes(gzip.compress(b'-- isolated test fixture\n'))
+                            artifact.chmod(0o600)
+                            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+                            guarded_env = {**env, 'HOME': backup_home}
+                            result = subprocess.run(
+                                [php, str(script), '--apply', backup_id, digest, '8.4.5', '--restore-confirmed'],
+                                cwd=root, env=guarded_env, capture_output=True, timeout=10
+                            )
                     elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php', 'migrate-dashboard2-editais-fila.php', 'migrate-dashboard2-consultas.php'):
                         refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
                         self.assertEqual(refused.returncode, 2, refused.stderr)
@@ -156,6 +181,9 @@ class MaintenanceGuardTest(unittest.TestCase):
                         # Windows cannot represent the POSIX 0700/0600 artifact
                         # permissions required by this production migration. It
                         # must fail closed before the connector in this runner.
+                        self.assertIn(b'BACKUP_PRIVATE_ARTIFACT', result.stderr)
+                        self.assertFalse(marker.exists(), 'unsupported Windows permissions reached connector')
+                    elif name == 'migrate-processo-djen-vinculo.php' and os.name == 'nt':
                         self.assertIn(b'BACKUP_PRIVATE_ARTIFACT', result.stderr)
                         self.assertFalse(marker.exists(), 'unsupported Windows permissions reached connector')
                     else:
