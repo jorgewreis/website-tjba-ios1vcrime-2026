@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0101
+
+**Data:** 2026-11-29 13:45:59 | **Commit:** `e69767b5` | **Tipo:** `patch`
+
+- fix(dashboard2): preservar pendencias na resposta da API
+
 ## V. 1.88.0100
 
 **Data:** 2026-11-29 13:27:12 | **Commit:** `ecc05afe` | **Tipo:** `patch`
@@ -8140,6 +8146,7 @@
 
 
 \n
+
 
 
 

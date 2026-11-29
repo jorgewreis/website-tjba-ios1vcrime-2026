@@ -1,5 +1,7 @@
 # Dashboard 2 — fontes das pendências
 
+O adaptador de resposta do Dashboard 2 preserva o contrato estrito calculado pelo serviço para cartório, incluindo mínimos parciais e detalhes validados. Sem cartório conectado ou com gabinete selecionado, remove esses dados. Não reconstrói as contagens a partir das filas técnicas legadas nem transforma fonte ausente em zero.
+
 As faixas definidas para urgência são: prazo vencido vermelho, de 0 a 3 dias laranja, de 4 a 7 amarelo, de 8 a 15 verde e acima de 15 roxo; quantidade igual ou superior a 10 vermelha, de 7 a 9 laranja, de 5 a 6 amarela, de 3 a 4 verde e inferior a 3 roxa; tempo de fila de 30 dias ou mais vermelho, de 15 a 29 laranja, de 7 a 14 amarelo, de 3 a 6 verde e inferior a 3 roxo. A cor corresponde ao maior nível de urgência entre os critérios disponíveis. A apresentação deve identificar cobertura parcial quando faltar uma fonte; dados históricos não devem ser inventados.
 
 O resumo preserva as contagens por categoria. Quando disponível, a pessoa designada pela regra `ALLOCATE-CARTAS-EXPEDIDAS-ENVIO` é informada com o vínculo `regra_envio`: ela representa a regra para a etapa de envio, não uma atribuição individual comprovada de todas as cartas. Identidade própria é calculada no servidor a partir da sessão e a informação fica restrita ao escopo do cartório.
