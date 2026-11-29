@@ -4,6 +4,7 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix: correct received letters modal asset include** `[b008816f]`
 - **fix: align dashboard title with shared typography** `[7185a2a8]`
 - **fix: display available dashboard queue counts** `[4dcb9d7a]`
 - **fix: show verified outgoing letter deadline radar** `[f52cc1e4]`
@@ -19,4 +20,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(pdf): support manual rotation for scanned OCR** `[63050e0f]`
 - **feat(pdf): reprocess individual OCR pages with selected rotation**
 - **fix(pdf): require OCR review and protect ZIP snapshots** `[e230d7f9]`
+- **fix(pdf): flag unread images in fast extraction** `[d6eba183]`
 

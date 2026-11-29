@@ -127,7 +127,7 @@ foreach (['user-context.js', 'page-helpers.js', 'toast-catalog.js', 'list-search
     <title>Cartas Recebidas | Cartório</title>
     <link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-expedidas-piloto.css?v=<?= (int) $pilotCssV ?>">
     <link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-recebidas-piloto.css?v=<?= (int) $receivedCssV ?>">
-    <?php require_once __DIR__ . '/../_processo_ficha_modal_assets.php'; ?>
+    <?php require_once __DIR__ . '/_processo_ficha_modal_assets.php'; ?>
 </head>
 <body class="ce-piloto cr-piloto">
 <main class="ce-workspace cr-workspace">

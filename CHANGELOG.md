@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0097
+## V. 1.88.0098
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -13,6 +13,13 @@
 - feat(pdf): support manual rotation for scanned OCR
 - feat(pdf): reprocess individual OCR pages with selected rotation
 - fix(pdf): require OCR review and protect ZIP snapshots
+- fix(pdf): flag unread images in fast extraction
+
+## V. 1.88.0097
+
+**Data:** 2026-11-29 12:53:08 | **Commit:** `b008816f` | **Tipo:** `patch`
+
+- fix: correct received letters modal asset include
 
 ## V. 1.88.0096
 
@@ -8126,6 +8133,7 @@
 
 
 \n
+
 
 
 
