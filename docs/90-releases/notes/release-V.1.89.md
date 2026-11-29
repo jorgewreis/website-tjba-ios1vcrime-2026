@@ -12,7 +12,7 @@
 
 ## Alterações
 
-- **feat: gate DJEN migration on exact restore validation** `[ee90489f]`
+- **feat: gate DJEN migration on exact restore validation** `[734b93bc]`
 
 ---
 
