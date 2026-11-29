@@ -910,9 +910,7 @@
     const items = pending?.escopo === 'cartorio' && pending?.itens && typeof pending.itens === 'object' && !Array.isArray(pending.itens)
       ? pending.itens : null;
     const scope = document.querySelector('.dashboard2-pending-scope');
-    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas' && safeCount(items?.cartas_prazos_vencidos) !== null
-      ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
-      : 'Escopo: cartório; cobertura de prazos indisponível.';
+    if (scope) scope.textContent = 'Escopo: cartório; dados de prazos em verificação.';
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
       ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail'],
@@ -927,9 +925,10 @@
       const minimum = safeCount(guideCoverage?.[minimumKey]);
       const unknownGuides = safeCount(guideCoverage?.desconhecidas);
       const partialCount = safeCount(items?.[key]) === null && guideCoverage?.completa === false && unknownGuides !== null && unknownGuides > 0 && minimum !== null;
-      const count = partialCount ? minimum : safeCount(items?.[key]);
-      const age = safeCount(detail.tempo_fila_dias);
-      const deadline = Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
+      // O radar ainda não comprova todas as condições de prazo da fonte.
+      const count = key === 'cartas_prazos_vencidos' ? null : partialCount ? minimum : safeCount(items?.[key]);
+      const age = key === 'cartas_prazos_vencidos' ? null : safeCount(detail.tempo_fila_dias);
+      const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
       const ageRank = n => n >= 30 ? 4 : n >= 15 ? 3 : n >= 7 ? 2 : n >= 3 ? 1 : 0;
       const deadlineRank = n => n < 0 ? 4 : n <= 3 ? 3 : n <= 7 ? 2 : n <= 15 ? 1 : 0;
@@ -1006,12 +1005,17 @@
       addRow(container, 'Nenhum alerta retornado; cobertura das fontes', null);
       return;
     }
+    const suspendedDeadlineAlerts = new Set(['prazos_proximos', 'cumprimento_expedido_excedido']);
+    let suspended = false;
     alerts.forEach(alert => {
+      if (suspendedDeadlineAlerts.has(alert?.key)) { suspended = true; return; }
+      if (!alert || typeof alert !== 'object') return;
       const copy = `${alert.label || 'Alerta'} ${alert.detail || ''}`.trim();
       const value = safeCount(alert.value);
       const formatted = value === null ? null : alert.unit === 'days' ? `${format(value)} dias` : format(value);
       addRow(container, copy, formatted);
     });
+    if (suspended) addRow(container, 'Alertas de prazo em verificação', null);
   }
 
   function renderVolumeChart(data) {
@@ -1112,43 +1116,15 @@
 
   function renderLetterDeadlineRadar(data) {
     if (data.visual_demo === true) return;
-    const fullRadar = data.geral?.radar_prazos_cartas;
-    const radar = fullRadar?.disponivel === true ? fullRadar : data.geral?.radar_prazos_cartas_expedidas;
-    const overdue = safeCount(radar?.vencidos);
-    const today = safeCount(radar?.vence_hoje);
-    const next48Hours = safeCount(radar?.proximas_48_horas);
-    const restOfWeek = safeCount(radar?.apos_48_horas_ate_7_dias);
-    const upcoming = safeCount(radar?.proximos_7_dias);
-    const total = safeCount(radar?.total_monitorado);
-    const valid = radar?.disponivel === true && ['cartas_expedidas_e_recebidas', 'cartas_expedidas'].includes(radar?.escopo)
-      && overdue !== null && today !== null && next48Hours !== null && restOfWeek !== null
-      && upcoming === today + next48Hours + restOfWeek
-      && total === overdue + today + next48Hours + restOfWeek;
     const body = document.getElementById('d2-radar-real');
     const unavailableNode = document.getElementById('d2-radar-unavailable');
-    if (!valid || !body || !window.Dashboard2Charts) {
-      if (body) { body.hidden = true; window.Dashboard2Charts?.destroyAll(body); }
-      if (unavailableNode) unavailableNode.hidden = false;
-      return;
-    }
-    body.hidden = false;
-    if (unavailableNode) unavailableNode.hidden = true;
-    const scope = body.querySelector?.('.dashboard2-radar-scope');
-    if (scope) scope.textContent = radar.escopo === 'cartas_expedidas'
-      ? 'Somente cartas expedidas; recebidas indisponíveis.'
-      : 'Prazos de cartas expedidas e recebidas';
-    setText('d2-radar-total', format(total));
-    setText('d2-radar-overdue', `${format(overdue)} (${total ? Math.round(overdue / total * 100) : 0}%)`);
-    setText('d2-radar-today', `${format(today)} (${total ? Math.round(today / total * 100) : 0}%)`);
-    setText('d2-radar-48h', `${format(next48Hours)} (${total ? Math.round(next48Hours / total * 100) : 0}%)`);
-    setText('d2-radar-week', `${format(restOfWeek)} (${total ? Math.round(restOfWeek / total * 100) : 0}%)`);
-    const canvas = document.getElementById('d2-radar-real-chart');
-    if (!canvas) return;
-    const scopeText = radar.escopo === 'cartas_expedidas' ? 'cartas expedidas; recebidas indisponíveis' : 'cartas expedidas e recebidas';
-    canvas.setAttribute('aria-label', `${format(total)} prazos monitorados em ${scopeText}: ${format(overdue)} vencidos, ${format(today)} vencem hoje, ${format(next48Hours)} nas próximas 48 horas e ${format(restOfWeek)} depois das próximas 48 horas até sete dias`);
-    window.Dashboard2Charts.render(canvas, { type: 'doughnut', labels: ['Vencidos', 'Vencendo hoje', 'Próx. 48 horas', 'Próx. 7 dias'], datasets: [
-      { label: 'Prazos de cartas', data: [overdue, today, next48Hours, restOfWeek], color: '#7827de' },
-    ], options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'] } });
+    // Suspenso até que ambas as fontes de prazo tenham integridade comprovada.
+    if (body) { body.hidden = true; window.Dashboard2Charts?.destroyAll(body); }
+    if (unavailableNode) { unavailableNode.hidden = false; unavailableNode.textContent = 'Dados de prazos em verificação.'; }
+    ['d2-radar-total', 'd2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'].forEach(id => setText(id, null));
+    const staleCanvas = document.getElementById('d2-radar-real-chart');
+    if (staleCanvas) { staleCanvas.hidden = true; staleCanvas.setAttribute('aria-label', 'Dados de prazos em verificação'); }
+    document.getElementById('d2-radar-real-chart-data-table')?.remove?.();
   }
 
   function renderGuideExpeditionChart(data) {
@@ -1238,6 +1214,7 @@
         const container = document.getElementById(id);
         if (container) { container.replaceChildren(); addRow(container, 'Dados', null); }
       });
+      renderLetterDeadlineRadar({});
       renderPending(null);
     } finally { if (requestId === latestLoad) setLoading(false); }
   }

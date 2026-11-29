@@ -24,4 +24,18 @@ $assuntosLocaisAvulsos = array_values(array_filter(array_map(
             <ol class="ficha-timeline" data-ficha-todas></ol>
         </details>
     </section>
+    <?php if (!$sigilosoFicha): ?>
+    <section class="ficha-secao" aria-label="Publicações no DJEN">
+        <h2>Publicações no DJEN</h2>
+        <p class="ficha-secundario">Classe e órgão da publicação mais recente; podem não refletir a situação atual.</p>
+        <p data-ficha-djen-status role="status">Consulte os dados e as movimentações para verificar as publicações.</p>
+        <dl data-ficha-djen-dados hidden>
+            <dt>Data da publicação</dt><dd data-ficha-djen-data></dd>
+            <dt>Classe na publicação</dt><dd data-ficha-djen-classe></dd>
+            <dt>Órgão na publicação</dt><dd data-ficha-djen-orgao></dd>
+            <dt>Tribunal</dt><dd data-ficha-djen-tribunal></dd>
+        </dl>
+        <button type="button" class="ficha-button" data-ficha-djen-tentar hidden>Tentar DJEN novamente</button>
+    </section>
+    <?php endif; ?>
 </aside>

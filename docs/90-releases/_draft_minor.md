@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **feat(pdf): use traceable official Portuguese OCR model** `[94338a23]`
+
 - **fix(pdf): preserve table order and isolate OCR model cache**
 
 - **fix(pdf): preserve native alternatives in OXR reconciliation** `[2ec9f2c9]`
@@ -38,4 +40,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(dashboard2): registrar consultas de fichas** `[7609e908]`
 - **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
 - **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
+- **fix(dashboard2): suspender prazos sem data comprovada** `[094e8090]`
 

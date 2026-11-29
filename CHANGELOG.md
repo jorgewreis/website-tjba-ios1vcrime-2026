@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0102
+## V. 1.88.0103
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -20,6 +20,13 @@
 - fix(pdf): detect critical format differences and strengthen OCR metrics
 - fix(pdf): preserve native alternatives in OXR reconciliation
 - fix(pdf): preserve table order and isolate OCR model cache
+- feat(pdf): use traceable official Portuguese OCR model
+
+## V. 1.88.0102
+
+**Data:** 2026-11-29 14:25:15 | **Commit:** `094e8090` | **Tipo:** `patch`
+
+- fix(dashboard2): suspender prazos sem data comprovada
 
 ## V. 1.88.0101
 
