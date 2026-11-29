@@ -7,4 +7,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(dashboard2): integrate verified unit data sources** `[46b2a946]`
 - **test(dashboard2): verify history migration guards** `[0071e648]`
 - **test(guias): autenticar fixture de expedição** `[e90830d8]`
+- **fix(dashboard2): disclose partial guide history** `[c9943033]`
 
