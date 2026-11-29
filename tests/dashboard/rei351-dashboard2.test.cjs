@@ -126,13 +126,16 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(weeklyCharts[0].spec.labels.length, 7, 'período de sete dias mantém uma observação por dia');
 
   const { elements: radarElements, renderedCharts: radarCharts } = await executeDashboard({ geral: { radar_prazos_cartas: {
-    disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13,
+    disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3,
+    apos_48_horas_ate_7_dias: 4, proximos_7_dias: 9, total_monitorado: 13,
   } }, setor: {}, alertas: [] });
   assert.equal(radarElements.get('d2-radar-total').textContent, '13');
-  assert.equal(radarElements.get('d2-radar-overdue').textContent, '4');
-  assert.equal(radarElements.get('d2-radar-upcoming').textContent, '9');
+  assert.equal(radarElements.get('d2-radar-overdue').textContent, '4 (31%)');
+  assert.equal(radarElements.get('d2-radar-today').textContent, '2 (15%)');
+  assert.equal(radarElements.get('d2-radar-48h').textContent, '3 (23%)');
+  assert.equal(radarElements.get('d2-radar-week').textContent, '4 (31%)');
   assert.equal(radarCharts.length, 1);
-  assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 9]);
+  assert.deepEqual(Array.from(radarCharts[0].spec.datasets[0].data), [4, 2, 3, 4]);
   const { elements: realPending } = await executeDashboard({
     pendencias_cartorio: {
       disponivel: true,
@@ -158,9 +161,10 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(agendaElements.get('d2-agenda-demo').hidden, false, 'agenda real mostra os sete dias');
 
   for (const invalidRadar of [
-    { disponivel: false, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13 },
-    { disponivel: true, escopo: 'unidade_completa', vencidos: 4, proximos_7_dias: 9, total_monitorado: 13 },
-    { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, proximos_7_dias: 9, total_monitorado: 14 },
+    { disponivel: false, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3, apos_48_horas_ate_7_dias: 4, proximos_7_dias: 9, total_monitorado: 13 },
+    { disponivel: true, escopo: 'unidade_completa', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3, apos_48_horas_ate_7_dias: 4, proximos_7_dias: 9, total_monitorado: 13 },
+    { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3, apos_48_horas_ate_7_dias: 4, proximos_7_dias: 10, total_monitorado: 13 },
+    { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 4, vence_hoje: 2, proximas_48_horas: 3, apos_48_horas_ate_7_dias: 4, proximos_7_dias: 9, total_monitorado: 14 },
   ]) {
     const { elements: unavailable, renderedCharts: hiddenCharts } = await executeDashboard({ geral: { radar_prazos_cartas: invalidRadar }, setor: {}, alertas: [] });
     assert.equal(unavailable.get('d2-radar-real').hidden, true, 'fonte incompleta, escopo diferente ou total inconsistente não exibe radar');

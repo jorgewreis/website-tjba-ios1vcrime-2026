@@ -246,6 +246,7 @@ final class DashboardResumoService
         $cartasEmDevolucao=$this->queueCount($queues,'cartas_recebidas','devolucao');
         $deadlinesSoon=null;
         $nearestDeadline=null;
+        $receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];
         try {
             if ($this->strictDashboard2Metrics && !$registrationTimezoneAligned) {
                 throw new RuntimeException('Fuso do banco não corresponde à janela do dashboard.');
@@ -263,11 +264,27 @@ final class DashboardResumoService
                     $invalid = $this->pdo->query("SELECT COUNT(DISTINCT c.id) FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND (c.data_recebimento IS NULL OR CAST(c.data_recebimento AS CHAR) LIKE '0000-00-00%') AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
                     if ((int) $invalid->fetchColumn() > 0) throw new RuntimeException('Carta recebida ativa sem data de início de prazo.');
                 }
-                $st=$this->pdo->query("SELECT COUNT(DISTINCT c.id) total,MIN(DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY)) proximo FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND c.data_recebimento IS NOT NULL AND DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
-                $deadline=$st->fetch(PDO::FETCH_ASSOC);$deadlinesSoon+=(int)($deadline['total']??0);
+                $dueDate='DATE_ADD(DATE(c.data_recebimento), INTERVAL c.prazo_dias DAY)';
+                $st=$this->pdo->query("SELECT "
+                    . "COUNT(DISTINCT CASE WHEN {$dueDate}=CURDATE() THEN c.id END) vence_hoje, "
+                    . "COUNT(DISTINCT CASE WHEN {$dueDate}>CURDATE() AND {$dueDate}<=DATE_ADD(CURDATE(), INTERVAL 2 DAY) THEN c.id END) proximas_48_horas, "
+                    . "COUNT(DISTINCT CASE WHEN {$dueDate}>DATE_ADD(CURDATE(), INTERVAL 2 DAY) AND {$dueDate}<=DATE_ADD(CURDATE(), INTERVAL 6 DAY) THEN c.id END) apos_48_horas_ate_7_dias, "
+                    . "COUNT(DISTINCT CASE WHEN {$dueDate} BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) THEN c.id END) proximos_7_dias, "
+                    . "MIN(CASE WHEN {$dueDate} BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) THEN {$dueDate} END) proximo "
+                    . "FROM cartas_recebidas c JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=c.id "
+                    . "WHERE s.tipo='cumprimento' AND s.status='em_andamento' AND c.prazo_dias>0 AND c.data_recebimento IS NOT NULL "
+                    . "AND LOWER(COALESCE(c.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada')");
+                $deadline=$st->fetch(PDO::FETCH_ASSOC)?:[];
+                foreach (array_keys($receivedUpcomingBuckets) as $bucket) {
+                    if (!isset($deadline[$bucket]) || !(is_int($deadline[$bucket]) || (is_string($deadline[$bucket]) && ctype_digit($deadline[$bucket])))) {
+                        throw new RuntimeException('Faixa de prazos de cartas recebidas inválida.');
+                    }
+                    $receivedUpcomingBuckets[$bucket]=(int)$deadline[$bucket];
+                }
+                $deadlinesSoon += $receivedUpcomingBuckets['proximos_7_dias'];
                 if(!empty($deadline['proximo'])&&($nearestDeadline===null||$deadline['proximo']<$nearestDeadline))$nearestDeadline=(string)$deadline['proximo'];
             }
-        } catch(Throwable $e) { $deadlinesSoon=null;error_log('dashboard resumo [prazos]: '.$e->getMessage()); }
+        } catch(Throwable $e) { $deadlinesSoon=null;$receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];error_log('dashboard resumo [prazos]: '.$e->getMessage()); }
         $overdueDeadlines=['expedidas'=>null,'recebidas'=>null];
         $mostOverdueExpedidaDays=null;
         $mostOverdueRecebidaDays=null;
@@ -366,14 +383,27 @@ final class DashboardResumoService
             $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
                 ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
                 : null;
+            $todayLetters = is_int($expedidasResumo['vence_hoje'] ?? null) && is_int($receivedUpcomingBuckets['vence_hoje'] ?? null)
+                ? $expedidasResumo['vence_hoje'] + $receivedUpcomingBuckets['vence_hoje']
+                : null;
+            $next48HoursLetters = is_int($expedidasResumo['proximas_48_horas'] ?? null) && is_int($receivedUpcomingBuckets['proximas_48_horas'] ?? null)
+                ? $expedidasResumo['proximas_48_horas'] + $receivedUpcomingBuckets['proximas_48_horas']
+                : null;
+            $restOfWeekLetters = is_int($expedidasResumo['apos_48_horas_ate_7_dias'] ?? null) && is_int($receivedUpcomingBuckets['apos_48_horas_ate_7_dias'] ?? null)
+                ? $expedidasResumo['apos_48_horas_ate_7_dias'] + $receivedUpcomingBuckets['apos_48_horas_ate_7_dias']
+                : null;
+            $monitoredTotal = $overdueLetters !== null && $todayLetters !== null && $next48HoursLetters !== null && $restOfWeekLetters !== null
+                ? $overdueLetters + $todayLetters + $next48HoursLetters + $restOfWeekLetters
+                : null;
             $result['geral']['radar_prazos_cartas'] = [
-                'disponivel' => $overdueLetters !== null && is_int($deadlinesSoon),
+                'disponivel' => $monitoredTotal !== null && is_int($deadlinesSoon),
                 'escopo' => 'cartas_expedidas_e_recebidas',
                 'vencidos' => $overdueLetters,
+                'vence_hoje' => $todayLetters,
+                'proximas_48_horas' => $next48HoursLetters,
+                'apos_48_horas_ate_7_dias' => $restOfWeekLetters,
                 'proximos_7_dias' => is_int($deadlinesSoon) ? $deadlinesSoon : null,
-                'total_monitorado' => $overdueLetters !== null && is_int($deadlinesSoon)
-                    ? $overdueLetters + $deadlinesSoon
-                    : null,
+                'total_monitorado' => $monitoredTotal,
             ];
             $result['pendencias_cartorio'] = $pendingCartorio;
         }

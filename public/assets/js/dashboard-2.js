@@ -1051,10 +1051,15 @@
     if (data.visual_demo === true) return;
     const radar = data.geral?.radar_prazos_cartas;
     const overdue = safeCount(radar?.vencidos);
+    const today = safeCount(radar?.vence_hoje);
+    const next48Hours = safeCount(radar?.proximas_48_horas);
+    const restOfWeek = safeCount(radar?.apos_48_horas_ate_7_dias);
     const upcoming = safeCount(radar?.proximos_7_dias);
     const total = safeCount(radar?.total_monitorado);
     const valid = radar?.disponivel === true && radar?.escopo === 'cartas_expedidas_e_recebidas'
-      && overdue !== null && upcoming !== null && total === overdue + upcoming;
+      && overdue !== null && today !== null && next48Hours !== null && restOfWeek !== null
+      && upcoming === today + next48Hours + restOfWeek
+      && total === overdue + today + next48Hours + restOfWeek;
     const body = document.getElementById('d2-radar-real');
     const unavailableNode = document.getElementById('d2-radar-unavailable');
     if (!valid || !body || !window.Dashboard2Charts) {
@@ -1064,14 +1069,16 @@
     body.hidden = false;
     if (unavailableNode) unavailableNode.hidden = true;
     setText('d2-radar-total', format(total));
-    setText('d2-radar-overdue', format(overdue));
-    setText('d2-radar-upcoming', format(upcoming));
+    setText('d2-radar-overdue', `${format(overdue)} (${total ? Math.round(overdue / total * 100) : 0}%)`);
+    setText('d2-radar-today', `${format(today)} (${total ? Math.round(today / total * 100) : 0}%)`);
+    setText('d2-radar-48h', `${format(next48Hours)} (${total ? Math.round(next48Hours / total * 100) : 0}%)`);
+    setText('d2-radar-week', `${format(restOfWeek)} (${total ? Math.round(restOfWeek / total * 100) : 0}%)`);
     const canvas = document.getElementById('d2-radar-real-chart');
     if (!canvas) return;
-    canvas.setAttribute('aria-label', `${format(total)} prazos monitorados em cartas: ${format(overdue)} vencidos e ${format(upcoming)} nos próximos 7 dias`);
-    window.Dashboard2Charts.render(canvas, { type: 'doughnut', labels: ['Vencidos', 'Próx. 7 dias'], datasets: [
-      { label: 'Prazos de cartas', data: [overdue, upcoming], color: '#7827de' },
-    ], options: { segmentColors: ['#ef4d4d', '#7827de'] } });
+    canvas.setAttribute('aria-label', `${format(total)} prazos monitorados em cartas: ${format(overdue)} vencidos, ${format(today)} vencem hoje, ${format(next48Hours)} nas próximas 48 horas e ${format(restOfWeek)} depois das próximas 48 horas até sete dias`);
+    window.Dashboard2Charts.render(canvas, { type: 'doughnut', labels: ['Vencidos', 'Vencendo hoje', 'Próx. 48 horas', 'Próx. 7 dias'], datasets: [
+      { label: 'Prazos de cartas', data: [overdue, today, next48Hours, restOfWeek], color: '#7827de' },
+    ], options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'] } });
   }
 
   function renderGuideExpeditionChart(data) {

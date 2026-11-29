@@ -88,7 +88,7 @@ Esta atualização foi feita no checkout isolado de integração `codex/dashboar
 | Guias | Contar somente a movimentação/conclusão da etapa `expedicao_guia` | Migration cria as tabelas vazias antes da publicação. O primeiro evento e seu marcador de cobertura UTC são gravados juntos, na transação de expedição, pelo novo código. Não há backfill; a série fica indisponível até o primeiro evento. O teste MySQL/InnoDB passou. |
 | Meu trabalho | Séries pessoais usam `criado_por` + `created_at`; guia usa o histórico transacional com cobertura explícita; pessoas usam autoria capturada após a migração | O período pessoal inteiro fica indisponível se houver cadastro sem autoria. Consultas, média da unidade e histórico retroativo de guias seguem sem fonte/regra completa |
 | Fluxo, evolução da fila e envelhecimento | Snapshots atuais e trilha parcial de conclusão | Não há histórico completo para conversão, entradas/saídas, saldo ou início da etapa atual |
-| Radar de prazos | Cartas expedidas e recebidas; contagem de prazos vencidos e próximos 7 dias | Escopo explicitamente limitado a cartas. O donut e a legenda mostram apenas essas duas faixas, e o card identifica o escopo. A fonte falha fechada quando o fuso, as tabelas ou o início do prazo de cartas recebidas não podem ser verificados. |
+| Radar de prazos | Cartas expedidas e recebidas; contagem de prazos vencidos e próximos 7 dias | Escopo explicitamente limitado a cartas. O donut e a legenda mostram vencidos, vence hoje, próximas 48 horas e dias 3–7. As três faixas futuras precisam reconciliar com o total D0..D+6; o card identifica o escopo. A fonte falha fechada quando o fuso, as tabelas ou o início do prazo de cartas recebidas não podem ser verificados. |
 | Prontidão, agenda e visão geral | Fontes agregadas não uniformes/incompletas | Permanecem indisponíveis até haver escopo e contrato verificáveis. Valores de preview não são dados operacionais. |
 | Pendências e lotação | Snapshot de filas executáveis do Cartório, filtrado por perfil; cartas vencidas derivam do Radar estrito de cartas expedidas/recebidas | O card exige contagens de fila e Radar verificáveis, nomeia o escopo de cartas e não representa o universo completo da unidade |
 
@@ -115,6 +115,13 @@ Esta atualização foi feita no checkout isolado de integração `codex/dashboar
 - O adaptador `Dashboard2Payload` inclui a contagem “cartas com prazo vencido” somente quando o Radar estrito indica escopo e valor válidos; sem esse Radar, o card de pendências fica indisponível em vez de presumir zero. O teste de contrato e o Playwright desktop/mobile passaram localmente em 28/11/2026; as capturas continuam sintéticas e não são homologação autenticada.
 - A consulta Notion foi concluída em 28/11. “Fokus Law | Decisões e prioridades” registra que este repositório é uma instalação institucional customizada e mantém a documentação versionada do repo como referência técnica canônica. “Fokus Law · detalhe funcional por módulo (código)” descreve outro produto/repositório (`fokus-cloud`) e não foi tratado como contrato do TJBA. Nenhuma regra específica do Dashboard 2 foi encontrada no Notion.
 - Pendente: integração HTTP autenticada com sessão interna, conferência do schema e dos cálculos no ambiente de execução permitido, autorização por área e inspeção visual no shell TJBA real. As capturas Playwright atuais usam fixtures sintéticas; não são baseline oficial nem aprovam fidelidade Pixelmatch/SSIM.
+
+### REI-351 — segmentação de prazo do Radar (29/11/2026)
+
+- Implementado no candidato: quatro faixas de prazos de cartas sem sobreposição — vencidos, vence hoje, próximas 48 horas (D+1..D+2) e restante da janela de sete dias (D+3..D+6). D+7 permanece excluído.
+- Cartas expedidas classificam os prazos a partir do envio concluído; cartas recebidas usam data de recebimento e prazo configurado. A disponibilidade exige as duas fontes, fuso `America/Bahia` compatível e total futuro reconciliado com D0..D+6.
+- A tabela, percentuais e donut real usam as mesmas quatro contagens e preservam escopo explícito “cartas expedidas e recebidas”. Se alguma contagem ou soma divergir, a interface não renderiza o gráfico.
+- Verificações: teste unitário de classificação cobre D0, D+1, D+2, D+6 e D+7; MySQL descartável/InnoDB valida a soma das fontes e faixas; teste JS valida percentuais, donut e estados incompletos. Playwright local desktop/mobile passou com fixture sintética marcada; essa captura não é homologação autenticada nem baseline oficial.
 
 ### Rollback
 

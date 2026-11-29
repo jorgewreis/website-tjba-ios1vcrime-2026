@@ -258,13 +258,13 @@ $outgoingParent = $pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_d
 $outgoingStep = $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
 $receivedParent = $pdo->prepare('INSERT INTO cartas_recebidas (id,status,prazo_dias,data_recebimento,created_at) VALUES (?,?,?,?,?)');
 $receivedStep = $pdo->prepare('INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
-foreach ([['out-overdue', -2, 1], ['out-today', -1, 1], ['out-day-6', 0, 6], ['out-day-7', 0, 7]] as [$id, $offset, $days]) {
+foreach ([['out-overdue', -2, 1], ['out-today', -1, 1], ['out-day-1', 0, 1], ['out-day-2', 0, 2], ['out-day-6', 0, 6], ['out-day-7', 0, 7]] as [$id, $offset, $days]) {
     $sentAt = $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' 12:00:00';
     $outgoingParent->execute([$id, 'aguardando cumprimento', $days, $sentAt]);
     $outgoingStep->execute([$id . '-send', $id, 'aguardando_envio', 1, 'concluida', $sentAt]);
     $outgoingStep->execute([$id . '-return', $id, 'aguardando_devolucao', 2, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
 }
-foreach ([['in-overdue', -2, 1], ['in-today', -1, 1], ['in-day-6', 0, 6], ['in-day-7', 0, 7]] as [$id, $offset, $days]) {
+foreach ([['in-overdue', -2, 1], ['in-today', -1, 1], ['in-day-1', 0, 1], ['in-day-2', 0, 2], ['in-day-6', 0, 6], ['in-day-7', 0, 7]] as [$id, $offset, $days]) {
     $receivedOn = $day->modify(sprintf('%+d days', $offset))->format('Y-m-d');
     $receivedParent->execute([$id, 'aguardando cumprimento', $days, $receivedOn, $receivedOn . ' 12:00:00']);
     $receivedStep->execute([$id . '-fulfill', $id, 'cumprimento', 1, 'em_andamento', $receivedOn . ' 12:00:00']);
@@ -277,9 +277,12 @@ $assert($radarResult === [
     'disponivel' => true,
     'escopo' => 'cartas_expedidas_e_recebidas',
     'vencidos' => 2,
-    'proximos_7_dias' => 4,
-    'total_monitorado' => 6,
-], 'Radar deve somar somente cartas e contar D0..D+6, excluindo D+7: ' . json_encode($radarResult, JSON_UNESCAPED_UNICODE));
+    'vence_hoje' => 2,
+    'proximas_48_horas' => 4,
+    'apos_48_horas_ate_7_dias' => 2,
+    'proximos_7_dias' => 8,
+    'total_monitorado' => 10,
+], 'Radar deve somar somente cartas, separar D0, D+1..D+2 e D+3..D+6 e excluir D+7: ' . json_encode($radarResult, JSON_UNESCAPED_UNICODE));
 $receivedParent->execute(['in-invalid-date', 'aguardando cumprimento', 1, null, null]);
 $receivedStep->execute(['in-invalid-date-fulfill', 'in-invalid-date', 'cumprimento', 1, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
 $assert($radar($pdo)['disponivel'] === false, 'Active received letter with an invalid deadline start must disable the radar.');

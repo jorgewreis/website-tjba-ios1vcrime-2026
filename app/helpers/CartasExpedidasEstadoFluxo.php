@@ -107,7 +107,7 @@ final class CartasExpedidasEstadoFluxo
     public static function resumir(array $rows, ?DateTimeImmutable $hoje = null): array
     {
         $hoje=($hoje??new DateTimeImmutable($rows[0]['hoje']??'today'))->setTime(0,0);
-        $result=['envios'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
+        $result=['envios'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
         $filaIndeterminada=false; $prazoIndeterminado=false; $antiguidadeIndeterminada=false;
         foreach ($rows as $row) {
             if (($row['diagnostico']??null)!==null) $result['inconsistencias']++;
@@ -132,13 +132,20 @@ final class CartasExpedidasEstadoFluxo
                 $result['maior_atraso']=max($result['maior_atraso']??0,(int)$due->diff($hoje)->days);
             } elseif ($due<=$hoje->modify('+6 days')) {
                 $result['proximos']++;
+                if ($due == $hoje) {
+                    $result['vence_hoje']++;
+                } elseif ($due <= $hoje->modify('+2 days')) {
+                    $result['proximas_48_horas']++;
+                } else {
+                    $result['apos_48_horas_ate_7_dias']++;
+                }
                 $iso=$due->format('Y-m-d');
                 if ($result['proximo_vencimento']===null || $iso<$result['proximo_vencimento']) $result['proximo_vencimento']=$iso;
             }
         }
         if ($filaIndeterminada) foreach (['envios','devolucoes','envio_mais_antigo'] as $key) $result[$key]=null;
         if ($antiguidadeIndeterminada) $result['envio_mais_antigo']=null;
-        if ($prazoIndeterminado) foreach (['proximos','proximo_vencimento','vencidos','maior_atraso'] as $key) $result[$key]=null;
+        if ($prazoIndeterminado) foreach (['proximos','proximo_vencimento','vencidos','vence_hoje','proximas_48_horas','apos_48_horas_ate_7_dias','maior_atraso'] as $key) $result[$key]=null;
         return $result;
     }
 }
