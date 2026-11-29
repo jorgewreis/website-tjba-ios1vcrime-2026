@@ -181,6 +181,17 @@ async function executeDashboard(payload, responseOk = true) {
   assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[1].children[0].textContent),
     ['Indisponível', '4', '0', 'Indisponível', '3'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
 
+  const { elements: partialGuides } = await executeDashboard({ pendencias_cartorio: {
+    escopo: 'cartorio', itens: { guias_expedicao: null, guias_envio: null },
+    cobertura_guias: { completa: false, desconhecidas: 2, expedicao_minimo: 3, envio_minimo: 0 },
+  }, setor: {}, alertas: [] });
+  const guideRows = partialGuides.get('d2-pending-list').children;
+  assert.equal(guideRows[2].children[1].children[0].textContent, '≥ 3', 'contagem comprovada é identificada como mínimo');
+  assert.match(guideRows[2].children[1].children[0]['aria-label'], /2 guias com situação desconhecida/);
+  assert.equal(guideRows[2].children[1].children[1].textContent, 'dados parciais');
+  assert.equal(guideRows[3].children[1].children[0].textContent, '≥ 0', 'mínimo zero não afirma ausência de pendências');
+  assert.equal(guideRows[3].children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
+
   const { elements: urgencyPending } = await executeDashboard({ pendencias_cartorio: {
     escopo: 'cartorio', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 3, guias_expedicao: 5, guias_envio: 7, editais_publicacao: 10 },
     detalhes: {

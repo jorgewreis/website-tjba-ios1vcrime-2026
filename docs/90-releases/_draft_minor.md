@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix(pdf): clarify OXR privacy and document OCR attribution** `[2b45b3fa]`
+
 - **fix(pdf): surface annotations and document release gates** `[7517c419]`
 
 - **fix: correct received letters modal asset include** `[b008816f]`
@@ -28,4 +30,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: keep received letter management in details** `[426e040e]`
 - **fix: keep received letter management in details** `[437617ec]`
 - **feat(dashboard2): registrar consultas de fichas** `[7609e908]`
+- **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
 

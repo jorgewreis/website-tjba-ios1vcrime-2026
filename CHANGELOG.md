@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0100
+## V. 1.88.0101
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -16,6 +16,13 @@
 - fix(pdf): flag unread images in fast extraction
 - fix(pdf): alert for vector graphics requiring review
 - fix(pdf): surface annotations and document release gates
+- fix(pdf): clarify OXR privacy and document OCR attribution
+
+## V. 1.88.0100
+
+**Data:** 2026-11-29 13:27:12 | **Commit:** `ecc05afe` | **Tipo:** `patch`
+
+- fix(dashboard2): mostrar contagens reais das filas de guias
 
 ## V. 1.88.0099
 

@@ -376,6 +376,13 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
     assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
+    pending = { escopo: 'cartorio', itens: { guias_expedicao: null, guias_envio: null }, cobertura_guias: { completa: false, desconhecidas: 2, expedicao_minimo: 3, envio_minimo: 0 } };
+    await liveLike.reload();
+    await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', 'Indisponível', '≥ 3', '≥ 0', 'Indisponível']);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).innerText(), /dados parciais/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).locator('strong').getAttribute('aria-label'), /2 guias com situação desconhecida/);
+    await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-cobertura-parcial-mobile.png') });
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
