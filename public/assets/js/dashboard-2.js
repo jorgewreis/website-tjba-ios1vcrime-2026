@@ -832,9 +832,15 @@
       document.querySelectorAll?.('.dashboard2-unit-period').forEach(node => { node.textContent = `Últimos ${days} dias`; });
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
-    if (lettersTitle && !demo) lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
+    if (lettersTitle && !demo) {
+      lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
+      lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
+    }
     const protectionTitle = document.getElementById('d2-unit-protection-title');
-    if (protectionTitle && !demo) protectionTitle.textContent = 'Medidas protetivas cadastradas (CEJUSC)';
+    if (protectionTitle && !demo) {
+      protectionTitle.textContent = 'Medidas protetivas cadastradas (CEJUSC)';
+      protectionTitle.title = 'Medidas protetivas cadastradas no CEJUSC';
+    }
     const periodControl = document.getElementById('d2-period-toggle');
     if (periodControl) {
       periodControl.disabled = false;
@@ -1003,7 +1009,7 @@
     ], options: { hideAxes: true } });
   }
 
-  function renderDailyUnitChart(data, { metric, key, label, type, bucketCount = null, datasetOptions = {} }) {
+  function renderDailyUnitChart(data, { metric, key, label, type, color = '#7b20e8', bucketCount = null, datasetOptions = {} }) {
     if (data.visual_demo === true) return;
     const canvas = document.getElementById(`d2-unit-${key}-chart`);
     const series = data.geral?.[metric]?.periodo;
@@ -1021,7 +1027,7 @@
     canvas.hidden = false;
     canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(total)} ${label.toLowerCase()}, agrupados em ${buckets.labels.length} faixas sequenciais`);
     window.Dashboard2Charts.render(canvas, { type, labels: buckets.labels, datasets: [
-      { label, data: buckets.values, color: '#7b20e8', ...datasetOptions },
+      { label, data: buckets.values, color, ...datasetOptions },
     ], options: { hideAxes: true } });
   }
 
@@ -1042,7 +1048,7 @@
     canvas.hidden = false;
     canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(recent.total)} medidas protetivas cadastradas no CEJUSC, agrupadas em ${buckets.labels.length} intervalos.`);
     window.Dashboard2Charts.render(canvas, { type: 'bar', labels: buckets.labels, datasets: [
-      { label: 'Medidas protetivas cadastradas no CEJUSC', data: buckets.values, color: '#6726e5' },
+      { label: 'Medidas protetivas cadastradas no CEJUSC', data: buckets.values, color: '#22a875' },
     ], options: { hideAxes: true } });
   }
 
@@ -1131,10 +1137,10 @@
       renderWorkMetrics(data);
       renderVolumeChart(data);
       renderOfficesChart(data);
-      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
+      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
       renderProtectionMonthlyChart(data);
       renderGuideExpeditionChart(data);
-      renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', datasetOptions: { stepped: true, pointRadius: 0 } });
+      renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', color: '#168df0', datasetOptions: { stepped: true, pointRadius: 0 } });
       renderLetterDeadlineRadar(data);
 
       const offices = data.geral?.oficios_cadastrados?.ano;

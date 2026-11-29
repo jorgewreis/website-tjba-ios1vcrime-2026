@@ -13,4 +13,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: restore isolated MySQL view definers** `[d3a1acb4]`
 - **fix: ignore DOMContentLoaded event in dashboard load** `[29f88e91]`
 - **fix: reflect selected period in dashboard charts** `[a529b4d9]`
+- **fix: preserve proportions of dashboard card charts** `[84850ad4]`
 
