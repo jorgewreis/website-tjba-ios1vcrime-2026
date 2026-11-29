@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0091
+
+**Data:** 2026-11-29 11:37:27 | **Commit:** `84850ad4` | **Tipo:** `patch`
+
+- fix: preserve proportions of dashboard card charts
+
 ## V. 1.88.0090
 
 **Data:** 2026-11-29 11:23:48 | **Commit:** `a529b4d9` | **Tipo:** `patch`
@@ -8075,6 +8081,7 @@
 
 
 \n
+
 
 
 
