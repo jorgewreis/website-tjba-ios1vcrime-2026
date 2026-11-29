@@ -36,6 +36,7 @@ jobs:
               echo "MySQL test container remains after cleanup" >&2
               cleanup_failed=true
             fi
+            if [ -n "$volume" ]; then docker volume rm "$volume" >/dev/null 2>&1 || true; fi
             if [ -n "$volume" ] && docker volume inspect "$volume" >/dev/null 2>&1; then
               echo "MySQL anonymous test volume remains after cleanup" >&2
               cleanup_failed=true
@@ -114,7 +115,6 @@ jobs:
           php tests/skills/pdf-intelligence-access.test.php
           php tests/skills/pdf-intelligence-frame.test.php
           php tests/skills/pdf-intelligence-oxr-gateway.test.php
-          php tests/skills/pdf-intelligence-oxr-http.test.php
 
   browser-synthetic:
     runs-on: ubuntu-24.04

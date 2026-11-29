@@ -258,8 +258,7 @@ if (!mkdir($temp, 0700)) throw new RuntimeException('Não foi possível criar a 
 $fixture = $temp . DIRECTORY_SEPARATOR . 'fictional.pdf';
 $modeFile = $temp . DIRECTORY_SEPARATOR . 'mode';
 $statsFile = $temp . DIRECTORY_SEPARATOR . 'upstream-stats.json';
-$sessionDirectory = $root . '/tmp/sessions';
-$sessionDirectoryExisted = is_dir($sessionDirectory);
+$sessionDirectory = $temp . DIRECTORY_SEPARATOR . 'sessions';
 $sessionId = 'pdfitest' . bin2hex(random_bytes(12));
 $syntheticAdmin = null;
 $syntheticDatabase = null;
@@ -294,6 +293,7 @@ try {
     $publicEnvironment = $baseEnvironment;
     [$syntheticAdmin, $syntheticDatabase, $syntheticDbEnvironment] = createSyntheticAuthDatabase();
     $publicEnvironment = array_merge($publicEnvironment, $syntheticDbEnvironment);
+    $publicEnvironment['APP_SESSION_PATH'] = $sessionDirectory;
     $publicEnvironment['PDF_INTELLIGENCE_OXR_ENABLED'] = '1';
     $publicEnvironment['OXR_PRIVATE_BASE_URL'] = 'http://127.0.0.1:' . $upstreamPort;
     $publicEnvironment['OXR_PRIVATE_API_KEY'] = 'test-key';
@@ -378,16 +378,18 @@ try {
     }
 
     $sessionFile = $sessionDirectory . DIRECTORY_SEPARATOR . 'sess_' . $sessionId;
-    cleanupAttempt($cleanupErrors, 'sessão PHP sintética', static function () use ($sessionFile): void {
-        if (is_link($sessionFile)) throw new RuntimeException('Arquivo de sessão inesperadamente simbólico.');
-        if (is_file($sessionFile) && !unlink($sessionFile)) throw new RuntimeException('Não foi possível remover a sessão sintética.');
-        if (file_exists($sessionFile)) throw new RuntimeException('A sessão sintética ainda existe.');
+    cleanupAttempt($cleanupErrors, 'sessões PHP temporárias', static function () use ($sessionDirectory, $sessionFile): void {
+        if (is_link($sessionDirectory)) throw new RuntimeException('Diretório de sessões inesperadamente simbólico.');
+        foreach (glob($sessionDirectory . DIRECTORY_SEPARATOR . '*') ?: [] as $path) {
+            if (is_link($path) || !is_file($path) || !str_starts_with(basename($path), 'sess_')) {
+                throw new RuntimeException('Artefato inesperado no diretório isolado de sessões.');
+            }
+            if (!unlink($path)) throw new RuntimeException('Não foi possível remover uma sessão temporária.');
+        }
+        if (file_exists($sessionFile) || (is_dir($sessionDirectory) && !rmdir($sessionDirectory)) || is_dir($sessionDirectory)) {
+            throw new RuntimeException('O diretório isolado de sessões ainda existe.');
+        }
     });
-    if (!$sessionDirectoryExisted && is_dir($sessionDirectory)) {
-        cleanupAttempt($cleanupErrors, 'diretório de sessão temporário', static function () use ($sessionDirectory): void {
-            if (is_link($sessionDirectory) || !rmdir($sessionDirectory)) throw new RuntimeException('O diretório temporário de sessão não ficou vazio.');
-        });
-    }
 
     if ($syntheticAdmin instanceof PDO && is_string($syntheticDatabase)) {
         cleanupAttempt($cleanupErrors, 'base MySQL aleatória', static function () use ($syntheticAdmin, $syntheticDatabase): void {

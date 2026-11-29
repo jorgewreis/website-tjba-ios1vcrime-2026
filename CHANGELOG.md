@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0005
+
+**Data:** 2026-11-29 18:36:01 | **Commit:** `c32dddb5` | **Tipo:** `patch`
+
+- fix(test): isolate PDF gateway cleanup
+
 ## V. 1.89.0004
 
 **Data:** 2026-11-29 18:31:03 | **Commit:** `1cf37e7e` | **Tipo:** `patch`
@@ -8212,6 +8218,7 @@
 
 
 \n
+
 
 
 
