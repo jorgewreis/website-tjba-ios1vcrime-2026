@@ -9,4 +9,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): clarify movement metrics and completion events** `[807ace19]`
 - **fix(dashboard2): support PHP 8.2 date chaining** `[b315757f]`
 - **fix(dashboard2): balance instant completion and test ledger hooks** `[193db062]`
+- **test(dashboard2): align task movement fixtures** `[30e25831]`
 
