@@ -307,9 +307,10 @@ final class ProcessosRepository
         $statement->execute();
     }
 
-    private static function condicaoClasseManual(): string
+    private static function condicaoClasseManual(bool $incluirDjen = false): string
     {
-        return "(`classe_origem` = 'manual' OR ((`classe_id` IS NULL OR `classe_id` = '') AND `classe_origem` IS NULL))";
+        $origens = $incluirDjen ? "`classe_origem` IN ('manual','djen')" : "`classe_origem` = 'manual'";
+        return "($origens OR ((`classe_id` IS NULL OR `classe_id` = '') AND `classe_origem` IS NULL))";
     }
 
     public function assertClasseEditavel(array $processo): void
@@ -318,7 +319,7 @@ final class ProcessosRepository
         if ($origem === 'datajud') {
             throw new ProcessoDadoProtegidoException('A classe sincronizada só pode ser alterada por outra sincronização com o DataJud.');
         }
-        if ($origem !== 'manual' && trim((string) ($processo['classe_id'] ?? '')) !== '') {
+        if (!in_array($origem, ['manual', 'djen'], true) && trim((string) ($processo['classe_id'] ?? '')) !== '') {
             throw new ProcessoDadoProtegidoException('Não é possível editar a classe atual porque não há registro de sua origem. Sincronize com o DataJud para confirmá-la.');
         }
         if (!$this->classeOrigemDisponivel()) throw new ProcessoClasseOrigemIndisponivelException();
@@ -345,7 +346,7 @@ final class ProcessosRepository
         if (!$this->classeOrigemDisponivel()) throw new ProcessoClasseOrigemIndisponivelException();
 
         $origem = $datajud ? 'datajud' : 'manual';
-        $permitido = $datajud ? '1 = 1' : self::condicaoClasseManual();
+        $permitido = $datajud ? '1 = 1' : self::condicaoClasseManual(true);
         $statement = $this->connection->prepare(
             sprintf(
                 "UPDATE `%s` SET `classe_id` = :classe_id, `classe_origem` = :origem, `updated_at` = NOW()

@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='datajud-ficha-http-') as tmp:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, target)
 
-    for path in ('public/api/processos/datajud-ficha.php', 'app/helpers/ProcessoFicha.php',
+    for path in ('public/api/processos/datajud-ficha.php', 'app/helpers/ProcessoFicha.php', 'app/helpers/ProcessoDataJudSessao.php',
                  'app/helpers/CnjValidator.php', 'app/helpers/ProcessoNivelSigilo.php',
                  'app/DataJud/DataJudTribunalResolver.php', 'app/DataJud/DataJudUpstreamException.php'):
         copy(path)
@@ -34,6 +34,7 @@ class ApiErrorReporter { static function register($x) {} static function logUnex
 class ApiAccessGuard { static function requireAccess($pages,$write) {
     if ($pages !== ['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
         || ($_SERVER['HTTP_X_FIXTURE_AUTH'] ?? '') !== 'ok') { http_response_code(403); exit; }
+    session_start(); $_SESSION['id_usuario']='U1';
 } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return null; } }
 ''')

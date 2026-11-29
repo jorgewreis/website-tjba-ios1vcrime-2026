@@ -51,7 +51,7 @@ function render(url, perfil) {
             function getConnection(){ $db=new PDO("sqlite::memory:");
                 $db->exec("CREATE TABLE processos(id TEXT,id_setor_responsavel TEXT); CREATE TABLE setores(id_setor TEXT,nome TEXT,ativo INT);
                    INSERT INTO processos VALUES('P1','CT'); INSERT INTO setores VALUES('CT','Cartório',1),('GB','Gabinete',1);");
-                if (($_GET["id"]??"") !== "P5") {
+                if (!in_array(($_GET["id"]??""), ["P5","P7","P8"], true)) {
                     $db->exec("ALTER TABLE processos ADD COLUMN vara_nome TEXT; UPDATE processos SET vara_nome='Vara local fictícia' WHERE id='P1'");
                 }
                 return $db;
@@ -65,7 +65,7 @@ function render(url, perfil) {
         stub('repositories','PartesInstituicoesRepository','');
         stub('repositories','ProcessosRepository','function findById($id){return ["id"=>$id,"numero_processo"=>"0001234-76.2026.8.05.0103","sigiloso"=>in_array($id,["P2","P6"],true) && ($_GET["fixture_publico"]??"")!=="1"]; }');
         stub('services','ConsultaProcessosService',`function get($id){return (new ProcessosRepository())->findById($id)+[
-            "classe_nome"=>"Classe cadastrada fictícia","classe_origem"=>$id==="P2"?"datajud":"manual","assuntos"=>[
+            "classe_nome"=>in_array($id,["P5","P7","P8"],true)?null:"Classe cadastrada fictícia","classe_origem"=>$id==="P2"?"datajud":"manual","assuntos"=>in_array($id,["P7","P8"],true)?[]:[
               ["id"=>"VINCULO-AF","assunto_id"=>"AF","origem"=>"manual","assunto_codigo"=>"100","assunto_descricao"=>"Assunto cadastrado"],
               ["id"=>"VINCULO-PROT","assunto_id"=>"APROT","origem"=>"datajud","assunto_codigo"=>"101","assunto_descricao"=>"Assunto protegido"]],
             "partes"=>[
@@ -105,21 +105,38 @@ function render(url, perfil) {
                 if(u.hostname !== 'fixture.test') return rt.abort();
                 if(u.pathname === '/api/processos/djen-ficha.php') {
                     pedidosDjen++;
-                    return rt.fulfill({json:{estado:'encontrado',publicacao:{data:'2026-11-18',classe:'<b>Classe da publicação</b>',orgao:'Órgão da publicação',tribunal:'TJBA'}}});
+                    return rt.fulfill({json:{estado:'encontrado',publicacao:{data:'2026-11-18',codigo_classe:'300',classe:'PROCEDIMENTO ESPECIAL DA LEI ANTITóXICOS',orgao:'1ª VARA CRIMINAL DA COMARCA DE ILHÉUS',tribunal:'TJBA'}}});
+                }
+                if(u.pathname === '/api/processos/djen-vincular.php') {
+                    const payload = rt.request().postDataJSON();
+                    if (payload.processo_id === 'P8') {
+                        assert.deepEqual(payload.campos,['vara']);
+                        return rt.fulfill({json:{estado:'vinculado',classe:null,vara:'1ª Vara Criminal da Comarca de Ilhéus',alterados:['vara']}});
+                    }
+                    assert.deepEqual(payload,{processo_id:'P5',campos:['classe','vara'],publicacao:{data:'2026-11-18',codigo_classe:'300',orgao:'1ª VARA CRIMINAL DA COMARCA DE ILHÉUS'}});
+                    return rt.fulfill({json:{estado:'vinculado',classe:'Procedimento Especial da Lei Antitóxicos',vara:'1ª Vara Criminal da Comarca de Ilhéus',alterados:['classe','vara']}});
                 }
                 if(u.pathname === '/api/processos/datajud-ficha.php'){
                     pedidos++;
                     const id = rt.request().postDataJSON().processo_id;
-                    assert.ok(['P1','P3','P4','P5','P2'].includes(id));
+                    assert.ok(['P1','P3','P4','P5','P7','P8','P2'].includes(id));
                     if(id==='P2') { assert.equal(sigiloGravado,true); return rt.fulfill({json:{estado:'indisponivel'}}); }
                     if(id==='P3') return rt.fulfill({json:{estado:'restrito',sigilo:null}});
                     if(id==='P4') return rt.fulfill({json:{estado:'disponivel',sigilo:'Público',movimentos:[]}});
+                    if(id==='P5') return rt.fulfill({status:503,json:{estado:'erro',code:'datajud_unavailable'}});
+                    if(id==='P8') return rt.fulfill({json:{estado:'disponivel',classe:'Classe na fonte',vara:null,assuntos:[],movimentos:[]}});
                     if(falha){falha=false; return rt.fulfill({status:502,json:{estado:'erro'}});}
                     return rt.fulfill({json:{estado:'disponivel',vara:'Vara de destino fictícia',classe:'Classe na fonte',grau:'G1',
                         assuntos:['Assunto na fonte'],sigilo:'Público',movimentos:[
                             {nome:'Movimento 2',data:'2026-11-24T12:00:00Z'}, {nome:'Movimento 4',data:'2026-11-26T12:00:00Z'},
                             {nome:'<b>Movimento 1</b>',data:'2026-11-23T12:00:00Z'}, {nome:'Movimento 3',data:'2026-11-25T12:00:00Z'}]
                     }});
+                }
+                if(u.pathname === '/api/processos/datajud-sync.php') {
+                    const payload = rt.request().postDataJSON();
+                    if (payload.processo_id === 'P8') return rt.fulfill({status:429,headers:{'Retry-After':'2'},json:{code:'datajud_local_throttled'}});
+                    assert.deepEqual(payload,{origem:'ficha',somente_vazios:true,processo_id:'P7',numero:'0001234-76.2026.8.05.0103',campos:['classe','vara','assuntos'],snapshot:{classe:'Classe na fonte',vara:'Vara de destino fictícia',assuntos:['Assunto na fonte']}});
+                    return rt.fulfill({json:{success:true,alterados:['classe','vara','assuntos'],efetivos:{classe:'Classe na fonte',vara:'Vara de destino fictícia',assuntos:['Assunto na fonte']}}});
                 }
                 if(u.pathname === '/api/classes/find-by-codigo.php') return rt.fulfill({json:{classe:u.searchParams.get('codigo')==='29'?{nome:'Classe oficial 29'}:null}});
                 if(u.pathname === '/api/assuntos/find-by-codigo.php') return rt.fulfill({json:{assunto:u.searchParams.get('codigo')==='21'?{descricao:'Assunto oficial 21'}:null}});
@@ -185,23 +202,20 @@ function render(url, perfil) {
             assert.equal(pedidosDjen,0,'abrir a ficha não consulta o DJEN');
             assert.equal(await pg.locator('[data-ficha-grau]').textContent(),'Não consultado nesta visualização');
             await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
-            await pg.locator('[data-ficha-djen-dados]:not([hidden])').waitFor();
+            await pg.getByText('Dados encontrados. Campos ainda não cadastrados são exibidos temporariamente.').waitFor();
             assert.equal(pedidosDjen,1);
-            assert.equal(await pg.locator('[data-ficha-djen-classe]').textContent(),'<b>Classe da publicação</b>');
-            assert.equal(await pg.locator('[data-ficha-djen-classe] b').count(),0);
-            assert.equal(await pg.locator('[data-ficha-djen-data]').textContent(),'18/11/2026');
             assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe cadastrada fictícia','DJEN não substitui o cadastro');
             await pg.getByRole('button',{name:'Tentar novamente'}).click();
-            await pg.getByText('Vara de destino fictícia').waitFor();
+            await pg.getByText('Movimento 4').waitFor();
             assert.deepEqual(await pg.locator('[data-ficha-recentes] strong').allTextContents(),['Movimento 4','Movimento 3','Movimento 2']);
             await pg.getByText('Ver todas as movimentações').click();
             await pg.locator('[data-ficha-todas] li').nth(3).waitFor();
             assert.equal(await pg.locator('[data-ficha-todas] li').count(),4);
             assert.equal(await pg.locator('[data-ficha-todas] b').count(),0);
             assert.equal(await pg.locator('[data-ficha-todas] strong').last().textContent(),'<b>Movimento 1</b>');
-            assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'Vara de destino fictícia');
+            assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'Vara local fictícia');
             assert.match(await pg.locator('#ficha-dados-titulo + dl').textContent(),/0103 - Ilhéus/);
-            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe na fonte');
+            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe cadastrada fictícia');
             assert.equal(await pg.locator('[data-ficha-grau]').textContent(),'G1');
             assert.deepEqual(await pg.evaluate(()=>document.documentElement.scrollWidth<=innerWidth ? [] :
                 [...document.querySelectorAll('.ficha-shell *')].filter(e=>e.getBoundingClientRect().right>innerWidth)
@@ -275,7 +289,7 @@ function render(url, perfil) {
             await pg.getByRole('link',{name:'Editar dados'}).click();
             assert.equal(await pg.locator('#proc-classe-codigo').count(),0);
             assert.equal(await pg.locator('#processo-nivel-sigilo').inputValue(),'2');
-            assert.match(await pg.getByText('Classe sincronizada com o DataJud.',{exact:false}).textContent(),/Só outra sincronização/);
+            assert.match(await pg.getByText('Classe vinculada está protegida.',{exact:false}).textContent(),/Só outra sincronização/);
             const leituraOutroSetor = await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P2&perfil=SERVIDOR-GABINETE');
             assert.equal(leituraOutroSetor.status(),200);
             assert.equal(await pg.getByText('Pessoa fictícia A',{exact:true}).count(),1);
@@ -294,6 +308,7 @@ function render(url, perfil) {
             await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P3');
             await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
             await pg.getByText('Histórico indisponível na base pública por sigilo.').waitFor();
+            assert.equal(await pg.getByRole('button',{name:'Vincular dados encontrados'}).isVisible(),false);
             assert.equal(await pg.locator('[data-ficha-sigilo]').textContent(),'Público');
             assert.equal(await pg.locator('[data-ficha-sigilo-datajud]').isVisible(),true);
             assert.equal(await pg.locator('[data-ficha-sigilo-datajud]').textContent(),'Restrição indicada pelo DataJud · nível não informado');
@@ -311,6 +326,27 @@ function render(url, perfil) {
             assert.equal(await pg.locator('[data-ficha-sigilo]').textContent(),'Sigiloso · nível não informado');
             assert.equal(await pg.locator('#processo-nivel-sigilo').count(),0);
             assert.equal(await pg.getByText('Registro do nível indisponível até a atualização do banco.').isVisible(),true);
+            await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P5');
+            await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).waitFor();
+            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Procedimento Especial da Lei Antitóxicos');
+            assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'1ª Vara Criminal da Comarca de Ilhéus');
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).click();
+            await pg.getByText('Dados vinculados ao processo.').waitFor();
+            await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P7');
+            await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).waitFor();
+            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe na fonte');
+            assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'Vara de destino fictícia');
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).click();
+            await pg.getByText('Dados vinculados ao processo.').waitFor();
+            await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P8');
+            await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).waitFor();
+            await pg.getByRole('button',{name:'Vincular dados encontrados'}).click();
+            await pg.getByText('Parte dos dados foi vinculada. Aguarde 2 s antes de tentar novamente.').waitFor();
+            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe na fonte');
+            assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'1ª Vara Criminal da Comarca de Ilhéus');
             await pg.goto('http://fixture.test/frame.php?page=consultaprocessosedit&id=P5&modo=editar');
             assert.equal(await pg.getByText('Registro local da Vara indisponível até a atualização do banco.').count(),1);
             assert.equal(await pg.locator('#processo-vara-local').count(),0);

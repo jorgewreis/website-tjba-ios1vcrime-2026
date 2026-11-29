@@ -20,7 +20,7 @@ final class DjenService
 
     public function __construct(private readonly ?Closure $transport = null) {}
 
-    /** @return array{estado:string,publicacao?:array{classe:?string,orgao:?string,tribunal:?string,data:string}} */
+    /** @return array{estado:string,publicacao?:array{classe:?string,codigo_classe:?string,orgao:?string,tribunal:?string,data:string}} */
     public function consultar(string $numero): array
     {
         $numero = CnjValidator::digits20OrThrow($numero);
@@ -59,6 +59,7 @@ final class DjenService
                 if (!$parsed || $parsed->format('Y-m-d') !== $date) throw new DjenUpstreamException('incomplete');
                 $candidate = [
                     'classe' => self::cleanField($item['nomeClasse'] ?? null),
+                    'codigo_classe' => self::codigoClasse($item['codigoClasse'] ?? null),
                     'orgao' => self::cleanField($item['nomeOrgao'] ?? null),
                     'tribunal' => self::cleanField($item['siglaTribunal'] ?? null),
                     'data' => $date,
@@ -82,6 +83,12 @@ final class DjenService
         if (!is_string($value)) return null;
         $value = trim($value);
         return $value === '' ? null : $value;
+    }
+
+    private static function codigoClasse(mixed $value): ?string
+    {
+        if (is_int($value)) $value = (string) $value;
+        return is_string($value) && preg_match('/^[0-9]{1,20}$/D', trim($value)) ? trim($value) : null;
     }
 
     private function request(string $numero, int $page): array

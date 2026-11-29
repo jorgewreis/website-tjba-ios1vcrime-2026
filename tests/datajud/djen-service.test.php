@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../app/services/DjenService.php';
 $number = '80077264520268050103';
 $item = static fn(int $id, string $date): array => [
     'id' => $id, 'numero_processo' => $number, 'data_disponibilizacao' => $date,
-    'nomeClasse' => 'Classe pública', 'nomeOrgao' => 'Órgão público', 'siglaTribunal' => 'TJBA',
+    'nomeClasse' => 'Classe pública', 'codigoClasse' => 300, 'nomeOrgao' => 'Órgão público', 'siglaTribunal' => 'TJBA',
     'texto' => 'NÃO EXPOR', 'destinatarios' => ['NÃO EXPOR'], 'ativo' => true,
 ];
 $check = static function (bool $condition, string $message): void {
@@ -21,6 +21,7 @@ $service = new DjenService(static function ($n, $p, $size) use ($number, $page1,
 });
 $result = $service->consultar($number);
 $check($calls === 2 && $result['publicacao']['data'] === '2026-02-01', 'paginação e publicação mais recente');
+$check($result['publicacao']['codigo_classe'] === '300', 'código para resolver catálogo canônico');
 $check(!str_contains(json_encode($result), 'NÃO EXPOR'), 'não expor texto ou destinatários');
 $empty = new DjenService(static fn() => ['status'=>200, 'body'=>['count'=>0, 'items'=>[]]]);
 $check($empty->consultar($number)['estado'] === 'sem_publicacoes', 'resultado vazio');
