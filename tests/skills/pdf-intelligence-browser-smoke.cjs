@@ -591,6 +591,15 @@ async function main() {
         await integrationPage.goto(INTEGRATION_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
         const integrationPdfJsVersion = await integrationPage.evaluate(() => window.pdfjsLib && window.pdfjsLib.version);
         if (integrationPdfJsVersion !== '6.5.438') errors.push('A integração do app não inicializou PDF.js 6.5.438 pelo bootstrap real: ' + integrationPdfJsVersion);
+        await integrationPage.evaluate(() => {
+            const core = window.App.PdfIntelligenceCore;
+            const original = core.assertDocumentAndBatchResourceUsage;
+            window.__pdfiUsageChecks = [];
+            core.assertDocumentAndBatchResourceUsage = function (batchCurrent, documentCurrent, pageAddition, limits) {
+                window.__pdfiUsageChecks.push({ batchCurrent: { ...batchCurrent }, documentCurrent: { ...documentCurrent }, pageAddition: { ...pageAddition } });
+                return original(batchCurrent, documentCurrent, pageAddition, limits);
+            };
+        });
         await integrationPage.evaluate(() => window.__pdfiDispatchRealBatchFixtures());
         await integrationPage.waitForFunction(() => {
             const items = Array.from(document.querySelectorAll('.pdfi-file-info'));
@@ -599,6 +608,15 @@ async function main() {
         const integrationRows = integrationPage.locator('.pdfi-file');
         const integrationStatuses = await integrationPage.locator('.pdfi-file-info').allTextContents();
         const integrationProgress = await integrationPage.locator('.pdfi-row-progress span').allTextContents();
+        const usageChecks = await integrationPage.evaluate(() => window.__pdfiUsageChecks.slice());
+        const usageDimensions = ['textCharacters', 'blocks', 'records'];
+        const usageAggregationIsExact = usageChecks.length === 4 && usageDimensions.every(key =>
+            usageChecks[3].batchCurrent[key] === usageChecks[0].pageAddition[key] + usageChecks[1].pageAddition[key] &&
+            usageChecks[3].documentCurrent[key] === usageChecks[2].pageAddition[key]
+        );
+        if (!usageAggregationIsExact) {
+            errors.push('A quota integrada não corresponde exatamente ao lote concluído e às páginas anteriores do documento corrente: ' + JSON.stringify(usageChecks));
+        }
         if (await integrationRows.count() !== 2) {
             errors.push('A seleção em lote não manteve exatamente dois PDFs na fila.');
         }
@@ -690,7 +708,7 @@ async function main() {
         const nativeJsonDownload = await nativeJsonPromise;
         let nativeData = null;
         try { nativeData = JSON.parse((await readDownload(nativeJsonDownload)).toString('utf8')); } catch (_error) { errors.push('O JSON do PDF nativo não é parseável.'); }
-        if (!nativeData || nativeData.schemaVersion !== '1.1' || nativeData.source.pageCount !== 1 || nativeData.pages[0].engine !== 'pdf.js' || !nativeData.validation.valid || !nativeData.pages[0].blocks.some(block => block.text.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002'))) {
+        if (!nativeData || nativeData.schemaVersion !== '1.1' || nativeData.source.pageCount !== 2 || nativeData.pages.length !== 2 || nativeData.pages[0].engine !== 'pdf.js' || !nativeData.validation.valid || !nativeData.pages[0].blocks.some(block => block.text.includes('PROCESSO FICTICIO 2222222-22.2026.8.05.0002'))) {
             errors.push('O JSON nativo não preservou o segundo documento e seu motor.');
         }
         const nativeMarkdownPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });

@@ -710,6 +710,13 @@
         return next;
     }
 
+    function assertDocumentAndBatchResourceUsage(batchCurrent, documentCurrent, pageAddition, limits) {
+        limits = limits || {};
+        var documentUsage = assertResourceUsage(documentCurrent, pageAddition, limits.document);
+        var batchUsage = assertResourceUsage(batchCurrent, documentUsage, limits.batch);
+        return { document: documentUsage, batch: batchUsage };
+    }
+
     function estimateStructuredJsonBytes(usage, pageCount) {
         usage = usage || {};
         var textCharacters = Number(usage.textCharacters || 0);
@@ -778,6 +785,7 @@
         assertBatchPageCount: assertBatchPageCount,
         measurePageUsage: measurePageUsage,
         assertResourceUsage: assertResourceUsage,
+        assertDocumentAndBatchResourceUsage: assertDocumentAndBatchResourceUsage,
         estimateStructuredJsonBytes: estimateStructuredJsonBytes,
         RESOURCE_LIMITS: RESOURCE_LIMITS,
         evaluateFileAdmission: evaluateFileAdmission,

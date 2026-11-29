@@ -203,7 +203,8 @@
                     isEvalSupported: false,
                     cMapUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/',
                     cMapPacked: true,
-                    standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'
+                    standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/',
+                    wasmUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/wasm/'
                 });
                 previewItemId = item.id;
                 previewPdfDocument = await awaitPdfDocument(previewLoadingTask);
@@ -402,7 +403,8 @@
                 isEvalSupported: false,
                 cMapUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/',
                 cMapPacked: true,
-                standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'
+                standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/',
+                wasmUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/wasm/'
             });
             loadingTask = activeLoadingTask;
             pdf = await awaitPdfDocument(loadingTask);
@@ -449,11 +451,6 @@
                 });
                 var core = window.App.PdfIntelligenceCore;
                 var pageUsage = core.measurePageUsage(pageResult);
-                var nextDocumentUsage = core.assertResourceUsage(item.resourceUsage, pageUsage, {
-                    maxTextCharacters: resourceLimits.maxTextCharactersPerDocument,
-                    maxBlocks: resourceLimits.maxBlocksPerDocument,
-                    maxRecords: resourceLimits.maxRecordsPerDocument
-                });
                 var existingBatchUsage = state.reduce(function (usage, entry) {
                     if (entry === item) return usage;
                     return {
@@ -462,12 +459,19 @@
                         records: usage.records + Number(entry.resourceUsage && entry.resourceUsage.records || 0)
                     };
                 }, { textCharacters: 0, blocks: 0, records: 0 });
-                core.assertResourceUsage(existingBatchUsage, pageUsage, {
-                    maxTextCharacters: resourceLimits.maxTextCharactersPerBatch,
-                    maxBlocks: resourceLimits.maxBlocksPerBatch,
-                    maxRecords: resourceLimits.maxRecordsPerBatch
+                var nextUsage = core.assertDocumentAndBatchResourceUsage(existingBatchUsage, item.resourceUsage, pageUsage, {
+                    document: {
+                        maxTextCharacters: resourceLimits.maxTextCharactersPerDocument,
+                        maxBlocks: resourceLimits.maxBlocksPerDocument,
+                        maxRecords: resourceLimits.maxRecordsPerDocument
+                    },
+                    batch: {
+                        maxTextCharacters: resourceLimits.maxTextCharactersPerBatch,
+                        maxBlocks: resourceLimits.maxBlocksPerBatch,
+                        maxRecords: resourceLimits.maxRecordsPerBatch
+                    }
                 });
-                item.resourceUsage = nextDocumentUsage;
+                item.resourceUsage = nextUsage.document;
                 item.pages.push(pageResult);
                 item.occurrences = item.occurrences.concat(pageResult.occurrences);
                 item.engineText = Array.from(new Set(item.pages.reduce(function (engines, entry) {

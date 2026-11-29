@@ -18,3 +18,12 @@ test('WASM portátil embutido no glue é idêntico ao arquivo auditado', () => {
     assert.deepEqual(embedded, external, 'alterar somente o WASM externo não atualiza o glue SINGLE_FILE');
     assert.equal(crypto.createHash('sha256').update(embedded).digest('hex'), '66b17df6e20c5329a17ffa9c202a47eaa3e32500b253d4c7f38e7f2bc01457c3');
 });
+
+test('PDF.js tem os decodificadores WASM locais referenciados pelo wasmUrl', () => {
+    const wasm = path.join(__dirname, '../../public/assets/pdf-intelligence/pdfjs/6.5.438/wasm');
+    for (const file of ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm', 'quickjs-eval.wasm']) {
+        const fullPath = path.join(wasm, file);
+        assert.ok(fs.statSync(fullPath).isFile(), file + ' deve existir no pacote local');
+        assert.ok(fs.statSync(fullPath).size > 0, file + ' não pode estar vazio');
+    }
+});

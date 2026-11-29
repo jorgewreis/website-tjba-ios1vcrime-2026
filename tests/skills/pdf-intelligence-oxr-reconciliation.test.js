@@ -42,6 +42,67 @@ test('OXR vazio não descarta texto nativo nem transforma ausência em leitura c
     assert.deepEqual(note.engines, ['pdf.js', 'oxr']);
 });
 
+test('blocos nativos suplementares não reordenam a leitura OCR em duas colunas', async () => {
+    const columnBlock = (text, x, y, engine) => ({
+        text,
+        type: 'text',
+        engine,
+        coordinates: { x, y, width: 0.12, height: 0.025 }
+    });
+    const native = nativePage([columnBlock('RODAPE FICTICIO', 0.1, 0.9, 'pdf.js')]);
+    const ocr = oxrPage([
+        columnBlock('COLUNA A LINHA 1', 0.1, 0.1, 'oxr'),
+        columnBlock('COLUNA A LINHA 2', 0.1, 0.2, 'oxr'),
+        columnBlock('COLUNA B LINHA 1', 0.6, 0.1, 'oxr'),
+        columnBlock('COLUNA B LINHA 2', 0.6, 0.2, 'oxr')
+    ]);
+    const page = await reconcile(native, ocr);
+    assert.deepEqual(page.blocks.map(block => block.text), [
+        'COLUNA A LINHA 1', 'COLUNA A LINHA 2',
+        'COLUNA B LINHA 1', 'COLUNA B LINHA 2',
+        'RODAPE FICTICIO'
+    ]);
+    const note = page.occurrences.find(item => item.code === 'native-text-preserved-alongside-engine');
+    assert.ok(note);
+    assert.match(note.message, /após os blocos do motor para preservar a ordem reportada/);
+});
+
+test('híbrido com Tesseract preserva a ordem OCR em duas colunas e anexa rodapé nativo', async () => {
+    const columnBlock = (text, x, y, engine) => ({
+        text,
+        type: 'text',
+        engine,
+        coordinates: { x, y, width: 0.12, height: 0.025 }
+    });
+    const page = await pipeline.extractPage({}, 1, 'hybrid', {
+        core,
+        pdfjs: {
+            async extractNativePage() {
+                return nativePage([columnBlock('RODAPE FICTICIO', 0.1, 0.9, 'pdf.js')]);
+            },
+            async hasRasterImages() { return true; }
+        },
+        ocr: {
+            async recognizePage() {
+                return core.createPageResult({ pageNumber: 1, engine: 'tesseract.js', blocks: [
+                    columnBlock('COLUNA A LINHA 1', 0.1, 0.1, 'tesseract.js'),
+                    columnBlock('COLUNA A LINHA 2', 0.1, 0.2, 'tesseract.js'),
+                    columnBlock('COLUNA B LINHA 1', 0.6, 0.1, 'tesseract.js'),
+                    columnBlock('COLUNA B LINHA 2', 0.6, 0.2, 'tesseract.js')
+                ] });
+            }
+        }
+    });
+    assert.deepEqual(page.blocks.map(block => block.text), [
+        'COLUNA A LINHA 1', 'COLUNA A LINHA 2',
+        'COLUNA B LINHA 1', 'COLUNA B LINHA 2',
+        'RODAPE FICTICIO'
+    ]);
+    const note = page.occurrences.find(item => item.code === 'native-text-preserved-alongside-ocr');
+    assert.ok(note);
+    assert.match(note.message, /após os blocos rasterizados para preservar a ordem reportada/);
+});
+
 test('OXR deduplica apenas texto integral canônico com sobreposição suficiente', async () => {
     const page = await reconcile(nativePage([{ text: 'OFÍCIO FICTÍCIO', coordinates: box }]), oxrPage([{ text: 'OFI\u0301CIO FICTI\u0301CIO', coordinates: box }]));
     assert.equal(page.blocks.length, 1);

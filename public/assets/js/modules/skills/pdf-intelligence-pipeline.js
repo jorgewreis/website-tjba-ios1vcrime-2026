@@ -116,19 +116,12 @@
             usedIds.add(id);
             return Object.assign({}, block, { id: id });
         });
-        var combined = reconciled.blocks.map(function (block, index) { return { block: block, fallback: index }; })
-            .concat(preserved.map(function (block, index) { return { block: block, fallback: reconciled.blocks.length + index }; }));
-        combined.sort(function (left, right) {
-            var a = left.block.coordinates;
-            var b = right.block.coordinates;
-            if (a && b) {
-                if (Math.abs(a.y - b.y) > 0.005) return a.y - b.y;
-                if (Math.abs(a.x - b.x) > 0.005) return a.x - b.x;
-            }
-            return left.fallback - right.fallback;
-        });
+        // Keep the reading order reported by OCR/OXR intact. Supplementary native
+        // text has no reliable semantic position in that sequence, so append it
+        // with an explicit review warning instead of sorting every block by x/y.
+        var combined = reconciled.blocks.concat(preserved);
         return core.createPageResult(Object.assign({}, reconciled, {
-            blocks: combined.map(function (entry, order) { return Object.assign({}, entry.block, { order: order }); }),
+            blocks: combined.map(function (block, order) { return Object.assign({}, block, { order: order }); }),
             occurrences: reconciled.occurrences.concat(preserved.map(function (block) {
                 var best = null;
                 var bestRatio = 0.35;
@@ -144,8 +137,8 @@
                 relatedBlockId: best ? best.id : null,
                 engines: ['pdf.js', isOxr ? 'oxr' : 'tesseract.js'],
                 message: isOxr
-                    ? 'Texto selecionável não integralmente identificado no OXR foi preservado junto à leitura do motor; confira as leituras na página original.'
-                    : 'Texto selecionável não integralmente identificado no OCR foi preservado junto à leitura rasterizada; confira as leituras na página original.'
+                    ? 'Texto selecionável não integralmente identificado no OXR foi mantido após os blocos do motor para preservar a ordem reportada; confira a posição no PDF original.'
+                    : 'Texto selecionável não integralmente identificado no OCR foi mantido após os blocos rasterizados para preservar a ordem reportada; confira a posição no PDF original.'
             }; })).concat(comparisonLimited ? [{
                 code: 'reconciliation-comparison-limit',
                 severity: 'warning',
