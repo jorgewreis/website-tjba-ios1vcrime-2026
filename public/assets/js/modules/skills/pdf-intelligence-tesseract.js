@@ -89,6 +89,15 @@
         };
     }
 
+    // Reverte apenas o giro adicional do OCR para preservar a referência da viewport original.
+    function originalViewportCoordinates(box, rotationDegrees) {
+        if (!box || !rotationDegrees) return box;
+        var x = box.x, y = box.y, width = box.width, height = box.height;
+        if (rotationDegrees === 90) return { x: y, y: 1 - x - width, width: height, height: width };
+        if (rotationDegrees === 180) return { x: 1 - x - width, y: 1 - y - height, width: width, height: height };
+        return { x: 1 - y - height, y: x, width: height, height: width };
+    }
+
     function reconstructAlignedTable(words, width, height) {
         if (!Array.isArray(words) || !words.length || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
         var positioned = words.map(function (word) {
@@ -272,18 +281,33 @@
             settings = settings || {};
             var signal = settings.signal;
             if (isAborted(signal)) throw abortError();
+            var rotationDegrees = settings.rotationDegrees === undefined ? 0 : settings.rotationDegrees;
+            if ([0, 90, 180, 270].indexOf(rotationDegrees) < 0) throw new TypeError('A rotação de OCR deve ser 0, 90, 180 ou 270 graus.');
             var core = coreApi();
             if (!core || typeof core.createPageResult !== 'function') throw new Error('Contrato de extração PDF Intelligence indisponível.');
             if (!root.document || typeof root.document.createElement !== 'function') throw new Error('OCR indisponível neste ambiente de navegador.');
             var startedAt = Date.now();
             var requestedScale = Number.isFinite(settings.scale) ? Math.max(1, Math.min(4, settings.scale)) : 2;
-            var baseViewport = pdfPage.getViewport({ scale: 1 });
+            var originalViewport = pdfPage.getViewport({ scale: 1 });
+            var originalRotation = originalViewport.rotation;
+            var pageRotation = pdfPage.rotate;
+            if (rotationDegrees && ([0, 90, 180, 270].indexOf(originalRotation) < 0 && [0, 90, 180, 270].indexOf(pageRotation) < 0)) throw new Error('Rotação original do PDF indisponível para OCR.');
+            if (rotationDegrees && [0, 90, 180, 270].indexOf(originalRotation) >= 0 && [0, 90, 180, 270].indexOf(pageRotation) >= 0 && originalRotation !== pageRotation) throw new Error('Rotação original do PDF inconsistente para OCR.');
+            var baseRotation = [0, 90, 180, 270].indexOf(originalRotation) >= 0 ? originalRotation : pageRotation;
+            var effectiveRotation = rotationDegrees ? (baseRotation + rotationDegrees) % 360 : null;
+            var baseViewport = rotationDegrees ? pdfPage.getViewport({ scale: 1, rotation: effectiveRotation }) : originalViewport;
+            if (rotationDegrees) {
+                var expectedWidth = rotationDegrees % 180 ? originalViewport.height : originalViewport.width;
+                var expectedHeight = rotationDegrees % 180 ? originalViewport.width : originalViewport.height;
+                if (baseViewport.rotation !== effectiveRotation || !Number.isFinite(expectedWidth) || !Number.isFinite(expectedHeight) || Math.abs(baseViewport.width - expectedWidth) > 0.01 || Math.abs(baseViewport.height - expectedHeight) > 0.01) throw new Error('A geometria do giro de OCR não pôde ser confirmada.');
+            }
             var raster = core.calculateRasterSize(baseViewport.width, baseViewport.height, {
                 scale: requestedScale,
                 maxPixels: settings.maxCanvasPixels,
                 maxDimension: settings.maxCanvasDimension
             });
-            var viewport = pdfPage.getViewport({ scale: raster.scale });
+            var viewport = rotationDegrees ? pdfPage.getViewport({ scale: raster.scale, rotation: effectiveRotation }) : pdfPage.getViewport({ scale: raster.scale });
+            if (rotationDegrees && viewport.rotation !== effectiveRotation) throw new Error('A rotação do raster de OCR não pôde ser confirmada.');
             var canvas = null;
             var abortListener = function () {
                 if (activeRender && typeof activeRender.cancel === 'function') activeRender.cancel();
@@ -465,6 +489,10 @@
                 var confidences = blocks.map(function (block) { return block.confidence; }).filter(function (value) { return value !== null; });
                 if (confidences.length && confidences.reduce(function (sum, value) { return sum + value; }, 0) / confidences.length < 0.6) {
                     occurrences.push({ code: 'ocr-low-confidence', severity: 'warning', message: 'O OCR reportou confiança baixa; revise o texto contra a página original.' });
+                }
+                if (rotationDegrees) {
+                    blocks = blocks.map(function (block) { return Object.assign({}, block, { coordinates: originalViewportCoordinates(block.coordinates, rotationDegrees) }); });
+                    occurrences.push({ code: 'ocr-manual-rotation', severity: 'info', pageNumber: pageNumber, engines: [ENGINE], message: 'OCR realizado com giro manual horário adicional de ' + rotationDegrees + '°; confira o resultado na página original.' });
                 }
                 return core.createPageResult({
                     pageNumber: pageNumber,

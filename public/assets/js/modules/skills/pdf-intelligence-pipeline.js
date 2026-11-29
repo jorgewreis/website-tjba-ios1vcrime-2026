@@ -144,6 +144,8 @@
         var pdfjs = dependencies.pdfjs;
         var ocr = dependencies.ocr;
         var signal = dependencies.signal;
+        var ocrRotationDegrees = dependencies.ocrRotationDegrees === undefined ? 0 : dependencies.ocrRotationDegrees;
+        if ([0, 90, 180, 270].indexOf(ocrRotationDegrees) < 0) throw new TypeError('A rotação de OCR deve ser 0, 90, 180 ou 270 graus.');
         if (!core || !pdfjs || typeof pdfjs.extractNativePage !== 'function') {
             throw new Error('Adaptador PDF.js ou contrato comum indisponível.');
         }
@@ -199,7 +201,8 @@
         try {
             var ocrResult = await waitWithAbort(ocr.recognizePage(pdfPage, pageNumber, {
                 signal: signal,
-                onProgress: dependencies.onProgress
+                onProgress: dependencies.onProgress,
+                rotationDegrees: ocrRotationDegrees
             }), signal);
             cancelled(signal);
             var reconciled = core.reconcilePageResults([nativeResult, ocrResult], 'tesseract.js');

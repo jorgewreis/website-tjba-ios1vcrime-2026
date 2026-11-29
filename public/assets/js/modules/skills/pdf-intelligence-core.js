@@ -340,6 +340,9 @@
         var lines = ['# ' + escapeExtractedText(title), ''];
         pages.forEach(function (page) {
             lines.push('## Página ' + page.pageNumber, '');
+            (page.occurrences || []).filter(function (occurrence) { return occurrence.code === 'ocr-manual-rotation'; }).forEach(function (occurrence) {
+                lines.push('[Orientação do OCR: ' + escapeExtractedText(occurrence.message) + ']', '');
+            });
             var blocks = (page.blocks || []).slice().sort(function (a, b) { return a.order - b.order; });
             var blockIds = new Set(blocks.map(function (block) { return block.id; }));
             var lowConfidenceIds = new Set();

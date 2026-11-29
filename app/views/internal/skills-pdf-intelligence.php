@@ -49,6 +49,17 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
         <label class="<?php echo $oxrEnabled ? '' : 'pdfi-disabled-mode'; ?>"><input type="radio" name="pdfi-mode" value="oxr" <?php echo $oxrEnabled ? '' : 'disabled'; ?>> OXR avançada <small><?php echo $oxrEnabled ? 'gateway privado habilitado' : 'indisponível: integração privada desabilitada'; ?></small></label>
     </fieldset>
 
+    <div class="pdfi-rotation">
+        <label for="pdfi-ocr-rotation">Girar imagem para OCR</label>
+        <select id="pdfi-ocr-rotation" aria-describedby="pdfi-rotation-help">
+            <option value="0">Sem giro adicional</option>
+            <option value="90">90° no sentido horário</option>
+            <option value="180">180°</option>
+            <option value="270">270° no sentido horário</option>
+        </select>
+        <p id="pdfi-rotation-help">Use quando a digitalização estiver de lado ou invertida. O giro vale para as páginas processadas por OCR neste lote; a prévia mantém o PDF original.</p>
+    </div>
+
     <input id="pdfi-input" type="file" accept="application/pdf,.pdf" multiple hidden>
     <button type="button" class="pdfi-dropzone" id="pdfi-dropzone" aria-describedby="pdfi-privacy">
         <span class="pdfi-dropzone-icon" aria-hidden="true">PDF</span>

@@ -342,13 +342,14 @@
         item.engineText = '';
     }
 
-    async function extractPage(pdfPage, pageNumber, selectedMode) {
+    async function extractPage(pdfPage, pageNumber, selectedMode, ocrRotationDegrees) {
         checkCancelled();
         return window.App.PdfIntelligencePipeline.extractPage(pdfPage, pageNumber, selectedMode, {
             core: window.App.PdfIntelligenceCore,
             pdfjs: window.App.PdfIntelligencePdfJs,
             library: window.pdfjsLib,
             ocr: activeOcr,
+            ocrRotationDegrees: ocrRotationDegrees,
             oxrPages: activeOXRPages,
             signal: activeController && activeController.signal,
             onProgress: function (progress) {
@@ -357,7 +358,7 @@
             }
         });
     }
-    async function processItem(item, selectedMode) {
+    async function processItem(item, selectedMode, ocrRotationDegrees) {
         if (!window.pdfjsLib || !window.App || !window.App.PdfIntelligenceCore) throw new Error('Bibliotecas locais de processamento indisponíveis.');
         if (selectedMode === 'oxr' && window.PDF_INTELLIGENCE_OXR_ENABLED !== true) throw new Error('A integração OXR está desabilitada.');
         if (selectedMode !== 'fast' && selectedMode !== 'oxr' && (!window.Tesseract || !window.App.PdfIntelligenceTesseract)) throw new Error('Assets locais de OCR indisponíveis.');
@@ -410,7 +411,7 @@
                 var pageResult;
                 var pageStarted = Date.now();
                 try {
-                    pageResult = await extractPage(page, pageNumber, processingMode);
+                    pageResult = await extractPage(page, pageNumber, processingMode, ocrRotationDegrees);
                     pageResult = window.App.PdfIntelligenceCore.createPageResult(Object.assign({}, pageResult, { durationMs: Date.now() - pageStarted }));
                 }
                 finally { if (page && typeof page.cleanup === 'function') page.cleanup(); }
@@ -511,6 +512,7 @@
         el('pdfi-overall').hidden = false;
         el('pdfi-cancel').hidden = false;
         var selectedMode = mode();
+        var selectedRotation = el('pdfi-ocr-rotation') ? Number(el('pdfi-ocr-rotation').value) : 0;
         while (!cancelled) {
             var item = state.find(function (candidate) { return candidate.status === 'Aguardando processamento'; });
             if (!item) break;
@@ -521,7 +523,7 @@
             renderList();
             try {
                 item.status = selectedMode === 'fast' ? 'Extraindo texto nativo' : selectedMode === 'ocr' ? 'Executando OCR local' : 'Classificando e processando páginas';
-                await processItem(item, selectedMode);
+                await processItem(item, selectedMode, selectedRotation);
                 say('Processamento concluído. Confira alertas e compare o resultado com o original.');
             } catch (error) {
                 clearPartialOutput(item);

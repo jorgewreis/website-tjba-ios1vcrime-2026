@@ -769,13 +769,49 @@ async function main() {
         for (let index = 0; index < scanPages.length; index++) {
             const reference = scanMarkdown.indexOf('## Página ' + (index + 1) + '\n');
             const identifier = String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001';
-            if (reference <= scanLastReference || scanPages[index].page !== index + 1 || scanPages[index].engine !== 'tesseract.js' || !Number.isFinite(scanPages[index].cer) || !Number.isFinite(scanPages[index].wer) || (scanPages[index].criticalFieldPreserved && !scanMarkdown.includes(identifier))) {
+            if (reference <= scanLastReference || scanPages[index].page !== index + 1 || scanPages[index].engine !== 'tesseract.js' || !Number.isFinite(scanPages[index].cer) || !Number.isFinite(scanPages[index].wer) || !scanPages[index].criticalFieldPreserved || !scanMarkdown.includes(identifier)) {
                 errors.push('OCR multipágina perdeu ordem, motor ou métricas na página ' + (index + 1)); break;
             }
             scanLastReference = reference;
         }
         if (scanJson.source.pageCount !== 10 || scanPages.length !== 10 || !scanJson.validation.valid) errors.push('Exportação estruturada do OCR multipágina inválida.');
         const scanMemoryResult = scanMemory ? scanMemory.stop() : null;
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="ocr"]').click();
+            document.querySelector('#pdfi-ocr-rotation').value = '270';
+            const base = document.createElement('canvas'); base.width = 1500; base.height = 320;
+            const context = base.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, base.width, base.height);
+            context.fillStyle = '#111'; context.font = 'bold 48px Arial'; context.textBaseline = 'top';
+            ['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'].forEach((line, index) => context.fillText(line, 30, 35 + index * 92));
+            const turned = document.createElement('canvas'); turned.width = base.height; turned.height = base.width;
+            const rotated = turned.getContext('2d'); rotated.fillStyle = '#fff'; rotated.fillRect(0, 0, turned.width, turned.height);
+            rotated.translate(turned.width / 2, turned.height / 2); rotated.rotate(Math.PI / 2); rotated.drawImage(base, -base.width / 2, -base.height / 2);
+            const bytes = Uint8Array.from(atob(turned.toDataURL('image/jpeg', 0.95).split(',')[1]), character => character.charCodeAt(0));
+            const fixture = window.PdfIntelligenceFixtures.createJpegImagePdf(bytes, turned.width, turned.height);
+            const transfer = new DataTransfer(); transfer.items.add(new File([fixture], 'Giro Ficticio.pdf', { type: 'application/pdf', lastModified: 3 }));
+            const input = document.querySelector('#pdfi-input'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Giro Ficticio.pdf') && item.textContent.includes('Concluído')), null, { timeout: 60_000 });
+        const rotatedRow = integrationPage.locator('.pdfi-file').filter({ hasText: 'Giro Ficticio.pdf' });
+        const rotatedJsonPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await rotatedRow.locator('button[data-action="json"]').click();
+        const rotatedJson = JSON.parse((await readDownload(await rotatedJsonPromise)).toString('utf8'));
+        const rotatedText = rotatedJson.pages[0].blocks.map(block => block.text).join(' ');
+        const rotatedMarkdownPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await rotatedRow.locator('button[data-action="md"]').click();
+        const rotatedMarkdown = (await readDownload(await rotatedMarkdownPromise)).toString('utf8');
+        if (!rotatedJson.validation.valid || !['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'].every(field => rotatedText.includes(field) && rotatedMarkdown.includes(field)) || !rotatedJson.pages[0].occurrences.some(item => item.code === 'ocr-manual-rotation' && item.message.includes('270')) || !/Orientação do OCR:.*270°/.test(rotatedMarkdown)) {
+            errors.push('A rotação selecionada na interface não preservou os campos fictícios ou seu registro no JSON.');
+        }
+        await integrationPage.setViewportSize({ width: 320, height: 800 });
+        const rotationControlFits = await integrationPage.evaluate(() => {
+            const select = document.querySelector('#pdfi-ocr-rotation');
+            const bounds = select.getBoundingClientRect();
+            return { labels: select.labels.length, left: bounds.left, right: bounds.right, viewport: document.documentElement.clientWidth, documentWidth: document.documentElement.scrollWidth };
+        });
+        if (rotationControlFits.labels !== 1 || rotationControlFits.left < 0 || rotationControlFits.right > rotationControlFits.viewport || rotationControlFits.documentWidth > rotationControlFits.viewport) errors.push('O seletor de giro não cabe na tela estreita ou não possui rótulo associado: ' + JSON.stringify(rotationControlFits));
+        await integrationPage.setViewportSize({ width: 1280, height: 800 });
+        if (process.env.PDFI_ROTATION_SCREENSHOT_PATH) await integrationPage.screenshot({ path: path.resolve(process.env.PDFI_ROTATION_SCREENSHOT_PATH), fullPage: true });
         if (process.env.PDFI_MEASURE_PROCESS_MEMORY === '1' && (!longMemoryResult || !scanMemoryResult || longMemoryResult.peakObservedRssBytes === null || scanMemoryResult.peakObservedRssBytes === null)) {
             errors.push('Medição solicitada não obteve RSS de processos descendentes do runner.');
         }

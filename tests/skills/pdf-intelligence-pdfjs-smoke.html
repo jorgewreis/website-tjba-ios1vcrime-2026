@@ -227,7 +227,27 @@ document.addEventListener('DOMContentLoaded', function () {
             wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.scannedJpeg, lowResolutionText),
             meanConfidence: lowResolutionResult.blocks.filter(function (block) { return Number.isFinite(block.confidence); }).reduce(function (total, block, _index, confidenceBlocks) { return total + block.confidence / confidenceBlocks.length; }, 0)
         };
-        if (!Number.isFinite(lowResolutionMetrics.cer) || !Number.isFinite(lowResolutionMetrics.wer)) throw new Error('Métricas do scan de baixa resolução inválidas.');
+        if (!Number.isFinite(lowResolutionMetrics.cer) || !Number.isFinite(lowResolutionMetrics.wer) || lowResolutionMetrics.cer > 0.15 || lowResolutionMetrics.wer > 0.25) throw new Error('O OCR da fixture de baixa resolução excedeu os limites de regressão CER 0,15 / WER 0,25.');
+        var rotatedScanExpected = ['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'];
+        var rotatedSource = document.createElement('canvas'); rotatedSource.width = 1500; rotatedSource.height = 320;
+        var rotatedContext = rotatedSource.getContext('2d');
+        rotatedContext.fillStyle = '#fff'; rotatedContext.fillRect(0, 0, rotatedSource.width, rotatedSource.height);
+        rotatedContext.fillStyle = '#111'; rotatedContext.font = 'bold 48px Arial'; rotatedContext.textBaseline = 'top';
+        rotatedScanExpected.forEach(function (line, index) { rotatedContext.fillText(line, 30, 35 + index * 92); });
+        var rotatedScanMetrics = [];
+        for (var scanAngle of [90, 180, 270]) {
+            var turned = document.createElement('canvas'); turned.width = scanAngle % 180 ? rotatedSource.height : rotatedSource.width; turned.height = scanAngle % 180 ? rotatedSource.width : rotatedSource.height;
+            var turnContext = turned.getContext('2d'); turnContext.fillStyle = '#fff'; turnContext.fillRect(0, 0, turned.width, turned.height);
+            turnContext.translate(turned.width / 2, turned.height / 2); turnContext.rotate(scanAngle * Math.PI / 180); turnContext.drawImage(rotatedSource, -rotatedSource.width / 2, -rotatedSource.height / 2);
+            var turnBytes = Uint8Array.from(atob(turned.toDataURL('image/jpeg', 0.95).split(',')[1]), function (character) { return character.charCodeAt(0); });
+            var turnPdf = await loadPdf(PdfIntelligenceFixtures.createJpegImagePdf(turnBytes, turned.width, turned.height));
+            var turnResult = await ocr.recognizePage(await turnPdf.getPage(1), 1, { scale: 2, rotationDegrees: (360 - scanAngle) % 360 });
+            var turnText = turnResult.blocks.map(function (block) { return block.text; }).join(' ');
+            var turnCritical = PdfIntelligenceMetrics.criticalFieldRecall(rotatedScanExpected, turnText);
+            rotatedScanMetrics.push({ scanAngle: scanAngle, correction: (360 - scanAngle) % 360, criticalFields: turnCritical, cer: PdfIntelligenceMetrics.cer(rotatedScanExpected.join(' '), turnText), wer: PdfIntelligenceMetrics.wer(rotatedScanExpected.join(' '), turnText) });
+            if (turnCritical.recall !== 1 || !turnResult.occurrences.some(function (item) { return item.code === 'ocr-manual-rotation'; })) throw new Error('A correção manual de orientação não preservou os campos ou seu registro no scan girado em ' + scanAngle + ' graus.');
+            await destroyPdf(turnPdf);
+        }
         var scannedTableCanvas = document.createElement('canvas');
         scannedTableCanvas.width = 1700;
         scannedTableCanvas.height = 500;
@@ -425,7 +445,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var zip = await new JSZip().file('fixture.md', extracted.join('\n')).generateAsync({ type: 'uint8array' });
         if (!zip.length) throw new Error('O ZIP local não gerou bytes.');
         output.textContent = 'PASS · PDF.js ' + pdfjsLib.version + ' · JSZip ' + JSZip.version + ' · CER/WER nativo por página ' + nativeMetrics.map(function (metric) { return metric.cer.toFixed(4) + '/' + metric.wer.toFixed(4); }).join(', ') + ' · campos críticos ' + nativeCriticalMetrics.preserved + '/' + nativeCriticalMetrics.total + ' · tabela multilinha CER/WER ' + multirowTableMetrics.cer.toFixed(4) + '/' + multirowTableMetrics.wer.toFixed(4) + ' · OCR comum CER/WER ' + ocrMetrics.cer.toFixed(4) + '/' + ocrMetrics.wer.toFixed(4) + ' · baixa resolução CER/WER ' + lowResolutionMetrics.cer.toFixed(4) + '/' + lowResolutionMetrics.wer.toFixed(4) + ' · tabela OCR campos ' + scannedTableMetrics.criticalFields.preserved + '/' + scannedTableMetrics.criticalFields.total + ' com alerta estrutural · WinAnsi, OCR pt-BR, multipágina, rotação, tabela, colunas e truncamento';
-        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
+        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, rotatedScans: rotatedScanMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
         output.dataset.status = 'pass';
     } catch (error) {
         output.textContent = 'FAIL · ' + (error && error.message ? error.message : String(error));
