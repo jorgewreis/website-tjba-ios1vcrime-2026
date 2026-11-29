@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0080
+
+**Data:** 2026-11-28 23:33:42 | **Commit:** `8caa93bf` | **Tipo:** `patch`
+
+- fix(dashboard2): validar pendências e autoria
+
 ## V. 1.88.0079
 
 **Data:** 2026-11-28 23:17:24 | **Commit:** `32f09916` | **Tipo:** `patch`
@@ -8009,6 +8015,7 @@
 
 
 \n
+
 
 
 

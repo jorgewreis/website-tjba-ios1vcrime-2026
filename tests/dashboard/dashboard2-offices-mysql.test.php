@@ -28,10 +28,14 @@ $pdo->exec('CREATE TABLE usuario_perfil (usuario VARCHAR(40) NOT NULL, perfil VA
 $pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, data_recebimento DATE NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_expedida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 foreach (['oficios_cartorio', 'oficios_gabinete'] as $table) {
-    $pdo->exec("CREATE TABLE `$table` (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE `$table` (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 }
-$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE partes (id VARCHAR(40) PRIMARY KEY, cpf VARCHAR(14) NULL, nome_completo VARCHAR(255) NOT NULL, sexo VARCHAR(20) NULL, data_nascimento DATE NULL, profissao VARCHAR(120) NULL, criado_por CHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL, KEY idx_partes_criador_created_at (criado_por, created_at)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
@@ -151,7 +155,7 @@ $pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY) ENGINE=InnoDB');
 $result = $editais($pdo);
 $assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing editais date column must be unavailable.');
 $pdo->exec('DROP TABLE editais');
-$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
 
 $hearings = static function (PDO $db): array {
     return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['audiencias_cadastradas']['ultimos_30_dias'];
@@ -286,10 +290,39 @@ $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when the d
 $pdo->exec("SET SESSION time_zone='-03:00'");
 $pdo->exec('DROP TABLE cartas_recebidas_subtarefas');
 $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when received-letter deadline source is missing.');
+$pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)')->execute(['pending-outgoing', 'em_andamento', 0, $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-send', 'pending-outgoing', 'aguardando_envio', 1, 'em_andamento', $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-return', 'pending-outgoing', 'aguardando_devolucao', 2, 'pendente', null]);
+$pdo->prepare('INSERT INTO cartas_recebidas (id,status,prazo_dias,data_recebimento,created_at) VALUES (?,?,?,?,?)')->execute(['overdue-incoming', 'aguardando cumprimento', 30, $day->modify('-40 days')->format('Y-m-d'), $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['overdue-incoming-fulfill', 'overdue-incoming', 'cumprimento', 1, 'em_andamento', $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
+$pdo->exec("INSERT INTO guias (id,status,created_at) VALUES ('guide-pending-status','pendente',NOW())");
+$guideStep = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
+foreach ([['detalhamento_informacoes',1],['calculo_pena_multa',2],['expedicao_guia',3],['aguardando_assinatura',4],['juntada_automatica',5],['gerar_pdf',6]] as [$type,$order]) {
+    $guideStep->execute(['guide-'.$order,'guide-pending-status',$type,$order,'concluida',$day->format('Y-m-d') . ' 09:00:00']);
+}
+$guideStep->execute(['guide-send','guide-pending-status','envio_guia',7,'em_andamento',$day->format('Y-m-d') . ' 09:00:00']);
+$guideStep->execute(['guide-term','guide-pending-status','juntada_termo_envio',8,'pendente',null]);
+$pdo->prepare('INSERT INTO editais (id,criado_por,created_at) VALUES (?,?,?)')->execute(['pending-edict', null, $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO editais_subtarefas (id,edital_id,tipo,status,updated_at) VALUES (?,?,?,?,?)')->execute(['pending-edict-publication','pending-edict','certificacao_publicacao','em_andamento',$day->format('Y-m-d') . ' 09:00:00']);
+$pendingSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']);
+$pending = $pendingSummary['pendencias_cartorio'] ?? null;
+$assert(is_array($pending) && $pending['disponivel'] === true
+    && $pending['escopo'] === 'cartorio' && $pending['escopo_prazos'] === 'cartas_expedidas_e_recebidas'
+    && $pending['itens'] === [
+        'cartas_prazos_vencidos' => 2,
+        'cartas_expedidas_envio' => 1,
+        'guias_expedicao' => 0,
+        'guias_envio' => 1,
+        'editais_publicacao' => 1,
+    ], 'Pendências devem refletir somente cartas vencidas e as etapas operacionais atuais: ' . json_encode([
+        'pending' => $pending,
+        'queues' => $pendingSummary['geral']['filas'] ?? null,
+    ], JSON_UNESCAPED_UNICODE));
 $pdo->exec('DROP TABLE oficios_cartorio, oficios_gabinete, editais, cejusc_registros, sala_audiencias_pauta');
 $pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
-$pdo->exec("CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $personalDate = $day->format('Y-m-d') . ' 12:00:00';

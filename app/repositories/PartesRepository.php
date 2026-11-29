@@ -372,6 +372,15 @@ final class PartesRepository
                 }
 
                 $includeCreator = $this->hasCreatedByColumn();
+                $creator = trim((string) $actorId);
+                if ($creator === '' || strlen($creator) > 30) $creator = null;
+                $coverageStartedAtUtc = null;
+                if ($includeCreator && $creator !== null) {
+                    $coverageStartedAtUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+                    if (!is_string($coverageStartedAtUtc) || trim($coverageStartedAtUtc) === '') {
+                        throw new RuntimeException('Não foi possível iniciar a cobertura de autoria de pessoas.');
+                    }
+                }
                 $sql = sprintf(
                     'INSERT INTO `%s` (`id`, `cpf`, `nome_completo`, `sexo`, `data_nascimento`, `profissao`%s, `created_at`, `updated_at`) VALUES (:id, :cpf, :nome_completo, :sexo, :data_nascimento, :profissao%s, NOW(), NOW())',
                     $this->table,
@@ -386,21 +395,18 @@ final class PartesRepository
                 $statement->bindValue(':data_nascimento', $dataNascimento === '' ? null : $dataNascimento);
                 $statement->bindValue(':profissao', $profissao);
                 if ($includeCreator) {
-                    $creator = trim((string) $actorId);
-                    if ($creator === '' || strlen($creator) > 30) $creator = null;
                     $statement->bindValue(':criado_por', $creator, $creator === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
                 }
                 $statement->execute();
 
                 // Start an honest personal-history window with the first
                 // authenticated creation. Older global parties are not backfilled.
-                $creator = trim((string) $actorId);
-                if ($includeCreator && $creator !== '' && strlen($creator) <= 30) {
+                if ($coverageStartedAtUtc !== null) {
                     $coverage = $this->connection->prepare(
                         "INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) "
-                        . "VALUES ('pessoas_cadastradas', UTC_TIMESTAMP(6))"
+                        . "VALUES ('pessoas_cadastradas', :coverage_started_at_utc)"
                     );
-                    $coverage->execute();
+                    $coverage->execute([':coverage_started_at_utc' => $coverageStartedAtUtc]);
                 }
 
                 if ($cpf !== '') {
@@ -445,6 +451,7 @@ final class PartesRepository
             $statement->execute([':table' => $this->table, ':column' => 'criado_por']);
             return $this->hasCreatedByColumnCache = (bool) $statement->fetchColumn();
         } catch (Throwable) {
+            error_log('partes: não foi possível confirmar o schema de autoria; registro será salvo sem atribuição.');
             return $this->hasCreatedByColumnCache = false;
         }
     }

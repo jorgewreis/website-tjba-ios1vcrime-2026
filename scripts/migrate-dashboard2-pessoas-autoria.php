@@ -21,24 +21,59 @@ if (!is_string($sql) || trim($sql) === '') {
     fwrite(STDERR, "Migration de autoria de pessoas indisponível.\n");
     exit(3);
 }
+
+$table = $pdo->prepare(
+    "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'partes' LIMIT 1"
+);
+$table->execute();
+if (strtolower((string) $table->fetchColumn()) !== 'innodb') {
+    fwrite(STDERR, "Migration de autoria recusada: a tabela partes precisa existir em InnoDB.\n");
+    exit(4);
+}
+$createdAt = $pdo->prepare(
+    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+    . "AND TABLE_NAME = 'partes' AND COLUMN_NAME = 'created_at'"
+);
+$createdAt->execute();
+if ((int) $createdAt->fetchColumn() !== 1) {
+    fwrite(STDERR, "Migration de autoria recusada: coluna partes.created_at indisponível.\n");
+    exit(5);
+}
+
+$existingCreator = $pdo->prepare(
+    "SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE FROM information_schema.COLUMNS "
+    . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'partes' AND COLUMN_NAME = 'criado_por' LIMIT 1"
+);
+$existingCreator->execute();
+$creatorDefinition = $existingCreator->fetch(PDO::FETCH_ASSOC);
+if (is_array($creatorDefinition)
+    && !in_array(strtolower((string) ($creatorDefinition['DATA_TYPE'] ?? '')), ['char', 'varchar'], true)
+    || is_array($creatorDefinition) && (int) ($creatorDefinition['CHARACTER_MAXIMUM_LENGTH'] ?? 0) < 30
+    || is_array($creatorDefinition) && strtoupper((string) ($creatorDefinition['IS_NULLABLE'] ?? '')) !== 'YES') {
+    fwrite(STDERR, "Migration de autoria recusada: partes.criado_por existente é incompatível.\n");
+    exit(6);
+}
+
 foreach (explode(';', $sql) as $statement) {
     if (trim($statement) !== '') $pdo->exec($statement);
 }
 
-$column = $pdo->prepare(
-    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-    . "AND TABLE_NAME = 'partes' AND COLUMN_NAME = 'criado_por'"
+$indexRows = $pdo->prepare(
+    "SELECT SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() "
+    . "AND TABLE_NAME = 'partes' AND INDEX_NAME = 'idx_partes_criador_created_at' ORDER BY SEQ_IN_INDEX"
 );
-$column->execute();
-if ((int) $column->fetchColumn() === 0) {
+$indexRows->execute();
+$existingIndex = $indexRows->fetchAll(PDO::FETCH_ASSOC);
+if ($existingIndex !== []
+    && (array_column($existingIndex, 'COLUMN_NAME') !== ['criado_por', 'created_at'])) {
+    fwrite(STDERR, "Migration de autoria recusada: índice de autoria existente é incompatível.\n");
+    exit(7);
+}
+
+if (!is_array($creatorDefinition)) {
     $pdo->exec('ALTER TABLE partes ADD COLUMN criado_por CHAR(30) NULL');
 }
-$index = $pdo->prepare(
-    "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() "
-    . "AND TABLE_NAME = 'partes' AND INDEX_NAME = 'idx_partes_criador_created_at'"
-);
-$index->execute();
-if ((int) $index->fetchColumn() === 0) {
+if ($existingIndex === []) {
     $pdo->exec('CREATE INDEX idx_partes_criador_created_at ON partes (criado_por, created_at)');
 }
 

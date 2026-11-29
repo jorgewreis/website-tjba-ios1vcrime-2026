@@ -180,7 +180,7 @@ final class DashboardResumoService
                     }
                     foreach($rows as $row){
                         $count=(int)$row['total'];$moduleCount+=$count;$date=$row['oldest']??null;
-                        if($key==='guias'&&$row['tipo']==='expedicao_guia')$count=$guiasAguardandoExpedicao;
+                        if($key==='guias'&&$row['tipo']==='expedicao_guia'&&!$this->strictDashboard2Metrics)$count=$guiasAguardandoExpedicao;
                         $isSending=$key==='cartas_expedidas'&&$row['tipo']==='aguardando_envio';
                         $isReturning=$key==='cartas_recebidas'&&$row['tipo']==='devolucao';
                         if($count>0&&$date&&($isSending||$isReturning)){
@@ -195,11 +195,11 @@ final class DashboardResumoService
                         $queues[]=['key'=>$key,'type'=>$row['tipo'],'label'=>$meta['types'][$row['tipo']]??$key,'count'=>$count,'route'=>$meta['route']];
                     }
                     if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='expedicao_guia')){
-                        $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$guiasAguardandoExpedicao,'route'=>$meta['route']];
+                        $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$this->strictDashboard2Metrics?0:$guiasAguardandoExpedicao,'route'=>$meta['route']];
                     }
                     $total += $moduleCount;
                     try { $monthStmt=$this->pdo->query("SELECT DATE_FORMAT(p.created_at,'%m/%Y') mes,COUNT(*) total FROM `{$meta['parent']}` p WHERE p.created_at >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 5 MONTH) GROUP BY DATE_FORMAT(p.created_at,'%m/%Y') ORDER BY MIN(p.created_at)"); foreach($monthStmt->fetchAll(PDO::FETCH_ASSOC) as $monthRow){$idx=array_search((string)$monthRow['mes'],$registrationLabels,true);if($idx!==false)$registrations[$idx]+=(int)$monthRow['total'];} } catch (Throwable $ignored) {}
-                } catch (Throwable $e) { $hasQueueErrors=true; $queues[] = ['key'=>$key,'label'=>$meta['label'],'count'=>null,'route'=>$meta['route'],'error'=>true]; }
+                } catch (Throwable $e) { error_log('dashboard resumo [fila '.$key.']: '.$e->getMessage()); $hasQueueErrors=true; $queues[] = ['key'=>$key,'label'=>$meta['label'],'count'=>null,'route'=>$meta['route'],'error'=>true]; }
             }
         }
         $completed = ['7d'=>0,'30d'=>0,'weekly'=>array_fill(0,7,0),'weekly_by_module'=>['cartas_expedidas'=>array_fill(0,7,0),'cartas_recebidas'=>array_fill(0,7,0),'oficios'=>array_fill(0,7,0)],'modules'=>[],'oficios_expedidos_30d'=>0,'medidas_protetivas_expedidas_30d'=>null];
