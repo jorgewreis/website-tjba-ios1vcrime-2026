@@ -1,0 +1,359 @@
+<?php
+declare(strict_types=1);
+
+$runId = (string) getenv('D2OFFICES_TEST_RUN_ID');
+$marker = (string) getenv('D2OFFICES_TEST_DISPOSABLE_MARKER');
+$dsn = (string) getenv('D2OFFICES_MYSQL_DSN');
+if (getenv('D2OFFICES_TEST_DISPOSABLE') !== '1'
+    || !preg_match('/^[a-f0-9]{32}$/', $runId)
+    || !preg_match('/^[a-f0-9]{64}$/', $marker)
+    || $dsn !== 'mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=d2offices_test;charset=utf8mb4'
+    || getenv('D2OFFICES_MYSQL_USER') !== 'root') {
+    fwrite(STDERR, "FAIL CLOSED: disposable MySQL fixture configuration invalid\n");
+    exit(90);
+}
+require_once '/repo/app/services/DashboardResumoService.php';
+$pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 20]);
+$guard = $pdo->prepare('SELECT COUNT(*) FROM d2offices_disposable_guard WHERE run_id=:run_id AND marker=:marker');
+$guard->execute([':run_id' => $runId, ':marker' => $marker]);
+if ((int) $guard->fetchColumn() !== 1) throw new RuntimeException('Disposable MySQL marker mismatch.');
+$pdo->exec("SET SESSION sql_mode='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+$pdo->exec("SET SESSION time_zone='-03:00'");
+date_default_timezone_set('America/Bahia');
+$day = new DateTimeImmutable('today');
+$pdo->exec("CREATE TABLE cartas_expedidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('CREATE TABLE alocacoes_regras (id VARCHAR(40) PRIMARY KEY, regra VARCHAR(120) NOT NULL, descricao VARCHAR(255) NOT NULL, usuario_id VARCHAR(40) NULL, usuario_atualiza_id VARCHAR(40) NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(120) NOT NULL, sobrenome VARCHAR(120) NULL, cadastro_ativo TINYINT(1) NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE usuario_perfil (usuario VARCHAR(40) NOT NULL, perfil VARCHAR(40) NOT NULL) ENGINE=InnoDB');
+$pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, data_recebimento DATE NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_expedida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+foreach (['oficios_cartorio', 'oficios_gabinete'] as $table) {
+    $pdo->exec("CREATE TABLE `$table` (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+}
+$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('CREATE TABLE partes (id VARCHAR(40) PRIMARY KEY, cpf VARCHAR(14) NULL, nome_completo VARCHAR(255) NOT NULL, sexo VARCHAR(20) NULL, data_nascimento DATE NULL, profissao VARCHAR(120) NULL, criado_por CHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL, KEY idx_partes_criador_created_at (criado_por, created_at)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$empty = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['oficios_cadastrados']['ultimos_30_dias'];
+if ($empty['cartorio'] !== array_fill(0, 30, 0) || $empty['gabinete'] !== array_fill(0, 30, 0)
+    || $empty['totais'] !== ['cartorio' => 0, 'gabinete' => 0]) {
+    throw new RuntimeException('An empty, available source must return zero, not unavailable.');
+}
+$insert = $pdo->prepare('INSERT INTO oficios_cartorio (id,created_at) VALUES (?,?)');
+foreach ([['before', -30, '23:59:59'], ['first', -29, '00:00:00'], ['last', 0, '23:59:59'], ['after', 1, '00:00:00']] as [$id, $offset, $time]) {
+    $insert->execute([$id, $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' ' . $time]);
+}
+$insert = $pdo->prepare('INSERT INTO oficios_gabinete (id,created_at) VALUES (?,?)');
+$insert->execute(['today', $day->format('Y-m-d') . ' 12:00:00']);
+$get = static function (PDO $db): array {
+    $payload = (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO']);
+    return $payload['geral']['oficios_cadastrados']['ultimos_30_dias'];
+};
+$assert = static function (bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); };
+$letters = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['cartas_cadastradas']['ultimos_30_dias'];
+};
+$letterSeries = $letters($pdo);
+$assert($letterSeries['expedidas'] === array_fill(0, 30, 0) && $letterSeries['recebidas'] === array_fill(0, 30, 0), 'Empty letter sources must return zero series.');
+$insert = $pdo->prepare('INSERT INTO cartas_expedidas (id,created_at) VALUES (?,?)');
+foreach ([['before', -30, '23:59:59'], ['first', -29, '00:00:00'], ['last', 0, '23:59:59'], ['after', 1, '00:00:00']] as [$id, $offset, $time]) {
+    $insert->execute([$id, $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' ' . $time]);
+}
+$letterSeries = $letters($pdo);
+$assert(count($letterSeries['labels']) === 30 && $letterSeries['expedidas'][0] === 1 && $letterSeries['expedidas'][29] === 1 && array_sum($letterSeries['expedidas']) === 2, 'Letter registration boundaries or counts incorrect.');
+foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
+    $summary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'], null, $periodDays);
+    $letterPeriod = $summary['geral']['cartas_cadastradas']['periodo'];
+    $assert($summary['periodo_dias'] === $periodDays && count($letterPeriod['labels']) === $periodDays, 'Letter series length must match selected period.');
+    $assert(array_sum($letterPeriod['expedidas']) === $expected && array_sum($letterPeriod['recebidas']) === 0, 'Letter selected-window totals do not reconcile at ' . $periodDays . ' days.');
+}
+$pdo->exec("INSERT INTO cartas_expedidas (id,created_at) VALUES ('unknown',NULL)");
+$letterSeries = $letters($pdo);
+$assert($letterSeries['expedidas'] === array_fill(0, 30, null), 'Letter registration with missing date must fail closed.');
+$pdo->exec("DELETE FROM cartas_expedidas WHERE id='unknown'");
+$pdo->exec("SET SESSION time_zone='+00:00'");
+$letterSeries = $letters($pdo);
+$assert($letterSeries['expedidas'] === array_fill(0, 30, null) && $letterSeries['recebidas'] === array_fill(0, 30, null), 'Letter timezone mismatch must fail closed.');
+$pdo->exec("SET SESSION time_zone='-03:00'");
+
+$result = $get($pdo);
+$assert(count($result['labels']) === 30 && count($result['cartorio']) === 30 && count($result['gabinete']) === 30, 'Expected exactly 30 daily values.');
+$assert($result['labels'][0] === $day->modify('-29 days')->format('d/m') && $result['labels'][29] === $day->format('d/m'), 'Incorrect date labels.');
+$assert($result['cartorio'][0] === 1 && $result['cartorio'][29] === 1 && array_sum($result['cartorio']) === 2, 'Cartório period boundaries or counts incorrect.');
+$assert($result['gabinete'][29] === 1 && array_sum($result['gabinete']) === 1, 'Gabinete series incorrect.');
+$assert($result['totais'] === ['cartorio' => 2, 'gabinete' => 1], 'Series totals do not reconcile.');
+$periodSummary = static function (PDO $db, int $days): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'], null, $days);
+};
+foreach ([7, 30, 90] as $periodDays) {
+    $summary = $periodSummary($pdo, $periodDays);
+    $officePeriod = $summary['geral']['oficios_cadastrados']['periodo'];
+    $expectedBoundaryCount = $periodDays === 7 ? 1 : ($periodDays === 30 ? 2 : 3);
+    $assert($summary['periodo_dias'] === $periodDays, 'Summary must expose requested period.');
+    $assert(count($officePeriod['labels']) === $periodDays && count($officePeriod['cartorio']) === $periodDays, 'Office series length must match selected period.');
+    $assert(array_sum($officePeriod['cartorio']) === $expectedBoundaryCount && $officePeriod['totais']['cartorio'] === $expectedBoundaryCount, 'Office selected-window total must reconcile at ' . $periodDays . ' days.');
+    $assert(array_sum($officePeriod['gabinete']) === 1 && $officePeriod['totais']['gabinete'] === 1, 'Gabinete selected-window total must reconcile at ' . $periodDays . ' days.');
+}
+$pdo->exec('CREATE TABLE guias_expedicao_historico (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NOT NULL, usuario_id VARCHAR(64) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_ocorrido (ocorrido_em_utc)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
+$pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['legacy-attribution-unknown', 'Pessoa legada', 'synthetic-user', $day->modify('-3 days')->format('Y-m-d') . ' 12:00:00']);
+$pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['tracked-person-unattributed', 'Pessoa sem autoria', null, $day->format('Y-m-d') . ' 10:00:00']);
+require_once '/repo/app/repositories/PartesRepository.php';
+(new PartesRepository($pdo))->insert(['id' => 'tracked-person', 'nome_completo' => 'Pessoa Sintética'], 'synthetic-user');
+$coverageInsert = $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)');
+$coverageInsert->execute(['guias_expedidas', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
+$guideInsert = $pdo->prepare('INSERT INTO guias_expedicao_historico (guia_id,subtarefa_id,usuario_id,ocorrido_em_utc) VALUES (?,?,?,?)');
+foreach ([['guide-before', -30], ['guide-first', -29], ['guide-last', 0], ['guide-after', 1]] as [$id, $offset]) {
+    $occurredUtc = $day->modify(sprintf('%+d days', $offset))->setTime(12, 0)->setTimezone(new DateTimeZone('UTC'));
+    $guideInsert->execute([$id, $id . '-step', 'synthetic-user', $occurredUtc->format('Y-m-d H:i:s.u')]);
+}
+foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
+    $series = $periodSummary($pdo, $periodDays)['geral']['guias_expedidas']['periodo'];
+    $assert(count($series['labels']) === $periodDays && count($series['values']) === $periodDays, 'Guide series length must match selected period.');
+    $assert($series['complete'] === true && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Guide selected-window total must reconcile at ' . $periodDays . ' days.');
+}
+
+$editais = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['editais_cadastrados']['ultimos_30_dias'];
+};
+$result = $editais($pdo);
+$assert($result['values'] === array_fill(0, 30, 0) && $result['total'] === 0, 'Empty editais source must return zero.');
+$insert = $pdo->prepare('INSERT INTO editais (id,created_at) VALUES (?,?)');
+foreach ([['before', -30, '23:59:59'], ['first', -29, '00:00:00'], ['last', 0, '23:59:59'], ['after', 1, '00:00:00']] as [$id, $offset, $time]) {
+    $insert->execute([$id, $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' ' . $time]);
+}
+$result = $editais($pdo);
+$assert(count($result['labels']) === 30 && $result['labels'][0] === $day->modify('-29 days')->format('d/m') && $result['labels'][29] === $day->format('d/m'), 'Incorrect edital labels.');
+$assert($result['values'][0] === 1 && $result['values'][29] === 1 && array_sum($result['values']) === 2 && $result['total'] === 2, 'Edital boundaries or total incorrect.');
+foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
+    $series = $periodSummary($pdo, $periodDays)['geral']['editais_cadastrados']['periodo'];
+    $assert(count($series['labels']) === $periodDays && array_sum($series['values']) === $expected && $series['total'] === $expected, 'Edict selected-window total incorrect at ' . $periodDays . ' days.');
+}
+$pdo->exec("INSERT INTO editais (id,created_at) VALUES ('unknown',NULL)");
+$result = $editais($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Edital with missing date must fail closed.');
+$pdo->exec("DELETE FROM editais WHERE id='unknown'");
+$pdo->exec("INSERT INTO oficios_cartorio (id,created_at) VALUES ('unknown',NULL)");
+$result = $get($pdo);
+$assert($result['cartorio'] === array_fill(0, 30, null) && $result['totais']['cartorio'] === null && $result['totais']['gabinete'] === 1, 'Unknown office date must affect only its own source.');
+$pdo->exec("DELETE FROM oficios_cartorio WHERE id='unknown'");
+$pdo->exec("SET SESSION sql_mode='ONLY_FULL_GROUP_BY'");
+$pdo->exec("INSERT INTO oficios_cartorio (id,created_at) VALUES ('zero-date','0000-00-00 00:00:00')");
+$pdo->exec("SET SESSION sql_mode='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+$result = $get($pdo);
+$assert($result['cartorio'] === array_fill(0, 30, null) && $result['totais']['cartorio'] === null, 'Invalid zero date must fail closed.');
+$pdo->exec("DELETE FROM oficios_cartorio WHERE id='zero-date'");
+$pdo->exec('DROP TABLE editais');
+$result = $editais($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing editais table must be unavailable.');
+$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY) ENGINE=InnoDB');
+$result = $editais($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing editais date column must be unavailable.');
+$pdo->exec('DROP TABLE editais');
+$pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+
+$hearings = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['audiencias_cadastradas']['ultimos_30_dias'];
+};
+$result = $hearings($pdo);
+$assert($result['values'] === array_fill(0, 30, 0) && $result['total'] === 0, 'Empty hearing source must return zero.');
+$insert = $pdo->prepare('INSERT INTO sala_audiencias_pauta (id,created_at) VALUES (?,?)');
+foreach ([['before', -30, '23:59:59'], ['first', -29, '00:00:00'], ['last', 0, '23:59:59'], ['after', 1, '00:00:00']] as [$id, $offset, $time]) {
+    $insert->execute([$id, $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' ' . $time]);
+}
+$result = $hearings($pdo);
+$assert(count($result['labels']) === 30 && $result['values'][0] === 1 && $result['values'][29] === 1 && $result['total'] === 2 && array_sum($result['values']) === 2, 'Hearing boundaries or total incorrect.');
+foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
+    $series = $periodSummary($pdo, $periodDays)['geral']['audiencias_cadastradas']['periodo'];
+    $assert(count($series['labels']) === $periodDays && array_sum($series['values']) === $expected && $series['total'] === $expected, 'Hearing selected-window total incorrect at ' . $periodDays . ' days.');
+}
+$agendaInsert = $pdo->prepare('INSERT INTO sala_audiencias_pauta (id,id_pauta,data_audiencia,hora_audiencia,tipo_audiencia,localizacao,status,ativo) VALUES (?,?,?,?,?,?,?,?)');
+$agendaInsert->execute(['agenda-today', 'agenda-today', $day->format('Y-m-d'), '09:30:00', 'Instrução', 'Sala 01', 'designada', 1]);
+$agendaInsert->execute(['agenda-last-day', 'agenda-last-day', $day->modify('+6 days')->format('Y-m-d'), '14:00:00', 'Custódia', 'Sala 02', 'designada', 1]);
+$agendaInsert->execute(['agenda-cancelled', 'agenda-cancelled', $day->modify('+2 days')->format('Y-m-d'), '10:00:00', 'Cancelada', 'Sala 03', 'cancelada', 1]);
+$agendaInsert->execute(['agenda-inactive', 'agenda-inactive', $day->format('Y-m-d'), '11:00:00', 'Inativa', 'Sala 03', 'designada', 0]);
+$agenda = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['agenda'];
+$assert($agenda['disponivel'] === true && $agenda['total'] === 2 && count($agenda['dias']) === 7, 'Agenda must expose only active, non-cancelled hearings in the Bahia D0..D+6 window.');
+$assert(count($agenda['dias'][0]['eventos']) === 1 && $agenda['dias'][0]['eventos'][0]['time'] === '09:30', 'Agenda today event details are not mapped.');
+$assert(count($agenda['dias'][6]['eventos']) === 1 && $agenda['dias'][6]['eventos'][0]['title'] === 'Custódia', 'Agenda must include D+6.');
+$assert(!array_key_exists('processo', $agenda['dias'][0]['eventos'][0]) && !array_key_exists('id_pauta', $agenda['dias'][0]['eventos'][0]), 'Agenda must not expose process or internal schedule identifiers.');
+$unauthorizedAgenda = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['agenda'];
+$assert($unauthorizedAgenda['disponivel'] === false && $unauthorizedAgenda['total'] === null, 'Agenda must be unavailable to profiles without the hearings area.');
+$pdo->exec("INSERT INTO sala_audiencias_pauta (id,created_at) VALUES ('unknown',NULL)");
+$result = $hearings($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Hearing with missing date must fail closed.');
+$pdo->exec('DROP TABLE sala_audiencias_pauta');
+$result = $hearings($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing hearing table must be unavailable.');
+$pdo->exec('CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY) ENGINE=InnoDB');
+$result = $hearings($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing hearing date column must be unavailable.');
+
+$cejusc = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['medidas_cejusc_cadastradas']['ultimos_30_dias'];
+};
+$result = $cejusc($pdo);
+$assert($result['values'] === array_fill(0, 30, 0) && $result['total'] === 0, 'Empty CEJUSC source must return zero.');
+$cejuscMonths = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['medidas_cejusc_cadastradas']['ultimos_6_meses'];
+};
+$monthly = $cejuscMonths($pdo);
+$assert(count($monthly['labels']) === 6 && $monthly['values'] === array_fill(0, 6, 0) && $monthly['total'] === 0, 'Empty six-month CEJUSC source must return six zero buckets.');
+$insert = $pdo->prepare('INSERT INTO cejusc_registros (id,created_at) VALUES (?,?)');
+$firstMonth = (new DateTimeImmutable('first day of this month'))->modify('-5 months');
+$insert->execute(['six-month-boundary', $firstMonth->format('Y-m-d') . ' 12:00:00']);
+foreach ([['before', -30, '23:59:59'], ['first', -29, '00:00:00'], ['last', 0, '23:59:59'], ['after', 1, '00:00:00']] as [$id, $offset, $time]) {
+    $insert->execute([$id, $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' ' . $time]);
+}
+$insert->execute(['after-month', (new DateTimeImmutable('first day of next month'))->format('Y-m-d') . ' 00:00:00']);
+$result = $cejusc($pdo);
+$assert(count($result['labels']) === 30 && $result['values'][0] === 1 && $result['values'][29] === 1 && $result['total'] === 2 && array_sum($result['values']) === 2, 'CEJUSC boundaries or total incorrect.');
+foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
+    $series = $periodSummary($pdo, $periodDays)['geral']['medidas_cejusc_cadastradas']['periodo'];
+    $assert(count($series['labels']) === $periodDays && array_sum($series['values']) === $expected && $series['total'] === $expected, 'CEJUSC selected-window total incorrect at ' . $periodDays . ' days.');
+}
+$monthly = $cejuscMonths($pdo);
+$expectedMonthlyTotal = 4 + ((int) $day->format('d') < (int) $day->format('t') ? 1 : 0);
+$assert(count($monthly['labels']) === 6 && $monthly['values'][0] === 1 && $monthly['total'] === $expectedMonthlyTotal && array_sum($monthly['values']) === $expectedMonthlyTotal, 'CEJUSC monthly buckets do not reconcile to their date boundaries: ' . json_encode($monthly, JSON_UNESCAPED_UNICODE));
+$pdo->exec("SET SESSION time_zone='+00:00'");
+$result = $cejusc($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'CEJUSC timezone mismatch must fail closed.');
+$monthly = $cejuscMonths($pdo);
+$assert($monthly['values'] === array_fill(0, 6, null) && $monthly['total'] === null, 'CEJUSC monthly timezone mismatch must fail closed.');
+$pdo->exec("SET SESSION time_zone='-03:00'");
+$pdo->exec("INSERT INTO cejusc_registros (id,created_at) VALUES ('unknown',NULL)");
+$result = $cejusc($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'CEJUSC with missing date must fail closed.');
+$monthly = $cejuscMonths($pdo);
+$assert($monthly['values'] === array_fill(0, 6, null) && $monthly['total'] === null, 'CEJUSC monthly series with missing date must fail closed.');
+$pdo->exec('DROP TABLE cejusc_registros');
+$result = $cejusc($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing CEJUSC table must be unavailable.');
+$monthly = $cejuscMonths($pdo);
+$assert($monthly['values'] === array_fill(0, 6, null) && $monthly['total'] === null, 'Missing CEJUSC table must make the monthly series unavailable.');
+$pdo->exec('CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY) ENGINE=InnoDB');
+$result = $cejusc($pdo);
+$assert($result['values'] === array_fill(0, 30, null) && $result['total'] === null, 'Missing CEJUSC date column must be unavailable.');
+$monthly = $cejuscMonths($pdo);
+$assert($monthly['values'] === array_fill(0, 6, null) && $monthly['total'] === null, 'Missing CEJUSC date column must make the monthly series unavailable.');
+
+$pdo->exec('DROP TABLE oficios_gabinete');
+$result = $get($pdo);
+$assert($result['cartorio'][0] === 1 && $result['totais']['cartorio'] === 2, 'Missing gabinete must not erase valid cartório.');
+$assert($result['gabinete'] === array_fill(0, 30, null) && $result['totais']['gabinete'] === null, 'Missing table must be unavailable.');
+$pdo->exec('CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY) ENGINE=InnoDB');
+$result = $get($pdo);
+$assert($result['gabinete'] === array_fill(0, 30, null) && $result['totais']['gabinete'] === null, 'SQL failure must be unavailable.');
+$pdo->exec("SET SESSION time_zone='+00:00'");
+$result = $get($pdo);
+$assert($result['cartorio'] === array_fill(0, 30, null) && $result['totais']['cartorio'] === null, 'Timezone mismatch must fail closed.');
+$pdo->exec("SET SESSION time_zone='-03:00'");
+
+$outgoingParent = $pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)');
+$outgoingStep = $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
+$receivedParent = $pdo->prepare('INSERT INTO cartas_recebidas (id,status,prazo_dias,data_recebimento,created_at) VALUES (?,?,?,?,?)');
+$receivedStep = $pdo->prepare('INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
+foreach ([['out-overdue', -2, 1], ['out-today', -1, 1], ['out-day-1', 0, 1], ['out-day-2', 0, 2], ['out-day-6', 0, 6], ['out-day-7', 0, 7]] as [$id, $offset, $days]) {
+    $sentAt = $day->modify(sprintf('%+d days', $offset))->format('Y-m-d') . ' 12:00:00';
+    $outgoingParent->execute([$id, 'aguardando cumprimento', $days, $sentAt]);
+    $outgoingStep->execute([$id . '-send', $id, 'aguardando_envio', 1, 'concluida', $sentAt]);
+    $outgoingStep->execute([$id . '-return', $id, 'aguardando_devolucao', 2, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
+}
+foreach ([['in-overdue', -2, 1], ['in-today', -1, 1], ['in-day-1', 0, 1], ['in-day-2', 0, 2], ['in-day-6', 0, 6], ['in-day-7', 0, 7]] as [$id, $offset, $days]) {
+    $receivedOn = $day->modify(sprintf('%+d days', $offset))->format('Y-m-d');
+    $receivedParent->execute([$id, 'aguardando cumprimento', $days, $receivedOn, $receivedOn . ' 12:00:00']);
+    $receivedStep->execute([$id . '-fulfill', $id, 'cumprimento', 1, 'em_andamento', $receivedOn . ' 12:00:00']);
+}
+$radar = static function (PDO $db): array {
+    return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['radar_prazos_cartas'];
+};
+$radarResult = $radar($pdo);
+$assert($radarResult === [
+    'disponivel' => true,
+    'escopo' => 'cartas_expedidas_e_recebidas',
+    'vencidos' => 2,
+    'vence_hoje' => 2,
+    'proximas_48_horas' => 4,
+    'apos_48_horas_ate_7_dias' => 2,
+    'proximos_7_dias' => 8,
+    'total_monitorado' => 10,
+], 'Radar deve somar somente cartas, separar D0, D+1..D+2 e D+3..D+6 e excluir D+7: ' . json_encode($radarResult, JSON_UNESCAPED_UNICODE));
+$receivedParent->execute(['in-invalid-date', 'aguardando cumprimento', 1, null, null]);
+$receivedStep->execute(['in-invalid-date-fulfill', 'in-invalid-date', 'cumprimento', 1, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
+$assert($radar($pdo)['disponivel'] === false, 'Active received letter with an invalid deadline start must disable the radar.');
+$pdo->exec("DELETE FROM cartas_recebidas_subtarefas WHERE carta_recebida_id='in-invalid-date'");
+$pdo->exec("DELETE FROM cartas_recebidas WHERE id='in-invalid-date'");
+$pdo->exec("SET SESSION time_zone='+00:00'");
+$assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when the database timezone is not Bahia.');
+$pdo->exec("SET SESSION time_zone='-03:00'");
+$pdo->exec('DROP TABLE cartas_recebidas_subtarefas');
+$assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when received-letter deadline source is missing.');
+$pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)')->execute(['pending-outgoing', 'em_andamento', 0, $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-send', 'pending-outgoing', 'aguardando_envio', 1, 'em_andamento', $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-return', 'pending-outgoing', 'aguardando_devolucao', 2, 'pendente', null]);
+$pdo->prepare('INSERT INTO cartas_recebidas (id,status,prazo_dias,data_recebimento,created_at) VALUES (?,?,?,?,?)')->execute(['overdue-incoming', 'aguardando cumprimento', 30, $day->modify('-40 days')->format('Y-m-d'), $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['overdue-incoming-fulfill', 'overdue-incoming', 'cumprimento', 1, 'em_andamento', $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
+$pdo->exec("INSERT INTO guias (id,status,created_at) VALUES ('guide-pending-status','pendente',NOW())");
+$guideStep = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)');
+foreach ([['detalhamento_informacoes',1],['calculo_pena_multa',2],['expedicao_guia',3],['aguardando_assinatura',4],['juntada_automatica',5],['gerar_pdf',6]] as [$type,$order]) {
+    $guideStep->execute(['guide-'.$order,'guide-pending-status',$type,$order,'concluida',$day->format('Y-m-d') . ' 09:00:00']);
+}
+$guideStep->execute(['guide-send','guide-pending-status','envio_guia',7,'em_andamento',$day->format('Y-m-d') . ' 09:00:00']);
+$guideStep->execute(['guide-term','guide-pending-status','juntada_termo_envio',8,'pendente',null]);
+$pdo->prepare('INSERT INTO editais (id,criado_por,created_at) VALUES (?,?,?)')->execute(['pending-edict', null, $day->format('Y-m-d') . ' 09:00:00']);
+$pdo->prepare('INSERT INTO editais_subtarefas (id,edital_id,tipo,status,updated_at) VALUES (?,?,?,?,?)')->execute(['pending-edict-publication','pending-edict','certificacao_publicacao','em_andamento',$day->format('Y-m-d') . ' 09:00:00']);
+$pendingSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']);
+$pending = $pendingSummary['pendencias_cartorio'] ?? null;
+$assert(is_array($pending) && $pending['disponivel'] === true
+    && $pending['escopo'] === 'cartorio' && $pending['escopo_prazos'] === 'cartas_expedidas_e_recebidas'
+    && $pending['itens'] === [
+        'cartas_prazos_vencidos' => 2,
+        'cartas_expedidas_envio' => 1,
+        'guias_expedicao' => 0,
+        'guias_envio' => 1,
+        'editais_publicacao' => 1,
+    ], 'Pendências devem refletir somente cartas vencidas e as etapas operacionais atuais: ' . json_encode([
+        'pending' => $pending,
+        'queues' => $pendingSummary['geral']['filas'] ?? null,
+    ], JSON_UNESCAPED_UNICODE));
+$pdo->exec('DROP TABLE oficios_cartorio, oficios_gabinete, editais, cejusc_registros, sala_audiencias_pauta');
+$pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec('DELETE FROM cartas_expedidas');
+$personalDate = $day->format('Y-m-d') . ' 12:00:00';
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-letter', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-office-cartorio', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO oficios_gabinete (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-office-gabinete', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO editais (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-edict', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO cejusc_registros (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-cejusc', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO sala_audiencias_pauta (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-hearing', 'synthetic-user', $personalDate]);
+$personal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
+$personalMetrics = $personal['metricas'] ?? [];
+foreach (['cartas_expedidas' => 1, 'oficios_expedidos' => 2, 'editais_cadastrados' => 1, 'medidas_cejusc_cadastradas' => 1, 'guias_expedidas' => 2, 'audiencias_cadastradas' => 1] as $metric => $expected) {
+    $series = $personalMetrics[$metric] ?? null;
+    $assert(is_array($series) && count($series['values'] ?? []) === 30 && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Personal attribution does not reconcile for ' . $metric . ': ' . json_encode($series, JSON_UNESCAPED_UNICODE));
+}
+$pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,NULL,?)')->execute(['unattributed-office', $personalDate]);
+$unattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2']['metricas']['oficios_expedidos'];
+$assert(is_array($unattributedPersonal) && $unattributedPersonal['total'] === null
+    && $unattributedPersonal['values'] === array_fill(0, 30, null),
+    'Personal productivity must be unavailable when a period record has no creator attribution.');
+$people = $personalMetrics['pessoas_cadastradas'] ?? null;
+$assert(is_array($people) && $people['total'] === 1 && $people['complete'] === false
+    && is_string($people['coverage_started_at'] ?? null) && count($people['values'] ?? []) === 30
+    && array_slice($people['values'], 0, 29) === array_fill(0, 29, null) && $people['values'][29] === 1
+    && array_sum($people['values']) === 1,
+    'Person creator counts must exclude pre-coverage attribution and mark uncovered days.');
+$assert(is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
+    'Unsupported consultation metric must remain explicitly unavailable.');
+$assert($personal['comparativo_unidade'] === null, 'Unit average must remain unavailable without a proven unit denominator.');
+echo "PASS: Dashboard 2 office series on disposable MySQL/InnoDB\n";

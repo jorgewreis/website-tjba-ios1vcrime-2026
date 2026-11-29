@@ -24,7 +24,7 @@ async function prepare(page) {
     for (const [name, routePath] of [['dashboard', '/preview-dashboard'], ['dashboard2', '/preview-dashboard2']]) {
       const desktop = await browser.newPage({ viewport: { width: 1468, height: 941 }, deviceScaleFactor: 1 });
       await prepare(desktop);
-      if (name === 'dashboard2') await desktop.route('**/api/dashboard/resumo-v2.php', async route => {
+      if (name === 'dashboard2') await desktop.route('**/api/dashboard/resumo-v2.php*', async route => {
         await new Promise(resolve => setTimeout(resolve, 450));
         return route.continue();
       });
@@ -36,17 +36,28 @@ async function prepare(page) {
       });
       const response = await desktop.goto(base + routePath, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), 200, `${name} HTTP`);
-      await desktop.getByText('DADOS SINTÉTICOS · PRÉVIA VISUAL LOCAL · NÃO É HOMOLOGAÇÃO').waitFor();
       if (name === 'dashboard2') {
         assert.equal(await desktop.locator('#dashboard2').getAttribute('aria-busy'), 'true', 'dashboard inicia em carregamento acessível');
         assert.ok(await desktop.locator('.dashboard2-skeleton').count() >= 15, 'skeletons individuais visíveis durante carga');
         await desktop.locator('#dashboard2[aria-busy="false"]').waitFor();
       }
+      await desktop.getByText('DADOS SINTÉTICOS · PRÉVIA VISUAL LOCAL · NÃO É HOMOLOGAÇÃO').waitFor();
       await desktop.waitForTimeout(500);
       if (name === 'dashboard2') await desktop.locator('.synthetic-preview-banner').evaluate(element => element.remove());
       assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth), 1468, `${name} sem overflow desktop`);
       if (name === 'dashboard2') {
-        assert.equal(await desktop.locator('.spacing-top-page').evaluate(element => parseFloat(getComputedStyle(element).height)) <= 5, true, 'sem espaço superior herdado');
+        assert.equal(await desktop.locator('.spacing-top-page').evaluate(element => parseFloat(getComputedStyle(element).height)), 76, 'reserva a altura necessária para a barra fixa desktop do shell TJBA');
+        const topbar = await desktop.evaluate(() => {
+          const bar = document.createElement('div');
+          bar.id = 'test-shell-navbar';
+          bar.style.cssText = 'position:fixed;z-index:700;top:16px;left:0;width:100%;height:64px';
+          document.body.append(bar);
+          const barBottom = bar.getBoundingClientRect().bottom;
+          const titleTop = document.querySelector('.dashboard2-welcome h1').getBoundingClientRect().top;
+          bar.remove();
+          return { barBottom, titleTop };
+        });
+        assert.ok(topbar.titleTop >= topbar.barBottom, 'barra superior não cobre o título do dashboard');
       }
 
       if (name === 'dashboard2') {
@@ -105,13 +116,47 @@ async function prepare(page) {
         assert.equal(await desktop.locator('#dashboard2').evaluate(element => element.classList.contains('is-compact')), true, 'layout compacto é alternável');
         await desktop.locator('#d2-layout-toggle').click();
         await desktop.locator('#d2-customize-toggle').click();
-        assert.equal(await desktop.locator('.dashboard2-unit-kpi').first().getAttribute('draggable'), 'true');
+        assert.equal(await desktop.locator('.dashboard2-layout-handle:visible').count(), 30, '15 cards têm alças de mover e redimensionar');
+        assert.equal(await desktop.locator('.dashboard2-work').evaluate(el => getComputedStyle(el).gridRowStart), 'span 2');
+        assert.equal(await desktop.locator('.dashboard2-row-secondary > section').first().evaluate(el => getComputedStyle(el).gridRowStart), 'span 2');
         const originalKpi = await desktop.locator('.dashboard2-unit-kpi h2').first().innerText();
-        await desktop.locator('.dashboard2-unit-kpi').first().focus();
+        await desktop.locator('.dashboard2-unit-kpi .dashboard2-move-handle').first().focus();
         await desktop.keyboard.press('ArrowDown');
         assert.notEqual(await desktop.locator('.dashboard2-unit-kpi h2').first().innerText(), originalKpi, 'cards podem ser reordenados por teclado');
         await desktop.keyboard.press('ArrowUp');
+        const flow = desktop.locator('.dashboard2-flow');
+        const moveFlow = flow.locator('.dashboard2-move-handle');
+        await moveFlow.scrollIntoViewIfNeeded();
+        const from = await moveFlow.boundingBox();
+        const to = await desktop.locator('.dashboard2-radar').boundingBox();
+        await desktop.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await desktop.mouse.down();
+        await desktop.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+        await desktop.mouse.up();
+        assert.equal(await desktop.locator('.dashboard2-row-primary > section').nth(1).getAttribute('class'), await desktop.locator('.dashboard2-radar').getAttribute('class'), 'arrastar altera a ordem da faixa');
+        const resizeFlow = flow.locator('.dashboard2-resize-handle');
+        await resizeFlow.focus();
+        await desktop.keyboard.press('ArrowRight');
+        assert.equal(await flow.getAttribute('data-cols'), '2', 'teclado aumenta largura');
+        await resizeFlow.scrollIntoViewIfNeeded();
+        const grip = await resizeFlow.boundingBox();
+        await desktop.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await desktop.mouse.down();
+        await desktop.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 210, { steps: 8 });
+        await desktop.mouse.up();
+        assert.equal(await flow.getAttribute('data-rows'), '2', 'ponteiro aumenta altura');
         await desktop.locator('#d2-customize-toggle').click();
+        assert.equal(await desktop.locator('#dashboard2').evaluate(el => el.classList.contains('has-custom-layout')), true);
+        await desktop.reload();
+        await desktop.locator('#dashboard2[aria-busy="false"]').waitFor();
+        assert.equal(await desktop.locator('.dashboard2-row-primary > section').nth(1).getAttribute('class'), await desktop.locator('.dashboard2-radar').getAttribute('class'), 'ordem persiste após reload');
+        assert.equal(await desktop.locator('.dashboard2-flow').getAttribute('data-cols'), '2');
+        assert.equal(await desktop.locator('.dashboard2-flow').getAttribute('data-rows'), '2');
+        await desktop.locator('#d2-customize-toggle').click();
+        await desktop.locator('#d2-layout-reset').click();
+        await desktop.locator('#d2-customize-toggle').click();
+        assert.equal(await desktop.locator('#dashboard2').evaluate(el => el.classList.contains('has-custom-layout')), false, 'restaura layout original');
+        assert.equal(await desktop.locator('.dashboard2-row-primary > section').nth(1).getAttribute('class'), await desktop.locator('.dashboard2-flow').getAttribute('class'));
         await desktop.locator('#d2-add-widget').click();
         await desktop.getByRole('dialog', { name: 'Widgets do dashboard' }).waitFor();
         await desktop.locator('#d2-widget-dialog-done').click();
@@ -146,6 +191,34 @@ async function prepare(page) {
       if (name === 'dashboard2') {
         assert.equal(await mobile.locator('.dashboard2-unit-kpi canvas').evaluateAll(items => items.filter(canvas => Chart.getChart(canvas)).length), 6, 'gráficos dos KPIs ativos no celular');
         assert.equal(await mobile.locator('.dashboard2-agenda-days').evaluate(element => getComputedStyle(element).display), 'flex', 'agenda vira trilho horizontal no celular');
+        await mobile.locator('#d2-customize-toggle').click();
+        const firstTitle = await mobile.locator('.dashboard2-unit-kpi h2').first().innerText();
+        const moveHandle = mobile.locator('.dashboard2-unit-kpi .dashboard2-move-handle').first();
+        await moveHandle.scrollIntoViewIfNeeded();
+        const touchFrom = await moveHandle.boundingBox();
+        const touchTarget = await mobile.locator('.dashboard2-unit-kpi').nth(1).boundingBox();
+        const cdp = await mobile.context().newCDPSession(mobile);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchFrom.x + 10, y: touchFrom.y + 10 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchTarget.x + touchTarget.width / 2, y: touchTarget.y + touchTarget.height / 2 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        assert.notEqual(await mobile.locator('.dashboard2-unit-kpi h2').first().innerText(), firstTitle, 'toque move card dentro da faixa');
+        const resized = mobile.locator('.dashboard2-unit-kpi').first();
+        const resizedTitle = await resized.locator('h2').getAttribute('id');
+        const touchGrip = await resized.locator('.dashboard2-resize-handle').boundingBox();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchGrip.x + 10, y: touchGrip.y + 10 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchGrip.x + 120, y: touchGrip.y + 130 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        assert.equal(await resized.getAttribute('data-cols'), '2', 'toque aumenta largura');
+        assert.equal(await resized.getAttribute('data-rows'), '2', 'toque aumenta altura');
+        await mobile.locator('#d2-customize-toggle').click();
+        await mobile.reload();
+        await mobile.locator('#dashboard2[aria-busy="false"]').waitFor();
+        assert.notEqual(await mobile.locator('.dashboard2-unit-kpi h2').first().innerText(), firstTitle, 'ordem por toque persiste após reload');
+        assert.equal(await mobile.locator(`#${resizedTitle}`).locator('xpath=ancestor::article').getAttribute('data-cols'), '2', 'tamanho por toque persiste após reload');
+        await mobile.locator('#d2-customize-toggle').click();
+        await mobile.locator('#d2-layout-reset').click();
+        await mobile.locator('#d2-customize-toggle').click();
+        await cdp.detach();
       }
       await mobile.screenshot({ path: path.join(evidence, `${name}-mobile.png`), fullPage: true });
       await mobile.close();
@@ -153,20 +226,129 @@ async function prepare(page) {
     const liveLike = await browser.newPage({ viewport: { width: 1468, height: 941 } });
     await prepare(liveLike);
     let sentTotal = 30;
-    await liveLike.route('**/api/dashboard/resumo-v2.php', route => route.fulfill({ json: {
-      geral: { cartas_cadastradas: { expedidas: sentTotal, recebidas: 60, ultimos_30_dias: { labels: Array.from({ length: 30 }, (_, i) => String(i + 1)), expedidas: Array(30).fill(1), recebidas: Array(30).fill(2) } } },
-      setor: { conectado: false }, alertas: []
-    } }));
+    let officeTotal = 30;
+    let edictTotal = 30;
+    let protectionTotal = 30;
+    let hearingsTotal = 30;
+    let lettersAvailable = true;
+    let otherMetricsAvailable = true;
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 } };
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
+    const agendaDates = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day) + index)).toISOString().slice(0, 10));
+    await liveLike.route('**/api/dashboard/resumo-v2.php*', route => {
+      const requestedDays = Number(new URL(route.request().url()).searchParams.get('dias') || 30);
+      const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+      const labels = Array.from({ length: days }, (_, i) => String(i + 1));
+      const series = (value, total = days * value) => ({ labels, values: otherMetricsAvailable ? Array(days).fill(value) : Array(days).fill(null), total: otherMetricsAvailable ? total : null });
+      const sent = Array(days).fill(1);
+      if (days === 30 && sentTotal !== 30) sent[0] = sentTotal - 29;
+      const offices = Array(days).fill(1);
+      if (days === 30 && officeTotal !== 30) offices[0] = officeTotal - 29;
+      const edicts = series(1, days === 30 ? edictTotal : days);
+      const hearings = series(1, days === 30 ? hearingsTotal : days);
+      const protection = series(1, days === 30 ? protectionTotal : days);
+      return route.fulfill({ json: {
+        periodo_dias: days,
+        geral: {
+          cartas_cadastradas: { periodo: { labels, expedidas: lettersAvailable ? sent : Array(days).fill(null), recebidas: lettersAvailable ? Array(days).fill(2) : Array(days).fill(null) } },
+          oficios_cadastrados: { periodo: { labels, cartorio: otherMetricsAvailable ? offices : Array(days).fill(null), gabinete: otherMetricsAvailable ? Array(days).fill(2) : Array(days).fill(null), totais: { cartorio: otherMetricsAvailable ? (days === 30 ? officeTotal : days) : null, gabinete: otherMetricsAvailable ? days * 2 : null } } },
+          editais_cadastrados: { periodo: edicts },
+          medidas_cejusc_cadastradas: { periodo: protection, ultimos_6_meses: { labels: ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], values: [1, 2, 3, 4, 5, 6], total: 21 } },
+          audiencias_cadastradas: { periodo: hearings },
+        },
+        agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 1, dias: agendaDates.map((data, index) => ({ data, eventos: index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [] })) },
+        setor: { conectado: false }, alertas: [], pendencias_cartorio: pending,
+      } });
+    });
     await liveLike.goto(base + '/preview-dashboard2');
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
     assert.equal(await liveLike.locator('#d2-unit-letters-value').innerText(), '30 / 60');
+    assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '90');
+    assert.equal(await liveLike.locator('#d2-unit-edicts-value').innerText(), '30');
+    assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '30');
+    assert.match(await liveLike.locator('#d2-unit-protection-title').innerText(), /CEJUSC/);
+    assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), '30');
+    assert.equal(await liveLike.locator('#d2-unit-guides-chart').isVisible(), false, 'sem fonte de expedição validada, o gráfico sintético de guias não aparece');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas mostram seis totais mensais reais');
+    assert.equal(await liveLike.locator('#d2-unit-hearings-chart-data-table tbody tr').count(), 6, 'audiências agrupadas em seis faixas no formato aprovado');
+    assert.equal(await liveLike.locator('#d2-unit-hearings-delta').innerText(), 'Variação indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-edicts-delta').innerText(), 'Variação indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-edicts-chart-data-table tbody tr').count(), 7, 'editais agrupados em sete pontos no formato aprovado');
+    assert.equal(await liveLike.locator('#d2-unit-offices-delta').innerText(), 'Variação indisponível');
+    assert.match(await liveLike.locator('#d2-unit-offices-chart').getAttribute('aria-label'), /90 ofícios expedidos, 30 do cartório e 60 do gabinete/);
+    assert.equal(await liveLike.locator('#d2-unit-offices-chart-data-table tbody tr').count(), 6, 'ofícios agrupados em seis faixas no formato aprovado');
+    assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas cadastradas/);
+    assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
+    assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
+    assert.equal(await liveLike.locator('#d2-pending-list li').count(), 5);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), ['0', '2', '3', 'Indisponível', '5']);
+    assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias pendentes ou em andamento/);
+    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
+    await liveLike.locator('.dashboard2-pending-alerts summary').focus();
+    await liveLike.keyboard.press('Enter');
+    assert.equal(await liveLike.locator('.dashboard2-pending-alerts').getAttribute('open'), '');
+    assert.match(await liveLike.locator('#d2-alerts-list').innerText(), /Nenhum alerta retornado; cobertura das fontes\s+Indisponível/);
+    await liveLike.keyboard.press('Enter');
+    assert.equal(await liveLike.locator('#d2-pending-list li').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências cabem no card fechado');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart').evaluate(el => !!Chart.getChart(el)), true);
-    assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 30);
+    assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 6, 'cartas mostram seis pares agregados no formato aprovado');
+    assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
+    assert.equal(await liveLike.locator('#d2-agenda-demo').isVisible(), true, 'agenda semanal renderiza eventos reais do contrato');
+    assert.match(await liveLike.locator('#d2-agenda-demo').innerText(), /Audiência sintética/);
+    await liveLike.locator('#d2-period-toggle').click();
+    await liveLike.getByRole('option', { name: 'Últimos 7 dias' }).click();
+    await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
+    assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '21');
+    assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 7, 'período de sete dias atualiza série real e tabela equivalente');
+    await liveLike.locator('#d2-period-toggle').click();
+    await liveLike.getByRole('option', { name: 'Últimos 30 dias' }).click();
+    await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '30 / 60');
+    await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-desktop.png'), fullPage: true });
+    await liveLike.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await liveLike.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'dados reais não causam overflow horizontal no celular');
+    const mobileTopbar = await liveLike.evaluate(() => {
+      const bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;z-index:700;top:8px;left:0;width:100%;height:56px';
+      document.body.append(bar);
+      const result = {
+        barBottom: bar.getBoundingClientRect().bottom,
+        titleTop: document.querySelector('.dashboard2-welcome h1').getBoundingClientRect().top,
+        spacer: parseFloat(getComputedStyle(document.querySelector('.spacing-top-page')).height),
+      };
+      bar.remove();
+      return result;
+    });
+    assert.equal(mobileTopbar.spacer, 55, 'reserva a altura necessária para a barra fixa mobile do shell TJBA');
+    assert.ok(mobileTopbar.titleTop >= mobileTopbar.barBottom, 'barra superior mobile não cobre o título do dashboard');
+    assert.equal(await liveLike.locator('#d2-unit-letters-delta').evaluate(el => el.getBoundingClientRect().right <= el.closest('.dashboard2-unit-kpi').getBoundingClientRect().right), true, 'variação indisponível cabe no card de cartas');
+    assert.equal(await liveLike.locator('#d2-pending-list li').count(), 5);
+    assert.equal(await liveLike.locator('#d2-pending-list li').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências cabem no celular');
+    await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-mobile.png'), fullPage: true });
     sentTotal = 31;
+    lettersAvailable = false;
+    otherMetricsAvailable = false;
+    officeTotal = 31;
+    edictTotal = 31;
+    protectionTotal = 31;
+    hearingsTotal = null;
+    pending = { disponivel: false, escopo: 'cartorio', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
     assert.equal(await liveLike.locator('#d2-unit-letters-value').innerText(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-offices-chart').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-unit-edicts-value').innerText(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-edicts-chart').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), 'Indisponível');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), Array(5).fill('Indisponível'));
+    pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
+    await liveLike.reload();
+    await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), Array(5).fill('Indisponível'));
     await liveLike.close();
     console.log(`PASS desktop/mobile para as duas páginas; evidências sintéticas: ${evidence}`);
   } finally {

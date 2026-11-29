@@ -40,7 +40,7 @@ try {
         // sanitize inputs (apenas trim básico; validações adicionais necessárias)
         array_walk_recursive($dados, function (&$v) { $v = trim((string)$v); });
 
-        $result = $guiasService->cadastrarGuia($dados);
+        $result = $guiasService->cadastrarGuia($dados, trim((string) ($user['id_usuario'] ?? '')));
         echo json_encode($result);
         exit;
     }

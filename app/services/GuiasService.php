@@ -159,7 +159,7 @@ final class GuiasService
         return $this->repository->existsByProcessoDenunciadoTipo($numeroProcesso, $denunciado, $tipo);
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $authenticatedActorId = null): string
     {
         $this->idempotencyReplayed = false;
         if (ParteDocumentoLock::isConnectionUnsafe($this->connection)) throw new RuntimeException('Conexão indisponível para cadastro ou edição de guia.');
@@ -180,7 +180,10 @@ final class GuiasService
             throw new InvalidArgumentException('Selecione uma pessoa existente ou confirme o cadastro de uma nova pessoa.');
         }
         $key = strtolower(trim((string)($payload['idempotency_key'] ?? '')));
-        $actor = trim((string)($payload['usuario_cadastro_id'] ?? ''));
+        // Attribution and idempotency scope must come from the validated session,
+        // never from client-controlled form data.
+        $actor = trim((string) $authenticatedActorId);
+        if ($actor !== '' && strlen($actor) > 30) throw new InvalidArgumentException('Usuário autenticado inválido.');
         if ($key !== '' && ($actor === '' || preg_match('/^[a-f0-9]{64}$/D', $key) !== 1)) throw new InvalidArgumentException('Chave de envio inválida.');
         $hash = $key !== '' ? GuiasIdempotencia::payloadHash($payload) : '';
         $cpf = preg_replace('/\D+/', '', (string) ($payload['cpf'] ?? '')) ?? '';
@@ -188,12 +191,12 @@ final class GuiasService
             throw new InvalidArgumentException('CPF inválido. Verifique os dígitos.');
         }
         return $this->comTravaCpf($cpf, fn(): string => $this->executarTransacaoCadastroEdicao(function () use ($payload, $key, $actor, $hash): string {
-            if ($key === '') return $this->createTransacional($payload);
+            if ($key === '') return $this->createTransacional($payload, null, $actor);
             $candidate = IdGenerator::generateUniquePrefixedId($this->connection, $this->repository->getTableName(), 'id', 'GUI', 30);
             $reservation = GuiasIdempotencia::reserve($this->connection, $actor, $key, $hash, $candidate);
             $this->idempotencyReplayed = $reservation['replayed'];
             if ($reservation['replayed']) return $reservation['id'];
-            return $this->createTransacional($payload, $candidate);
+            return $this->createTransacional($payload, $candidate, $actor);
         }, $key !== '', $cpf !== ''));
     }
 
@@ -209,7 +212,7 @@ final class GuiasService
     /** A resposta de criação/replay não deve atualizar a guia após o commit. */
     public function findForCreateResponse(string $id): ?array { return $this->repository->findById($id); }
 
-    private function createTransacional(array $payload, ?string $reservedId = null): string
+    private function createTransacional(array $payload, ?string $reservedId = null, ?string $actorId = null): string
     {
         $numeroProcesso = trim((string) ($payload['numero_processo'] ?? $payload['processo'] ?? ''));
         if ($numeroProcesso === '') {
@@ -239,7 +242,7 @@ final class GuiasService
             throw new InvalidArgumentException('A data do fato deve ser anterior à data de hoje.');
         }
 
-        [$parteId, $denunciado] = $this->resolverParteCriacao($parteId, $denunciado, $payload);
+        [$parteId, $denunciado] = $this->resolverParteCriacao($parteId, $denunciado, $payload, $actorId);
 
         $processoId = null;
         $classeCodigo = trim((string) ($payload['classe_codigo'] ?? ''));
@@ -380,7 +383,7 @@ final class GuiasService
     }
 
     /** @return array{string, string} */
-    private function resolverParteCriacao(string $parteId, string $nome, array $payload): array
+    private function resolverParteCriacao(string $parteId, string $nome, array $payload, ?string $actorId = null): array
     {
         $cpf = preg_replace('/\D+/', '', (string) ($payload['cpf'] ?? '')) ?? '';
         if ($cpf !== '') {
@@ -402,7 +405,7 @@ final class GuiasService
         if ($cpf === '' && ($payload['confirmar_nova_pessoa'] ?? false) !== true) {
             throw new InvalidArgumentException('Selecione uma pessoa existente ou confirme o cadastro de uma nova pessoa.');
         }
-        $parteId = $this->partesRepository->insert(['nome_completo' => $nome, 'cpf' => $cpf]);
+        $parteId = $this->partesRepository->insert(['nome_completo' => $nome, 'cpf' => $cpf], $actorId);
         if ($cpf !== '') {
             $statement = $this->connection->prepare("SELECT COUNT(*) FROM partes_documentos WHERE parte_id = ? AND UPPER(tipo) = 'CPF' AND numero = ?");
             $statement->execute([$parteId, $cpf]);
@@ -766,9 +769,14 @@ final class GuiasService
             }
             $guiaStatus = trim((string) ($guia['status'] ?? ''));
             $ordem = (int) ($atual['ordem'] ?? 0);
+            $tipoSubtarefa = trim((string) ($atual['tipo'] ?? ''));
+            $isExpedicaoGuia = $tipoSubtarefa === 'expedicao_guia';
             $status = trim((string) ($atual['status'] ?? ''));
             if ($ordem < 1 || $ordem > 8) {
                 throw new InvalidArgumentException('Ordem da subtarefa inválida.');
+            }
+            if (($ordem === 3) !== $isExpedicaoGuia) {
+                throw new InvalidArgumentException('Tipo ou ordem da etapa de expedição da guia inválido.');
             }
             if ($status === 'concluida') {
                 if ($ordem === 8 && $guiaStatus !== 'concluída') {
@@ -849,8 +857,35 @@ final class GuiasService
                 }
             }
 
-            $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
             $usuarioId = trim((string) ($usuarioIdDashboard ?? $_SESSION['id_usuario'] ?? ''));
+            if ($isExpedicaoGuia && $usuarioId === '') {
+                throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
+            }
+            $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
+            if ($isExpedicaoGuia) {
+                $ocorridoEmUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
+                if (!is_string($ocorridoEmUtc) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $ocorridoEmUtc)) {
+                    throw new RuntimeException('Não foi possível determinar o início da cobertura de expedições.');
+                }
+                $coverage = $this->connection->prepare(
+                    'INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) '
+                    . 'VALUES (:metric_key, :coverage_started_at_utc)'
+                );
+                $coverage->execute([
+                    ':metric_key' => 'guias_expedidas',
+                    ':coverage_started_at_utc' => $ocorridoEmUtc,
+                ]);
+                $historico = $this->connection->prepare(
+                    'INSERT INTO guias_expedicao_historico (guia_id, subtarefa_id, usuario_id, ocorrido_em_utc) '
+                    . 'VALUES (:guia_id, :subtarefa_id, :usuario_id, :ocorrido_em_utc)'
+                );
+                $historico->execute([
+                    ':guia_id' => $guiaId,
+                    ':subtarefa_id' => $subtarefaId,
+                    ':usuario_id' => $usuarioId,
+                    ':ocorrido_em_utc' => $ocorridoEmUtc,
+                ]);
+            }
             if ($usuarioId !== '') {
                 require_once __DIR__ . '/DashboardResumoService.php';
                 DashboardResumoService::registrarConclusao($this->connection, ['id' => $subtarefaId, 'status' => $status], 'guias', 'CARTORIO', $usuarioId);

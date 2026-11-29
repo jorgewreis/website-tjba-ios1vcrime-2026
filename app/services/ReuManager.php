@@ -44,13 +44,13 @@ class ReuManager
     /**
      * Garante parte por nome e opcional CPF; retorna id da parte (compatível com id_reu).
      */
-    public function cadastrarReu(string $nome, ?string $cpf = null): ?string
+    public function cadastrarReu(string $nome, ?string $cpf = null, ?string $actorId = null): ?string
     {
         if (trim($nome) === '') {
             return null;
         }
 
-        $idParte = trim($this->partesRepository->ensureParteByNomeOuCpf($nome, $cpf));
+        $idParte = trim($this->partesRepository->ensureParteByNomeOuCpf($nome, $cpf, null, $actorId));
         if ($idParte === '') {
             throw new RuntimeException('O cadastro da parte não retornou um identificador.');
         }

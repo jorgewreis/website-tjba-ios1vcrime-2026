@@ -64,7 +64,7 @@ final class CejuscRegistrosService
         }
         $this->connection->beginTransaction();
         try {
-            $data['nome_parte'] = $this->ensureParteVinculada($data, true);
+            $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
             $id = $this->repository->insert($data);
             $this->connection->commit();
             return $id;
@@ -95,7 +95,7 @@ final class CejuscRegistrosService
             }
             // Preserve a prioridade histórica no processo anterior: a origem pode representar
             // outras causas que o esquema atual não consegue distinguir. Garanta a do destino.
-            $data['nome_parte'] = $this->ensureParteVinculada($data, true);
+            $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
             if (!$this->repository->update($id, $data)) {
                 throw new RuntimeException('Não foi possível atualizar o registro CEJUSC.');
             }
@@ -141,7 +141,7 @@ final class CejuscRegistrosService
         return ['numero_processo' => $processo, 'classe_codigo' => $classeCodigo !== '' ? $classeCodigo : null, 'classe_descricao' => $classeDescricao !== '' ? $classeDescricao : null, 'nome_parte' => $parte, 'parte_id' => $parteId, 'data_envio_cejusc' => $data, 'force_duplicate' => $forceDuplicate];
     }
 
-    private function ensureParteVinculada(array $data, bool $garantirPrioridadeCejusc): string
+    private function ensureParteVinculada(array $data, bool $garantirPrioridadeCejusc, ?string $actorId = null): string
     {
         $processos = new ProcessosRepository($this->connection);
         $processoId = $processos->ensureProcess($data['numero_processo']);
@@ -156,7 +156,7 @@ final class CejuscRegistrosService
                 throw new InvalidArgumentException('A parte selecionada não foi encontrada. Selecione novamente o réu.');
             }
         } else {
-            $parteId = $partes->ensureParteByNomeOuCpf($data['nome_parte']);
+            $parteId = $partes->ensureParteByNomeOuCpf($data['nome_parte'], null, null, $actorId);
             $parte = $partes->findById($parteId);
         }
         if ($parte === null) {

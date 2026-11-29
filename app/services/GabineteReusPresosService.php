@@ -331,16 +331,16 @@ final class GabineteReusPresosService
      *
      * @param array<string, mixed> $input
      */
-    public function saveProcessoLink(array $input): string
+    public function saveProcessoLink(array $input, ?string $actorId = null): string
     {
         $reuId = trim((string) ($input['reu_preso_id'] ?? ''));
         if ($reuId === '') {
             throw new InvalidArgumentException('Identificador do réu é obrigatório.');
         }
-        return $this->withLockedActiveReu($reuId, fn (): string => $this->saveProcessoLinkLocked($input));
+        return $this->withLockedActiveReu($reuId, fn (): string => $this->saveProcessoLinkLocked($input, $actorId));
     }
 
-    private function saveProcessoLinkLocked(array $input): string
+    private function saveProcessoLinkLocked(array $input, ?string $actorId = null): string
     {
         $reuId = trim((string) ($input['reu_preso_id'] ?? ''));
         $linkId = trim((string) ($input['link_id'] ?? ''));
@@ -397,7 +397,7 @@ final class GabineteReusPresosService
             if ($principal) {
                 $this->setPrincipalInternal($reuId, $linkId);
             }
-            $this->ensureReuParteVinculadaAoProcesso($reuId, $processoId);
+            $this->ensureReuParteVinculadaAoProcesso($reuId, $processoId, $actorId);
             $this->recalcProximaRevisao($reuId);
 
             return $linkId;
@@ -429,7 +429,7 @@ final class GabineteReusPresosService
         if ($autoPrincipal) {
             $this->setPrincipalInternal($reuId, $newId);
         }
-        $this->ensureReuParteVinculadaAoProcesso($reuId, $processoId);
+        $this->ensureReuParteVinculadaAoProcesso($reuId, $processoId, $actorId);
         $this->recalcProximaRevisao($reuId);
 
         return $newId;
@@ -1019,7 +1019,7 @@ final class GabineteReusPresosService
         return $t !== false ? date('d/m/Y', $t) : '—';
     }
 
-    private function ensureReuParteVinculadaAoProcesso(string $reuId, string $processoId): void
+    private function ensureReuParteVinculadaAoProcesso(string $reuId, string $processoId, ?string $actorId = null): void
     {
         $reu = $this->reuRepo->findById($reuId);
         if ($reu === null) {
@@ -1029,7 +1029,7 @@ final class GabineteReusPresosService
         if ($nomeReu === '') {
             return;
         }
-        $parteId = $this->partesRepository->ensureParteByNomeOuCpf($nomeReu, null);
+        $parteId = $this->partesRepository->ensureParteByNomeOuCpf($nomeReu, null, null, $actorId);
         $existente = $this->processosPartesRepository->findByProcessoAndParte($processoId, $parteId);
         if ($existente !== null) {
             return;

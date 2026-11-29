@@ -12,6 +12,54 @@ OTHER_SCRIPTS = (
 )
 OTHER_GUARD = re.compile(r"\A<\?php\s*(?:declare\(strict_types=1\);\s*)?if \(PHP_SAPI !== 'cli'\) \{\s*http_response_code\(404\);\s*exit;\s*\}")
 class MaintenanceGuardTest(unittest.TestCase):
+    def test_dashboard2_staged_migration_names_match_runtime_guard(self):
+        expected = {
+            '.github/scripts/deploy-staged-dashboard2-guias-history.sh':
+                '20261128_dashboard2_guias_expedicao_historico.sql',
+            '.github/scripts/deploy-staged-dashboard2-pessoas-authorship.sh':
+                '20261128_dashboard2_pessoas_autoria.sql',
+        }
+        for relative, migration_name in expected.items():
+            with self.subTest(script=relative):
+                source = (ROOT / relative).read_text(encoding='utf-8')
+                self.assertIn(f'${{remote}}:${{remote_stage}}/{migration_name}', source)
+                self.assertIn(f'$remote_stage/{migration_name}', source)
+                self.assertNotIn('${remote}:${remote_stage}/migration.sql', source)
+
+    def test_private_restore_verifier_keeps_backup_on_server(self):
+        helper = (ROOT / '.github/scripts/verify-private-vara-backup-restore.sh').read_text(encoding='utf-8')
+        verifier = (ROOT / 'scripts/verify-vara-db-restore.sh').read_text(encoding='utf-8')
+        self.assertIn('scripts/verify-vara-db-restore.sh', helper)
+        self.assertIn('RESTORE_INVENTORY', helper)
+        self.assertNotRegex(helper, r'scp[^\n]*\.sql\.gz')
+        self.assertIn('--skip-networking', verifier)
+        self.assertIn('--event-scheduler=DISABLED', verifier)
+        self.assertIn('load < cpus', verifier)
+        self.assertIn('runuser -u nobody', helper)
+        self.assertIn('install -o nobody', helper)
+        self.assertIn('"$HOME/.vara-db-backups/$id.sql.gz"', helper)
+
+    def test_restore_only_workflow_skips_deploy_and_schema_changes(self):
+        workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
+        self.assertIn('somente_validar_restore_vara:', workflow)
+        self.assertIn('continuar_deploy_apos_restore:', workflow)
+        self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
+        for step in (
+            'Verificar armazenamento do limite de login',
+            'Garantir diretório destino (PROD)',
+            'Migrar setor responsável de processos (PROD, antes do sync)',
+            'Aplicar migration de cartas antes da publicação (PROD)',
+            'Aplicar migration de idempotência de guias antes da publicação (PROD)',
+            'Preparar schema do histórico de expedição de guias antes da publicação (PROD)',
+            'Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)',
+            'Sync files to server (PROD)',
+            'Post-deploy (PROD)',
+        ):
+            with self.subTest(step=step):
+                block = workflow.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
+                self.assertIn('inputs.somente_validar_restore_vara', block)
+                self.assertIn('!inputs.continuar_deploy_apos_restore', block)
+
     def test_other_mutating_scripts_guard_first(self):
         for name in OTHER_SCRIPTS:
             with self.subTest(name=name):
@@ -73,6 +121,24 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [*apply, backup_id, digest, '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
+                    elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php'):
+                        refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
+                        self.assertEqual(refused.returncode, 2, refused.stderr)
+                        self.assertFalse(marker.exists(), 'Dashboard 2 migration reached connector without explicit paths')
+                        migration_name = '20261128_dashboard2_guias_expedicao_historico.sql' if name == 'migrate-dashboard2-guias-historico.php' else '20261128_dashboard2_pessoas_autoria.sql'
+                        migration = root / 'database' / 'migrations' / migration_name
+                        migration.parent.mkdir(parents=True, exist_ok=True)
+                        migration.write_text('CREATE TABLE fixture (id INT);', encoding='utf-8')
+                        configured_env = {
+                            **env,
+                            'DASHBOARD2_PROJECT_ROOT': str(root),
+                            'DASHBOARD2_MIGRATION_SQL': str(migration),
+                        }
+                        result = subprocess.run([php, str(script)], cwd=root, env=configured_env, capture_output=True, timeout=10)
+                        self.assertNotEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(marker.read_text(), 'stub')
+                        marker.unlink()
+                        continue
                     else:
                         result = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
                     # Windows PHP normalizes exit codes above 31 to 1. The marker

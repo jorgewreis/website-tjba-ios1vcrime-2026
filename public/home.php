@@ -106,7 +106,7 @@ $dashboard2Enabled = in_array(
     ['1', 'true', 'yes', 'on'],
     true
 );
-$showDashboard2TestLink = $dashboard2Enabled
+$showDashboard2Link = $dashboard2Enabled
     && AccessEvaluator::canAccessPage('dashboard2', $userPerfisEfectivos);
 
 /** Nome completo e linha de perfil/lotação para o badge do avatar (navbar). */
@@ -508,11 +508,11 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                             <span class="text"><?php echo $isUsuarioExterno ? 'Início' : 'Dashboard'; ?></span>
                         </button>
                     </li>
-                    <?php if ($showDashboard2TestLink): ?>
+                    <?php if ($showDashboard2Link): ?>
                     <li class="menu-item">
                         <button type="button" class="menu-link" data-target="dashboard2">
                             <i class="fi fi-br-layout-fluid" aria-hidden="true"></i>
-                            <span class="text">Dashboard 2 (teste)</span>
+                            <span class="text">Dashboard 2</span>
                         </button>
                     </li>
                     <?php endif; ?>
@@ -626,7 +626,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
     <script>
         /** Página inicial do iframe (dashboard interno ou início externo). Alinhado ao PHP $defaultHomePage. */
         const DEFAULT_HOME_PAGE = <?php echo json_encode($defaultHomePage, JSON_UNESCAPED_UNICODE); ?>;
-        const SHOW_DASHBOARD2_TEST_LINK = <?php echo json_encode($showDashboard2TestLink, JSON_UNESCAPED_UNICODE); ?>;
+        const SHOW_DASHBOARD2_LINK = <?php echo json_encode($showDashboard2Link, JSON_UNESCAPED_UNICODE); ?>;
         /** Mesmo critério de app/helpers/UserAccessHelper.php — menu não deve exibir rotas internas. */
         const IS_USUARIO_EXTERNO = <?php echo json_encode($isUsuarioExterno, JSON_UNESCAPED_UNICODE); ?>;
         /** Perfil ESTUDANTE no cadastro (externo: recursos em Estudantes; ver public/frame.php). */
@@ -780,7 +780,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             const perfis = await fetchUserPerfis(refreshPerfis === true);
             const permittedSections = getPermittedSections(perfis);
             buildMenuForSections(permittedSections, normalizePerfis(perfis));
-            appendDashboard2TestLink();
+            appendDashboard2Link();
             appendLogoutItem();
         }
 
@@ -952,8 +952,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             menuRoot.appendChild(li);
         }
 
-        function appendDashboard2TestLink() {
-            if (!SHOW_DASHBOARD2_TEST_LINK || IS_USUARIO_EXTERNO) return;
+        function appendDashboard2Link() {
+            if (!SHOW_DASHBOARD2_LINK || IS_USUARIO_EXTERNO) return;
 
             const menuRoot = document.querySelector('.menu-inner');
             if (!menuRoot) return;
@@ -964,7 +964,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             link.type = 'button';
             link.className = 'menu-link';
             link.dataset.target = 'dashboard2';
-            link.innerHTML = '<i class="fi fi-br-layout-fluid" aria-hidden="true"></i><span class="text">Dashboard 2 (teste)</span>';
+            link.innerHTML = '<i class="fi fi-br-layout-fluid" aria-hidden="true"></i><span class="text">Dashboard 2</span>';
             li.appendChild(link);
             const logout = menuRoot.querySelector('.menu-item-logout');
             if (logout) menuRoot.insertBefore(li, logout);

@@ -71,3 +71,58 @@ Fontes examinadas: `public/frame.php`, `app/access/AccessEvaluator.php`, `app/ac
 - Resultado do Playwright 1.65.1: PASS em desktop (1680 px) e celular (390 px), sem overflow nem erros de console/JavaScript, para as duas páginas. Totais de cartas sintéticas 105 e 73 conciliam com suas séries de 30 pontos. A flag visual informa que a prévia é local e sintética, não homologação.
 - Capturas locais: `C:\Users\jorge\AppData\Local\Temp\rei351-followup-20261127-final\dashboard2-desktop.png`, `dashboard2-mobile.png`, `dashboard-desktop.png` e `dashboard-mobile.png`.
 - Permanecem pendentes: executar a suíte com falha real de PDO em ambiente descartável, validar fuso `America/Bahia` e contratos com o banco de homologação, conciliar listas autorizadas e registrar resultado da homologação. Notion continuou inacessível (HTTP 401 reportado pela consulta anterior); nenhuma credencial ou dado real foi usado.
+
+## REI-351 — reconciliação de dados reais (28/11/2026)
+
+Esta atualização foi feita no checkout isolado de integração `codex/dashboard2-real-data-20261128`, baseado em `a16e5c66f940b5b6d9db11a31c05dfc4bef0e722`. O estado abaixo descreve o código candidato e não implica homologação, commit, push ou deploy.
+
+### Fontes, regras e limites atuais
+
+| Card/área | Fonte e regra disponível no candidato | Estado e bloqueio restante |
+| --- | --- | --- |
+| Cartas | `cartas_expedidas` e `cartas_recebidas`, `created_at`; séries por dia | Implementado no resumo estrito; depende de schema/fuso consistentes no ambiente de execução |
+| Ofícios | `oficios_cartorio` + `oficios_gabinete`, `created_at`, conforme regra aprovada de cadastro | Série diária estrita implementada; precisa de prova MySQL com schema real do ambiente e reconciliação autenticada |
+| Editais | `editais.created_at`, conforme decisão de contar cadastro | Série diária estrita implementada; mesma validação de schema/fuso ainda pendente |
+| Medidas protetivas | `cejusc_registros.created_at`, conforme decisão do usuário | Série diária e mensal estrita implementada; conferir contrato atual da tabela CEJUSC no banco alvo |
+| Audiências | `sala_audiencias_pauta.created_at` para cadastros; `data_audiencia` para agenda | Série de cadastro e agenda D0–D+6 implementadas no modo estrito; listagem não retorna processo, partes ou link de audiência. Falta validar schema real e escopo autorizado |
+| Guias | Contar somente a movimentação/conclusão da etapa `expedicao_guia` | Migration cria as tabelas vazias antes da publicação. O primeiro evento e seu marcador de cobertura UTC são gravados juntos, na transação de expedição, pelo novo código. Não há backfill; a série fica indisponível até o primeiro evento. O teste MySQL/InnoDB passou. |
+| Meu trabalho | Séries pessoais usam `criado_por` + `created_at`; guia usa o histórico transacional com cobertura explícita; pessoas usam autoria capturada após a migração | O período pessoal inteiro fica indisponível se houver cadastro sem autoria. Consultas, média da unidade e histórico retroativo de guias seguem sem fonte/regra completa |
+| Fluxo, evolução da fila e envelhecimento | Snapshots atuais e trilha parcial de conclusão | Não há histórico completo para conversão, entradas/saídas, saldo ou início da etapa atual |
+| Radar de prazos | Cartas expedidas e recebidas; contagem de prazos vencidos e próximos 7 dias | Escopo explicitamente limitado a cartas. O donut e a legenda mostram vencidos, vence hoje, próximas 48 horas e dias 3–7. As três faixas futuras precisam reconciliar com o total D0..D+6; o card identifica o escopo. A fonte falha fechada quando o fuso, as tabelas ou o início do prazo de cartas recebidas não podem ser verificados. |
+| Prontidão, agenda e visão geral | Fontes agregadas não uniformes/incompletas | Permanecem indisponíveis até haver escopo e contrato verificáveis. Valores de preview não são dados operacionais. |
+| Pendências e lotação | Snapshot de filas executáveis do Cartório, filtrado por perfil; cartas vencidas derivam do Radar estrito de cartas expedidas/recebidas | O card exige contagens de fila e Radar verificáveis, nomeia o escopo de cartas e não representa o universo completo da unidade |
+
+### Estado do seletor e da interface
+
+- O endpoint do candidato aceita `dias=7|30|90`, devolve `periodo_dias` e séries com janela Bahia inclusiva D-(n-1)..D0 para os cards com fonte. O modo estrito falha fechado diante de tabela, coluna, data ou fuso incompatível; o modo demo continua separado e identificado.
+- O seletor global 7/30/90 consulta a API real, ignora respostas antigas após nova seleção e atualiza valores, gráficos e tabelas acessíveis. Não existe comparação histórica confiável para várias métricas; as variações continuam como indisponíveis.
+- A agenda real usa audiências ativas não canceladas em D0..D+6, ordenadas por data e hora. A interface permite selecionar o dia; quando fonte ou horário não podem ser validados, o card informa indisponibilidade em vez de exibir lista parcial.
+- O usuário solicitou experiência operacional sem dados fictícios. Portanto, só o modo normal autenticado pode ser considerado para homologação; `visual_demo` não constitui prova de dado real.
+- A imagem aprovada inclui gráficos e estados preenchidos. A falta de histórico confiável em alguns módulos é uma divergência funcional objetiva, não uma justificativa para preencher cards com números de demonstração.
+
+### Verificações e gates
+
+- PASS no candidato: `php -l` dos serviços/helpers alterados, `node --check` dos scripts, `rei351-dashboard2-frame.test.php`, `rei351-dashboard2-payload.test.php`, `rei351-dashboard2.test.cjs`, `rei168-estado-fluxo.test.php` e `git diff --check`.
+- PASS: `node tests/dashboard/rei351-dashboard2-browser.test.cjs` com Playwright instalado em diretório temporário fora do repositório; Chromium headless, DPR 1, desktop 1468×941 e mobile 390×844. Testou preview sintético local das duas páginas, incluindo controles e reordenação/redimensionamento. Screenshots de evidência: `%TEMP%\rei351-ui-evidence-final\dashboard2-desktop.png` e `dashboard2-mobile.png`. Isso não é homologação autenticada, nem comparação Pixelmatch com a referência.
+- PASS: `pwsh -NoProfile -File tests/guias/run-rei105-mysql-isolated.ps1` (MySQL 8.4/InnoDB) valida migration idempotente sem iniciar cobertura, primeira expedição grava evento + marcador UTC iguais na mesma transação, ausência de ator, rollback de falha, retry sem duplicação e série apenas após o primeiro evento. O runner descartável `tests/dashboard/run-dashboard2-offices-mysql-isolated.ps1` também passou: além das séries, a fixture contém cartas expedidas e recebidas e valida o escopo do Radar, contagem D0..D+6, exclusão de D+7, data de recebimento ausente, fuso incompatível e fonte de recebidas ausente. O schema reduzido ainda registra avisos esperados para consultas fora do alvo.
+- PASS local nesta atualização: séries e totais de 7/30/90 dias, troca de período em navegação Playwright e renderização da agenda semanal foram verificadas com fixture sintética no navegador. Capturas em `%TEMP%\rei351-ui-evidence-final2\`; são evidência de funcionamento da interface com contrato controlado, não dados reais nem homologação.
+- Corrigido: o prazo “próximos 7 dias” passou de D0..D+7 (oito datas) para D0..D+6, alinhado ao contrato de sete datas e à janela Bahia do Dashboard 2. Os testes cobrem o limite na classificação de expedidas e na consulta MySQL conjunta.
+- Pendente: integração HTTP autenticada com sessão interna, MySQL descartável com schema real e dados sintéticos, autorização por área, comparação visual no shell TJBA e testes de regressão da suíte do repositório.
+- Implementado no candidato: etapa dedicada de staging/aplicação do schema de histórico de guias antes do sync. Ela cria tabelas vazias e idempotentes; a cobertura não começa nessa etapa. O marcador só nasce na primeira expedição registrada pela versão nova, junto com o evento e sob a mesma transação. Antes de publicar, ainda faltam backup/restauração isolada conforme o procedimento de produção, revisão do diff, CI e verificação das proteções atuais do environment.
+- WebGL não será adicionado apenas para atender uma lista de ferramentas: os gráficos aprovados são 2D e já usam Chart.js. WebGL só entra se uma interação aprovada exigir renderização 3D mensurável; sua inclusão gratuita aumentaria risco e não melhora a fidelidade da referência.
+- A resposta do usuário delimitou o radar a prazos de cartas, com escopo explícito. O candidato identifica cartas expedidas e recebidas, mostra vencidos e próximos 7 dias e falha fechado se fuso/fonte estiver incompleto; teste MySQL sintético isolado cobre ambas as fontes e os limites do período.
+- A autoria pessoal em `strictUserDailyTableSeries()` agora falha fechada quando a tabela não tem `criado_por` ou existe qualquer cadastro do período sem autoria; um caso MySQL/InnoDB descartável prova que a métrica e seus pontos ficam indisponíveis, em vez de subcontar. O teste foi executado localmente em 28/11/2026.
+- O adaptador `Dashboard2Payload` inclui a contagem “cartas com prazo vencido” somente quando o Radar estrito indica escopo e valor válidos; sem esse Radar, o card de pendências fica indisponível em vez de presumir zero. O teste de contrato e o Playwright desktop/mobile passaram localmente em 28/11/2026; as capturas continuam sintéticas e não são homologação autenticada.
+- A consulta Notion foi concluída em 28/11. “Fokus Law | Decisões e prioridades” registra que este repositório é uma instalação institucional customizada e mantém a documentação versionada do repo como referência técnica canônica. “Fokus Law · detalhe funcional por módulo (código)” descreve outro produto/repositório (`fokus-cloud`) e não foi tratado como contrato do TJBA. Nenhuma regra específica do Dashboard 2 foi encontrada no Notion.
+- Pendente: integração HTTP autenticada com sessão interna, conferência do schema e dos cálculos no ambiente de execução permitido, autorização por área e inspeção visual no shell TJBA real. As capturas Playwright atuais usam fixtures sintéticas; não são baseline oficial nem aprovam fidelidade Pixelmatch/SSIM.
+
+### REI-351 — segmentação de prazo do Radar (29/11/2026)
+
+- Implementado no candidato: quatro faixas de prazos de cartas sem sobreposição — vencidos, vence hoje, próximas 48 horas (D+1..D+2) e restante da janela de sete dias (D+3..D+6). D+7 permanece excluído.
+- Cartas expedidas classificam os prazos a partir do envio concluído; cartas recebidas usam data de recebimento e prazo configurado. A disponibilidade exige as duas fontes, fuso `America/Bahia` compatível e total futuro reconciliado com D0..D+6.
+- A tabela, percentuais e donut real usam as mesmas quatro contagens e preservam escopo explícito “cartas expedidas e recebidas”. Se alguma contagem ou soma divergir, a interface não renderiza o gráfico.
+- Verificações: teste unitário de classificação cobre D0, D+1, D+2, D+6 e D+7; MySQL descartável/InnoDB valida a soma das fontes e faixas; teste JS valida percentuais, donut e estados incompletos. Playwright local desktop/mobile passou com fixture sintética marcada; essa captura não é homologação autenticada nem baseline oficial.
+
+### Rollback
+
+O rollback inicial deve reverter apenas o SHA do Dashboard 2 no `main` por um commit corretivo, preservando tabelas/eventos novos e outros módulos publicados. Nenhuma migration com histórico deve ser desfeita automaticamente: preservar os eventos, ocultar temporariamente o consumo do dado e abrir procedimento de recuperação específico se necessário. A publicação continua pendente até revisão de diffs, CI, teste isolado da migration, verificação de autorização e evidência de backup/recuperação compatível com o fluxo vigente.

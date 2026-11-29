@@ -562,7 +562,7 @@ $cpf1 = '52998224725';
 $results1 = $runRace('service', 'CPF', $cpf1, ['service', 'service']);
 if (count(array_filter($results1, static fn(string $result): bool => str_starts_with($result, 'created:'))) !== 1
     || count(array_filter($results1, static fn(string $result): bool => $result === 'duplicate')) !== 1) {
-    throw new RuntimeException('Duas criações concorrentes deveriam resultar em uma identidade e uma rejeição de duplicidade.');
+    throw new RuntimeException('Duas criações concorrentes deveriam resultar em uma identidade e uma rejeição de duplicidade: ' . json_encode($results1, JSON_UNESCAPED_UNICODE));
 }
 if ((int) $pdo->query("SELECT COUNT(*) FROM partes_documentos WHERE tipo='CPF' AND numero='$cpf1'")->fetchColumn() !== 1
     || (int) $pdo->query("SELECT COUNT(*) FROM partes WHERE cpf='$cpf1'")->fetchColumn() !== 1) {

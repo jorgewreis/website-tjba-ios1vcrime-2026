@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(dashboard2): enable internal dashboard by default** `[b0056979]`
-- **feat(dashboard2): integrate approved visual layout** `[2b519c31]`
+- **fix(dashboard2): preserve migration filenames during staging** `[90d9f4e4]`
+- **feat(deploy): verify private database restore safely** `[3dfc7ac7]`
+- **feat(deploy): gate production release on restore proof** `[51fa5fde]`
+- **fix: validate production restore as unprivileged user** `[bc4cb61d]`
 

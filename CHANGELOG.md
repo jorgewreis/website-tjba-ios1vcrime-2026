@@ -1,5 +1,83 @@
 # Changelog
 
+## V. 1.88.0086
+
+**Data:** 2026-11-29 10:38:20 | **Commit:** `bc4cb61d` | **Tipo:** `patch`
+
+- fix: validate production restore as unprivileged user
+
+## V. 1.88.0085
+
+**Data:** 2026-11-29 10:31:03 | **Commit:** `51fa5fde` | **Tipo:** `patch`
+
+- feat(deploy): gate production release on restore proof
+
+## V. 1.88.0084
+
+**Data:** 2026-11-29 10:24:35 | **Commit:** `3dfc7ac7` | **Tipo:** `patch`
+
+- feat(deploy): verify private database restore safely
+
+## V. 1.88.0083
+
+**Data:** 2026-11-29 10:13:31 | **Commit:** `90d9f4e4` | **Tipo:** `patch`
+
+- fix(dashboard2): preserve migration filenames during staging
+
+## V. 1.88.0082
+
+**Data:** 2026-11-28 23:59:30 | **Commit:** `58a59077` | **Tipo:** `patch`
+
+- fix(dashboard2): corrigir escopo de pendências e autoria
+
+## V. 1.88.0081
+
+**Data:** 2026-11-28 23:41:06 | **Commit:** `330ccf68` | **Tipo:** `patch`
+
+- fix(dashboard2): propagar autor em fluxos de cadastro
+
+## V. 1.88.0080
+
+**Data:** 2026-11-28 23:33:42 | **Commit:** `8caa93bf` | **Tipo:** `patch`
+
+- fix(dashboard2): validar pendências e autoria
+
+## V. 1.88.0079
+
+**Data:** 2026-11-28 23:17:24 | **Commit:** `32f09916` | **Tipo:** `patch`
+
+- test(dashboard2): proteger migracao de autoria
+
+## V. 1.88.0078
+
+**Data:** 2026-11-28 23:15:00 | **Commit:** `5f500547` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar autoria de pessoas e pendências
+
+## V. 1.88.0077
+
+**Data:** 2026-11-28 22:27:56 | **Commit:** `c9943033` | **Tipo:** `patch`
+
+- fix(dashboard2): disclose partial guide history
+
+## V. 1.88.0076
+
+**Data:** 2026-11-28 21:55:04 | **Commit:** `e90830d8` | **Tipo:** `patch`
+
+- test(guias): autenticar fixture de expedição
+
+## V. 1.88.0075
+
+**Data:** 2026-11-28 21:49:55 | **Commit:** `0071e648` | **Tipo:** `patch`
+
+- test(dashboard2): verify history migration guards
+
+## V. 1.88.0074
+
+**Data:** 2026-11-28 21:47:41 | **Commit:** `46b2a946` | **Tipo:** `patch`
+
+- feat(dashboard2): integrate verified unit data sources
+
 ## V. 1.88.0073
 
 **Data:** 2026-11-28 | **Tipo:** `patch`
@@ -7973,6 +8051,19 @@
 
 
 \n
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
