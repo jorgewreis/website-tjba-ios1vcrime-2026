@@ -42,6 +42,7 @@ class Element {
 async function executeDashboard(payload, responseOk = true) {
   const elements = new Map();
   const renderedCharts = [];
+  const requestedUrls = [];
   const getElementById = id => {
     if (!elements.has(id)) elements.set(id, new Element(id));
     return elements.get(id);
@@ -59,16 +60,16 @@ async function executeDashboard(payload, responseOk = true) {
     document,
     window: { Dashboard2Charts: { render: (canvas, spec) => renderedCharts.push({ canvas, spec }), destroyAll: () => {} } },
     Intl,
-    fetch: async () => ({ ok: responseOk, json: async () => payload }),
+    fetch: async url => { requestedUrls.push(url); return { ok: responseOk, json: async () => payload }; },
     console,
   };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'public/assets/js/dashboard-2.js'), 'utf8'), sandbox);
-  await onReady();
-  return { elements, renderedCharts };
+  await onReady({ type: 'DOMContentLoaded' });
+  return { elements, renderedCharts, requestedUrls };
 }
 
 (async () => {
-  const { elements: data, renderedCharts } = await executeDashboard({
+  const { elements: data, renderedCharts, requestedUrls } = await executeDashboard({
     visual_demo: true,
     geral: {
       cartas_cadastradas: { expedidas: 3, recebidas: 5, ultimos_30_dias: { expedidas: [1, 2], recebidas: [2, 3] } },
@@ -79,6 +80,7 @@ async function executeDashboard(payload, responseOk = true) {
     agenda: { audiencias_7d: 0 },
     alertas: [], fila_parcial: false,
   });
+  assert.deepEqual(requestedUrls, ['/api/dashboard/resumo-v2.php?dias=30'], 'DOMContentLoaded event is not interpreted as the selected period');
   assert.equal(data.get('d2-offices').textContent, '6');
   assert.equal(data.get('d2-queues').textContent, '8');
   assert.equal(data.get('d2-agenda').textContent, 'Agenda de compromissos não disponível neste resumo.');

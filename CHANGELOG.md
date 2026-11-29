@@ -1,10 +1,17 @@
 # Changelog
 
-## V. 1.88.0089
+## V. 1.88.0090
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
 - fix(pdf): preserve focus during queue updates
+- fix(pdf): show zero counts in quality report
+
+## V. 1.88.0089
+
+**Data:** 2026-11-29 11:09:17 | **Commit:** `29f88e91` | **Tipo:** `patch`
+
+- fix: ignore DOMContentLoaded event in dashboard load
 
 ## V. 1.88.0088
 
@@ -8069,6 +8076,7 @@
 
 
 \n
+
 
 
 
