@@ -1,12 +1,19 @@
 # Changelog
 
-## V. 1.88.0091
+## V. 1.88.0092
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
 - fix(pdf): preserve focus during queue updates
 - fix(pdf): show zero counts in quality report
 - fix(pdf): preserve text across extraction fragments
+- fix(pdf): flag low-confidence OCR words
+
+## V. 1.88.0091
+
+**Data:** 2026-11-29 11:37:27 | **Commit:** `84850ad4` | **Tipo:** `patch`
+
+- fix: preserve proportions of dashboard card charts
 
 ## V. 1.88.0090
 
@@ -8083,6 +8090,7 @@
 
 
 \n
+
 
 
 

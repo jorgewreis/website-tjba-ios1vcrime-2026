@@ -77,6 +77,12 @@
       borderWidth: line ? 2.5 : 0,
       borderRadius: line ? 0 : split ? 0 : 5,
       borderSkipped: false,
+      ...(!line && !split && type !== 'doughnut' ? {
+        ...(Number.isFinite(spec.options?.barPercentage) ? { barPercentage: spec.options.barPercentage } : {}),
+        ...(Number.isFinite(spec.options?.categoryPercentage) ? { categoryPercentage: spec.options.categoryPercentage } : {}),
+        ...(Number.isFinite(spec.options?.maxBarThickness) ? { maxBarThickness: spec.options.maxBarThickness }
+          : spec.options?.hideAxes ? { maxBarThickness: 7 } : {}),
+      } : {}),
       pointRadius: line ? (Number.isFinite(dataset.pointRadius) ? dataset.pointRadius : 2.5) : 0,
       pointHoverRadius: line ? (Number.isFinite(dataset.pointHoverRadius) ? dataset.pointHoverRadius : 5) : 0,
       pointBackgroundColor: color,

@@ -13,7 +13,9 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: restore isolated MySQL view definers** `[d3a1acb4]`
 - **fix: ignore DOMContentLoaded event in dashboard load** `[29f88e91]`
 - **fix: reflect selected period in dashboard charts** `[a529b4d9]`
+- **fix: preserve proportions of dashboard card charts** `[84850ad4]`
 - **fix(pdf): preserve focus during queue updates** `[bad8c665]`
 - **fix(pdf): show zero counts in quality report** `[1a2906eb]`
 - **fix(pdf): preserve text across extraction fragments** `[f43ff56e]`
+- **fix(pdf): flag low-confidence OCR words** `[7a0e40b5]`
 
