@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0099
+
+**Data:** 2026-11-29 13:13:33 | **Commit:** `7609e908` | **Tipo:** `patch`
+
+- feat(dashboard2): registrar consultas de fichas
+
 ## V. 1.88.0098
 
 **Data:** 2026-11-29 13:09:22 | **Commit:** `437617ec` | **Tipo:** `patch`
@@ -8128,6 +8134,7 @@
 
 
 \n
+
 
 
 
