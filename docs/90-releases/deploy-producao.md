@@ -85,6 +85,9 @@ Reverter o código não desfaz alterações no banco.
    Se a conta SSH de deploy for `root`, o workflow faz uma cópia temporária do
    arquivo apenas no VPS, com acesso para `nobody`, executa o verificador e
    remove a área temporária ao finalizar.
+   No servidor descartável, contas definidoras do dump são recriadas com senhas
+   aleatórias e permissões limitadas ao schema validado; esses usuários e grants
+   desaparecem com a instância e não são aplicados à produção.
    Não execute se o host estiver sob carga, com espaço insuficiente ou sem
    autorização operacional. Sem `RESTORE ISOLADO OK`, não migre.
    O workflow `Deploy PROD` também oferece a validação manual desse backup. Para

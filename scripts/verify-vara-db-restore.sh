@@ -67,6 +67,36 @@ isolated=$("${client[@]}" -e 'SELECT @@skip_networking, @@event_scheduler, @@dat
 if ! gzip -dc -- "$backup" 2>"$area/gzip.log" | timeout 900s "${client[@]}" --binary-mode --database="$schema" >"$area/import.log" 2>&1; then
     fail IMPORTACAO
 fi
+# O dump de um schema não contém as contas globais mysql.user. Recrie, só no
+# servidor descartável e com credenciais aleatórias, definidores dos objetos
+# importados; limite-os ao schema sob teste e descarte todo o servidor no fim.
+"${client[@]}" --raw --database="$schema" -e "
+    SELECT DISTINCT CONCAT('CREATE USER IF NOT EXISTS ', QUOTE(SUBSTRING_INDEX(definer, '@', 1)), '@',
+        QUOTE(SUBSTRING_INDEX(definer, '@', -1)), ' IDENTIFIED BY RANDOM PASSWORD;')
+    FROM (
+        SELECT DEFINER AS definer FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+        UNION ALL SELECT DEFINER FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE()
+    ) definers
+" >"$area/create-definers.sql" 2>"$area/definer-metadata.log" || fail METADADOS_DEFINERS
+"${client[@]}" --raw --database="$schema" -e "
+    SELECT DISTINCT CONCAT('GRANT SELECT, EXECUTE ON ', CHAR(96),
+        REPLACE(definer_schema, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), '.* TO ',
+        QUOTE(SUBSTRING_INDEX(definer, '@', 1)), '@', QUOTE(SUBSTRING_INDEX(definer, '@', -1)), ';')
+    FROM (
+        SELECT TABLE_SCHEMA AS definer_schema, DEFINER AS definer FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()
+        UNION ALL SELECT ROUTINE_SCHEMA, DEFINER FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
+        UNION ALL SELECT TRIGGER_SCHEMA, DEFINER FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+        UNION ALL SELECT EVENT_SCHEMA, DEFINER FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE()
+    ) definers
+" >"$area/grant-definers.sql" 2>"$area/definer-grant-metadata.log" || fail METADADOS_DEFINERS
+if [[ -s "$area/create-definers.sql" ]]; then
+    "${client[@]}" --binary-mode <"$area/create-definers.sql" >/dev/null 2>"$area/create-definers.log" || fail DEFINERS
+fi
+if [[ -s "$area/grant-definers.sql" ]]; then
+    "${client[@]}" --binary-mode <"$area/grant-definers.sql" >/dev/null 2>"$area/grant-definers.log" || fail PRIVILEGIOS_DEFINERS
+fi
 inventory=$("${client[@]}" --database="$schema" -e "
     SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE';
     SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='VIEW';
