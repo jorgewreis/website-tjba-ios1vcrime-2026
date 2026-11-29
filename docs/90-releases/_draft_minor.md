@@ -9,4 +9,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(guias): autenticar fixture de expedição** `[e90830d8]`
 - **fix(dashboard2): disclose partial guide history** `[c9943033]`
 - **feat(dashboard2): integrar autoria de pessoas e pendências** `[5f500547]`
+- **test(dashboard2): proteger migracao de autoria** `[32f09916]`
 
