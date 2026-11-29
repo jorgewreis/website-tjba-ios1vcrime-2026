@@ -144,7 +144,50 @@
     return { x, y };
   }
 
-  function buildOptions(spec) {
+  function cardTooltip({ chart, tooltip }) {
+    let element = document.getElementById('dashboard2-chart-tooltip');
+    if (!tooltip || tooltip.opacity === 0 || !tooltip.dataPoints?.length) {
+      if (element) element.hidden = true;
+      return;
+    }
+    if (!element) {
+      element = document.createElement('div');
+      element.id = 'dashboard2-chart-tooltip';
+      element.className = 'dashboard2-chart-tooltip';
+      element.setAttribute('role', 'tooltip');
+      document.body.append(element);
+    }
+    element.replaceChildren();
+    const title = document.createElement('strong');
+    title.className = 'dashboard2-chart-tooltip-title';
+    title.textContent = tooltip.dataPoints[0].label || '';
+    element.append(title);
+    tooltip.dataPoints.forEach(point => {
+      const row = document.createElement('div');
+      row.className = 'dashboard2-chart-tooltip-row';
+      const swatch = document.createElement('span');
+      swatch.className = 'dashboard2-chart-tooltip-swatch';
+      const color = point.dataset?.borderColor;
+      if (typeof color === 'string' && /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(color)) swatch.style.backgroundColor = color;
+      const label = document.createElement('span');
+      label.textContent = point.dataset?.label || 'Valor';
+      const value = document.createElement('b');
+      value.textContent = numberText(point.raw, false);
+      row.append(swatch, label, value);
+      element.append(row);
+    });
+    element.hidden = false;
+    const rect = chart.canvas.getBoundingClientRect();
+    const width = element.offsetWidth, height = element.offsetHeight;
+    const x = rect.left + tooltip.caretX;
+    const y = rect.top + tooltip.caretY;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, x - width / 2));
+    const top = y - height - 12 >= 8 ? y - height - 12 : Math.min(window.innerHeight - height - 8, y + 12);
+    element.style.left = `${Math.round(left)}px`;
+    element.style.top = `${Math.max(8, Math.round(top))}px`;
+  }
+
+  function buildOptions(spec, isCardChart = false) {
     const type = canonicalType(spec.type);
     const options = spec.options || {};
     const percent = options.percent === true;
@@ -162,7 +205,8 @@
       plugins: {
         legend: { display: false },
         tooltip: {
-          enabled: true,
+          enabled: !isCardChart,
+          ...(isCardChart ? { external: cardTooltip } : {}),
           backgroundColor: 'rgba(30, 17, 66, 0.96)',
           titleColor: '#fff',
           bodyColor: '#fff',
@@ -214,6 +258,8 @@
 
   function render(canvas, spec) {
     validate(canvas, spec);
+    const oldTooltip = document.getElementById('dashboard2-chart-tooltip');
+    if (oldTooltip) oldTooltip.hidden = true;
     const Chart = getChart();
     const current = chartByCanvas.get(canvas) || Chart.getChart(canvas);
     if (current) {
@@ -230,7 +276,7 @@
     const chart = new Chart(canvas, {
       type: chartTypeFor(canonicalType(spec.type), {}),
       data: { labels: spec.labels.slice(), datasets: spec.datasets.map((dataset, index) => buildDataset(dataset, index, spec)) },
-      options: buildOptions(spec),
+      options: buildOptions(spec, Boolean(canvas.closest('.dashboard2-kpi-chart'))),
     });
     const tableId = `${canvas.id || 'dashboard2-chart'}-data-table`;
     document.getElementById(tableId)?.remove();
@@ -301,6 +347,8 @@
   }
 
   function destroyAll(root) {
+    const tooltip = document.getElementById('dashboard2-chart-tooltip');
+    if (tooltip) tooltip.hidden = true;
     const Chart = window.Chart;
     const canvases = root
       ? new Set([...(isCanvas(root) ? [root] : []), ...(root.querySelectorAll ? root.querySelectorAll('canvas') : [])])

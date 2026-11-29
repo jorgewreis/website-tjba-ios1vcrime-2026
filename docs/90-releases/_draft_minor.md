@@ -4,11 +4,14 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix: show card chart tooltip outside canvas** `[0d037403]`
 - **fix: align dashboard title with shared typography** `[7185a2a8]`
+- **fix: display available dashboard queue counts** `[4dcb9d7a]`
 - **fix(pdf): preserve focus during queue updates** `[bad8c665]`
 - **fix(pdf): show zero counts in quality report** `[1a2906eb]`
 - **fix(pdf): preserve text across extraction fragments** `[f43ff56e]`
 - **fix(pdf): flag low-confidence OCR words** `[7a0e40b5]`
 - **fix(pdf): bound native fragments and cancel page waits** `[625f6c71]`
 - **test(pdf): make OCR model comparison reproducible** `[59f9895c]`
+- **feat(pdf): support manual rotation for scanned OCR** `[63050e0f]`
 

@@ -94,6 +94,30 @@ async function prepare(page) {
         assert.equal(await edicts.evaluate(canvas => Chart.getChart(canvas).getActiveElements().length), 1, 'gráfico navega por teclado');
         await edicts.press('Escape');
 
+        const lettersChart = desktop.locator('#d2-unit-letters-chart');
+        await lettersChart.focus();
+        await lettersChart.press('ArrowRight');
+        const chartTooltip = desktop.locator('#dashboard2-chart-tooltip');
+        await chartTooltip.waitFor({ state: 'visible' });
+        assert.match(await chartTooltip.innerText(), /Expedidas[\s\S]*10[\s\S]*Recebidas[\s\S]*7/, 'tooltip mostra valores das duas séries');
+        const tooltipBounds = await chartTooltip.boundingBox();
+        assert.ok(tooltipBounds.x >= 0 && tooltipBounds.x + tooltipBounds.width <= 1468, 'tooltip não é cortado na viewport');
+        assert.equal(await chartTooltip.evaluate(el => el.parentElement === document.body), true, 'tooltip fica fora do canvas e do card');
+        await lettersChart.press('Escape');
+        assert.equal(await chartTooltip.isVisible(), false, 'Escape fecha o tooltip');
+        const protectionChart = desktop.locator('#d2-unit-protection-chart');
+        const hoverPoint = await protectionChart.evaluate(canvas => {
+          const point = Chart.getChart(canvas).getDatasetMeta(0).data[0];
+          const bounds = canvas.getBoundingClientRect();
+          return { x: bounds.left + point.x, y: bounds.top + point.y };
+        });
+        await desktop.mouse.move(hoverPoint.x, hoverPoint.y);
+        await chartTooltip.waitFor({ state: 'visible' });
+        assert.match(await chartTooltip.innerText(), /Jan[\s\S]*Medidas protetivas cadastradas[\s\S]*1/, 'tooltip de mouse informa período e valor');
+        const hoverBounds = await chartTooltip.boundingBox();
+        assert.ok(hoverBounds.x >= 0 && hoverBounds.x + hoverBounds.width <= 1468, 'tooltip de mouse cabe na viewport');
+        await desktop.mouse.move(2, 2);
+
         await desktop.locator('#d2-period-toggle').click();
         await desktop.keyboard.press('ArrowDown');
         assert.equal(await desktop.getByRole('option').nth(2).evaluate(option => option === document.activeElement), true, 'seta para baixo navega nas opções do período');
@@ -345,7 +369,7 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), Array(5).fill('Indisponível'));
+    assert.deepEqual(await liveLike.locator('#d2-pending-list li strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();

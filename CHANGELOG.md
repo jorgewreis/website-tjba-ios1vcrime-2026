@@ -1,6 +1,6 @@
 # Changelog
 
-## V. 1.88.0093
+## V. 1.88.0094
 
 **Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
 
@@ -10,6 +10,14 @@
 - fix(pdf): flag low-confidence OCR words
 - fix(pdf): bound native fragments and cancel page waits
 - test(pdf): make OCR model comparison reproducible
+- feat(pdf): support manual rotation for scanned OCR
+
+## V. 1.88.0093
+
+**Data:** 2026-11-29 | **Tipo:** `patch`
+
+- fix: display available dashboard queue counts (`4dcb9d7a`)
+- fix: show card chart tooltip outside canvas (`0d037403`)
 
 ## V. 1.88.0092
 
@@ -8098,6 +8106,7 @@
 
 
 \n
+
 
 
 
