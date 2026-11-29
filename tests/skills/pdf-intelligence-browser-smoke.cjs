@@ -609,8 +609,13 @@ async function main() {
         const integrationStatuses = await integrationPage.locator('.pdfi-file-info').allTextContents();
         const integrationProgress = await integrationPage.locator('.pdfi-row-progress span').allTextContents();
         const usageChecks = await integrationPage.evaluate(() => window.__pdfiUsageChecks.slice());
-        if (usageChecks.length < 4 || !usageChecks.some(check => check.batchCurrent.textCharacters > 0 && check.documentCurrent.textCharacters > 0)) {
-            errors.push('A validação de quota não recebeu simultaneamente o lote concluído e as páginas anteriores do documento atual: ' + JSON.stringify(usageChecks));
+        const usageDimensions = ['textCharacters', 'blocks', 'records'];
+        const usageAggregationIsExact = usageChecks.length === 4 && usageDimensions.every(key =>
+            usageChecks[3].batchCurrent[key] === usageChecks[0].pageAddition[key] + usageChecks[1].pageAddition[key] &&
+            usageChecks[3].documentCurrent[key] === usageChecks[2].pageAddition[key]
+        );
+        if (!usageAggregationIsExact) {
+            errors.push('A quota integrada não corresponde exatamente ao lote concluído e às páginas anteriores do documento corrente: ' + JSON.stringify(usageChecks));
         }
         if (await integrationRows.count() !== 2) {
             errors.push('A seleção em lote não manteve exatamente dois PDFs na fila.');
