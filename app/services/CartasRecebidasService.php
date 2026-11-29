@@ -55,6 +55,23 @@ final class CartasRecebidasService
         ];
     }
 
+    /** @return array{rows:list<array<string,mixed>>,total:int} */
+    public function listCartasParaFila(array $filters, int $limit, int $offset): array
+    {
+        $result = $this->listCartas($filters, $limit, $offset);
+        $ids = array_values(array_filter(array_map(
+            static fn (array $row): string => trim((string) ($row['IdCarta'] ?? '')),
+            $result['rows']
+        )));
+        $subtarefasPorCarta = $this->subtarefasRepository->findByCartaIds($ids);
+        foreach ($result['rows'] as &$row) {
+            $id = trim((string) ($row['IdCarta'] ?? ''));
+            $row['SubtarefasAll'] = $subtarefasPorCarta[$id] ?? [];
+        }
+        unset($row);
+        return $result;
+    }
+
     public function getStatusCounts(array $filters): array
     {
         return $this->repository->countByStatus($filters);

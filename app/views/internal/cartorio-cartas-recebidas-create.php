@@ -59,8 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $assetsRoot = dirname(__DIR__, 3) . '/public/assets';
+$recebidasPainel = (string) ($_GET['piloto'] ?? '') === '1' && (string) ($_GET['embed'] ?? '') === '1';
 $v2ColorsCssV = @filemtime($assetsRoot . '/css/shared/v2-colors.css') ?: time();
 $v2PageListCssV = @filemtime($assetsRoot . '/css/shared/v2-page-list.css') ?: time();
+$pilotCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cartas-expedidas-piloto.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -73,12 +75,13 @@ $v2PageListCssV = @filemtime($assetsRoot . '/css/shared/v2-page-list.css') ?: ti
         <link rel="stylesheet" href="/assets/css/shared/v2-colors.css?v=<?php echo (int) $v2ColorsCssV; ?>">
         <link rel="stylesheet" href="/assets/css/shared/v2-page-list.css?v=<?php echo (int) $v2PageListCssV; ?>">
                 <?php include __DIR__ . '/_internal_head_styles.php'; ?>
+        <?php if ($recebidasPainel): ?><link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-expedidas-piloto.css?v=<?php echo (int) $pilotCssV; ?>"><?php endif; ?>
         <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
         <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
 
         <?php include __DIR__ . '/_toast_script.php'; ?>
     </head>
-<body class="page-internal page-operational-form">
+<body class="page-internal page-operational-form<?php echo $recebidasPainel ? ' ce-piloto ce-form-embed' : ''; ?>">
 
     <div class="spacing-top-page"></div>
 
@@ -200,8 +203,15 @@ $v2PageListCssV = @filemtime($assetsRoot . '/css/shared/v2-page-list.css') ?: ti
 
     <script>
         (function () {
-            if (window.App && App.CartorioCreateBootstrap) {
+            if (!<?php echo $recebidasPainel ? 'true' : 'false'; ?> && window.App && App.CartorioCreateBootstrap) {
                 App.CartorioCreateBootstrap.bindBackButton({ href: '/frame.php?page=cartasrecebidas' });
+            }
+            if (<?php echo $recebidasPainel ? 'true' : 'false'; ?>) {
+                document.getElementById('voltar-btn')?.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    window.parent.postMessage({ type: 'cr-piloto-close' }, window.location.origin);
+                }, { capture: true });
             }
             if (window.App && App.CartorioCityLookup) {
                 App.CartorioCityLookup.initialize({
@@ -215,7 +225,7 @@ $v2PageListCssV = @filemtime($assetsRoot . '/css/shared/v2-page-list.css') ?: ti
                 return;
             }
 
-            App.CartorioCartasRecebidasCreate.initialize({});
+            App.CartorioCartasRecebidasCreate.initialize({ panelMode: <?php echo $recebidasPainel ? 'true' : 'false'; ?> });
         })();
     </script>
 </body>

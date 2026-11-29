@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../helpers/CartorioTimelineHelper.php';
 require_once __DIR__ . '/../../services/CartasRecebidasService.php';
 
 $connection = Conection::getInstance()->getConnection();
+$recebidasPainel = (string) ($_GET['piloto'] ?? '') === '1' && (string) ($_GET['embed'] ?? '') === '1';
 
 $idCarta = trim((string) ($_GET['id'] ?? ''));
 $errorMessage = '';
@@ -184,11 +185,12 @@ $stateOptions = [
         <link rel="stylesheet" href="/assets/css/shared/v2-colors.css?v=<?php echo @filemtime(dirname(__DIR__, 3) . '/public/assets/css/shared/v2-colors.css') ?: time(); ?>">
         <link rel="stylesheet" href="/assets/css/shared/v2-page-list.css?v=<?php echo @filemtime(dirname(__DIR__, 3) . '/public/assets/css/shared/v2-page-list.css') ?: time(); ?>">
                 <?php include __DIR__ . '/_internal_head_styles.php'; ?>
+        <?php if ($recebidasPainel): ?><link rel="stylesheet" href="/assets/css/modules/cartorio/cartas-expedidas-piloto.css?v=<?php echo (int) (@filemtime(dirname(__DIR__, 3) . '/public/assets/css/modules/cartorio/cartas-expedidas-piloto.css') ?: time()); ?>"><?php endif; ?>
 
         <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
         <?php include __DIR__ . '/_toast_script.php'; ?>
     </head>
-<body class="page-internal page-operational-form">
+<body class="page-internal page-operational-form<?php echo $recebidasPainel ? ' ce-piloto ce-form-embed' : ''; ?>">
 
     <div class="spacing-top-page"></div>
 
@@ -307,6 +309,7 @@ $stateOptions = [
             window.__CARTAS_RECEBIDAS_CTX = {
                 initial: window.__initialCartaData || {},
                 cartaId: window.__currentCartaId,
+                panelMode: <?php echo $recebidasPainel ? 'true' : 'false'; ?>,
                 endpoints: {
                     update: '/api/cartorio-cartas-recebidas/update.php',
                     lookupCidade: '/api/cartorio-cartas-recebidas/buscar-cidade.php?cidade=',

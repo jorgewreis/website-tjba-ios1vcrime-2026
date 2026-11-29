@@ -96,6 +96,10 @@
                     throw new Error(data.error || 'Falha ao cadastrar a carta recebida.');
                 }
                 gate.setInitial();
+                if (settings.panelMode && global.parent !== global) {
+                    global.parent.postMessage({ type: 'cr-piloto-created' }, global.location.origin);
+                    return;
+                }
                 global.location.href = settings.successRedirect || '/frame.php?page=cartasrecebidas';
             } catch (error) {
                 feedback(error.message || 'Não foi possível cadastrar.', 'error');
