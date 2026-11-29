@@ -211,6 +211,8 @@
         options = options || {};
         var basePath = String(options.basePath || '/assets/ocr/tesseract/7.0.0/').replace(/\/?$/, '/');
         var languagePath = basePath + 'lang/4.0.0_best_int';
+        // Atualizar este SHA-256 sempre que o gzip distribuído mudar; a suíte verifica a correspondência.
+        var languageModelSha256 = 'dacebc1386ddaaf8389f81094236cca0d690897cde693d48cbdaa881c86e2b4c';
         var coreApi = function () { return root.App && root.App.PdfIntelligenceCore; };
         var workerPromise = null;
         var worker = null;
@@ -257,6 +259,8 @@
                 workerPath: basePath + 'worker.min.js',
                 corePath: basePath + 'core/tesseract-core-lstm.wasm.js',
                 langPath: languagePath,
+                // Separa o cache IndexedDB por versão dos pesos e por caminho de origem.
+                cachePath: 'pdf-intelligence/por/' + languageModelSha256 + '/' + encodeURIComponent(basePath),
                 workerBlobURL: false,
                 gzip: true,
                 logger: function (status) {

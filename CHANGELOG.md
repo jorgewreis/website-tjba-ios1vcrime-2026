@@ -19,6 +19,7 @@
 - fix(pdf): clarify OXR privacy and document OCR attribution
 - fix(pdf): detect critical format differences and strengthen OCR metrics
 - fix(pdf): preserve native alternatives in OXR reconciliation
+- fix(pdf): preserve table order and isolate OCR model cache
 
 ## V. 1.88.0101
 

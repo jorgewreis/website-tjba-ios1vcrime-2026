@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **fix(pdf): preserve table order and isolate OCR model cache**
+
 - **fix(pdf): preserve native alternatives in OXR reconciliation** `[2ec9f2c9]`
 
 - **fix(pdf): detect critical format differences and strengthen OCR metrics** `[14a68326]`

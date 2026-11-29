@@ -145,9 +145,32 @@
         return splits && splits.length ? splits[0] : null;
     }
 
-    function groupTextItems(items, viewport) {
+    function tableCrossesSplit(box, split, items, viewport) {
+        if (!(box.x < split && box.x + box.width > split)) return false;
+        // Uma linha de corte estimada pode ficar no espaço entre colunas.
+        // Exigir que a tabela alcance texto dos dois lados evita tratá-la
+        // automaticamente como separador de todas as colunas.
+        var reachesLeft = false;
+        var reachesRight = false;
+        (items || []).forEach(function (item) {
+            if (!String(item.str || '').trim()) return;
+            var other = itemBounds(item, viewport);
+            if (!other) return;
+            if (other.x + other.width <= split && box.x < other.x + other.width) reachesLeft = true;
+            if (other.x >= split && box.x + box.width > other.x) reachesRight = true;
+        });
+        return reachesLeft && reachesRight;
+    }
+
+    function groupTextItems(items, viewport, separator) {
         var splits = detectColumnSplits(items || [], viewport);
-        if (!splits || !splits.length) return groupRows(items, viewport);
+        if (!splits || !splits.length) {
+            var rows = groupRows(items, viewport);
+            if (!separator) return rows;
+            return rows.concat([separator]).sort(function (left, right) {
+                return (left.coordinates ? left.coordinates.y : 1) - (right.coordinates ? right.coordinates.y : 1);
+            });
+        }
         var columns = Array.from({ length: splits.length + 1 }, function () { return []; });
         var spanning = [];
         (items || []).forEach(function (item) {
@@ -159,13 +182,28 @@
             columns[columnIndex].push(item);
         });
         var columnLines = columns.map(function (column) { return groupRows(column, viewport); });
+        var separatorSpans = separator && splits.some(function (split) {
+            return tableCrossesSplit(separator.coordinates, split, items, viewport);
+        });
+        if (separator && !separatorSpans) {
+            var separatorColumn = splits.filter(function (split) { return separator.coordinates.x >= split; }).length;
+            columnLines[separatorColumn].push(separator);
+            columnLines[separatorColumn].sort(function (left, right) {
+                return (left.coordinates ? left.coordinates.y : 1) - (right.coordinates ? right.coordinates.y : 1);
+            });
+        }
         var allColumnLines = columnLines.reduce(function (all, lines) { return all.concat(lines); }, []);
         var spanningLines = groupRows(spanning, viewport);
+        if (separatorSpans) spanningLines.push(separator);
         var columnsTop = Math.min.apply(Math, allColumnLines.map(function (line) { return line.coordinates ? line.coordinates.y : 0; }));
         var columnsBottom = Math.max.apply(Math, allColumnLines.map(function (line) { return line.coordinates ? line.coordinates.y + line.coordinates.height : 0; }));
         var before = spanningLines.filter(function (line) { return line.coordinates && line.coordinates.y + line.coordinates.height <= columnsTop; });
         var after = spanningLines.filter(function (line) { return line.coordinates && line.coordinates.y >= columnsBottom; });
         var inside = spanningLines.filter(function (line) { return before.indexOf(line) < 0 && after.indexOf(line) < 0; });
+        if (separator) {
+            before.sort(function (a, b) { return a.coordinates.y - b.coordinates.y; });
+            after.sort(function (a, b) { return a.coordinates.y - b.coordinates.y; });
+        }
         inside.sort(function (a, b) { return a.coordinates.y - b.coordinates.y; });
         var remainingColumns = columnLines.map(function (lines) { return lines.slice(); });
         var flow = before.slice();
@@ -331,6 +369,27 @@
         };
     }
 
+    function usableOrderBounds(box) {
+        return Boolean(box && [box.x, box.y, box.width, box.height].every(Number.isFinite) &&
+            box.x >= 0 && box.y >= 0 && box.width > 0 && box.height > 0 &&
+            box.x + box.width <= 1.0001 && box.y + box.height <= 1.0001);
+    }
+
+    function tableOrderUncertain(table, remainingItems, viewport, splits) {
+        var box = table && table.coordinates;
+        if (!usableOrderBounds(box)) return true;
+        var geometricCrossings = splits.filter(function (split) { return box.x < split && box.x + box.width > split; }).length;
+        var crossed = splits.filter(function (split) { return tableCrossesSplit(box, split, remainingItems, viewport); }).length;
+        if (crossed !== geometricCrossings) return true;
+        if (crossed > 0 && crossed < splits.length) return true;
+        return remainingItems.some(function (item) {
+            if (!String(item.str || '').trim()) return false;
+            var other = itemBounds(item, viewport);
+            if (!usableOrderBounds(other)) return true;
+            return other.y < box.y + box.height && other.y + other.height > box.y;
+        });
+    }
+
     async function extractNativePage(pdfPage, pageNumber, library) {
         var core = typeof globalThis !== 'undefined' && globalThis.App && globalThis.App.PdfIntelligenceCore;
         if (!core) throw new Error('Contrato de extração PDF Intelligence indisponível.');
@@ -356,14 +415,12 @@
         var version = library && library.version ? String(library.version) : null;
         var table = extractAlignedTable(sourceItems, viewport);
         var remainingItems = table && table.block ? sourceItems.filter(function (item) { return !table.usedItems.has(item); }) : sourceItems;
-        var multipleColumns = detectColumnSplits(remainingItems, viewport).length > 0;
-        var lines = table && !table.block ? groupRows(remainingItems, viewport) : groupTextItems(remainingItems, viewport);
-        if (table && table.block) lines.push(table.block);
-        if (table && table.block && !multipleColumns) {
-            lines.sort(function (left, right) {
-                return (left.coordinates ? left.coordinates.y : 1) - (right.coordinates ? right.coordinates.y : 1);
-            });
-        }
+        var columnSplits = detectColumnSplits(remainingItems, viewport);
+        var multipleColumns = columnSplits.length > 0;
+        var uncertainTableOrder = Boolean(table && table.block && tableOrderUncertain(table.block, remainingItems, viewport, columnSplits));
+        var positionedTable = table && table.block && usableOrderBounds(table.block.coordinates) ? table.block : null;
+        var lines = table && !table.block ? groupRows(remainingItems, viewport) : groupTextItems(remainingItems, viewport, positionedTable);
+        if (table && table.block && !positionedTable) lines.push(table.block);
         var blocks = lines.map(function (line, index) {
             return core.createBlock({
                 pageNumber: pageNumber,
@@ -390,7 +447,10 @@
             }] : []).concat(lines.some(function (line) { return line.inferredSpacing; }) ? [{
                 code: 'native-spacing-uncertain', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
                 message: 'O espaçamento entre fragmentos de texto foi inferido pela posição e exige conferência no PDF original.'
-            }] : []).concat(table ? [Object.assign({}, table.occurrence, { pageNumber: pageNumber })] : [])
+            }] : []).concat(table ? [Object.assign({}, table.occurrence, { pageNumber: pageNumber })] : []).concat(uncertainTableOrder ? [{
+                code: 'table-reading-order-uncertain', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'A posição da tabela em relação ao texto não pôde ser determinada com segurança. Confira a ordem no PDF original.'
+            }] : [])
         });
     }
 

@@ -46,6 +46,18 @@ document.addEventListener('DOMContentLoaded', function () {
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
         var corpus = PdfIntelligenceFixtures.createCorpus();
         if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
+        var tableColumnsPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
+            { text: 'SERVICO', x: 72, y: 700 }, { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 },
+            { text: 'TEXTO POSTERIOR', x: 72, y: 640 },
+            { text: 'COLUNA A LINHA 1', x: 72, y: 590 }, { text: 'COLUNA B LINHA 1', x: 350, y: 590 },
+            { text: 'COLUNA A LINHA 2', x: 72, y: 560 }, { text: 'COLUNA B LINHA 2', x: 350, y: 560 }
+        ] }]));
+        var tableColumnsResult = await App.PdfIntelligencePdfJs.extractNativePage(await tableColumnsPdf.getPage(1), 1, pdfjsLib);
+        var tableColumnsMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Tabela e colunas fictícias', pages: [tableColumnsResult] });
+        var orderedFragments = ['ITEM', 'TEXTO POSTERIOR', 'COLUNA A LINHA 1', 'COLUNA A LINHA 2', 'COLUNA B LINHA 1', 'COLUNA B LINHA 2'];
+        if (tableColumnsResult.blocks[0].type !== 'table' || orderedFragments.some(function (fragment, index) { return tableColumnsMarkdown.indexOf(fragment) < 0 || (index > 0 && tableColumnsMarkdown.indexOf(orderedFragments[index - 1]) >= tableColumnsMarkdown.indexOf(fragment)); })) throw new Error('Tabela e colunas sintéticas não preservaram ordem: ' + tableColumnsMarkdown);
+        await destroyPdf(tableColumnsPdf);
         var annotatedPdf = await loadPdf(PdfIntelligenceFixtures.createAnnotatedPdf());
         var annotatedPage = await annotatedPdf.getPage(1);
         var annotations = await annotatedPage.getAnnotations({ intent: 'display' });
