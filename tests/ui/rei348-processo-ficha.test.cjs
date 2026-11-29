@@ -43,6 +43,7 @@ function render(url, perfil) {
         `);
         put('app/views/internal/_internal_head_styles.php', "<?php require __DIR__ . '/_internal_head_css.php'; ?><script src=\"/assets/js/shared/consulta-processos-edit.js\"></script>");
         put('app/views/internal/_toast_script.php','');
+        put('app/views/internal/_dashboard-consulta-evento.php','');
         put('app/views/internal/_theme_script.php','');
         put('app/views/internal/errors/403.php','Acesso negado');
         put('app/access/AccessEvaluator.php','<?php class AccessEvaluator { static function canAccessPage(...$args){return true;} }');
@@ -98,10 +99,14 @@ function render(url, perfil) {
         for (const largura of [1440,390,320]) {
             const pg = await browser.newPage({viewport:{width:largura,height:960}});
             pg.setDefaultTimeout(7000);
-            let pedidos = 0, grava = 0, falha = true, sigiloGravado = false;
+            let pedidos = 0, pedidosDjen = 0, grava = 0, falha = true, sigiloGravado = false;
             await pg.route('**/*', async rt => {
                 const u = new URL(rt.request().url());
                 if(u.hostname !== 'fixture.test') return rt.abort();
+                if(u.pathname === '/api/processos/djen-ficha.php') {
+                    pedidosDjen++;
+                    return rt.fulfill({json:{estado:'encontrado',publicacao:{data:'2026-11-18',classe:'<b>Classe da publicação</b>',orgao:'Órgão da publicação',tribunal:'TJBA'}}});
+                }
                 if(u.pathname === '/api/processos/datajud-ficha.php'){
                     pedidos++;
                     const id = rt.request().postDataJSON().processo_id;
@@ -177,8 +182,15 @@ function render(url, perfil) {
             assert.equal(await pg.locator('[data-ficha-vara]').textContent(),'Vara local fictícia');
             assert.deepEqual(JSON.parse(await pg.locator('[data-ficha-datajud]').getAttribute('data-ficha-assuntos-locais')),['Assunto cadastrado']);
             assert.equal(pedidos,0,'abrir a ficha não consulta o DataJud');
+            assert.equal(pedidosDjen,0,'abrir a ficha não consulta o DJEN');
             assert.equal(await pg.locator('[data-ficha-grau]').textContent(),'Não consultado nesta visualização');
             await pg.getByRole('button',{name:'Consultar dados e movimentações'}).click();
+            await pg.locator('[data-ficha-djen-dados]:not([hidden])').waitFor();
+            assert.equal(pedidosDjen,1);
+            assert.equal(await pg.locator('[data-ficha-djen-classe]').textContent(),'<b>Classe da publicação</b>');
+            assert.equal(await pg.locator('[data-ficha-djen-classe] b').count(),0);
+            assert.equal(await pg.locator('[data-ficha-djen-data]').textContent(),'18/11/2026');
+            assert.equal(await pg.locator('[data-ficha-classe]').textContent(),'Classe cadastrada fictícia','DJEN não substitui o cadastro');
             await pg.getByRole('button',{name:'Tentar novamente'}).click();
             await pg.getByText('Vara de destino fictícia').waitFor();
             assert.deepEqual(await pg.locator('[data-ficha-recentes] strong').allTextContents(),['Movimento 4','Movimento 3','Movimento 2']);

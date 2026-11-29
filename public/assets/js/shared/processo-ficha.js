@@ -8,6 +8,9 @@
     const recentes = painel.querySelector('[data-ficha-recentes]');
     const historico = painel.querySelector('[data-ficha-historico]');
     const todas = painel.querySelector('[data-ficha-todas]');
+    const djenStatus = painel.querySelector('[data-ficha-djen-status]');
+    const djenDados = painel.querySelector('[data-ficha-djen-dados]');
+    const djenTentar = painel.querySelector('[data-ficha-djen-tentar]');
     const formato = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short', timeZone:'America/Bahia'});
     let dadosMov = [], carregando = false;
     function texto(chave, valor) {
@@ -131,6 +134,56 @@
             carregando = false;
         }
     }
+    let consultandoDjen = false;
+    async function consultarDjen() {
+        if (consultandoDjen || !djenStatus) return;
+        consultandoDjen = true;
+        djenTentar.hidden = true;
+        djenDados.hidden = true;
+        djenStatus.textContent = 'Consultando publicações no DJEN…';
+        try {
+            const res = await fetch('/api/processos/djen-ficha.php', {
+                method:'POST', credentials:'same-origin', cache:'no-store',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({processo_id:painel.dataset.fichaDatajud})
+            });
+            const dados = await res.json();
+            if (!res.ok) {
+                if (dados?.code === 'djen_throttled') {
+                    const espera = Number.isSafeInteger(dados.retry_after) && dados.retry_after > 0 ? Math.min(dados.retry_after, 3600) : 60;
+                    djenStatus.textContent = 'O DJEN limitou a consulta. Aguarde antes de tentar novamente. Tempo de espera: ' + espera + ' s.';
+                    djenTentar.disabled = true;
+                    setTimeout(() => { djenTentar.disabled = false; }, espera * 1000);
+                } else if (dados?.code === 'djen_incomplete') {
+                    djenStatus.textContent = 'A consulta ao DJEN ficou incompleta. Tente novamente mais tarde.';
+                } else {
+                    djenStatus.textContent = 'Não foi possível consultar o DJEN agora.';
+                }
+                djenTentar.hidden = false;
+                return;
+            }
+            if (dados?.estado === 'sem_publicacoes') {
+                djenStatus.textContent = 'Nenhuma publicação ativa encontrada no DJEN para este processo.';
+                return;
+            }
+            if (dados?.estado !== 'encontrado' || !dados.publicacao || typeof dados.publicacao !== 'object') throw new Error('Resposta inválida');
+            for (const chave of ['classe','orgao','tribunal']) {
+                const valor = dados.publicacao[chave];
+                painel.querySelector('[data-ficha-djen-' + chave + ']').textContent = typeof valor === 'string' && valor.trim() ? valor : 'Não informado';
+            }
+            const data = dados.publicacao.data;
+            painel.querySelector('[data-ficha-djen-data]').textContent = typeof data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data)
+                ? data.slice(8,10) + '/' + data.slice(5,7) + '/' + data.slice(0,4) : 'Não informada';
+            djenDados.hidden = false;
+            djenStatus.textContent = 'Fonte: publicação do DJEN.';
+        } catch (_) {
+            djenStatus.textContent = 'Não foi possível consultar o DJEN agora.';
+            djenTentar.hidden = false;
+        } finally {
+            consultandoDjen = false;
+        }
+    }
     tentar.addEventListener('click', consultar);
-    consultarBotao?.addEventListener('click', consultar);
+    djenTentar?.addEventListener('click', consultarDjen);
+    consultarBotao?.addEventListener('click', () => Promise.all([consultar(), consultarDjen()]));
 })();
