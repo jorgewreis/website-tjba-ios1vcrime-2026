@@ -6,6 +6,10 @@
 
 - fix: correct received letters modal asset include
 
+**Data:** 2026-11-29 12:57:19 | **Commit:** `15e6e1c3` | **Tipo:** `patch`
+
+- feat(cartas-recebidas): aprimora cabeçalho visual [patch] [impact:baixo]
+
 ## V. 1.88.0096
 
 **Data:** 2026-11-29 12:46:25 | **Commit:** `10bc3617` | **Tipo:** `patch`

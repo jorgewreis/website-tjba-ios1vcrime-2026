@@ -1,8 +1,8 @@
 .cr-piloto{--cr-ink:#211735;--cr-muted:#635b73;--cr-violet:#521389;--cr-border:#ddd5e9;--cr-paper:#fff;--cr-lavender:#f3eefb}
 .cr-piloto .cr-workspace{padding-block-start:104px}
 .cr-piloto .cr-grid{grid-template-columns:minmax(172px,1.3fr) minmax(108px,.82fr) minmax(124px,1fr) minmax(62px,.42fr) minmax(88px,.62fr) minmax(80px,.55fr) minmax(108px,.72fr)}
-.cr-piloto .cr-header{background:linear-gradient(110deg,#f2ecfa 0%,#f9f6fc 72%,#fff 100%)}
-.cr-piloto .cr-header h1{color:var(--cr-violet)}
+.cr-piloto .cr-header{background-color:#2a102d;background-image:linear-gradient(90deg,rgba(37,13,43,.94) 0%,rgba(37,13,43,.84) 42%,rgba(37,13,43,.38) 74%,rgba(37,13,43,.22) 100%),url('/assets/img/cartorio/cartas-recebidas-header.jpg');background-size:cover;background-position:center 54%}
+.cr-piloto .cr-header h1{color:#fff}
 .cr-piloto .cr-process{min-width:0}
 .cr-piloto .cr-process-meta{max-width:100%;overflow:hidden;color:var(--cr-muted);font-size:11px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
 .cr-piloto .cr-origin,.cr-piloto .cr-purpose,.cr-piloto .cr-received,.cr-piloto .cr-deadline{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -31,6 +31,7 @@
     .cr-piloto .cr-workspace{padding:90px 12px 12px}
 }
 @media(max-width:767px){
+    .cr-piloto .cr-header{background-image:linear-gradient(90deg,rgba(37,13,43,.92) 0%,rgba(37,13,43,.82) 58%,rgba(37,13,43,.58) 100%),url('/assets/img/cartorio/cartas-recebidas-header.jpg');background-position:72% center}
     .cr-piloto .cr-workspace{padding:76px 8px 8px}
     .cr-piloto .cr-header{display:grid;justify-content:stretch;padding:14px 12px;gap:12px}
     .cr-piloto .cr-tools{display:grid;grid-template-columns:minmax(0,1fr)}
