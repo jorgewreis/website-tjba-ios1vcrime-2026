@@ -13,8 +13,8 @@
     var BLOCK_TYPES = ['text', 'heading', 'paragraph', 'list', 'table', 'image', 'stamp', 'signature', 'unknown'];
     var CRITICAL_PATTERNS = [
         { type: 'process-number', regex: /\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/g },
-        { type: 'date', regex: /\b\d{2}[/.]\d{2}[/.]\d{4}\b/g },
-        { type: 'time', regex: /\b(?:[01]?\d|2[0-3])h[0-5]\d\b/gi },
+        { type: 'date', regex: /\b\d{1,2}[/.]\d{1,2}[/.]\d{4}\b/g },
+        { type: 'time', regex: /\b(?:[01]?\d|2[0-3])(?:h|:)[0-5]\d\b/gi },
         { type: 'currency', regex: /\bR\$\s?\d[\d.]*,\d{2}\b/g },
         { type: 'named-field', regex: /\b(?:nome(?:\s+completo)?|autor(?:a)?|réu|ré|acusad[oa]|v[ií]tima|requerente|requerid[oa])\s*[:\-]\s*[^\r\n]+/gi }
     ];

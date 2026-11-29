@@ -224,6 +224,33 @@ test('mantém as saídas dos motores e registra divergência em identificador pr
     assert.match(merged.occurrences[0].message, /confira a página original/);
 });
 
+test('sinaliza leituras diferentes de horas com dois-pontos e datas sem zeros iniciais', () => {
+    for (const [type, first, second] of [
+        ['time', 'Audiência 14:30', 'Audiência 14:00'],
+        ['time', 'Audiência 9:05', 'Audiência 9:15'],
+        ['date', 'Data 1/2/2026', 'Data 1/3/2026']
+    ]) {
+        const page = core.reconcilePageResults([
+            { pageNumber: 1, engine: 'pdf.js', blocks: [{ text: first }] },
+            { pageNumber: 1, engine: 'tesseract.js', blocks: [{ text: second }] }
+        ], 'tesseract.js');
+        const warning = page.occurrences.find(item => item.code === 'critical-field-divergence:' + type);
+        assert.ok(warning, type);
+        assert.deepEqual(warning.candidates.map(item => item.values.length), [1, 1]);
+        assert.ok(warning.candidates[0].values[0] !== warning.candidates[1].values[0]);
+        const markdown = core.normalizeMarkdown({ pages: [page] });
+        assert.ok(markdown.includes(warning.candidates[0].values[0]));
+        assert.ok(markdown.includes(warning.candidates[1].values[0]));
+    }
+});
+
+test('campos críticos idênticos não geram divergência por novo formato', () => {
+    for (const text of ['Audiência às 14:30', 'Data 1/2/2026']) {
+        const merged = core.mergePageResults(['pdf.js', 'tesseract.js'].map(engine => ({ pageNumber: 1, engine, blocks: [{ text }] })));
+        assert.equal(merged.occurrences.some(item => item.code.startsWith('critical-field-divergence:')), false);
+    }
+});
+
 test('gera Markdown paginado e sinaliza páginas sem conteúdo sem completar texto', () => {
     const markdown = core.normalizeMarkdown({
         title: 'Autos fictícios',

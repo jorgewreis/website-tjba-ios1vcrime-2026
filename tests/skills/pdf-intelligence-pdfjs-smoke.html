@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function () {
         };
         if (!Number.isFinite(lowResolutionMetrics.cer) || !Number.isFinite(lowResolutionMetrics.wer) || lowResolutionMetrics.cer > 0.15 || lowResolutionMetrics.wer > 0.25) throw new Error('O OCR da fixture de baixa resolução excedeu os limites de regressão CER 0,15 / WER 0,25.');
         var legalBenchmark = await PdfIntelligenceLegalBenchmark.run({ pdfjsLib: pdfjsLib, ocr: ocr, fixtures: PdfIntelligenceFixtures, metrics: PdfIntelligenceMetrics });
-        if (legalBenchmark.length !== 9 || legalBenchmark.some(function (sample) { return !Number.isFinite(sample.cer) || !Number.isFinite(sample.wer) || Object.keys(sample.exactFields).length !== 5; })) throw new Error('Benchmark jurídico fictício incompleto.');
+        if (legalBenchmark.length !== 9 || legalBenchmark.some(function (sample) { return !Number.isFinite(sample.cer) || !Number.isFinite(sample.wer) || !sample.labeledFields || Object.keys(sample.labeledFields).length !== 5; })) throw new Error('Benchmark jurídico fictício incompleto.');
         var rotatedScanExpected = ['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'];
         var rotatedSource = document.createElement('canvas'); rotatedSource.width = 1500; rotatedSource.height = 320;
         var rotatedContext = rotatedSource.getContext('2d');

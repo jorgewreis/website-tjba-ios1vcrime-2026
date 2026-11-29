@@ -23,6 +23,36 @@
         { name: 'nomes_3_degradado', width: 800, height: 320, size: 18, fg: 145, bg: 225, quality: 0.35, fields: third }
     ];
 
+    // Avaliação estrita apenas do corpus fictício com rótulos conhecidos.
+    // Ausência de linha reconhecível ou mais de um candidato não prova erro
+    // do valor: a estrutura retornada pelo OCR pode não manter linhas.
+    function evaluateLabeledFields(expected, blockTexts) {
+        var aliases = { PROCESSO: 'processo', 'RÉU': 'reu', REU: 'reu', 'VÍTIMA': 'vitima', VITIMA: 'vitima', DATA: 'data', VALOR: 'valor' };
+        var candidates = {};
+        Object.keys(expected || {}).forEach(function (key) { candidates[key] = []; });
+        (blockTexts || []).forEach(function (text) {
+            String(text == null ? '' : text).split(/\r\n|\r|\n/).forEach(function (line) {
+                var labels = Array.from(line.matchAll(/(?:^|\s)(PROCESSO|RÉU|REU|VÍTIMA|VITIMA|DATA|VALOR)\s*:/giu));
+                if (!labels.length) return;
+                var startsWithLabel = /^\s*(?:PROCESSO|RÉU|REU|VÍTIMA|VITIMA|DATA|VALOR)\s*:/iu.test(line);
+                labels.forEach(function (match) {
+                    var key = aliases[match[1].toLocaleUpperCase('pt-BR')];
+                    if (!Object.prototype.hasOwnProperty.call(candidates, key)) return;
+                    var value = line.slice(match.index + match[0].length).trim().normalize('NFC');
+                    candidates[key].push({ value: value, ambiguous: labels.length !== 1 || !startsWithLabel });
+                });
+            });
+        });
+        var statuses = {};
+        Object.keys(candidates).forEach(function (key) {
+            var entries = candidates[key];
+            if (!entries.length) statuses[key] = 'unverifiable';
+            else if (entries.length !== 1 || entries[0].ambiguous || !entries[0].value) statuses[key] = 'ambiguous';
+            else statuses[key] = entries[0].value === String(expected[key]).trim().normalize('NFC') ? 'match' : 'not-exact';
+        });
+        return statuses;
+    }
+
     async function run(dependencies) {
         dependencies = dependencies || {};
         var pdfjs = dependencies.pdfjsLib, ocr = dependencies.ocr, fixtures = dependencies.fixtures, metrics = dependencies.metrics;
@@ -55,7 +85,9 @@
                 var expected = expectedLines.join(' ').normalize('NFC');
                 var exactFields = {};
                 Object.keys(truth).forEach(function (key) { exactFields[key] = actual.includes(truth[key].normalize('NFC')); });
-                output.push({ name: sample.name, cer: metrics.cer(expected, actual), wer: metrics.wer(expected, actual), exactFields: exactFields, elapsedMs: Math.round(elapsed), text: actual, warningCodes: result.occurrences.map(function (occurrence) { return occurrence.code; }) });
+                var labeledFields = evaluateLabeledFields(truth, result.blocks.map(function (block) { return block.text; }));
+                // exactFields é mantido como alias legado de mera presença de substring.
+                output.push({ name: sample.name, cer: metrics.cer(expected, actual), wer: metrics.wer(expected, actual), exactFields: exactFields, legacyContainsFields: exactFields, labeledFields: labeledFields, elapsedMs: Math.round(elapsed), text: actual, warningCodes: result.occurrences.map(function (occurrence) { return occurrence.code; }) });
             } finally {
                 await task.destroy();
                 canvas.width = 0; canvas.height = 0;
@@ -64,5 +96,5 @@
         return output;
     }
 
-    return { run: run };
+    return { run: run, evaluateLabeledFields: evaluateLabeledFields };
 }));

@@ -209,7 +209,7 @@ async function main() {
         }
         if (result.metrics && Array.isArray(result.metrics.legalBenchmark)) {
             const clean = result.metrics.legalBenchmark.filter(sample => ['limpo', 'nomes_2_limpo', 'nomes_3_limpo'].includes(sample.name));
-            if (clean.length !== 3 || clean.some(sample => Object.keys(sample.exactFields).length !== 5 || Object.values(sample.exactFields).some(value => value !== true))) errors.push('Uma amostra jurídica sintética limpa perdeu campo crítico.');
+            if (clean.length !== 3 || clean.some(sample => !sample.labeledFields || Object.keys(sample.labeledFields).length !== 5 || Object.values(sample.labeledFields).some(value => value !== 'match'))) errors.push('Uma amostra jurídica sintética limpa perdeu campo crítico ou sua associação ao rótulo.');
         }
         if (result.metrics && (result.metrics.native.length !== 3 || result.metrics.native.some(metric => !Number.isFinite(metric.cer) || !Number.isFinite(metric.wer)) || !Number.isFinite(result.metrics.ocr.cer) || !Number.isFinite(result.metrics.ocr.wer) || !Number.isFinite(result.metrics.lowResolution.cer) || !Number.isFinite(result.metrics.lowResolution.wer))) {
             errors.push('O benchmark retornou métricas ausentes ou inválidas.');
