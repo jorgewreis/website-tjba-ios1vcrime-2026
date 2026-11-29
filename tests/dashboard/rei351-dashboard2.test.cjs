@@ -167,12 +167,33 @@ async function executeDashboard(payload, responseOk = true) {
       escopo_prazos: 'cartas_expedidas_e_recebidas',
       itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3 },
     },
-    setor: {}, alertas: [],
+    geral: { radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 4, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 4 } },
+    setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: [],
   });
   const pendingRows = realPending.get('d2-pending-list').children;
   assert.equal(pendingRows.length, 5, 'real pending card renders all approved categories');
-  assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'expired-letter counts show the verified letters-only scope');
+  assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'expired-letter counts show the verified outgoing scope');
   assert.equal(pendingRows[1].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
+
+  const pendingRadar = (scope, count) => ({ disponivel: true, escopo: scope, vencidos: count, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: count });
+  const allowedSector = { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' };
+  async function overdueRow(general, sector = allowedSector, sourceCount = 61) {
+    const result = await executeDashboard({ geral: general, setor: sector, pendencias_cartorio: { escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: sourceCount } }, alertas: [] });
+    return result.elements.get('d2-pending-list').children[0];
+  }
+  for (const count of [0, 61]) {
+    const row = await overdueRow({ radar_prazos_cartas: { disponivel: false }, radar_prazos_cartas_expedidas: pendingRadar('cartas_expedidas', count) });
+    assert.equal(row.children[1].children[0].textContent, String(count));
+    assert.match(row.children[1].children[0]['aria-label'], /cartas expedidas com prazo vencido; recebidas não incluídas/);
+    assert.equal(row.children[1].children[1].textContent, 'recebidas não incluídas');
+    assert.match(row.children[0].children[0].children[1].children[0].textContent, /Cartas expedidas/);
+    if (count === 0) assert.equal(row.children[0].children[0].children[1].children[1].textContent, 'Sem vencidas neste escopo');
+  }
+  const wrongTotal = { ...pendingRadar('cartas_expedidas_e_recebidas', 61), total_monitorado: 1 };
+  assert.equal((await overdueRow({ radar_prazos_cartas: wrongTotal })).children[1].children[0].textContent, 'Indisponível', 'radar incoerente não autoriza total');
+  assert.equal((await overdueRow({ radar_prazos_cartas: pendingRadar('cartas_expedidas_e_recebidas', 61) })).children[1].children[0].textContent, 'Indisponível', 'radar combinado isolado não comprova snapshot comum');
+  assert.equal((await overdueRow({ radar_prazos_cartas_expedidas: pendingRadar('cartas_expedidas', 61) }, { conectado: false, areas: ['GABINETE'], selecionado: 'GABINETE' })).children[1].children[0].textContent, 'Indisponível', 'sem cartório não revela radar de expedidas');
+  assert.equal((await overdueRow({ radar_prazos_cartas_expedidas: pendingRadar('cartas_expedidas', 61) }, { conectado: true, areas: ['CARTORIO', 'GABINETE'], selecionado: 'GABINETE' })).children[1].children[0].textContent, 'Indisponível', 'seleção gabinete não revela radar');
 
   const { elements: partialPending } = await executeDashboard({ pendencias_cartorio: {
     disponivel: false, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas',

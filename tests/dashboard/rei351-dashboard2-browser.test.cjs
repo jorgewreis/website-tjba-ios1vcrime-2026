@@ -258,6 +258,8 @@ async function prepare(page) {
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
     let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] } } };
+    let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
+    let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
     const agendaDates = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day) + index)).toISOString().slice(0, 10));
     await liveLike.route('**/api/dashboard/resumo-v2.php*', route => {
@@ -275,6 +277,8 @@ async function prepare(page) {
       return route.fulfill({ json: {
         periodo_dias: days,
         geral: {
+          radar_prazos_cartas: radar,
+          radar_prazos_cartas_expedidas: outgoing,
           cartas_cadastradas: { periodo: { labels, expedidas: lettersAvailable ? sent : Array(days).fill(null), recebidas: lettersAvailable ? Array(days).fill(2) : Array(days).fill(null) } },
           oficios_cadastrados: { periodo: { labels, cartorio: otherMetricsAvailable ? offices : Array(days).fill(null), gabinete: otherMetricsAvailable ? Array(days).fill(2) : Array(days).fill(null), totais: { cartorio: otherMetricsAvailable ? (days === 30 ? officeTotal : days) : null, gabinete: otherMetricsAvailable ? days * 2 : null } } },
           editais_cadastrados: { periodo: edicts },
@@ -282,7 +286,7 @@ async function prepare(page) {
           audiencias_cadastradas: { periodo: hearings },
         },
         agenda: { disponivel: true, escopo: 'audiencias_ativas_na_unidade', inicio: agendaDates[0], fim: agendaDates[6], total: 1, dias: agendaDates.map((data, index) => ({ data, eventos: index === 0 ? [{ time: '09:30', title: 'Audiência sintética', detail: 'Sala 01', tag: 'designada', tone: 'purple' }] : [] })) },
-        setor: { conectado: false }, alertas: [], pendencias_cartorio: pending,
+        setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: [], pendencias_cartorio: pending,
       } });
     });
     await liveLike.goto(base + '/preview-dashboard2');
@@ -362,6 +366,7 @@ async function prepare(page) {
     edictTotal = 31;
     protectionTotal = 31;
     hearingsTotal = null;
+    outgoing = null;
     pending = { disponivel: false, escopo: 'cartorio', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
@@ -383,6 +388,16 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).innerText(), /dados parciais/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).locator('strong').getAttribute('aria-label'), /2 guias com situação desconhecida/);
     await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-cobertura-parcial-mobile.png') });
+    pending = { escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 61 } };
+    radar = { disponivel: false };
+    outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 61, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 61 };
+    await liveLike.reload();
+    await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /somente de cartas expedidas, recebidas não incluídas/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').first().innerText(), /Cartas expedidas com prazo vencido/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').first().locator('strong').innerText(), '61');
+    assert.match(await liveLike.locator('#d2-pending-list tr').first().locator('strong').getAttribute('aria-label'), /recebidas não incluídas/);
+    await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-somente-expedidas-mobile.png') });
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();

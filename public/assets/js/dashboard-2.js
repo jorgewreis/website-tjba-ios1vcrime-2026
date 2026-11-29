@@ -903,15 +903,33 @@
     });
   }
 
-  function renderPending(pending) {
+  function validPendingDeadlineRadar(radar, expectedScope) {
+    if (radar?.disponivel !== true || radar?.escopo !== expectedScope) return false;
+    const overdue = safeCount(radar.vencidos);
+    const today = safeCount(radar.vence_hoje);
+    const next48 = safeCount(radar.proximas_48_horas);
+    const rest = safeCount(radar.apos_48_horas_ate_7_dias);
+    const upcoming = safeCount(radar.proximos_7_dias);
+    const total = safeCount(radar.total_monitorado);
+    return [overdue, today, next48, rest, upcoming, total].every(value => value !== null)
+      && upcoming === today + next48 + rest && total === overdue + upcoming;
+  }
+
+  function renderPending(pending, general, sector) {
     const container = document.getElementById('d2-pending-list');
     if (!container) return;
     container.replaceChildren();
     const items = pending?.escopo === 'cartorio' && pending?.itens && typeof pending.itens === 'object' && !Array.isArray(pending.itens)
       ? pending.itens : null;
+    const allowed = items && sector?.conectado === true && Array.isArray(sector.areas)
+      && sector.areas.includes('CARTORIO') && (sector.selecionado == null || sector.selecionado === 'CARTORIO');
+    const outgoing = general?.radar_prazos_cartas_expedidas;
+    // As contagens de expedidas e recebidas não têm snapshot comum comprovado.
+    const outgoingOnly = allowed && validPendingDeadlineRadar(outgoing, 'cartas_expedidas');
+    const overdue = outgoingOnly ? outgoing.vencidos : null;
     const scope = document.querySelector('.dashboard2-pending-scope');
-    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas' && safeCount(items?.cartas_prazos_vencidos) !== null
-      ? 'Escopo: cartório; prazos vencidos em cartas expedidas e recebidas.'
+    if (scope) scope.textContent = outgoingOnly
+      ? 'Escopo: cartório; prazos somente de cartas expedidas, recebidas não incluídas.'
       : 'Escopo: cartório; cobertura de prazos indisponível.';
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
@@ -927,7 +945,8 @@
       const minimum = safeCount(guideCoverage?.[minimumKey]);
       const unknownGuides = safeCount(guideCoverage?.desconhecidas);
       const partialCount = safeCount(items?.[key]) === null && guideCoverage?.completa === false && unknownGuides !== null && unknownGuides > 0 && minimum !== null;
-      const count = partialCount ? minimum : safeCount(items?.[key]);
+      const isOutgoing = key === 'cartas_prazos_vencidos' && outgoingOnly;
+      const count = key === 'cartas_prazos_vencidos' ? overdue : partialCount ? minimum : safeCount(items?.[key]);
       const age = safeCount(detail.tempo_fila_dias);
       const deadline = Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
@@ -951,11 +970,11 @@
       pictogram.innerHTML = iconMarkup[icon];
       const nameText = document.createElement('span');
       const name = document.createElement('span');
-      name.textContent = label;
+      name.textContent = isOutgoing ? 'Cartas expedidas com prazo vencido' : label;
       const badge = document.createElement('span');
       const knownPriority = priority !== null && (coverage || priority === 4);
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? (isOutgoing ? 'Sem vencidas neste escopo' : 'Sem pendências') : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -965,11 +984,18 @@
       value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
       value.textContent = count === null ? unavailable : partialCount ? `≥ ${format(count)}` : format(count);
       if (partialCount) value.setAttribute('aria-label', `Pelo menos ${format(count)}; ${format(unknownGuides)} guias com situação desconhecida`);
+      if (isOutgoing) value.setAttribute('aria-label', `${format(count)} cartas expedidas com prazo vencido; recebidas não incluídas`);
       countCell.append(value);
       if (partialCount) {
         const note = document.createElement('small');
         note.className = 'dashboard2-pending-count-note';
         note.textContent = 'dados parciais';
+        countCell.append(note);
+      }
+      if (isOutgoing) {
+        const note = document.createElement('small');
+        note.className = 'dashboard2-pending-count-note';
+        note.textContent = 'recebidas não incluídas';
         countCell.append(note);
       }
       const ageCell = document.createElement('td');
@@ -1218,7 +1244,7 @@
       // The legacy contract covers D0..D+7 and uses CURDATE; the approved card needs D0..D+6 in America/Bahia.
       renderQueues(data);
       renderAlerts(data.alertas);
-      renderPending(data.pendencias_cartorio);
+      renderPending(data.pendencias_cartorio, data.geral, data.setor);
       if (data.visual_demo !== true) renderRealAgenda(data.agenda);
     } catch (cause) {
       if (requestId !== latestLoad) return;
