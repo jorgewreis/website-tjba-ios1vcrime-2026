@@ -10,86 +10,100 @@ final class Dashboard2Payload
         if (!in_array($periodDays, [7, 30, 90], true)) {
             throw new InvalidArgumentException('Período inválido.');
         }
-        // The legacy count covers D0 through D+7 and uses SQL CURDATE(). The
-        // Dashboard 2 seven-day card requires D0..D+6 in America/Bahia and a
-        // matching detail list; until that source contract exists, fail closed.
         if (isset($summary['agenda']) && is_array($summary['agenda'])) {
             $summary['agenda']['audiencias_7d'] = null;
         }
-
         $summary['pendencias_cartorio'] = self::pendenciasCartorio($summary);
         $summary['periodo_dias'] = $periodDays;
-
         return $summary;
     }
 
-    /**
-     * Snapshot de filas do cartório, não um total de pendências da unidade.
-     * NULL significa fonte indisponível ou insuficiente; zero só é derivado
-     * de uma consulta completa. A contagem de guias em expedição representa
-     * guias com status pendente/em andamento, conforme DashboardResumoService.
-     *
-     * @param array<string, mixed> $summary
-     * @return array<string, mixed>
-     */
+    /** Preserve only the strict service contract and never infer zero from legacy queues. */
     private static function pendenciasCartorio(array $summary): array
     {
-        $definitions = [
-            'cartas_expedidas_envio' => ['cartas_expedidas', 'aguardando_envio'],
-            'cartas_recebidas_devolucao' => ['cartas_recebidas', 'devolucao'],
-            'guias_expedicao' => ['guias', 'expedicao_guia'],
-            'guias_envio' => ['guias', 'envio_guia'],
-            'editais_publicacao' => ['editais', 'certificacao_publicacao'],
-        ];
-        $values = ['cartas_prazos_vencidos' => null] + array_fill_keys(array_keys($definitions), null);
+        $names = ['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'];
+        $values = array_fill_keys($names, null);
+        $unavailable = ['disponivel'=>false, 'escopo'=>'cartorio', 'itens'=>$values];
         $sector = $summary['setor'] ?? null;
-        if (!is_array($sector) || ($sector['conectado'] ?? null) !== true || !is_array($sector['filas'] ?? null)) {
-            return ['disponivel' => false, 'escopo' => 'cartorio', 'itens' => $values];
-        }
+        $source = $summary['pendencias_cartorio'] ?? null;
+        if (!is_array($sector) || ($sector['conectado'] ?? null) !== true
+            || !is_array($sector['areas'] ?? null) || !in_array('CARTORIO', $sector['areas'], true)
+            || (($sector['selecionado'] ?? null) !== null && ($sector['selecionado'] ?? null) !== 'CARTORIO')
+            || !is_array($source) || ($source['escopo'] ?? null) !== 'cartorio'
+            || ($source['escopo_prazos'] ?? null) !== 'cartas_expedidas_e_recebidas'
+            || !is_array($source['itens'] ?? null)) return $unavailable;
 
-        $queues = $sector['filas'];
-        $wellFormed = true;
-        foreach ($queues as $queue) {
-            if (!is_array($queue) || !is_string($queue['key'] ?? null)) {
-                $wellFormed = false;
-                break;
-            }
+        $declaredAvailable = $source['disponivel'] ?? null;
+        if (!is_bool($declaredAvailable)) return $unavailable;
+        $allValid = true;
+        foreach ($names as $name) {
+            $value = $source['itens'][$name] ?? null;
+            if (is_int($value) && $value >= 0) $values[$name] = $value;
+            else $allValid = false;
         }
-        if (!$wellFormed) {
-            return ['disponivel' => false, 'escopo' => 'cartorio', 'itens' => $values];
-        }
-
+        if ($declaredAvailable !== $allValid) return $unavailable;
         $radar = $summary['geral']['radar_prazos_cartas'] ?? null;
-        if (is_array($radar)
-            && ($radar['disponivel'] ?? null) === true
-            && ($radar['escopo'] ?? null) === 'cartas_expedidas_e_recebidas'
-            && is_int($radar['vencidos'] ?? null)
-            && $radar['vencidos'] >= 0) {
-            $values['cartas_prazos_vencidos'] = $radar['vencidos'];
-        }
-
-        foreach ($definitions as $name => [$module, $type]) {
-            $found = [];
-            $moduleError = false;
-            foreach ($queues as $queue) {
-                if ($queue['key'] !== $module) continue;
-                if (($queue['error'] ?? false) !== false) $moduleError = true;
-                if (($queue['type'] ?? null) === $type) $found[] = $queue;
+        if (is_array($radar) && ($radar['escopo'] ?? null) === 'cartas_expedidas_e_recebidas'
+            && self::nonnegativeInt($radar['vencidos'] ?? null) && $values['cartas_prazos_vencidos'] !== null
+            && $radar['vencidos'] !== $values['cartas_prazos_vencidos']) $values['cartas_prazos_vencidos'] = null;
+        $output = ['disponivel'=>false, 'escopo'=>'cartorio', 'escopo_prazos'=>'cartas_expedidas_e_recebidas', 'itens'=>$values];
+        $coverage = $source['cobertura_guias'] ?? null;
+        if ($coverage === null) {
+            $values['guias_expedicao'] = null; $values['guias_envio'] = null;
+            $output['itens'] = $values;
+        } else {
+            $valid = is_array($coverage) && is_bool($coverage['completa'] ?? null)
+                && self::nonnegativeInt($coverage['desconhecidas'] ?? null)
+                && self::nonnegativeInt($coverage['expedicao_minimo'] ?? null)
+                && self::nonnegativeInt($coverage['envio_minimo'] ?? null);
+            if ($valid && $coverage['completa']) {
+                $valid = $coverage['desconhecidas'] === 0
+                    && $values['guias_expedicao'] === $coverage['expedicao_minimo']
+                    && $values['guias_envio'] === $coverage['envio_minimo'];
+            } elseif ($valid) {
+                $valid = $coverage['desconhecidas'] > 0 && $values['guias_expedicao'] === null && $values['guias_envio'] === null;
             }
-            if ($moduleError || count($found) > 1) continue;
-            if (count($found) === 1) {
-                $count = $found[0]['count'] ?? null;
-                if (is_int($count) && $count >= 0) $values[$name] = $count;
-            } elseif ($name !== 'guias_expedicao' && ($summary['fila_parcial'] ?? null) === false) {
-                $values[$name] = 0;
+            if ($valid) {
+                $output['cobertura_guias'] = [
+                    'completa'=>$coverage['completa'], 'desconhecidas'=>$coverage['desconhecidas'],
+                    'expedicao_minimo'=>$coverage['expedicao_minimo'], 'envio_minimo'=>$coverage['envio_minimo'],
+                ];
+            } else {
+                $values['guias_expedicao'] = null; $values['guias_envio'] = null;
+                $output['itens'] = $values;
             }
         }
+        $details = $source['detalhes'] ?? null;
+        if (is_array($details)) {
+            $clean = [];
+            $people = $details['cartas_expedidas_envio']['responsaveis'] ?? null;
+            if (is_array($people) && array_is_list($people)) {
+                $responsible = [];
+                foreach ($people as $person) {
+                    if (!is_array($person) || !is_string($person['nome'] ?? null) || trim($person['nome']) === ''
+                        || !is_bool($person['proprio'] ?? null) || ($person['vinculo'] ?? null) !== 'regra_envio') continue;
+                    $responsible[] = ['nome'=>$person['nome'], 'proprio'=>$person['proprio'], 'vinculo'=>'regra_envio'];
+                }
+                if ($responsible !== []) $clean['cartas_expedidas_envio'] = ['responsaveis'=>$responsible];
+            }
+            $age = $details['editais_publicacao'] ?? null;
+            if (is_array($age) && in_array($age['tempo_fila_cobertura'] ?? null, ['completa','parcial','indisponivel'], true)) {
+                $days = $age['tempo_fila_dias'] ?? null;
+                $ageCoverage = $age['tempo_fila_cobertura'];
+                if ($ageCoverage !== 'completa') $days = null;
+                elseif (!self::nonnegativeInt($days) || !self::nonnegativeInt($values['editais_publicacao']) || $values['editais_publicacao'] === 0) {
+                    $days = null; $ageCoverage = 'indisponivel';
+                }
+                $clean['editais_publicacao'] = ['tempo_fila_dias'=>$days, 'tempo_fila_cobertura'=>$ageCoverage];
+            }
+            $output['detalhes'] = $clean;
+        }
+        $output['disponivel'] = ($source['disponivel'] ?? null) === true && !in_array(null, $values, true);
+        return $output;
+    }
 
-        return [
-            'disponivel' => !in_array(null, $values, true),
-            'escopo' => 'cartorio',
-            'escopo_prazos' => 'cartas_expedidas_e_recebidas',
-            'itens' => $values,
-        ];
+    private static function nonnegativeInt(mixed $value): bool
+    {
+        return is_int($value) && $value >= 0;
     }
 }
