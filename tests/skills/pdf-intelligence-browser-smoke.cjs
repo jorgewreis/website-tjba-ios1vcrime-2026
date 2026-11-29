@@ -555,11 +555,15 @@ async function main() {
             hasIframe: document.querySelector('#pdfi-original iframe') !== null,
             markdown: document.querySelector('#pdfi-markdown').textContent,
             report: document.querySelector('#pdfi-report').textContent,
+            reportValues: Object.fromEntries(Array.from(document.querySelectorAll('#pdfi-report > div'), row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent])),
             pageReport: document.querySelector('#pdfi-page-report').textContent,
             warningHidden: document.querySelector('#pdfi-warnings').hidden
         }));
         if (hybridPreview.sourceName !== 'Lote Ficticio.pdf' || hybridPreview.canvasPage !== '1' || hybridPreview.canvasSize.some(size => size <= 0) || !hybridPreview.canvasHasInk || hybridPreview.pageCount !== 'de 2' || hybridPreview.hasIframe || !hybridPreview.markdown.includes('## Página 1') || !hybridPreview.markdown.includes('## Página 2') || !hybridPreview.markdown.includes('PROCESSO FICTICIO 1111111-11.2026.8.05.0001') || !/CERTIDAO\s+FICTICIA\s+2026/i.test(hybridPreview.markdown) || !hybridPreview.markdown.includes('R$ 200,00') || !hybridPreview.report.includes('Canônico estrutural válido') || !hybridPreview.report.includes('pdf.js, tesseract.js') || !hybridPreview.pageReport.includes('tesseract.js')) {
             errors.push('A prévia rasterizada híbrida não preservou página, pixels, conteúdo, motores ou relatório de qualidade: ' + JSON.stringify(hybridPreview));
+        }
+        if (hybridPreview.reportValues['Sem texto'] !== '0' || hybridPreview.reportValues['Problemas Markdown'] !== '0' || hybridPreview.reportValues['Alertas'] !== '0') {
+            errors.push('O relatório deve mostrar explicitamente contagens iguais a zero: ' + JSON.stringify(hybridPreview.reportValues));
         }
         await integrationPage.locator('#pdfi-preview-next').click();
         await integrationPage.waitForFunction(() => document.querySelector('#pdfi-original-canvas').dataset.pageNumber === '2', null, { timeout: 30_000 });
