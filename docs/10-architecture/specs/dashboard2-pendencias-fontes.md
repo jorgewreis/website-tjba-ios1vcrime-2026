@@ -1,5 +1,7 @@
 # Dashboard 2 — fontes das pendências
 
+Enquanto a data original de envio de cartas não estiver comprovada, o radar, a quantidade de cartas vencidas e os alertas derivados ficam em verificação. O campo `updated_at` da subtarefa pode ter sido regravado pela migração legada e não comprova a data real de envio. A suspensão é temporária e não altera os registros de origem.
+
 O adaptador de resposta do Dashboard 2 preserva o contrato estrito calculado pelo serviço para cartório, incluindo mínimos parciais e detalhes validados. Sem cartório conectado ou com gabinete selecionado, remove esses dados. Não reconstrói as contagens a partir das filas técnicas legadas nem transforma fonte ausente em zero.
 
 As faixas definidas para urgência são: prazo vencido vermelho, de 0 a 3 dias laranja, de 4 a 7 amarelo, de 8 a 15 verde e acima de 15 roxo; quantidade igual ou superior a 10 vermelha, de 7 a 9 laranja, de 5 a 6 amarela, de 3 a 4 verde e inferior a 3 roxa; tempo de fila de 30 dias ou mais vermelho, de 15 a 29 laranja, de 7 a 14 amarelo, de 3 a 6 verde e inferior a 3 roxo. A cor corresponde ao maior nível de urgência entre os critérios disponíveis. A apresentação deve identificar cobertura parcial quando faltar uma fonte; dados históricos não devem ser inventados.
