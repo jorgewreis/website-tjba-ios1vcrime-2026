@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0100
+
+**Data:** 2026-11-29 13:27:12 | **Commit:** `ecc05afe` | **Tipo:** `patch`
+
+- fix(dashboard2): mostrar contagens reais das filas de guias
+
 ## V. 1.88.0099
 
 **Data:** 2026-11-29 13:13:33 | **Commit:** `7609e908` | **Tipo:** `patch`
