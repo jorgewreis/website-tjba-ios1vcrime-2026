@@ -428,12 +428,46 @@ $unattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthe
 $assert(is_array($unattributedPersonal) && $unattributedPersonal['total'] === null
     && $unattributedPersonal['values'] === array_fill(0, 30, null),
     'Personal productivity must be unavailable when a period record has no creator attribution.');
-$people = $personalMetrics['pessoas_cadastradas'] ?? null;
-$assert(is_array($people) && $people['total'] === 1 && $people['complete'] === false
-    && is_string($people['coverage_started_at'] ?? null) && count($people['values'] ?? []) === 30
-    && array_slice($people['values'], 0, 29) === array_fill(0, 29, null) && $people['values'][29] === 1
-    && array_sum($people['values']) === 1,
-    'Person creator counts must exclude pre-coverage attribution and mark uncovered days.');
+$markerLocal = $day->modify('-1 day')->setTime(12, 0, 0, 500000);
+$markerUtc = $markerLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+$pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$markerUtc]);
+$pdo->prepare('UPDATE partes SET created_at=? WHERE id=?')->execute([$markerLocal->modify('-1 second')->format('Y-m-d H:i:s'), 'tracked-person']);
+$personFixture = $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)');
+$personFixture->execute(['people-same-second', 'Pessoa sintética', 'synthetic-user', $markerLocal->format('Y-m-d H:i:s')]);
+$getPeople = static fn () => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['usuario']['dashboard2']['metricas']['pessoas_cadastradas'];
+$people = $getPeople();
+$assert($people['total'] === null && $people['values'] === array_fill(0, 30, null), 'Registros anteriores ou no segundo ambíguo não podem resultar em contagem ou zero comprovado.');
+$personFixture->execute(['people-after-marker', 'Pessoa sintética', 'synthetic-user', $markerLocal->modify('+1 second')->format('Y-m-d H:i:s')]);
+$personFixture->execute(['people-other-user', 'Pessoa sintética', 'synthetic-other', $markerLocal->modify('+2 seconds')->format('Y-m-d H:i:s')]);
+$people = $getPeople();
+$assert($people['total'] === 1 && $people['complete'] === false && $people['identified_partial'] === true && $people['values'][28] === 1
+    && count(array_filter($people['values'], static fn ($value) => $value !== null)) === 1,
+    'Apenas cadastro posterior e atribuído ao usuário deve contar; dias sem prova permanecem desconhecidos.');
+$olderMarker = $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+$pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$olderMarker]);
+$people = $getPeople();
+$assert($people['complete'] === false && $people['total'] !== null, 'Cobertura antiga não prova autoria integral nem preservação de registros excluídos.');
+$getSevenPeople = static fn () => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'], null, 7)['usuario']['dashboard2']['metricas']['pessoas_cadastradas'];
+$baselineSeven = $getSevenPeople()['total'];
+$baselineThirty = $people['total'];
+$personFixture->execute(['people-seven-first', 'Pessoa sintética', 'synthetic-user', $day->modify('-6 days')->format('Y-m-d') . ' 12:00:00']);
+$personFixture->execute(['people-seven-before', 'Pessoa sintética', 'synthetic-user', $day->modify('-7 days')->format('Y-m-d') . ' 12:00:00']);
+$assert($getSevenPeople()['total'] === $baselineSeven + 1 && $getPeople()['total'] === $baselineThirty + 2, 'A série deve respeitar os limites de sete e trinta dias.');
+$noKnown = (new DashboardResumoService($pdo, true))->resumo('synthetic-without-events', ['CARTORIO'])['usuario']['dashboard2']['metricas']['pessoas_cadastradas'];
+$assert($noKnown['total'] === null && $noKnown['values'] === array_fill(0, 30, null), 'Usuário sem eventos identificados não deve receber zero como total comprovado.');
+$futureMarker = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d H:i:s.u');
+$pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$futureMarker]);
+$assert($getPeople()['total'] === null, 'Marco futuro deve resultar em indisponibilidade.');
+$pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$markerUtc]);
+$nearFuture = (new DateTimeImmutable('now', new DateTimeZone('America/Bahia')))->modify('+1 minute');
+if ($nearFuture->format('Y-m-d') === $day->format('Y-m-d')) {
+    $personFixture->execute(['people-future', 'Pessoa sintética', 'synthetic-user', $nearFuture->format('Y-m-d H:i:s')]);
+    $assert($getPeople()['total'] === null, 'Cadastro futuro no período não pode ser contado.');
+    $pdo->exec("DELETE FROM partes WHERE id='people-future'");
+}
+$pdo->exec("SET SESSION time_zone='+00:00'");
+$assert($getPeople()['total'] === null, 'Fuso divergente deve manter a série indisponível.');
+$pdo->exec("SET SESSION time_zone='-03:00'");
 $assert(is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
     'Unsupported consultation metric must remain explicitly unavailable.');
 $assert($personal['comparativo_unidade'] === null, 'Unit average must remain unavailable without a proven unit denominator.');

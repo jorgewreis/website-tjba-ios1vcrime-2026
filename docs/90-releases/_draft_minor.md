@@ -4,6 +4,8 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
+- **test(pdf): verify recognized document actions remain inactive** `[bcadcf69]`
+
 - **feat(pdf): use traceable official Portuguese OCR model** `[94338a23]`
 
 - **fix(pdf): preserve table order and isolate OCR model cache**
@@ -41,4 +43,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): mostrar contagens reais das filas de guias** `[ecc05afe]`
 - **fix(dashboard2): preservar pendencias na resposta da API** `[e69767b5]`
 - **fix(dashboard2): suspender prazos sem data comprovada** `[094e8090]`
+- **fix(dashboard2): indicar minimo de pessoas cadastradas** `[006ba977]`
 
