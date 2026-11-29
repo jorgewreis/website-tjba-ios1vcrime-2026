@@ -109,7 +109,7 @@
             var gateway = resolveGateway(root);
             var response;
             try {
-                response = await fetcher(gateway.href + '/health', {
+                response = await fetcher(gateway.href + '/health.php', {
                     method: 'GET',
                     credentials: 'same-origin',
                     cache: 'no-store',
@@ -139,7 +139,7 @@
             var response;
             try {
                 var csrf = root.document && root.document.querySelector('meta[name="csrf-token"]');
-                response = await fetcher(gateway.href + '/parse', {
+                response = await fetcher(gateway.href + '/parse.php', {
                     method: 'POST',
                     credentials: 'same-origin',
                     cache: 'no-store',
