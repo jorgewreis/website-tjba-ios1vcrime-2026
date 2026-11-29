@@ -408,7 +408,7 @@ class Guias
     /**
      * Atualiza uma guia existente com as informações relacionadas
      */
-    public function atualizarGuia(array $dados): array
+    public function atualizarGuia(array $dados, ?string $actorId = null): array
     {
         $idGuia = trim((string) ($dados['id_guia'] ?? ''));
         if ($idGuia === '') {
@@ -419,8 +419,8 @@ class Guias
         }
         $resultado = null;
         try {
-            return $this->comLockCpfDaGuia($dados, function () use ($dados, &$resultado): array {
-                return $resultado = $this->atualizarGuiaComTransacao($dados);
+            return $this->comLockCpfDaGuia($dados, function () use ($dados, $actorId, &$resultado): array {
+                return $resultado = $this->atualizarGuiaComTransacao($dados, $actorId);
             });
         } catch (Throwable $error) {
             error_log('Falha de coordenação na atualização de guia: ' . get_class($error));
@@ -428,7 +428,7 @@ class Guias
         }
     }
 
-    private function atualizarGuiaComTransacao(array $dados): array
+    private function atualizarGuiaComTransacao(array $dados, ?string $actorId = null): array
     {
         $agora = (new DateTime('now', new DateTimeZone('America/Bahia')))->format('Y-m-d H:i:s');
         $idGuia = trim((string)($dados['id_guia'] ?? ''));

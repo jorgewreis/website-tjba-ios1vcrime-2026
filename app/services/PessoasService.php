@@ -81,7 +81,7 @@ final class PessoasService
             }
         }
 
-        return ParteDocumentoLock::runMany($this->connection, $documentosPayload, function () use ($payload, $documentosPayload): string {
+        return ParteDocumentoLock::runMany($this->connection, $documentosPayload, function () use ($payload, $documentosPayload, $actorId): string {
             if (!$this->connection->beginTransaction()) {
                 throw new RuntimeException('Não foi possível iniciar o cadastro da pessoa.');
             }

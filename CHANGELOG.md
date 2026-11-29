@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0081
+
+**Data:** 2026-11-28 23:41:06 | **Commit:** `330ccf68` | **Tipo:** `patch`
+
+- fix(dashboard2): propagar autor em fluxos de cadastro
+
 ## V. 1.88.0080
 
 **Data:** 2026-11-28 23:33:42 | **Commit:** `8caa93bf` | **Tipo:** `patch`
@@ -8015,6 +8021,7 @@
 
 
 \n
+
 
 
 
