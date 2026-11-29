@@ -437,7 +437,7 @@ $pdo->exec('ALTER TABLE guias DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ADD numero_processo VARCHAR(40), ADD processo_id VARCHAR(40), ADD parte_id VARCHAR(40), ADD denunciado VARCHAR(120),
     ADD tipo VARCHAR(40), ADD etapa VARCHAR(40), ADD data_fato DATE, ADD dias_multa INT, ADD valor_multa DECIMAL(10,2),
     ADD updated_at DATETIME, ADD criado_por VARCHAR(40), ADD atualizado_por VARCHAR(40)');
-$pdo->exec('ALTER TABLE guias_subtarefas ADD id VARCHAR(40) PRIMARY KEY, ADD dados_especificos TEXT, ADD created_at DATETIME');
+$pdo->exec('ALTER TABLE guias_subtarefas ADD dados_especificos TEXT, ADD created_at DATETIME');
 $pdo->exec('CREATE TABLE guias_alocados (id VARCHAR(40), guia_id VARCHAR(40), usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME)
     ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE salario_minimo (vigencia_inicio DATE, valor DECIMAL(10,2)) ENGINE=InnoDB');

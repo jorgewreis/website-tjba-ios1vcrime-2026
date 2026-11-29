@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0019
+
+**Data:** 2026-11-29 19:06:23 | **Commit:** `088b380c` | **Tipo:** `patch`
+
+- test(pauta): reuse guide subtask identifier fixture
+
 ## V. 1.89.0018
 
 **Data:** 2026-11-29 19:02:53 | **Commit:** `82baf859` | **Tipo:** `patch`
@@ -8295,6 +8301,7 @@
 
 
 \n
+
 
 
 
