@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for name in DEPLOY_USER DEPLOY_HOST BACKUP_ID BACKUP_SHA256 RESTORE_SCHEMA RESTORE_INVENTORY GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
+for name in DEPLOY_USER DEPLOY_HOST BACKUP_ID BACKUP_SHA256 RESTORE_SCHEMA RESTORE_INVENTORY RESTORE_DATABASE_VERSION GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
   if [[ -z "${!name:-}" ]]; then
     echo "::error::Variável obrigatória ausente: ${name}"
     exit 1
@@ -28,6 +28,10 @@ done
   echo "::error::Inventário de backup inválido."
   exit 1
 }
+[[ "$RESTORE_DATABASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$ ]] || {
+  echo 'Versão exata do banco ausente ou inválida; restauração não confirmada.' >&2
+  exit 1
+}
 
 remote="${DEPLOY_USER}@${DEPLOY_HOST}"
 remote_stage="/tmp/ios1vcrime-vara-restore-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -39,11 +43,12 @@ cleanup() {
 ssh "${ssh_args[@]}" "$remote" "umask 077 && mkdir -- '$remote_stage'"
 trap cleanup EXIT
 scp "${ssh_args[@]}" scripts/verify-vara-db-restore.sh "${remote}:${remote_stage}/verify-restore.sh"
+scp "${ssh_args[@]}" database/migrations/20261129_processo_djen_vinculo.sql "${remote}:${remote_stage}/processo-djen-vinculo.sql"
 
 ssh "${ssh_args[@]}" "$remote" bash -s -- \
-  "$remote_stage" "$BACKUP_ID" "$BACKUP_SHA256" "$RESTORE_SCHEMA" "$RESTORE_INVENTORY" <<'REMOTE'
+  "$remote_stage" "$BACKUP_ID" "$BACKUP_SHA256" "$RESTORE_SCHEMA" "$RESTORE_INVENTORY" "$RESTORE_DATABASE_VERSION" <<'REMOTE'
 set -euo pipefail
-stage=$1; id=$2; sha=$3; schema=$4; inventory=$5
+stage=$1; id=$2; sha=$3; schema=$4; inventory=$5; database_version=$6
 if [[ $(id -u) == 0 ]]; then
   command -v runuser >/dev/null || { echo 'RESTORE NÃO CONFIRMADO. Código: RUNUSER' >&2; exit 1; }
   id nobody >/dev/null 2>&1 || { echo 'RESTORE NÃO CONFIRMADO. Código: USUARIO_ISOLADO' >&2; exit 1; }
@@ -58,9 +63,11 @@ if [[ $(id -u) == 0 ]]; then
     "$worker_home/.vara-db-backups/$id.sql.gz"
   install -o nobody -g "$group" -m 700 "$stage/verify-restore.sh" \
     "$worker_home/verify-restore.sh"
+  install -o nobody -g "$group" -m 600 "$stage/processo-djen-vinculo.sql" \
+    "$worker_home/processo-djen-vinculo.sql"
   runuser -u nobody -- env HOME="$worker_home" PATH="$PATH" bash "$worker_home/verify-restore.sh" \
-    "$id" "$sha" "$schema" "$inventory"
+    "$id" "$sha" "$schema" "$inventory" "$database_version"
 else
-  bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory"
+  bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory" "$database_version"
 fi
 REMOTE

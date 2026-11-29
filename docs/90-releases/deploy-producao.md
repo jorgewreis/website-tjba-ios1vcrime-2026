@@ -60,8 +60,8 @@ Reverter o código não desfaz alterações no banco.
    outras chaves, não enfraqueça o SSH e não use senha como tentativa repetida.
    Um deploy verde no Actions não confirma o acesso pelo Gateway.
 2. **Backup privado.** Rode o workflow manual na main com **Somente backup**.
-   Esse modo não publica código nem aplica migrações. Guarde somente o ID e o
-   SHA-256 de `BACKUP OK` para referência; o arquivo fica no diretório privado
+   Esse modo não publica código nem aplica migrações. Guarde somente o ID, o
+   SHA-256, a versão do banco e o inventário de `BACKUP OK` para referência; o arquivo fica no diretório privado
    do usuário de deploy no próprio VPS. Se falhar, use a categoria/errno do log
    para direcionar diagnóstico local com acesso autorizado. Não copie dump,
    stderr bruto ou configuração de banco para o GitHub. Falha sem classificação
@@ -85,6 +85,10 @@ Reverter o código não desfaz alterações no banco.
    Se a conta SSH de deploy for `root`, o workflow faz uma cópia temporária do
    arquivo apenas no VPS, com acesso para `nobody`, executa o verificador e
    remove a área temporária ao finalizar.
+   A versão `database_version` de `BACKUP OK` precisa coincidir exatamente com
+   a versão do servidor isolado. O verificador aplica e reaplica a migração DJEN
+   no schema restaurado antes de emitir `RESTORE ISOLADO OK`; divergência de
+   versão recusa a prova.
    No servidor descartável, contas definidoras do dump são recriadas com senhas
    aleatórias e permissões limitadas ao schema validado; esses usuários e grants
    desaparecem com a instância e não são aplicados à produção.
@@ -93,7 +97,7 @@ Reverter o código não desfaz alterações no banco.
    O workflow `Deploy PROD` também oferece a validação manual desse backup. Para
    somente testar, deixe **Continuar publicação após restauração** desativado. Para
    publicar na mesma execução, ative-o: migrations e sincronização só começam após
-   `RESTORE ISOLADO OK`. Informe exatamente o ID, SHA-256 e inventário
+   `RESTORE ISOLADO OK`. Informe exatamente o ID, SHA-256, versão do banco e inventário
    `tabelas:views:gatilhos:rotinas:eventos` de `BACKUP OK`; o schema temporário é
    criado apenas na instância isolada e o dump não é copiado para o runner. O modo
    recusa a execução quando a carga de 1 minuto alcança o número de CPUs ou
