@@ -8,7 +8,7 @@ if (!preg_match('/^[a-f0-9]{64}$/',$marker)) throw new RuntimeException('Invalid
 $pdo=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
 if ($pdo->query('SELECT DATABASE()')->fetchColumn()!=='rei168_test' || !str_starts_with((string)$pdo->query('SELECT VERSION()')->fetchColumn(),'8.4.')) throw new RuntimeException('Unexpected database');
 $worker=($argv[1]??'')==='--race-worker';
-$expectedTables=$worker ? ['cartas_expedidas','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tribunais','usuarios','varas'] : ['rei168_test_guard'];
+$expectedTables=$worker ? ['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'] : ['rei168_test_guard'];
 if ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN)!==$expectedTables || !hash_equals($marker,(string)$pdo->query('SELECT marker FROM rei168_test_guard')->fetchColumn())) throw new RuntimeException('Sentinel/schema mismatch');
 if ((string)$pdo->query('SELECT @@lower_case_table_names')->fetchColumn()!==getenv('REI168_EXPECT_LOWER_CASE')) throw new RuntimeException('Wrong case mode');
 require_once '/repo/app/services/CartasExpedidasService.php';
@@ -32,8 +32,10 @@ $schema=[
  'comarcas (id VARCHAR(30) PRIMARY KEY,tribunal_id VARCHAR(30),uf CHAR(2),nome VARCHAR(200),cidade VARCHAR(200),status_cidade VARCHAR(32),created_at DATETIME,updated_at DATETIME,UNIQUE KEY uq_comarca(tribunal_id,uf,nome))',
  'varas (id VARCHAR(30) PRIMARY KEY,comarca_id VARCHAR(30),codigo VARCHAR(80) DEFAULT \'\',nome VARCHAR(200),email VARCHAR(200) DEFAULT \'\',telefone VARCHAR(80) DEFAULT \'\',created_at DATETIME,updated_at DATETIME)',
 'cartas_expedidas (id VARCHAR(30) PRIMARY KEY,processo_origem_id VARCHAR(30),numero_processo_origem VARCHAR(30),finalidade VARCHAR(100),prazo_dias INT,cidade_destino VARCHAR(100),uf_destino CHAR(2),status VARCHAR(50),created_at DATETIME,updated_at DATETIME,criado_por VARCHAR(128),atualizado_por VARCHAR(128),comarca_destino_id VARCHAR(30),numero_processo_destino VARCHAR(32),vara_destino_id VARCHAR(30),vara_destino_nome VARCHAR(200),observacoes TEXT)',
+'cartas_expedidas_alocados (id VARCHAR(30) PRIMARY KEY,carta_expedida_id VARCHAR(30),usuario_id VARCHAR(128),tipo VARCHAR(24),created_at DATETIME,KEY idx_test_alocados_carta(carta_expedida_id))',
 'cartas_expedidas_subtarefas (id VARCHAR(30) PRIMARY KEY,carta_expedida_id VARCHAR(30),tipo VARCHAR(60),ordem INT,status VARCHAR(30),dados_especificos TEXT,created_at DATETIME,updated_at DATETIME, FOREIGN KEY(carta_expedida_id) REFERENCES cartas_expedidas(id))',
-'dashboard_conclusoes (id VARCHAR(36) PRIMARY KEY,usuario_id VARCHAR(128),modulo VARCHAR(80),area VARCHAR(30),referencia_interna VARCHAR(30),concluido_em DATETIME)'];
+'dashboard_conclusoes (id VARCHAR(36) PRIMARY KEY,usuario_id VARCHAR(128),modulo VARCHAR(80),area VARCHAR(30),referencia_interna VARCHAR(30),concluido_em DATETIME)',
+'tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32),entidade_id VARCHAR(64),subtarefa_id VARCHAR(64),evento VARCHAR(24),etapa VARCHAR(64),status_anterior VARCHAR(48),status_novo VARCHAR(48),usuario_id VARCHAR(128),responsavel_usuario_id VARCHAR(128),processo_id VARCHAR(128),ocorrido_em_utc DATETIME(6),expires_at_utc DATETIME(6),chave_idempotencia CHAR(64) UNIQUE)'];
 foreach($schema as $ddl) $pdo->exec('CREATE TABLE '.$ddl.' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("INSERT INTO usuarios VALUES ('fixture','Synthetic','User','fixture@example.invalid')");
 $_SESSION=['id_usuario'=>'fixture'];
@@ -43,7 +45,7 @@ function seed168(PDO $pdo,string $id,string $send='em_andamento',?string $return
  $st->execute([$id.'-s',$id,'aguardando_envio',1,$send,$date,$date]);
  if($return!==null) $st->execute([$id.'-r',$id,'aguardando_devolucao',2,$return,$date,$date]);
 }
-function snapshot168(PDO $pdo):array { return [$pdo->query('SELECT * FROM cartas_expedidas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM cartas_expedidas_subtarefas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM dashboard_conclusoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)]; }
+function snapshot168(PDO $pdo):array { return [$pdo->query('SELECT * FROM cartas_expedidas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM cartas_expedidas_subtarefas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM dashboard_conclusoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM tarefa_movimentacoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)]; }
 seed168($pdo,'queued'); seed168($pdo,'near','concluida','pendente','2026-10-27 00:00:00','aguardando cumprimento');
 seed168($pdo,'late','concluida','em_andamento','2026-10-01 00:00:00','aguardando cumprimento');
 seed168($pdo,'done','concluida','concluida','2026-10-01 00:00:00','concluída');
@@ -85,7 +87,7 @@ seed168($pdo,'missing-return','em_andamento',null); $r=$service->concluirSubtare
 check168(count($subs->findByCartaId('missing-return'))===2,'Missing future return created atomically');
 // Verify each connection again before exercising service writes in the disposable schema.
 $assertTarget168 = static function (PDO $connection) use ($marker): void {
-    $expected=['cartas_expedidas','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tribunais','usuarios','varas'];
+    $expected=['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'];
     if ($connection->query('SELECT DATABASE()')->fetchColumn() !== 'rei168_test'
         || !str_starts_with((string)$connection->query('SELECT VERSION()')->fetchColumn(), '8.4.')
         || $connection->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) !== $expected

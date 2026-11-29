@@ -275,7 +275,8 @@ final class OficiosCartorioService
 
             $this->recordTaskMovement($id, null, 'created', 'cadastro', null, $forma === 'ccm' ? 'finalizada' : 'pendente', $actorId, $this->responsibleUserId($id), $processoOrigemId);
             if ($forma === 'ccm') {
-                $this->recordTaskMovement($id, null, 'stage_completed', 'emissao', null, 'finalizada', $actorId, $this->responsibleUserId($id), $processoOrigemId);
+                $this->recordTaskMovement($id, null, 'stage_started', 'emissao', null, 'em_andamento', $actorId, $this->responsibleUserId($id), $processoOrigemId);
+                $this->recordTaskMovement($id, null, 'stage_completed', 'emissao', 'em_andamento', 'finalizada', $actorId, $this->responsibleUserId($id), $processoOrigemId);
             }
             $responsavelId = $this->responsibleUserId($id);
             if ($responsavelId !== null) $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $responsavelId, $processoOrigemId);

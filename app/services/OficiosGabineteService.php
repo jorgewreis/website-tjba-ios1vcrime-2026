@@ -135,7 +135,8 @@ final class OficiosGabineteService
             'atualizado_por' => $criadoPor,
         ]);
         $this->recordTaskMovement($id, 'created', 'cadastro', null, 'finalizada', $criadoPor, $processoOrigemId);
-        $this->recordTaskMovement($id, 'stage_completed', 'emissao', null, 'finalizada', $criadoPor, $processoOrigemId);
+        $this->recordTaskMovement($id, 'stage_started', 'emissao', null, 'em_andamento', $criadoPor, $processoOrigemId);
+        $this->recordTaskMovement($id, 'stage_completed', 'emissao', 'em_andamento', 'finalizada', $criadoPor, $processoOrigemId);
         return $id;
     }
 

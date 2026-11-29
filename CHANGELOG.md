@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0007
+
+**Data:** 2026-11-29 18:22:13 | **Commit:** `193db062` | **Tipo:** `patch`
+
+- fix(dashboard2): balance instant completion and test ledger hooks
+
 ## V. 1.89.0006
 
 **Data:** 2026-11-29 18:11:15 | **Commit:** `b315757f` | **Tipo:** `patch`
@@ -8224,6 +8230,7 @@
 
 
 \n
+
 
 
 
