@@ -21,13 +21,20 @@ um checkout que ainda não tenha `vendor/autoload.php`.
 ## Execução
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/auth/run-isolated-auth-e2e.ps1
+pwsh -NoProfile -File tests/auth/run-isolated-auth-e2e.ps1 -Browser
 ```
 
 O runner cria uma rede Docker `--internal` descartável, não publica portas,
 não usa bind mounts nos contêineres de teste e usa `tmpfs` para o banco MySQL.
 O sucesso termina com `PASS auth-test-runner`; a limpeza remove todos os
 recursos marcados com `fokus.auth-e2e`.
+
+No Windows, use PowerShell 7 (`pwsh`): nesta configuração o Windows PowerShell
+5.1 não preservou os argumentos necessários à atestação dos contêineres. A
+opção `-Browser` também exercita PDF nativo e OCR com documentos fictícios na
+rota autenticada. O segredo local deve corresponder à chave pública do checkout;
+uma rotação no GitHub precisa coordenar a chave pública com o secret do
+Environment, pois cada versão da `main` exige o par correspondente.
 
 ## CI de autenticação
 

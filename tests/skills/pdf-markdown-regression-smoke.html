@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Regressão sintética · PDF para Markdown original</title>
+<body>
+<output id="result" data-status="pending">PENDENTE</output>
+<button type="button" id="skills-pdf-dropzone">Selecionar PDFs</button>
+<input id="skills-pdf-input" type="file" multiple>
+<button type="button" id="btn-skills-pdf-cancel" hidden>Cancelar</button>
+<button type="button" id="btn-skills-pdf-zip" disabled>Baixar ZIP</button>
+<p id="skills-pdf-announcement" role="status"></p>
+<span id="skills-pdf-counter"></span>
+<div id="skills-pdf-list"></div>
+<script src="/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js"></script>
+<script src="/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js"></script>
+<script src="/tests/skills/pdf-intelligence-fixtures.js"></script>
+<script>
+window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js';
+var legacyPdfJsLibrary = window.pdfjsLib;
+window.__legacyPdfJsOptions = [];
+window.pdfjsLib = {
+    GlobalWorkerOptions: legacyPdfJsLibrary.GlobalWorkerOptions,
+    getDocument: function (options) {
+        window.__legacyPdfJsOptions.push({
+            isEvalSupported: options && options.isEvalSupported,
+        });
+        return legacyPdfJsLibrary.getDocument(options);
+    }
+};
+window.__legacyDispatchPdf = function () {
+    var bytes = PdfIntelligenceFixtures.createTextPdf([
+        { lines: [
+            { text: 'DOCUMENTO FICTICIO DE REGRESSAO', x: 72, y: 720 },
+            { text: 'PROCESSO 0000000-00.2026.8.05.0001', x: 72, y: 690 },
+            { text: 'DATA 28/11/2026', x: 72, y: 660 }
+        ] },
+        { lines: [] }
+    ]);
+    var transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'Regressao Original.pdf', { type: 'application/pdf', lastModified: 1 }));
+    var input = document.getElementById('skills-pdf-input');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+};
+</script>
+<script src="/assets/js/modules/skills/pdf-markdown.js"></script>
+</body>
+</html>

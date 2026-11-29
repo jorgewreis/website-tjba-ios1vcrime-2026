@@ -18,8 +18,8 @@ if ($QaImageId -ne '') {
 }
 function Assert-AttestationKeyOutsideTree {
     $key = [string]$env:AUTH_TEST_ATTESTATION_KEY
-    if ([string]::IsNullOrWhiteSpace($key)) { throw 'Chave de atestação ausente; sandbox descartável não comprovado.' }
-    if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Chave de atestação indisponível; sandbox descartável não comprovado.' }
+    if ([string]::IsNullOrWhiteSpace($key)) { throw 'AUTH_TEST_ATTESTATION_KEY ausente. Aponte para arquivo externo de teste Ed25519 com 64 bytes; sandbox isolado nao comprovado.' }
+    if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Arquivo indicado por AUTH_TEST_ATTESTATION_KEY indisponivel; sandbox isolado nao comprovado.' }
     $item = Get-Item -LiteralPath $key -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Chave de atestação em reparse point recusada.' }
     $ancestor = $item.Directory
@@ -58,7 +58,7 @@ function Label-Value($labels, [string]$key) { $property = $labels.PSObject.Prope
 function Get-DockerNetworkInspectObject {
     param([object]$Inspection, [string]$ExpectedName, [string]$ExpectedLabelKey)
     if ($null -eq $Inspection -or $Inspection.ExitCode -ne 0 -or @($Inspection.Output).Count -eq 0) { throw 'Inspect de rede indisponível.' }
-    try { $items = @(($Inspection.Output -join "`n") | ConvertFrom-Json) } catch { throw 'Inspect de rede inválido.' }
+    try { $items = @((($Inspection.Output -join "`n") | ConvertFrom-Json)) } catch { throw 'Inspect de rede inválido.' }
     if ($items.Count -ne 1 -or $null -eq $items[0]) { throw 'Inspect de rede ambíguo.' }
     $item = $items[0]
     if ([string]$item.Name -ne $ExpectedName -or $null -eq $item.Containers -or $null -eq $item.Labels -or $null -eq $item.Labels.PSObject.Properties[$ExpectedLabelKey]) {
@@ -71,7 +71,7 @@ function Assert-SafeTree([string]$path) {
     foreach($f in Get-ChildItem -LiteralPath $path -Force -Recurse) { if (($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($f.Name -like '.env*' -and $f.Name -ne '.env.example')) { throw "Fonte insegura recusada: $($f.FullName)" } }
 }
 function Assert-Topology([string]$id, [string]$image, [bool]$mysqlRole, [string]$expectedNetworkId = '', [string]$expectedEndpointId = '') {
-    $inspection = @((D @('inspect',$id)) | ConvertFrom-Json)
+    $inspection = @(((D @('inspect',$id)) | ConvertFrom-Json))
     if ($inspection.Count -ne 1 -or $null -eq $inspection[0]) { throw 'Inspect de contêiner incompleto ou ambíguo.' }
     Assert-AuthDockerTopology -Inspection $inspection[0] -ExpectedId $id -ExpectedImage $image -LabelKey $label -RunId $runId -Network $network -MySqlRole $mysqlRole -ExpectedNetworkId $expectedNetworkId -ExpectedEndpointId $expectedEndpointId
 }
@@ -150,6 +150,7 @@ echo base64_encode($signature);
     return $text
 }
 function New-SandboxAttestation([string]$targetId) {
+    $script:runnerPhase = 'attestation-topology'
     Assert-ActiveTopology
     if ($targetId -notin @($app, $client)) { throw 'Alvo da atestação fora dos contêineres de aplicação.' }
     $nonce = "$targetId`n$(Secret)"
@@ -160,10 +161,13 @@ function New-SandboxAttestation([string]$targetId) {
     $nonceEncoded = [Convert]::ToBase64String($nonceBytes)
     $noncePath = '/tmp/.auth-test-attestation-nonce'
     $nonceWriter = 'umask(0077); $encoded = trim(stream_get_contents(STDIN)); $nonce = base64_decode($encoded, true); if (!is_string($nonce)) { exit(2); } if (file_put_contents("' + $noncePath + '", $nonce, LOCK_EX) !== strlen($nonce)) { exit(3); }'
+    $script:runnerPhase = 'attestation-write-nonce'
     $nonceEncoded | & docker --context $dockerContext exec -i $targetId php -r $nonceWriter
     if ($LASTEXITCODE -ne 0) { throw 'Não foi possível vincular a atestação ao contêiner-alvo.' }
+    $script:runnerPhase = 'attestation-check-nonce'
     $storedNonceHash = (D @('exec', $targetId, 'php', '-r', 'echo hash_file("sha256", $argv[1]);', $noncePath) | Select-Object -Last 1).Trim()
     if ($storedNonceHash -cne $nonceHash) { throw 'Nonce local do contêiner não corresponde à atestação.' }
+    $script:runnerPhase = 'attestation-namespace'
     $targetMountNamespace = (D @('exec', $targetId, 'php', '-r', 'echo readlink("/proc/self/ns/mnt");') | Select-Object -Last 1).Trim()
     if ($targetMountNamespace -notmatch '^mnt:\[[0-9]+\]$') { throw 'Namespace de montagem do contêiner-alvo inválido.' }
     Assert-ActiveTopology
@@ -195,6 +199,7 @@ function New-SandboxAttestation([string]$targetId) {
         'mysql_tmpfs=true'
     ) -join "`n")
     $script:attestationPayloadB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
+    $script:runnerPhase = 'attestation-sign'
     $script:attestationSignatureB64 = Invoke-AuthSandboxSign $payload
 }
 function Get-SandboxProcessEnv {
@@ -214,7 +219,9 @@ function Get-SandboxProcessEnv {
     return $envArgs
 }
 function App([string[]]$a) {
+    $script:runnerPhase = 'test-attestation'
     New-SandboxAttestation $app
+    $script:runnerPhase = 'test-execution'
     $dockerArgs = @('exec') + @(Get-SandboxProcessEnv) + @($app) + $a
     return D $dockerArgs
 }
@@ -236,26 +243,44 @@ function Run-AppTest([string]$testFile, [string[]]$arguments = @()) {
     }
     App (@('php', "/workspace/tests/auth/$testFile") + $arguments) | Out-Null
 }
+$runnerPhase = 'preflight-sources'
 try {
     $required=@('app','config','public','vendor','services','tests/auth')
     foreach($item in $required) { if(-not(Test-Path -LiteralPath (Join-Path $root $item))) { throw "Fonte exigida ausente: $item" } }
     if(-not(Test-Path -LiteralPath (Join-Path $root 'vendor/autoload.php'))) { throw 'Dependências PHP ausentes: execute composer install a partir do composer.lock antes da suíte E2E.' }
+    if ($Browser) {
+        # Validate all files copied into the browser before any Docker resource is created.
+        foreach ($relative in @('tests/auth', 'tests/skills')) {
+            $source = Join-Path $root $relative
+            if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Fonte exigida ausente: $relative" }
+            Assert-SafeTree $source
+        }
+        foreach ($relative in @('tests/auth/rei73-browser-cdp.cjs', 'tests/skills/pdf-intelligence-fixtures.js')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Fixture de navegador exigida ausente: $relative" }
+        }
+    }
+    $runnerPhase = 'preflight-images'
     $my=@((D @('image','inspect',$mysqlImage))|ConvertFrom-Json)[0]; $qa=@((D @('image','inspect',$qaImage))|ConvertFrom-Json)[0]; $mp=@((D @('image','inspect',$mailpitImage))|ConvertFrom-Json)[0]
     if ($Browser) { $br=@((D @('image','inspect',$browserImage))|ConvertFrom-Json)[0]; if (-not $br.Id) { throw 'Imagem local do navegador ausente.' } }
     if(-not $my.Id -or -not $qa.Id -or -not $mp.Id) { throw 'Imagens locais exigidas não estão disponíveis.' }
+    $runnerPhase = 'network-create'
     $networkAttempted = $true
     $networkId = Id ((D @('network','create','--internal','--label',"$label=$runId",$network) | Select-Object -Last 1).Trim()) 'network'
     $networkOutput = D @('network','inspect',$network)
     $n = Get-DockerNetworkInspectObject -Inspection ([pscustomobject]@{ ExitCode = 0; Output = $networkOutput }) -ExpectedName $network -ExpectedLabelKey $label
     if ($n.Internal -isnot [bool] -or -not $n.Internal -or (Label-Value $n.Labels $label) -ne $runId) { throw 'Rede interna recusada.' }
     Assert-AuthDockerNetwork -Inspection $n -ExpectedId $networkId -ExpectedName $network -LabelKey $label -RunId $runId -ExpectedMembers @()
+    $runnerPhase = 'container-create'
     $pass=Secret
+    $runnerPhase = 'container-create-mysql'
     $creationPending = $true
     $mysql=Id ((D @('create','--label',"$label=$runId",'--network',$network,'--network-alias','mysql','--mount','type=tmpfs,destination=/var/lib/mysql','--env',"MYSQL_ROOT_PASSWORD=$pass",'--env','MYSQL_DATABASE=auth_test_e2e',$my.Id)|Select-Object -Last 1).Trim()) 'mysql'
     $creationPending = $false
+    $runnerPhase = 'container-create-mailpit'
     $creationPending = $true
     $mailpit=Id ((D @('create','--label',"$label=$runId",'--network',$network,'--network-alias','mailpit',$mp.Id)|Select-Object -Last 1).Trim()) 'mailpit'
     $creationPending = $false
+    $runnerPhase = 'container-create-app'
     $creationPending = $true
     $appAliases = @('--network-alias','app')
     if ($Browser) { $appAliases += @('--network-alias','auth-sandbox.test') }
@@ -266,15 +291,19 @@ try {
         '--env','MAIL_FROM_ADDRESS=no-reply@auth-test.invalid','--env','MAIL_FROM_NAME=Auth E2E','--env','APP_URL=https://auth-test.invalid',
         '--entrypoint','sleep',$qa.Id,'600'))|Select-Object -Last 1).Trim()) 'app'
     $creationPending = $false
+    $runnerPhase = 'container-create-client'
     $creationPending = $true
     $client=Id ((D @('create','--label',"$label=$runId",'--network',$network,'--network-alias','client','--entrypoint','sleep',$qa.Id,'600')|Select-Object -Last 1).Trim()) 'client'
     $creationPending = $false
     if ($Browser) {
+        $runnerPhase = 'container-create-browser'
         $creationPending = $true
         $browserContainer=Id ((D @('create','--label',"$label=$runId",'--network',$network,'--network-alias','browser','--entrypoint','sleep',$br.Id,'600')|Select-Object -Last 1).Trim()) 'browser'
         $creationPending = $false
+        $runnerPhase = 'container-verify-browser'
         Assert-Topology $browserContainer $br.Id $false
     }
+    $runnerPhase = 'topology-and-start'
     Assert-Topology $mysql $my.Id $true; Assert-Topology $mailpit $mp.Id $false; Assert-Topology $app $qa.Id $false; Assert-Topology $client $qa.Id $false
     $membersToStart = @($mysql,$mailpit,$app,$client)
     if ($Browser) { $membersToStart += $browserContainer }
@@ -282,6 +311,7 @@ try {
     Assert-ActiveTopology
     for($i=0; $i -lt 60; $i++) { & docker --context $dockerContext exec $mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin -h 127.0.0.1 -uroot ping --silent' 2>$null|Out-Null; if($LASTEXITCODE -eq 0){break}; Start-Sleep -Seconds 1 }; if($i -eq 60){throw 'MySQL não ficou pronto.'}
     for($i=0; $i -lt 30; $i++) { & docker --context $dockerContext exec $mailpit sh -c 'wget -qO- http://127.0.0.1:8025/api/v1/messages >/dev/null' 2>$null|Out-Null; if($LASTEXITCODE -eq 0){break}; Start-Sleep -Seconds 1 }; if($i -eq 30){throw 'Mailpit não ficou pronto.'}
+    $runnerPhase = 'copy-sources'
     D @('exec',$app,'mkdir','-p','/workspace/tests')|Out-Null
     foreach($item in $required){
         $source = Join-Path $root $item
@@ -314,7 +344,7 @@ try {
     Run-AppTest 'smtp-capture.test.php'
     if (-not $Browser) { Run-AppTest 'login-rate-limit.fixture.php' @('seed') }
     $token=(App @('php','/workspace/tests/auth/http-reset-token.fixture.php')|Select-Object -Last 1).Trim(); if($token -notmatch '^[a-f0-9]{64}$'){throw 'Token sintético inválido.'}
-    D @('exec','-d','--env','PHP_CLI_SERVER_WORKERS=4',$app,'sh','-c','cd /workspace && exec php -S 0.0.0.0:8080 -t public >/tmp/auth-e2e-app.log 2>&1')|Out-Null
+    D @('exec','-d','--env','PHP_CLI_SERVER_WORKERS=4','--env','PDF_INTELLIGENCE_ENABLED=1',$app,'sh','-c','cd /workspace && exec php -S 0.0.0.0:8080 -t public >/tmp/auth-e2e-app.log 2>&1')|Out-Null
     for($i=0; $i -lt 30; $i++) {
         New-SandboxAttestation $client
         $probe = Start-Process -FilePath 'docker' -ArgumentList (@('--context', $dockerContext, 'exec') + @(Get-SandboxProcessEnv) + @($client, 'php', '/workspace/tests/auth/http-ready.test.php')) -Wait -PassThru -NoNewWindow
@@ -327,6 +357,8 @@ try {
         Write-Output 'STEP navegador'
         Assert-ActiveTopology
         D @('cp',(Join-Path $root 'tests/auth/rei73-browser-cdp.cjs'),"${browserContainer}:/tmp/rei73-browser-cdp.cjs") | Out-Null
+        $pdfFixtureSource = Join-Path $root 'tests/skills/pdf-intelligence-fixtures.js'
+        D @('cp',$pdfFixtureSource,"${browserContainer}:/tmp/pdf-intelligence-fixtures.js") | Out-Null
         Assert-ActiveTopology
         D @('exec',$browserContainer,'node','/tmp/rei73-browser-cdp.cjs') | Write-Output
         Assert-ActiveTopology
@@ -341,7 +373,17 @@ try {
 } catch {
     # Dados de erro do Docker, testes e servidor podem conter tokens; nunca os imprima.
     $executionFailure = $true
-    Write-Output 'RUNNER_FAILURE: verifique a última etapa STEP exibida; detalhes sensíveis omitidos.'
+    $message = [string]$_.Exception.Message
+    if ($_.Exception -is [System.Management.Automation.ParameterBindingException]) { Write-Output 'RUNNER_ERROR_CATEGORY: parameter-binding' }
+    if ($message -match '^Inspect incompleto: (Id|Image|Config|HostConfig|NetworkSettings|Mounts|HostConfig\.(Binds|PortBindings|Privileged|PublishAllPorts|NetworkMode))$') { Write-Output ('RUNNER_INSPECT_MISSING: ' + $Matches[1]) }
+    $safeInspectMessages = @('Inspect incompleto: objeto obrigatório ausente.', 'Inspect inválido: Privileged deve ser booleano.', 'Inspect inválido: PublishAllPorts deve ser booleano.', 'Inspect inválido: Binds deve ser uma lista ou null.', 'Inspect inválido: PortBindings deve ser um objeto ou null.', 'Inspect inválido: Mounts deve ser uma lista.', 'Inspect incompleto: Networks.')
+    if ($message -cin $safeInspectMessages) { Write-Output ('RUNNER_INSPECT_REJECTED: ' + $message) }
+    if ($message -match '^Topologia recusada \(([\p{L} ,]+)\): [a-f0-9]{64}$') {
+        $allowedIssues = @('identidade', 'rótulo', 'imagem', 'bind', 'porta', 'publicação automática de portas', 'privileged', 'modo de rede', 'rede', 'identidade da rede', 'identidade do endpoint', 'tmpfs MySQL', 'mount')
+        $issues = @($Matches[1] -split ', ')
+        if (@($issues | Where-Object { $_ -cnotin $allowedIssues }).Count -eq 0) { Write-Output ('RUNNER_TOPOLOGY_REJECTED: ' + ($issues -join ', ')) }
+    }
+    Write-Output "RUNNER_FAILURE phase=$runnerPhase; verifique a última etapa STEP exibida; detalhes sensíveis omitidos."
 } finally {
     if ($creationPending) {
         $knownIds = @($browserContainer, $client, $app, $mailpit, $mysql | Where-Object { $_ })

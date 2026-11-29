@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integração local · PDF Intelligence</title>
+<link rel="stylesheet" href="/assets/css/shared/skills-pdf-intelligence.css">
+<body class="page-internal skills-tool-page skills-intelligence-page">
+<main class="container-full card-page intelligence-shell">
+    <div class="intelligence-toolbar">
+        <div class="intelligence-toolbar-actions">
+            <button type="button" id="pdfi-cancel" hidden>Cancelar</button>
+            <button type="button" id="pdfi-zip" disabled>Baixar ZIP</button>
+        </div>
+    </div>
+    <fieldset class="pdfi-modes">
+        <legend>Modalidade sintética</legend>
+        <label><input type="radio" name="pdfi-mode" value="fast"> Rápida</label>
+        <label><input type="radio" name="pdfi-mode" value="ocr"> OCR</label>
+        <label><input type="radio" name="pdfi-mode" value="hybrid" checked> Híbrida inteligente</label>
+        <label><input type="radio" name="pdfi-mode" value="oxr" disabled> OXR desabilitado</label>
+    </fieldset>
+    <div class="pdfi-rotation"><label for="pdfi-ocr-rotation">Girar imagem para OCR</label>
+    <select id="pdfi-ocr-rotation" aria-describedby="pdfi-rotation-help"><option value="0">Sem giro adicional</option><option value="90">90° no sentido horário</option><option value="180">180°</option><option value="270">270° no sentido horário</option></select>
+    <p id="pdfi-rotation-help">Use quando a digitalização estiver de lado ou invertida. O giro vale para as páginas processadas por OCR neste lote; a prévia mantém o PDF original.</p></div>
+    <input id="pdfi-input" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <button type="button" class="pdfi-dropzone" id="pdfi-dropzone">Selecione fixture PDF fictícia</button>
+    <p id="pdfi-privacy" class="pdfi-privacy">Somente fixture fictícia local.</p>
+    <div class="pdfi-overall" id="pdfi-overall" hidden>
+        <progress id="pdfi-progress" max="100" value="0"></progress>
+        <span id="pdfi-progress-label">0%</span>
+    </div>
+    <div id="pdfi-announcement" class="pdfi-announcement" role="status" aria-live="polite"></div>
+    <section class="pdfi-files">
+        <span id="pdfi-count">0 arquivos</span>
+        <div id="pdfi-list" class="pdfi-list"><p class="pdfi-empty">Sem arquivos.</p></div>
+    </section>
+    <section id="pdfi-results" class="pdfi-results" hidden>
+        <p id="pdfi-result-file"></p>
+        <button type="button" id="pdfi-download-md">Baixar .md</button>
+        <button type="button" id="pdfi-download-json">Baixar JSON</button>
+        <dl id="pdfi-report"></dl>
+        <details id="pdfi-page-report"></details>
+        <div id="pdfi-warnings" hidden></div>
+        <div class="pdfi-page-rotation"><label for="pdfi-page-rotation">Giro de OCR para a página selecionada na prévia</label><select id="pdfi-page-rotation" aria-describedby="pdfi-page-rotation-help" disabled><option value="0">Sem giro adicional</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><button type="button" id="pdfi-page-rotation-apply" disabled>Aplicar e reprocessar PDF</button><p id="pdfi-page-rotation-help">Selecione a página no PDF original. O documento inteiro será reprocessado; as demais páginas mantêm seus giros. Disponível nos modos OCR e híbrido.</p></div>
+        <div class="pdfi-compare"><section><div id="pdfi-original" class="pdfi-original-preview"><div class="pdfi-original-controls"><button type="button" id="pdfi-preview-prev" aria-label="Página anterior" disabled>Anterior</button><label for="pdfi-preview-page">Página</label><input id="pdfi-preview-page" type="number" min="1" value="1" inputmode="numeric" disabled><span id="pdfi-preview-page-count">de 0</span><button type="button" id="pdfi-preview-next" aria-label="Próxima página" disabled>Próxima</button></div><p id="pdfi-preview-status" role="status" aria-live="polite">A prévia renderiza uma página por vez no navegador.</p><div class="pdfi-original-canvas-wrap"><canvas id="pdfi-original-canvas" aria-label="Página do PDF sintético original"></canvas></div></div></section>
+        <section><pre id="pdfi-markdown"></pre></section></div>
+    </section>
+</main>
+<script src="/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js" defer></script>
+<script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js" defer></script>
+<script>window.PDF_INTELLIGENCE_OXR_ENABLED = false;</script>
+<script src="/assets/js/modules/skills/pdf-intelligence-core.js" defer></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-pdfjs.js" defer></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js" defer></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-oxr.js" defer></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-pipeline.js" defer></script>
+<script src="/tests/skills/pdf-intelligence-fixtures.js" defer></script>
+<script src="/assets/js/modules/skills/pdf-intelligence.js" defer></script>
+<script>
+window.__pdfiDispatchRealBatchFixtures = function () {
+    var canvas = document.createElement('canvas');
+    canvas.width = 1100;
+    canvas.height = 240;
+    var context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#111';
+    context.font = 'bold 48px Arial';
+    context.textBaseline = 'top';
+    context.fillText('CERTIDAO FICTICIA 2026', 24, 24);
+    context.fillText('VALOR R$ 200,00', 24, 112);
+    var jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.96).split(',')[1]), function (character) { return character.charCodeAt(0); });
+    var pdf = PdfIntelligenceFixtures.createHybridPdf([
+        { text: 'DESPACHO FICTICIO 2026', x: 72, y: 730 },
+        { text: 'PROCESSO FICTICIO 1111111-11.2026.8.05.0001', x: 72, y: 700 },
+        { text: 'DATA 10/11/2026', x: 72, y: 670 }
+    ], jpeg, canvas.width, canvas.height);
+    var nativePdf = PdfIntelligenceFixtures.createTextPdf([{ rotate: 90, lines: [
+        { text: 'AUDIENCIA FICTICIA 2026', x: 72, y: 730 },
+        { text: 'PROCESSO FICTICIO 2222222-22.2026.8.05.0002', x: 72, y: 700 },
+        { text: 'DATA 18/12/2026 HORA 14h30', x: 72, y: 670 }
+    ] }]);
+    var transfer = new DataTransfer();
+    transfer.items.add(new File([pdf], 'Lote Ficticio.pdf', { type: 'application/pdf', lastModified: 1 }));
+    transfer.items.add(new File([nativePdf], 'Lote Ficticio.pdf', { type: 'application/pdf', lastModified: 2 }));
+    var input = document.getElementById('pdfi-input');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+};
+</script>
+<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script>
+</body>
+</html>

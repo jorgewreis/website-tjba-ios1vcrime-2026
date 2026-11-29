@@ -1,5 +1,29 @@
 # Changelog
 
+## V. 1.88.0105
+
+**Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
+
+- fix(pdf): preserve focus during queue updates
+- fix(pdf): show zero counts in quality report
+- fix(pdf): preserve text across extraction fragments
+- fix(pdf): flag low-confidence OCR words
+- fix(pdf): bound native fragments and cancel page waits
+- test(pdf): make OCR model comparison reproducible
+- feat(pdf): support manual rotation for scanned OCR
+- feat(pdf): reprocess individual OCR pages with selected rotation
+- fix(pdf): require OCR review and protect ZIP snapshots
+- fix(pdf): flag unread images in fast extraction
+- fix(pdf): alert for vector graphics requiring review
+- fix(pdf): surface annotations and document release gates
+- fix(pdf): clarify OXR privacy and document OCR attribution
+- fix(pdf): detect critical format differences and strengthen OCR metrics
+- fix(pdf): preserve native alternatives in OXR reconciliation
+- fix(pdf): preserve table order and isolate OCR model cache
+- feat(pdf): use traceable official Portuguese OCR model
+- test(pdf): verify recognized document actions remain inactive
+- docs(pdf): assess bundled OCR risks and verify embedded WASM
+
 ## V. 1.88.0104
 
 **Data:** 2026-11-29 14:47:34 | **Commit:** `df2a25ec` | **Tipo:** `patch`
@@ -8164,36 +8188,3 @@
 
 
 \n
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

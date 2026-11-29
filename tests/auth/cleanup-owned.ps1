@@ -4,7 +4,9 @@ function Remove-OwnedAuthContainer([string]$Context, [string]$Id, [string]$Label
     try {
         $raw = & docker --context $Context inspect $Id 2>$null
         if ($LASTEXITCODE -ne 0) { return $false }
-        try { $item = @($raw | ConvertFrom-Json)[0] } catch { return $false }
+        try { $items = @(($raw | ConvertFrom-Json)) } catch { return $false }
+        if ($items.Count -ne 1) { return $false }
+        $item = $items[0]
         if ($null -eq $item -or [string]$item.Config.Labels.$Label -ne $RunId) { return $false }
         & docker --context $Context rm -f $Id 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { return $false }
@@ -18,7 +20,9 @@ function Remove-OwnedAuthNetwork([string]$Context, [string]$Name, [string]$Label
     try {
         $raw = & docker --context $Context network inspect $Name 2>$null
         if ($LASTEXITCODE -ne 0) { return $false }
-        try { $item = @($raw | ConvertFrom-Json)[0] } catch { return $false }
+        try { $items = @(($raw | ConvertFrom-Json)) } catch { return $false }
+        if ($items.Count -ne 1) { return $false }
+        $item = $items[0]
         if ($null -eq $item -or [string]$item.Labels.$Label -ne $RunId -or @($item.Containers.PSObject.Properties).Count -ne 0) { return $false }
         & docker --context $Context network rm $Name 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { return $false }
