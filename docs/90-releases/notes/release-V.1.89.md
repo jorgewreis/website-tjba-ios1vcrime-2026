@@ -1,10 +1,10 @@
 ![Badge](https://img.shields.io/badge/MINOR-blue?style=for-the-badge)
 
-**Data de Lançamento:** 15 de abril de 2026
+**Data de Lançamento:** 29 de novembro de 2026
 
 # V. 1.89
 
-> feat: enhance productivity list view formatting and add Roboto Mono font for improved readability
+> feat: gate DJEN migration on exact restore validation
 
 ## Nível de Impacto
 
@@ -12,7 +12,7 @@
 
 ## Alterações
 
-- **feat: enhance productivity list view formatting and add Roboto Mono font for improved readability** `[7b48b41]`
+- **feat: gate DJEN migration on exact restore validation** `[ee90489f]`
 
 ---
 
