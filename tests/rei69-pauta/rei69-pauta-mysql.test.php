@@ -374,16 +374,16 @@ try {
     $unlock->execute([$lockName]);
     $unlock->closeCursor();
 }
-$second = $anotherIssuer->create($oficio);
+$second = $anotherIssuer->create($oficio, 'synthetic');
 try {
-    $issuer->delete($first);
+    $issuer->delete($first, 'synthetic');
     throw new RuntimeException('O penúltimo ofício foi removido.');
 } catch (InvalidArgumentException) {
 }
-if (!$issuer->delete($second)['deleted'] || !$issuer->delete($first)['deleted']) {
+if (!$issuer->delete($second, 'synthetic')['deleted'] || !$issuer->delete($first, 'synthetic')['deleted']) {
     throw new RuntimeException('Exclusão em ordem inversa ao cadastro não foi confirmada.');
 }
-$replacement = $anotherIssuer->create($oficio);
+$replacement = $anotherIssuer->create($oficio, 'synthetic');
 if ((int) $peer->query("SELECT numero_sequencial FROM oficios_gabinete WHERE ano=$ano")->fetchColumn() !== 1
     || $peer->query("SELECT id FROM oficios_gabinete WHERE ano< $ano")->fetchAll(PDO::FETCH_COLUMN) !== ['OFG-OUTRO-ANO']
     || $replacement === $first) {

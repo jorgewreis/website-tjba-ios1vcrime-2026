@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.89.0018
+
+**Data:** 2026-11-29 19:02:53 | **Commit:** `82baf859` | **Tipo:** `patch`
+
+- test(pauta): pass synthetic actor through office sequence
+
 ## V. 1.89.0017
 
 **Data:** 2026-11-29 18:59:59 | **Commit:** `485c2014` | **Tipo:** `patch`
@@ -8289,6 +8295,7 @@
 
 
 \n
+
 
 
 
