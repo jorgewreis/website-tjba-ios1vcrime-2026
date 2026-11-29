@@ -24,7 +24,7 @@ jobs:
       - name: Install pinned test dependencies
         run: npm ci --prefix tests/skills --ignore-scripts
       - name: Run synthetic core and Markdown rendering tests
-        run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-render.test.js tests/skills/pdf-intelligence-memory.test.cjs tests/skills/pdf-intelligence-unicode-reconciliation.test.js tests/skills/pdf-intelligence-word-confidence.test.js tests/skills/pdf-intelligence-native-limits.test.js tests/skills/pdf-intelligence-page-cancel.test.js tests/skills/pdf-intelligence-ocr-rotation.test.js tests/skills/pdf-intelligence-page-rotation.test.js
+        run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-render.test.js tests/skills/pdf-intelligence-memory.test.cjs tests/skills/pdf-intelligence-unicode-reconciliation.test.js tests/skills/pdf-intelligence-word-confidence.test.js tests/skills/pdf-intelligence-native-limits.test.js tests/skills/pdf-intelligence-page-cancel.test.js tests/skills/pdf-intelligence-ocr-rotation.test.js tests/skills/pdf-intelligence-page-rotation.test.js tests/skills/pdf-intelligence-fast-images.test.js
       - name: Check route and access contract
         run: |
           php tests/skills/pdf-intelligence-access.test.php

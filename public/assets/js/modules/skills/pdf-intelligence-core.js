@@ -340,6 +340,12 @@
         var lines = ['# ' + escapeExtractedText(title), ''];
         pages.forEach(function (page) {
             lines.push('## Página ' + page.pageNumber, '');
+            if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'native-raster-not-extracted'; })) {
+                lines.push('[Imagem não lida no modo rápido; confira o PDF original ou use OCR.]', '');
+            }
+            if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'native-raster-detection-unavailable'; })) {
+                lines.push('[Imagens não verificadas; confira o PDF original para localizar conteúdo não extraído.]', '');
+            }
             if ((page.occurrences || []).some(function (occurrence) { return occurrence.code === 'ocr-human-review-required'; })) {
                 lines.push('[Texto produzido por OCR; confira caracteres e campos no PDF original.]', '');
             }

@@ -297,7 +297,7 @@
     }
 
     async function hasRasterImages(pdfPage, library) {
-        if (!pdfPage || typeof pdfPage.getOperatorList !== 'function') return false;
+        if (!pdfPage || typeof pdfPage.getOperatorList !== 'function') throw new Error('Inspeção de imagens indisponível.');
         var operatorList = await pdfPage.getOperatorList();
         var operations = library && library.OPS || {};
         var imageOperationNames = [
@@ -306,8 +306,8 @@
             'paintJpegXObject'
         ];
         var imageOperations = new Set(imageOperationNames.map(function (name) { return operations[name]; }).filter(Number.isInteger));
-        if (!imageOperations.size) return false;
-        return (operatorList && operatorList.fnArray || []).some(function (operation) { return imageOperations.has(operation); });
+        if (!imageOperations.size || !operatorList || (!Array.isArray(operatorList.fnArray) && !ArrayBuffer.isView(operatorList.fnArray))) throw new Error('Inspeção de imagens indisponível.');
+        return operatorList.fnArray.some(function (operation) { return imageOperations.has(operation); });
     }
 
     async function extractNativePage(pdfPage, pageNumber, library) {

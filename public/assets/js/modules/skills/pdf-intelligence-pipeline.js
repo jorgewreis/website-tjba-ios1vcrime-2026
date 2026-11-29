@@ -167,7 +167,28 @@
         cancelled(signal);
         var nativeResult = await waitWithAbort(pdfjs.extractNativePage(pdfPage, pageNumber, dependencies.library), signal);
         cancelled(signal);
-        if (mode === 'fast') return nativeResult;
+        if (mode === 'fast') {
+            if (typeof pdfjs.hasRasterImages !== 'function') return addOccurrence(core, nativeResult, {
+                code: 'native-raster-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                message: 'Não foi possível verificar imagens na página. Confira o original para localizar conteúdo não extraído.'
+            });
+            try {
+                var hasImages = await waitWithAbort(pdfjs.hasRasterImages(pdfPage, dependencies.library), signal);
+                cancelled(signal);
+                if (hasImages) return addOccurrence(core, nativeResult, {
+                    code: 'native-raster-not-extracted', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                    message: 'Esta página contém imagem que não foi lida no modo rápido. Confira o original ou use OCR.'
+                });
+                return nativeResult;
+            } catch (error) {
+                if (mustPropagate(error)) throw error;
+                cancelled(signal);
+                return addOccurrence(core, nativeResult, {
+                    code: 'native-raster-detection-unavailable', severity: 'warning', pageNumber: pageNumber, engines: ['pdf.js'],
+                    message: 'Não foi possível verificar imagens na página. Confira o original para localizar conteúdo não extraído.'
+                });
+            }
+        }
 
         if (mode === 'oxr') {
             var oxrResult = (dependencies.oxrPages || []).find(function (result) { return result.pageNumber === pageNumber; });

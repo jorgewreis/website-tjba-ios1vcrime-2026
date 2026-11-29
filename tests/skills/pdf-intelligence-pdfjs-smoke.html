@@ -395,6 +395,9 @@ document.addEventListener('DOMContentLoaded', function () {
         ]));
         var mixedOcr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
         var mixedPage = await mixedPdf.getPage(1);
+        var mixedFast = await App.PdfIntelligencePipeline.extractPage(mixedPage, 1, 'fast', { core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib });
+        var mixedFastMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Página mista fictícia', pages: [mixedFast] });
+        if (!mixedFast.occurrences.some(function (item) { return item.code === 'native-raster-not-extracted'; }) || !mixedFastMarkdown.includes('Imagem não lida no modo rápido') || !mixedFastMarkdown.includes('RODAPE FICTICIO')) throw new Error('Modo rápido deve preservar o texto e avisar sobre a imagem não lida.');
         var mixedStarted = performance.now();
         var mixedResult = await App.PdfIntelligencePipeline.extractPage(mixedPage, 1, 'hybrid', {
             core: App.PdfIntelligenceCore,
