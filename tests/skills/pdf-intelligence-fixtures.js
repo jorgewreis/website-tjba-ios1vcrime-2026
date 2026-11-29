@@ -116,6 +116,43 @@
         return concatBytes(parts);
     }
 
+    function createJpegPagesPdf(jpegPages, width, height) {
+        width = Math.floor(Number(width)); height = Math.floor(Number(height));
+        if (!Array.isArray(jpegPages) || !jpegPages.length || width < 1 || height < 1) throw new TypeError('Páginas JPEG sintéticas inválidas.');
+        var encoder = new TextEncoder();
+        var pageIds = jpegPages.map(function (_page, index) { return 3 + index * 3; });
+        var bodies = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [' + pageIds.map(function (id) { return id + ' 0 R'; }).join(' ') + '] /Count ' + pageIds.length + ' >>'
+        ];
+        jpegPages.forEach(function (page, index) {
+            var image = page instanceof Uint8Array ? page : new Uint8Array(page || []);
+            if (image.length < 4) throw new TypeError('JPEG sintético inválido.');
+            var imageId = pageIds[index] + 1, contentId = pageIds[index] + 2;
+            var content = 'q ' + width + ' 0 0 ' + height + ' 0 0 cm /Im0 Do Q';
+            bodies.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + width + ' ' + height + '] /Resources << /XObject << /Im0 ' + imageId + ' 0 R >> >> /Contents ' + contentId + ' 0 R >>');
+            bodies.push(concatBytes([
+                encoder.encode('<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + image.length + ' >>\nstream\n'),
+                image, encoder.encode('\nendstream')
+            ]));
+            bodies.push('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream');
+        });
+        var parts = [encoder.encode('%PDF-1.4\n')], offsets = [0], byteLength = parts[0].length;
+        bodies.forEach(function (body, index) {
+            offsets.push(byteLength);
+            var bytes = typeof body === 'string' ? encoder.encode(body) : body;
+            var objectParts = [encoder.encode((index + 1) + ' 0 obj\n'), bytes, encoder.encode('\nendobj\n')];
+            parts = parts.concat(objectParts);
+            byteLength += objectParts.reduce(function (total, part) { return total + part.length; }, 0);
+        });
+        var xref = byteLength;
+        var xrefText = 'xref\n0 ' + (bodies.length + 1) + '\n0000000000 65535 f \n';
+        offsets.slice(1).forEach(function (offset) { xrefText += String(offset).padStart(10, '0') + ' 00000 n \n'; });
+        xrefText += 'trailer\n<< /Size ' + (bodies.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+        parts.push(encoder.encode(xrefText));
+        return concatBytes(parts);
+    }
+
     function createHybridPdf(nativeLines, jpegBytes, width, height, overlayLines) {
         var encoder = new TextEncoder();
         var image = jpegBytes instanceof Uint8Array ? jpegBytes : new Uint8Array(jpegBytes || []);
@@ -271,5 +308,5 @@
         };
     }
 
-    return { createTextPdf: createTextPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createCorpus: createCorpus };
+    return { createTextPdf: createTextPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createJpegPagesPdf: createJpegPagesPdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createCorpus: createCorpus };
 }));

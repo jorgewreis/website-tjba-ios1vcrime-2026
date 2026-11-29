@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const MarkdownIt = require('markdown-it');
+const textMetrics = require('./pdf-intelligence-metrics.js');
 
 const ROOT = path.resolve(__dirname, '../..');
 const JSZip = require(path.join(ROOT, 'public/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js'));
@@ -642,6 +643,50 @@ async function main() {
             lastReference = reference;
         }
         if (longJson.source.pageCount !== 100 || longJson.pages.length !== 100 || !longJson.validation.valid) errors.push('Exportação estruturada do PDF extenso inválida.');
+        const scanUiStarted = Date.now();
+        await integrationPage.evaluate(() => {
+            document.querySelector('input[name="pdfi-mode"][value="ocr"]').click();
+            const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 220;
+            const ctx = canvas.getContext('2d');
+            const jpegPages = Array.from({ length: 10 }, (_, index) => {
+                ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#111'; ctx.font = 'bold 46px Arial'; ctx.textBaseline = 'top';
+                ctx.fillText('PAGINA FICTICIA ' + String(index + 1).padStart(2, '0'), 25, 25);
+                ctx.fillText('PROCESSO ' + String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001', 25, 120);
+                return Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.96).split(',')[1]), character => character.charCodeAt(0));
+            });
+            const fixture = window.PdfIntelligenceFixtures.createJpegPagesPdf(jpegPages, canvas.width, canvas.height);
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([fixture], 'Digitalizado Ficticio.pdf', { type: 'application/pdf', lastModified: 2 }));
+            const input = document.querySelector('#pdfi-input'); input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => Array.from(document.querySelectorAll('.pdfi-file-info')).some(item => item.textContent.includes('Digitalizado Ficticio.pdf') && item.textContent.includes('Concluído')), null, { timeout: 90_000 });
+        const scanUiDurationMs = Date.now() - scanUiStarted;
+        const scanRow = integrationPage.locator('.pdfi-file').filter({ hasText: 'Digitalizado Ficticio.pdf' });
+        const scanJsonPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await scanRow.locator('button[data-action="json"]').click();
+        const scanJson = JSON.parse((await readDownload(await scanJsonPromise)).toString('utf8'));
+        const scanMarkdownPromise = integrationPage.waitForEvent('download', { timeout: 15_000 });
+        await scanRow.locator('button[data-action="md"]').click();
+        const scanMarkdown = (await readDownload(await scanMarkdownPromise)).toString('utf8');
+        const scanPages = scanJson.pages.map((page, index) => {
+            const number = String(index + 1).padStart(7, '0');
+            const identifier = number + '-00.2026.8.05.0001';
+            const expected = 'PAGINA FICTICIA ' + String(index + 1).padStart(2, '0') + ' PROCESSO ' + identifier;
+            const actual = page.blocks.map(block => block.text).join(' ');
+            return { page: page.pageNumber, engine: page.engine, durationMs: page.durationMs, cer: textMetrics.cer(expected, actual), wer: textMetrics.wer(expected, actual), criticalFieldPreserved: actual.includes(identifier) };
+        });
+        let scanLastReference = -1;
+        for (let index = 0; index < scanPages.length; index++) {
+            const reference = scanMarkdown.indexOf('## Página ' + (index + 1) + '\n');
+            const identifier = String(index + 1).padStart(7, '0') + '-00.2026.8.05.0001';
+            if (reference <= scanLastReference || scanPages[index].page !== index + 1 || scanPages[index].engine !== 'tesseract.js' || !Number.isFinite(scanPages[index].cer) || !Number.isFinite(scanPages[index].wer) || (scanPages[index].criticalFieldPreserved && !scanMarkdown.includes(identifier))) {
+                errors.push('OCR multipágina perdeu ordem, motor ou métricas na página ' + (index + 1)); break;
+            }
+            scanLastReference = reference;
+        }
+        if (scanJson.source.pageCount !== 10 || scanPages.length !== 10 || !scanJson.validation.valid) errors.push('Exportação estruturada do OCR multipágina inválida.');
         for (const required of [
             '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs',
             '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs',
@@ -663,6 +708,7 @@ async function main() {
             zipMarkdownNames: Object.keys(zippedMarkdown).sort(),
             zipContainsCorrectContents: Boolean(hybridZipMarkdown && nativeZipMarkdown),
             longNativeUi: { pages: longJson.pages.length, durationMs: longUiDurationMs, markdownValid: longJson.validation.valid },
+            scannedMultiPageUi: { pages: scanPages, durationMs: scanUiDurationMs, criticalFieldsPreserved: scanPages.filter(page => page.criticalFieldPreserved).length, markdownValid: scanJson.validation.valid },
             localResources: integrationServed.length
         };
         await integrationPage.close();
