@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.88.0104
+
+**Data:** 2026-11-29 14:47:34 | **Commit:** `df2a25ec` | **Tipo:** `patch`
+
+- fix(dashboard2): refinar titulos valores e responsaveis
+
 ## V. 1.88.0103
 
 **Data:** 2026-11-29 14:34:26 | **Commit:** `006ba977` | **Tipo:** `patch`

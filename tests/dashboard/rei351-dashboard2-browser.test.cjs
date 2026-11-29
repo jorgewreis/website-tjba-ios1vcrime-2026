@@ -258,7 +258,7 @@ async function prepare(page) {
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
     let alerts = [];
-    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Pessoa Exemplo', proprio: true, vinculo: 'regra_envio' }] } } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 0, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
@@ -293,6 +293,22 @@ async function prepare(page) {
     });
     await liveLike.goto(base + '/preview-dashboard2');
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    const checkKpiTypography = async () => {
+      const results = await liveLike.locator('.dashboard2-unit-kpi').evaluateAll(cards => cards.map(card => {
+        const title = card.querySelector('h2');
+        const value = card.querySelector('.dashboard2-work-value');
+        const chart = card.querySelector('.dashboard2-kpi-chart');
+        const style = getComputedStyle(title);
+        return { title: title.textContent, lines: title.getBoundingClientRect().height / parseFloat(style.lineHeight), font: getComputedStyle(value).fontSize,
+          valueRight: value.getBoundingClientRect().left + value.scrollWidth, chartLeft: chart.getBoundingClientRect().left };
+      }));
+      assert.equal(results.length, 6);
+      assert.equal(new Set(results.map(result => result.font)).size, 1, 'os seis valores usam fonte uniforme');
+      for (const result of results) assert.ok(result.lines <= 2.05, `título em até duas linhas: ${result.title} (${result.lines})`);
+      assert.ok(results[1].valueRight <= results[1].chartLeft, 'valor duplo não colide com gráfico');
+    };
+    await checkKpiTypography();
+    assert.equal(await liveLike.locator('#d2-unit-letters-title').getAttribute('aria-label'), 'Cartas expedidas e recebidas cadastradas');
     assert.match(await liveLike.locator('#d2-work-real [aria-label^="Pessoas cadastradas:"]').getAttribute('aria-label'), /Pelo menos 2.*sem autoria e registros excluídos/);
     assert.match(await liveLike.locator('#d2-work-real [aria-label^="Pessoas cadastradas:"]').innerText(), /≥ 2/);
     assert.equal(await liveLike.locator('#d2-work-real [aria-label^="Consultas realizadas:"]').evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-work').getBoundingClientRect().bottom), true, 'última linha de Meu trabalho permanece visível');
@@ -300,7 +316,8 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-offices-value').innerText(), '90');
     assert.equal(await liveLike.locator('#d2-unit-edicts-value').innerText(), '30');
     assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '30');
-    assert.match(await liveLike.locator('#d2-unit-protection-title').innerText(), /CEJUSC/);
+    assert.equal(await liveLike.locator('#d2-unit-protection-title').innerText(), 'Protetivas (CEJUSC)');
+    assert.equal(await liveLike.locator('#d2-unit-protection-title').getAttribute('aria-label'), 'Medidas protetivas cadastradas no CEJUSC');
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), '30');
     assert.equal(await liveLike.locator('#d2-unit-guides-chart').isVisible(), false, 'sem fonte de expedição validada, o gráfico sintético de guias não aparece');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas mostram seis totais mensais reais');
@@ -311,14 +328,21 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-offices-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-offices-chart').getAttribute('aria-label'), /90 ofícios expedidos, 30 do cartório e 60 do gabinete/);
     assert.equal(await liveLike.locator('#d2-unit-offices-chart-data-table tbody tr').count(), 6, 'ofícios agrupados em seis faixas no formato aprovado');
-    assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas cadastradas/);
+    assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas/);
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
     assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
-    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /amarelo/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Atenção/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /7 dias/);
-    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Você \(Pessoa Exemplo\).*regra de envio/);
-    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), 'is-own');
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /Moacir Almeida\s+Você/);
+    assert.doesNotMatch(await liveLike.locator('#d2-pending-list tr').nth(1).innerText(), /regra de envio/);
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /is-own/);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').innerText(), 'MA');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-self-badge').innerText(), 'Você');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-calendar').getAttribute('aria-hidden'), 'true');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-icon').isVisible(), false);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').getAttribute('aria-hidden'), 'true');
+    assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /dashboard2-pending-row--amarelo/);
     assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '2', '3', 'Indisponível', '5']);
     assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
@@ -367,6 +391,7 @@ async function prepare(page) {
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '30 / 60');
     await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-desktop.png'), fullPage: true });
     await liveLike.setViewportSize({ width: 390, height: 844 });
+    await checkKpiTypography();
     assert.equal(await liveLike.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'dados reais não causam overflow horizontal no celular');
     const mobileTopbar = await liveLike.evaluate(() => {
       const bar = document.createElement('div');

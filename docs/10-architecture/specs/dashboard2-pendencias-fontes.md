@@ -1,5 +1,7 @@
 # Dashboard 2 — fontes das pendências
 
+Na apresentação, responsáveis aparecem com primeiro e último nome, sem o rótulo interno da regra. As faixas de cor usam as legendas Baixo, Normal, Atenção, Alto e Crítico; cobertura incompleta permanece identificada como parcial.
+
 Enquanto a data original de envio de cartas não estiver comprovada, o radar, a quantidade de cartas vencidas e os alertas derivados ficam em verificação. O campo `updated_at` da subtarefa pode ter sido regravado pela migração legada e não comprova a data real de envio. A suspensão é temporária e não altera os registros de origem.
 
 O adaptador de resposta do Dashboard 2 preserva o contrato estrito calculado pelo serviço para cartório, incluindo mínimos parciais e detalhes validados. Sem cartório conectado ou com gabinete selecionado, remove esses dados. Não reconstrói as contagens a partir das filas técnicas legadas nem transforma fonte ausente em zero.

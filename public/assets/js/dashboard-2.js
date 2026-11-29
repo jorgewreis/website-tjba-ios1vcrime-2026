@@ -842,12 +842,14 @@
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) {
-      lettersTitle.textContent = 'Cartas expedidas / recebidas cadastradas';
+      lettersTitle.textContent = 'Cartas expedidas / recebidas';
+      lettersTitle.setAttribute('aria-label', 'Cartas expedidas e recebidas cadastradas');
       lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
     }
     const protectionTitle = document.getElementById('d2-unit-protection-title');
     if (protectionTitle && !demo) {
-      protectionTitle.textContent = 'Medidas protetivas cadastradas (CEJUSC)';
+      protectionTitle.textContent = 'Protetivas (CEJUSC)';
+      protectionTitle.setAttribute('aria-label', 'Medidas protetivas cadastradas no CEJUSC');
       protectionTitle.title = 'Medidas protetivas cadastradas no CEJUSC';
     }
     const periodControl = document.getElementById('d2-period-toggle');
@@ -940,6 +942,7 @@
       const ageRank = n => n >= 30 ? 4 : n >= 15 ? 3 : n >= 7 ? 2 : n >= 3 ? 1 : 0;
       const deadlineRank = n => n < 0 ? 4 : n <= 3 ? 3 : n <= 7 ? 2 : n <= 15 ? 1 : 0;
       const levels = ['roxo', 'verde', 'amarelo', 'laranja', 'vermelho'];
+      const priorityLabels = ['Baixo', 'Normal', 'Atenção', 'Alto', 'Crítico'];
       const scores = [];
       if (count !== null && count > 0) scores.push(rank(count));
       if (age !== null) scores.push(ageRank(age));
@@ -948,6 +951,8 @@
       const priority = scores.length ? Math.max(...scores) : null;
       const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
+      const knownPriority = priority !== null && (coverage || priority === 4);
+      row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
       nameWrap.className = 'dashboard2-pending-name';
@@ -959,9 +964,8 @@
       const name = document.createElement('span');
       name.textContent = label;
       const badge = document.createElement('span');
-      const knownPriority = priority !== null && (coverage || priority === 4);
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? levels[priority] : `No mínimo ${levels[priority]} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? priorityLabels[priority] : `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais`;
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -980,7 +984,17 @@
       }
       const ageCell = document.createElement('td');
       ageCell.setAttribute('data-label', 'Tempo na fila');
-      ageCell.textContent = count === 0 && !partialCount ? '—' : age === null ? unavailable : `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
+      if (count === 0 && !partialCount) ageCell.textContent = '—';
+      else if (age === null) ageCell.textContent = unavailable;
+      else {
+        const ageIcon = document.createElement('span');
+        ageIcon.className = 'dashboard2-pending-calendar';
+        ageIcon.setAttribute('aria-hidden', 'true');
+        ageIcon.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"></rect><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17"></path></svg>';
+        const ageText = document.createElement('span');
+        ageText.textContent = `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
+        ageCell.append(ageIcon, ageText);
+      }
       const ownerCell = document.createElement('td');
       ownerCell.setAttribute('data-label', 'Responsável');
       const owners = Array.isArray(detail.responsaveis) ? detail.responsaveis.filter(person => person && typeof person.nome === 'string' && person.nome.trim()) : [];
@@ -989,8 +1003,22 @@
       else owners.forEach((person, index) => {
         if (index) ownerCell.append(document.createTextNode(', '));
         const owner = document.createElement('span');
-        owner.className = person.proprio === true ? 'dashboard2-pending-owner--self' : '';
-        owner.textContent = `${person.proprio === true ? `Você (${person.nome})` : person.nome}${person.vinculo === 'regra_envio' ? ' · regra de envio' : ''}`;
+        owner.className = person.proprio === true ? 'dashboard2-pending-owner dashboard2-pending-owner--self' : 'dashboard2-pending-owner';
+        const nameParts = person.nome.trim().split(/\s+/u);
+        const shortName = nameParts.length === 1 ? nameParts[0] : `${nameParts[0]} ${nameParts[nameParts.length - 1]}`;
+        const avatar = document.createElement('span');
+        avatar.className = 'dashboard2-pending-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = (nameParts[0][0] + (nameParts.length === 1 ? '' : nameParts[nameParts.length - 1][0])).toLocaleUpperCase('pt-BR');
+        const ownerName = document.createElement('span');
+        ownerName.textContent = shortName;
+        owner.append(avatar, ownerName);
+        if (person.proprio === true) {
+          const selfBadge = document.createElement('span');
+          selfBadge.className = 'dashboard2-pending-self-badge';
+          selfBadge.textContent = 'Você';
+          owner.append(selfBadge);
+        }
         ownerCell.append(owner);
         if (person.proprio === true) row.classList.add('is-own');
       });
