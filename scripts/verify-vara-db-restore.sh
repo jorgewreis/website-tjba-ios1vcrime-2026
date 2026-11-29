@@ -3,11 +3,12 @@
 set -euo pipefail
 umask 077
 fail() { printf 'RESTORE NÃO CONFIRMADO. Código: %s\n' "$1" >&2; exit 1; }
-[[ $# == 5 && $EUID != 0 ]] || fail ARGUMENTOS
-id=$1; sha=$2; schema=$3; expected=$4; expected_version=$5
+[[ $# == 6 && $EUID != 0 ]] || fail ARGUMENTOS
+id=$1; sha=$2; schema=$3; expected=$4; expected_version=$5; validate_djen=$6
 [[ "$id" =~ ^vara-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ && "$sha" =~ ^[a-f0-9]{64}$     && "$schema" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ && ${#schema} -le 64 ]] || fail ARGUMENTOS
 [[ "$expected" =~ ^[0-9]+(:[0-9]+){4}$ ]] || fail INVENTARIO_ESPERADO
 [[ "$expected_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$ ]] || fail VERSAO_ESPERADA
+[[ "$validate_djen" == true || "$validate_djen" == false ]] || fail VALIDAR_DJEN
 [[ "${schema,,}" != mysql && "${schema,,}" != information_schema && "${schema,,}" != performance_schema     && "${schema,,}" != sys && "${schema,,}" != test ]] || fail SCHEMA_RESERVADO
 backup_dir="${HOME:?}/.vara-db-backups"
 backup="$backup_dir/$id.sql.gz"
@@ -18,8 +19,6 @@ for dep in mysql mysqld gzip timeout getconf; do
     command -v "$dep" >/dev/null || { printf 'Dependência ausente: %s\n' "$dep" >&2; fail DEPENDENCIA; }
 done
 mysql_server_version=$(mysqld --no-defaults --version 2>/dev/null) || fail VERSAO_MYSQL
-isolated_version=$(sed -nE 's/.*mysqld[[:space:]]+Ver[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' <<< "$mysql_server_version")
-[[ -n "$isolated_version" && "$isolated_version" == "$expected_version" ]] || fail VERSAO_MYSQL_DIVERGENTE
 # Recuse a validação se o host compartilhado já estiver sob pressão de CPU.
 load_one=$(awk '{print $1}' /proc/loadavg)
 cpu_count=$(getconf _NPROCESSORS_ONLN)
@@ -64,6 +63,8 @@ done
 [[ "$ready" == true && $(cat "$area/m.pid" 2>/dev/null) == "$pid" ]] || fail SOCKET
 isolated=$("${client[@]}" -e 'SELECT @@skip_networking, @@event_scheduler, @@datadir' 2>"$area/check.log") || fail ISOLAMENTO
 [[ "$isolated" == $'1\tDISABLED\t'"$area/db/" ]] || fail ISOLAMENTO
+isolated_version=$("${client[@]}" -e 'SELECT VERSION()' 2>"$area/version.log") || fail VERSAO_MYSQL
+[[ "$isolated_version" == "$expected_version" ]] || fail VERSAO_MYSQL_DIVERGENTE
 "${client[@]}" -e "CREATE DATABASE \`$schema\`" >"$area/create.log" 2>&1 || fail SCHEMA
 # O cliente não usa --force: qualquer erro SQL impede o selo de restauração.
 if ! gzip -dc -- "$backup" 2>"$area/gzip.log" | timeout 900s "${client[@]}" --binary-mode --database="$schema" >"$area/import.log" 2>&1; then
@@ -110,15 +111,14 @@ inventory=$("${client[@]}" --database="$schema" -e "
 mapfile -t n <<< "$inventory"
 [[ ${#n[@]} == 6 && ${n[0]} =~ ^[0-9]+$ && ${n[1]} =~ ^[0-9]+$ && ${n[2]} =~ ^[0-9]+$     && ${n[3]} =~ ^[0-9]+$ && ${n[4]} =~ ^[0-9]+$ && ${n[5]} == 3 ]] || fail INVENTARIO
 [[ "${n[0]}:${n[1]}:${n[2]}:${n[3]}:${n[4]}" == "$expected" ]] || fail INVENTARIO_DIVERGENTE
-# Homologue a migração e sua reaplicação no schema restaurado e na versão exata.
-migration_file="$(dirname "$0")/processo-djen-vinculo.sql"
-[[ -f "$migration_file" && ! -L "$migration_file" ]] || fail MIGRATION_AUSENTE
-timeout 60s "${client[@]}" --database="$schema" <"$migration_file" >"$area/migration-first.log" 2>&1 || fail MIGRATION
-timeout 60s "${client[@]}" --database="$schema" <"$migration_file" >"$area/migration-repeat.log" 2>&1 || fail MIGRATION_REAPLICACAO
-enum_type=$("${client[@]}" --database="$schema" -e "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processos' AND COLUMN_NAME='classe_origem'" 2>"$area/migration-check.log") || fail MIGRATION_SCHEMA
-[[ "$enum_type" == "enum('manual','datajud','djen')" ]] || fail MIGRATION_SCHEMA
-link_table=$("${client[@]}" --database="$schema" -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos' AND TABLE_TYPE='BASE TABLE' AND ENGINE='InnoDB'" 2>>"$area/migration-check.log") || fail MIGRATION_SCHEMA
-[[ "$link_table" == 1 ]] || fail MIGRATION_SCHEMA
+printf 'RESTORE ISOLADO OK %s sha256=%s database_version=%s tabelas=%s views=%s gatilhos=%s rotinas=%s eventos=%s\n' \
+    "$id" "$sha" "$isolated_version" "${n[0]}" "${n[1]}" "${n[2]}" "${n[3]}" "${n[4]}"
+if [[ "$validate_djen" == true ]]; then
+    migration_script="$(dirname "$0")/migrate-processo-djen-vinculo.php"
+    [[ -f "$migration_script" && ! -L "$migration_script" ]] || fail MIGRATION_AUSENTE
+    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-first.log" 2>&1 || fail MIGRATION
+    timeout 60s php "$migration_script" --apply-isolated "$socket" "$schema" "$isolated_version" >"$area/migration-repeat.log" 2>&1 || fail MIGRATION_REAPLICACAO
+fi
 # Cada view precisa aceitar preparação/execução sem ler registros. Se faltarem
 # os definidores na instância de teste, registrar a falha e não declarar sucesso.
 "${client[@]}" --raw --database="$schema" -e "
@@ -130,5 +130,6 @@ link_table=$("${client[@]}" --database="$schema" -e "SELECT COUNT(*) FROM inform
     SELECT COUNT(*) FROM processos; SELECT COUNT(*) FROM cartas_expedidas;
     SELECT COUNT(*) FROM cartas_expedidas_subtarefas;
 ' >/dev/null 2>"$area/read.log" || fail LEITURA
-printf 'RESTORE ISOLADO OK %s sha256=%s database_version=%s tabelas=%s views=%s gatilhos=%s rotinas=%s eventos=%s migration_djen=aplicada_e_reaplicada\n' \
-    "$id" "$sha" "$isolated_version" "${n[0]}" "${n[1]}" "${n[2]}" "${n[3]}" "${n[4]}"
+if [[ "$validate_djen" == true ]]; then
+    printf 'MIGRACAO DJEN ISOLADA OK backup=%s database_version=%s repetitions=2\n' "$id" "$isolated_version"
+fi

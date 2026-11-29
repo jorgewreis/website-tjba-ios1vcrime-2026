@@ -26,8 +26,12 @@ on:
       validar_restore_database_version:
         description: "database_version exata retornada por BACKUP OK"
         type: string
+      validar_migracao_djen_restaurada:
+        description: "Homologar migration DJEN duas vezes no schema restaurado nesta execução"
+        type: boolean
+        default: false
       validar_restore_schema:
-        description: "Nome temporário do schema dentro do MariaDB isolado"
+        description: "Nome temporário do schema dentro do MySQL isolado"
         type: string
         default: dashboard2_restore_check
       validar_restore_inventario:
@@ -51,15 +55,6 @@ on:
         description: "Aplicar migração do vínculo DJEN (somente após restauração isolada validada)"
         type: boolean
         default: false
-      backup_vinculo_djen_id:
-        description: "ID do backup privado validado em isolamento"
-        type: string
-      backup_vinculo_djen_sha256:
-        description: "SHA-256 informado pelo backup privado"
-        type: string
-      backup_vinculo_djen_database_version:
-        description: "Versão exata do banco informada pelo backup"
-        type: string
       recuperacao_vinculo_djen_validada:
         description: "Confirmo restauração isolada deste backup e janela operacional"
         type: boolean
@@ -183,7 +178,30 @@ jobs:
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
         run: bash .github/scripts/deploy-ssh-check.sh
 
-      - name: Validar restauração privada em MySQL 8.4 isolado (sem deploy)
+      - name: Validar pré-condições da migração DJEN
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.migrar_vinculo_djen }}
+        env:
+          ONLY_RESTORE: ${{ inputs.somente_validar_restore_vara }}
+          CONTINUE_DEPLOY: ${{ inputs.continuar_deploy_apos_restore }}
+          VALIDATE_DJEN: ${{ inputs.validar_migracao_djen_restaurada }}
+          BACKUP_ID: ${{ inputs.validar_restore_id }}
+          BACKUP_SHA256: ${{ inputs.validar_restore_sha256 }}
+          DATABASE_VERSION: ${{ inputs.validar_restore_database_version }}
+          RESTORE_INVENTORY: ${{ inputs.validar_restore_inventario }}
+          RECUPERACAO_VALIDADA: ${{ inputs.recuperacao_vinculo_djen_validada }}
+        run: |
+          set -euo pipefail
+          [[ "$ONLY_RESTORE" == true && "$CONTINUE_DEPLOY" == true && "$VALIDATE_DJEN" == true \
+            && "$RECUPERACAO_VALIDADA" == true \
+            && "$BACKUP_ID" =~ ^vara-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ \
+            && "$BACKUP_SHA256" =~ ^[a-f0-9]{64}$ \
+            && "$DATABASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$ \
+            && "$RESTORE_INVENTORY" =~ ^[0-9]+(:[0-9]+){4}$ ]] || {
+            echo 'Migração DJEN recusada: restauração, homologação e confirmação da janela devem usar o mesmo backup nesta execução.'
+            exit 1
+          }
+
+      - name: Validar restauração privada na versão exata em MySQL isolado (sem deploy)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.somente_validar_restore_vara }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
@@ -191,6 +209,7 @@ jobs:
           BACKUP_ID: ${{ inputs.validar_restore_id }}
           BACKUP_SHA256: ${{ inputs.validar_restore_sha256 }}
           RESTORE_DATABASE_VERSION: ${{ inputs.validar_restore_database_version }}
+          VALIDATE_DJEN_MIGRATION: ${{ inputs.validar_migracao_djen_restaurada }}
           RESTORE_SCHEMA: ${{ inputs.validar_restore_schema }}
           RESTORE_INVENTORY: ${{ inputs.validar_restore_inventario }}
           GITHUB_RUN_ID: ${{ github.run_id }}
@@ -198,19 +217,19 @@ jobs:
         run: bash .github/scripts/verify-private-vara-backup-restore.sh
 
       - name: Migrar vínculo DJEN (PROD, opt-in)
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrar_vinculo_djen && !inputs.somente_backup_vara && (!inputs.somente_validar_restore_vara || inputs.continuar_deploy_apos_restore) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrar_vinculo_djen && inputs.somente_validar_restore_vara && inputs.continuar_deploy_apos_restore && inputs.validar_migracao_djen_restaurada && !inputs.somente_backup_vara }}
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
           DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
           PROD_PATH: ${{ secrets.PROD_PATH }}
-          BACKUP_ID: ${{ inputs.backup_vinculo_djen_id }}
-          BACKUP_SHA256: ${{ inputs.backup_vinculo_djen_sha256 }}
-          DATABASE_VERSION: ${{ inputs.backup_vinculo_djen_database_version }}
+          BACKUP_ID: ${{ inputs.validar_restore_id }}
+          BACKUP_SHA256: ${{ inputs.validar_restore_sha256 }}
+          DATABASE_VERSION: ${{ inputs.validar_restore_database_version }}
           RECUPERACAO_VALIDADA: ${{ inputs.recuperacao_vinculo_djen_validada }}
         run: |
           set -euo pipefail
           [[ "$RECUPERACAO_VALIDADA" == true && "$BACKUP_ID" =~ ^vara-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ && "$BACKUP_SHA256" =~ ^[a-f0-9]{64}$ && "$DATABASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$ ]] || {
-            echo 'Migração DJEN bloqueada: informe backup íntegro, versão exata e confirmação da restauração e janela.'
+            echo 'Migração DJEN bloqueada: restaure e homologue o mesmo backup nesta execução e confirme a janela.'
             exit 1
           }
           printf -v remote_command 'set -e; cd %q && test -f .env && mkdir -p scripts && temp_script=$(mktemp scripts/.migrate-djen.XXXXXX) && trap %q EXIT && base64 -d > "$temp_script" && php "$temp_script" --apply %q %q %q --restore-confirmed' \

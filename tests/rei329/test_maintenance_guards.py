@@ -36,8 +36,10 @@ class MaintenanceGuardTest(unittest.TestCase):
         self.assertIn('--skip-networking', verifier)
         self.assertIn('--event-scheduler=DISABLED', verifier)
         self.assertIn('--initialize-insecure', verifier)
-        self.assertIn('isolated_version', verifier)
-        self.assertIn('MIGRATION_REAPLICACAO', verifier)
+        self.assertIn('SELECT VERSION()', verifier)
+        self.assertIn('--apply-isolated', verifier)
+        self.assertIn('VALIDATE_DJEN_MIGRATION', helper)
+        self.assertIn('MIGRACAO DJEN ISOLADA OK', verifier)
         self.assertNotIn('mariadb', verifier.lower())
         self.assertIn('CREATE USER IF NOT EXISTS', verifier)
         self.assertIn('GRANT SELECT, EXECUTE ON', verifier)
@@ -51,10 +53,13 @@ class MaintenanceGuardTest(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/deploy-prod.yml').read_text(encoding='utf-8')
         self.assertIn('somente_validar_restore_vara:', workflow)
         self.assertIn('continuar_deploy_apos_restore:', workflow)
-        self.assertIn('Validar restauração privada em MySQL 8.4 isolado (sem deploy)', workflow)
+        self.assertIn('validar_migracao_djen_restaurada:', workflow)
+        self.assertNotIn('backup_vinculo_djen_id:', workflow)
+        self.assertIn('Validar restauração privada na versão exata em MySQL isolado (sem deploy)', workflow)
         self.assertIn('run: bash .github/scripts/verify-private-vara-backup-restore.sh', workflow)
         for step in (
             'Verificar armazenamento do limite de login',
+            'Validar pré-condições da migração DJEN',
             'Migrar vínculo DJEN (PROD, opt-in)',
             'Garantir diretório destino (PROD)',
             'Migrar setor responsável de processos (PROD, antes do sync)',
@@ -69,8 +74,13 @@ class MaintenanceGuardTest(unittest.TestCase):
             with self.subTest(step=step):
                 block = workflow.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
                 self.assertIn('inputs.somente_validar_restore_vara', block)
-                if step == 'Migrar vínculo DJEN (PROD, opt-in)':
+                if step in ('Migrar vínculo DJEN (PROD, opt-in)', 'Validar pré-condições da migração DJEN'):
                     self.assertIn('inputs.continuar_deploy_apos_restore', block)
+                    self.assertIn('inputs.validar_migracao_djen_restaurada', block)
+                    if step == 'Migrar vínculo DJEN (PROD, opt-in)':
+                        self.assertIn('${{ inputs.validar_restore_id }}', block)
+                        self.assertIn('${{ inputs.validar_restore_sha256 }}', block)
+                    self.assertIn('${{ inputs.validar_restore_database_version }}', block)
                 else:
                     self.assertIn('!inputs.continuar_deploy_apos_restore', block)
 
@@ -89,6 +99,11 @@ class MaintenanceGuardTest(unittest.TestCase):
                 self.assertNotIn('require', prefix)
                 self.assertNotIn('include', prefix)
                 self.assertNotIn('$', prefix)
+    def test_djen_migration_checks_existing_table_before_enum_ddl(self):
+        source = (ROOT / 'scripts/migrate-processo-djen-vinculo.php').read_text(encoding='utf-8')
+        self.assertLess(source.index('assertDjenLinkTableSchema($db, false)'), source.index('ALTER TABLE processos MODIFY COLUMN'))
+        self.assertIn("if ($version !== $expectedVersion)", source)
+        self.assertIn("$argv[1] ?? '') === '--apply-isolated'", source)
     def test_cgi_rejection_and_cli_stub(self):
         php, cgi = shutil.which('php'), shutil.which('php-cgi')
         self.assertTrue(php, 'php CLI is required')

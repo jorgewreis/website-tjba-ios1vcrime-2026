@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for name in DEPLOY_USER DEPLOY_HOST BACKUP_ID BACKUP_SHA256 RESTORE_SCHEMA RESTORE_INVENTORY RESTORE_DATABASE_VERSION GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
+for name in DEPLOY_USER DEPLOY_HOST BACKUP_ID BACKUP_SHA256 RESTORE_SCHEMA RESTORE_INVENTORY RESTORE_DATABASE_VERSION VALIDATE_DJEN_MIGRATION GITHUB_RUN_ID GITHUB_RUN_ATTEMPT; do
   if [[ -z "${!name:-}" ]]; then
     echo "::error::Variável obrigatória ausente: ${name}"
     exit 1
@@ -32,6 +32,10 @@ done
   echo 'Versão exata do banco ausente ou inválida; restauração não confirmada.' >&2
   exit 1
 }
+[[ "$VALIDATE_DJEN_MIGRATION" == true || "$VALIDATE_DJEN_MIGRATION" == false ]] || {
+  echo 'Opção de homologação DJEN inválida; restauração não confirmada.' >&2
+  exit 1
+}
 
 remote="${DEPLOY_USER}@${DEPLOY_HOST}"
 remote_stage="/tmp/ios1vcrime-vara-restore-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -43,12 +47,14 @@ cleanup() {
 ssh "${ssh_args[@]}" "$remote" "umask 077 && mkdir -- '$remote_stage'"
 trap cleanup EXIT
 scp "${ssh_args[@]}" scripts/verify-vara-db-restore.sh "${remote}:${remote_stage}/verify-restore.sh"
-scp "${ssh_args[@]}" database/migrations/20261129_processo_djen_vinculo.sql "${remote}:${remote_stage}/processo-djen-vinculo.sql"
+if [[ "$VALIDATE_DJEN_MIGRATION" == true ]]; then
+  scp "${ssh_args[@]}" scripts/migrate-processo-djen-vinculo.php "${remote}:${remote_stage}/migrate-processo-djen-vinculo.php"
+fi
 
 ssh "${ssh_args[@]}" "$remote" bash -s -- \
-  "$remote_stage" "$BACKUP_ID" "$BACKUP_SHA256" "$RESTORE_SCHEMA" "$RESTORE_INVENTORY" "$RESTORE_DATABASE_VERSION" <<'REMOTE'
+  "$remote_stage" "$BACKUP_ID" "$BACKUP_SHA256" "$RESTORE_SCHEMA" "$RESTORE_INVENTORY" "$RESTORE_DATABASE_VERSION" "$VALIDATE_DJEN_MIGRATION" <<'REMOTE'
 set -euo pipefail
-stage=$1; id=$2; sha=$3; schema=$4; inventory=$5; database_version=$6
+stage=$1; id=$2; sha=$3; schema=$4; inventory=$5; database_version=$6; validate_djen=$7
 if [[ $(id -u) == 0 ]]; then
   command -v runuser >/dev/null || { echo 'RESTORE NÃO CONFIRMADO. Código: RUNUSER' >&2; exit 1; }
   id nobody >/dev/null 2>&1 || { echo 'RESTORE NÃO CONFIRMADO. Código: USUARIO_ISOLADO' >&2; exit 1; }
@@ -63,11 +69,13 @@ if [[ $(id -u) == 0 ]]; then
     "$worker_home/.vara-db-backups/$id.sql.gz"
   install -o nobody -g "$group" -m 700 "$stage/verify-restore.sh" \
     "$worker_home/verify-restore.sh"
-  install -o nobody -g "$group" -m 600 "$stage/processo-djen-vinculo.sql" \
-    "$worker_home/processo-djen-vinculo.sql"
+  if [[ "$validate_djen" == true ]]; then
+    install -o nobody -g "$group" -m 600 "$stage/migrate-processo-djen-vinculo.php" \
+      "$worker_home/migrate-processo-djen-vinculo.php"
+  fi
   runuser -u nobody -- env HOME="$worker_home" PATH="$PATH" bash "$worker_home/verify-restore.sh" \
-    "$id" "$sha" "$schema" "$inventory" "$database_version"
+    "$id" "$sha" "$schema" "$inventory" "$database_version" "$validate_djen"
 else
-  bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory" "$database_version"
+  bash "$stage/verify-restore.sh" "$id" "$sha" "$schema" "$inventory" "$database_version" "$validate_djen"
 fi
 REMOTE
