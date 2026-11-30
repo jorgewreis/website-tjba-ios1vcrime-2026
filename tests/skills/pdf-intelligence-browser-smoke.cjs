@@ -592,6 +592,27 @@ async function main() {
         const integrationPdfJsVersion = await integrationPage.evaluate(() => window.pdfjsLib && window.pdfjsLib.version);
         if (integrationPdfJsVersion !== '6.5.438') errors.push('A integração do app não inicializou PDF.js 6.5.438 pelo bootstrap real: ' + integrationPdfJsVersion);
         await integrationPage.evaluate(() => {
+            const bytes = window.PdfIntelligenceFixtures.createCorruptPdf();
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([bytes], 'PDF Corrompido Ficticio.pdf', { type: 'application/pdf', lastModified: 7 }));
+            const input = document.querySelector('#pdfi-input');
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => {
+            const row = document.querySelector('.pdfi-file-info');
+            return row && row.textContent.includes('Falha · PDF_INVALID')
+                && document.querySelector('#pdfi-announcement').textContent.includes('PDF_INVALID');
+        }, null, { timeout: 15_000 });
+        const invalidPdfDiagnostic = await integrationPage.evaluate(() => ({
+            row: document.querySelector('.pdfi-file-info').textContent,
+            announcement: document.querySelector('#pdfi-announcement').textContent
+        }));
+        if (/FICHA FICTICIA|arquivo PDF deliberadamente corrompido/i.test(JSON.stringify(invalidPdfDiagnostic))) {
+            errors.push('O diagnóstico de PDF inválido expôs conteúdo da fixture.');
+        }
+        await integrationPage.locator('button[data-action="remove"][aria-label="Remover PDF Corrompido Ficticio.pdf"]').click();
+        await integrationPage.evaluate(() => {
             const core = window.App.PdfIntelligenceCore;
             const original = core.assertDocumentAndBatchResourceUsage;
             window.__pdfiUsageChecks = [];
