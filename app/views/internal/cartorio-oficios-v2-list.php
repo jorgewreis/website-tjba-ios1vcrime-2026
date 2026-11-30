@@ -97,8 +97,6 @@ function oficiosV2FlowLabel(array $row): string
         <header class="ce-header">
             <div class="ce-header-copy"><p class="ce-eyebrow">Cartório / Expedição</p><h1>Ofícios</h1><p class="ce-support">Acompanhe os ofícios, consulte o processo e conclua as etapas de expedição.</p></div>
             <div class="ce-tools">
-                <a class="ce-button" href="/frame.php?page=oficioscartorio">Página atual</a>
-                <a class="ce-button" href="/frame.php?page=oficiosrules">Regra de alocação</a>
                 <a class="ce-button" href="/frame.php?page=oficiosfluxos">Configurar fluxos</a>
                 <button class="ce-button primary" type="button" id="ofc2-new">+ Novo cadastro</button>
             </div>
@@ -121,27 +119,36 @@ function oficiosV2FlowLabel(array $row): string
                 <?php foreach ($items as $row):
                     $id = (string) ($row['IdOficio'] ?? '');
                     $subtarefas = $row['SubtarefasAll'] ?? [];
-                    $editavel = ($row['Status'] ?? '') === 'pendente'
-                        || (($row['Status'] ?? '') === 'finalizada' && ($row['FormaCumprimento'] ?? '') === 'ccm' && $subtarefas === []);
-                    foreach ($subtarefas as $etapa) if (($etapa['status'] ?? '') === 'concluida') $editavel = false;
+                    $editavel = ($row['Status'] ?? '') === 'pendente';
+                    foreach ($subtarefas as $etapa) {
+                        if (($etapa['status'] ?? '') === 'concluida') {
+                            $editavel = false;
+                            break;
+                        }
+                    }
                     $processoHref = trim((string) ($row['bloco_processo_abrir_href'] ?? ''));
                     $abertas = $row['Subtarefas'] ?? [];
                     $meios = ['email'=>'E-mail','malote_digital'=>'Malote digital','pessoalmente'=>'Pessoalmente'];
                     $numeroOficio = (string) (($row['NumeroSeq'] ?? '') . '/' . ($row['Ano'] ?? ''));
                     $etapaAtual = $abertas[0] ?? null;
-                    $etapaLabel = is_array($etapaAtual) && ($etapaAtual['tipo'] ?? '') === OficiosCartorioSubtarefasRepository::TIPO_ENVIAR ? 'Aguardando envio' : (is_array($etapaAtual) ? 'Aguardando juntada do termo' : oficiosV2StatusLabel((string) ($row['Status'] ?? '')));
+                    $tipoEtapaAtual = is_array($etapaAtual) ? (string) ($etapaAtual['tipo'] ?? '') : '';
+                    $acaoEtapa = in_array($tipoEtapaAtual, [OficiosCartorioSubtarefasRepository::TIPO_ENVIAR, OficiosCartorioSubtarefasRepository::TIPO_JUNTAR], true);
+                    $etapaLabel = $tipoEtapaAtual === OficiosCartorioSubtarefasRepository::TIPO_ENVIAR ? 'Aguardando envio' : ($tipoEtapaAtual === OficiosCartorioSubtarefasRepository::TIPO_JUNTAR ? 'Aguardando juntada do termo' : oficiosV2StatusLabel((string) ($row['Status'] ?? '')));
                     $responsaveis = array_values(array_filter(array_map(static fn (array $pessoa): string => trim((string) ($pessoa['nome_completo'] ?? '')), is_array($row['Alocados'] ?? null) ? $row['Alocados'] : [])));
                 ?>
                 <article class="ce-entry ce-grid ofc2-entry">
                     <div class="ofc2-office"><strong>Ofício <?php echo oficiosV2H($numeroOficio); ?></strong><span class="ce-process-meta"><?php echo oficiosV2H((string) ($row['TipoOficio'] ?? '')); ?></span></div>
-                    <div class="ce-process ofc2-process"><?php if ($processoHref !== ''): ?><a class="ce-cnj ofc2-process-link" href="<?php echo oficiosV2H($processoHref); ?>"><?php echo oficiosV2H((string) ($row['Processo'] ?? 'Ver processo')); ?></a><?php else: ?><span class="ce-process-meta">Sem processo vinculado</span><?php endif; ?></div>
+                    <div class="ce-process ofc2-process"><?php if ($processoHref !== ''): ?><span class="ofc2-process-number"><?php echo oficiosV2H((string) ($row['Processo'] ?? '')); ?></span><?php else: ?><span class="ce-process-meta">Sem processo vinculado</span><?php endif; ?></div>
                     <div class="ofc2-flow"><span class="ce-stage-badge"><?php echo oficiosV2H($etapaLabel); ?></span><span class="ce-process-meta"><?php echo oficiosV2H(($row['FormaCumprimento'] ?? '') === 'ccm' ? 'CCM' : 'Envio e juntada · ' . ($meios[(string) ($row['MeioEnvio'] ?? '')] ?? 'Cartório')); ?></span></div>
                     <div class="ofc2-created"><?php echo oficiosV2H((string) ($row['Data'] ?? '—')); ?></div>
                     <div class="ofc2-owner"><?php echo oficiosV2H($responsaveis !== [] ? implode(', ', $responsaveis) : '—'); ?></div>
                     <div class="ce-row-actions">
-                        <button class="ce-button small ofc2-detail" type="button" data-number="<?php echo oficiosV2H($numeroOficio); ?>" data-type="<?php echo oficiosV2H((string) ($row['TipoOficio'] ?? '')); ?>" data-process="<?php echo oficiosV2H((string) ($row['Processo'] ?? '—')); ?>" data-flow="<?php echo oficiosV2H(oficiosV2FlowLabel($row)); ?>" data-status="<?php echo oficiosV2H(oficiosV2StatusLabel((string) ($row['Status'] ?? ''))); ?>" data-created="<?php echo oficiosV2H((string) ($row['Data'] ?? '')); ?>" data-process-href="<?php echo oficiosV2H($processoHref); ?>">Ver dados</button>
-                        <?php if ($editavel): ?><button class="ce-button small ofc2-edit" type="button" data-id="<?php echo oficiosV2H($id); ?>" data-process="<?php echo oficiosV2H((string) ($row['Processo'] ?? '')); ?>" data-type="<?php echo oficiosV2H((string) ($row['TipoOficio'] ?? '')); ?>" data-flow="<?php echo oficiosV2H((string) ($row['FormaCumprimento'] ?? 'ccm')); ?>" data-mean="<?php echo oficiosV2H((string) ($row['MeioEnvio'] ?? '')); ?>">Editar</button><?php endif; ?>
-                        <?php if (is_array($etapaAtual)): $etapaConcluir = ($etapaAtual['tipo'] ?? '') === OficiosCartorioSubtarefasRepository::TIPO_ENVIAR ? 'Concluir envio' : 'Concluir juntada'; ?><button class="ce-button small ofc2-complete" type="button" data-task-id="<?php echo oficiosV2H((string) ($etapaAtual['id'] ?? '')); ?>"><?php echo $etapaConcluir; ?></button><?php endif; ?>
+                        <?php if ($acaoEtapa): $etapaConcluir = $tipoEtapaAtual === OficiosCartorioSubtarefasRepository::TIPO_ENVIAR ? 'Concluir envio' : 'Concluir juntada'; ?><button class="ce-button small ofc2-complete" type="button" data-task-id="<?php echo oficiosV2H((string) ($etapaAtual['id'] ?? '')); ?>"><?php echo $etapaConcluir; ?></button><?php endif; ?>
+                        <details class="ce-dropdown"><summary aria-label="Opções do ofício <?php echo oficiosV2H($numeroOficio); ?>">⋯</summary><div>
+                            <button class="ofc2-detail" type="button" data-number="<?php echo oficiosV2H($numeroOficio); ?>" data-type="<?php echo oficiosV2H((string) ($row['TipoOficio'] ?? '')); ?>" data-process="<?php echo oficiosV2H((string) ($row['Processo'] ?? '—')); ?>" data-flow="<?php echo oficiosV2H(oficiosV2FlowLabel($row)); ?>" data-status="<?php echo oficiosV2H(oficiosV2StatusLabel((string) ($row['Status'] ?? ''))); ?>" data-created="<?php echo oficiosV2H((string) ($row['Data'] ?? '')); ?>" data-process-href="<?php echo oficiosV2H($processoHref); ?>">Ver detalhes</button>
+                            <?php if ($processoHref !== ''): ?><a href="<?php echo oficiosV2H($processoHref); ?>">Ver processo</a><?php endif; ?>
+                            <?php if ($editavel): ?><button class="ofc2-edit" type="button" data-id="<?php echo oficiosV2H($id); ?>" data-process="<?php echo oficiosV2H((string) ($row['Processo'] ?? '')); ?>" data-type="<?php echo oficiosV2H((string) ($row['TipoOficio'] ?? '')); ?>" data-flow="<?php echo oficiosV2H((string) ($row['FormaCumprimento'] ?? 'ccm')); ?>" data-mean="<?php echo oficiosV2H((string) ($row['MeioEnvio'] ?? '')); ?>">Editar</button><?php endif; ?>
+                        </div></details>
                     </div>
                 </article>
                 <?php endforeach; ?>

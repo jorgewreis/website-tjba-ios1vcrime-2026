@@ -37,7 +37,11 @@
   }
 
   function openPanel(trigger) {
-    if (trigger) lastTrigger = trigger;
+    if (trigger) {
+      const menu = trigger.closest('.ce-dropdown');
+      lastTrigger = menu?.querySelector('summary') || trigger;
+      if (menu) menu.open = false;
+    }
     panel.hidden = false;
     if (window.PainelDeslizante) window.PainelDeslizante.abrir(dialog, panel, closeButton);
     else { dialog.showModal(); closeButton.focus({preventScroll:true}); }
@@ -81,6 +85,11 @@
   closeButton.addEventListener('click', closePanel);
   dialog.addEventListener('cancel', event => { event.preventDefault(); closePanel(); });
   type.addEventListener('change', syncType);
+  document.addEventListener('click', event => {
+    document.querySelectorAll('.ce-dropdown[open]').forEach(menu => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
 
   process.addEventListener('input', () => {
     const digits = process.value.replace(/\D/g, '').slice(0, 20);
