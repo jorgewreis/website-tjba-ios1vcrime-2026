@@ -1179,7 +1179,7 @@
       ? pending.itens : null;
     const scope = document.querySelector('.dashboard2-pending-scope');
     if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas'
-      ? 'Escopo: cartório; envio e juntada/devolução de cartas, além de prazos vencidos.'
+      ? 'Escopo: cartório; prazos vencidos incluem cartas expedidas e recebidas aguardando cumprimento.'
       : 'Escopo: cartório; prazos de cartas indisponíveis.';
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
