@@ -92,9 +92,9 @@ async function main() {
     const missingAssets = requiredAssets.filter(asset => pdfAssets.get(asset) !== 200);
     if (missingAssets.length) throw new Error('assets locais da view autenticada não carregaram');
     const pdfJsModuleAssets = [
-      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js',
-      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js',
-      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js'
+      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1',
+      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js?v=6.5.438.1',
+      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1'
     ];
     const invalidModuleMimeAssets = pdfJsModuleAssets.filter(asset => {
       const mime = String(pdfAssetMimeTypes.get(asset) || '').toLowerCase();

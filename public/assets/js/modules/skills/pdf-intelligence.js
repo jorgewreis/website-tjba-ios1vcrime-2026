@@ -196,7 +196,7 @@
                 if (requestId !== previewRequestId || !item.file) return;
                 var data = new Uint8Array(await item.file.arrayBuffer());
                 if (requestId !== previewRequestId) { if (data.byteLength) data.fill(0); return; }
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1';
                 previewBuffer = data;
                 previewLoadingTask = window.pdfjsLib.getDocument({
                     data: data,
@@ -397,7 +397,7 @@
         try {
             buffer = new Uint8Array(await item.file.arrayBuffer());
             checkCancelled();
-            window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1';
             activeLoadingTask = window.pdfjsLib.getDocument({
                 data: buffer,
                 isEvalSupported: false,
