@@ -2,7 +2,7 @@
 
 ## V. 1.90.0024
 
-**Data:** 2026-11-30 12:08:32 | **Commit:** `88c78bcc` | **Tipo:** `patch`
+**Data:** 2026-11-30 12:08:32 | **Commit:** `8f9b914f` | **Tipo:** `patch`
 
 - fix(dashboard): restore allocation responsibility labels
 
