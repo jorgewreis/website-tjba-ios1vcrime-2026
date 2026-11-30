@@ -56,18 +56,20 @@ $states=[
  ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-25 12:00:00','prazo_dias'=>5],
  ['etapa'=>'devolucao','diagnostico'=>null,'envio_em'=>'2026-11-26 12:00:00','prazo_dias'=>5],
  ['etapa'=>'encerrada','diagnostico'=>null,'envio_em'=>'2026-11-01 12:00:00','prazo_dias'=>5],
+ ['etapa'=>'juntada_termo_envio','diagnostico'=>null,'envio_em'=>'2026-11-24 12:00:00','prazo_dias'=>5],
 ];
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
-check168($summary['envios']===1 && $summary['devolucoes']===6,'Contagens por carta');
+check168($summary['envios']===1 && $summary['termos']===1 && $summary['devolucoes']===6,'Contagens por etapa executável');
 check168($summary['proximos']===4 && $summary['vencidos']===1 && $summary['maior_atraso']===1,'Prazos inclusivos D0..D+6; D+7 fica fora');
 check168($summary['vence_hoje']===1 && $summary['proximas_48_horas']===2 && $summary['apos_48_horas_ate_7_dias']===1,'Faixas não sobrepostas vencem hoje, próximas 48h e restante da janela de sete dias');
 $states[1]['envio_em']=null;
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
-check168($summary['envios']===1 && $summary['devolucoes']===6 && $summary['proximos']===null && $summary['vencidos']===null && $summary['vence_hoje']===null && $summary['proximas_48_horas']===null,'Data ausente afeta prazos, não fila');
+check168($summary['envios']===1 && $summary['termos']===1 && $summary['devolucoes']===6 && $summary['proximos']===null && $summary['vencidos']===null && $summary['vence_hoje']===null && $summary['proximas_48_horas']===null,'Data ausente afeta prazos, não fila');
 $states[]=['etapa'=>'indeterminada','diagnostico'=>'envio_ausente'];
 $summary=CartasExpedidasEstadoFluxo::resumir($states,$today);
-check168($summary['envios']===null && $summary['devolucoes']===null,'Fila ambígua não vira zero');
-check168(CartasExpedidasEstadoFluxo::resumir([],$today)['envios']===0,'Vazio conhecido é zero');
+check168($summary['envios']===null && $summary['termos']===null && $summary['devolucoes']===null,'Fila ambígua não vira zero');
+$emptySummary=CartasExpedidasEstadoFluxo::resumir([],$today);
+check168($emptySummary['envios']===0 && $emptySummary['termos']===0,'Vazio conhecido é zero');
 // Inspeção do builder comum de fetchList/count sem conexão nem driver de banco.
 final class NoConnection168 extends PDO { public function __construct() {} }
 $repo=new CartasExpedidasRepository(new NoConnection168());

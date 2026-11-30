@@ -69,13 +69,24 @@ final class CartasExpedidasEstadoFluxo
     }
 
     /** Uma linha por carta, compatível com ONLY_FULL_GROUP_BY. Mesmo contrato de classificar(). */
-    public static function consultaEstados(bool $somenteAbertas = false): string
+    public static function consultaEstados(bool $somenteAbertas = false, ?int $periodDays = null): string
     {
+        if ($periodDays !== null && !in_array($periodDays, [7, 30, 90], true)) {
+            throw new InvalidArgumentException('Período inválido para o fluxo de cartas expedidas.');
+        }
         $status="REPLACE(LOWER(TRIM(COALESCE(s.status,''))),'concluída','concluida')";
         $type="LOWER(TRIM(s.tipo))";
         $invalid="SUM(CASE WHEN {$type} IN ('aguardando_envio','juntada_termo_envio','aguardando_devolucao') AND ({$status} NOT IN ('pendente','em_andamento','concluida') OR s.ordem IS NULL OR ({$type}='aguardando_envio' AND s.ordem<>1) OR ({$type}='juntada_termo_envio' AND s.ordem<>2) OR ({$type}='aguardando_devolucao' AND s.ordem NOT IN (2,3))) THEN 1 ELSE 0 END)";
-        $where = $somenteAbertas ? "WHERE REPLACE(LOWER(TRIM(COALESCE(p.status,''))),'concluída','concluida') NOT IN ('concluida','cancelada','finalizada')" : '';
-        $aggregate="SELECT p.id,p.status,p.prazo_dias,
+        $whereParts = [];
+        if ($somenteAbertas) $whereParts[] = "REPLACE(LOWER(TRIM(COALESCE(p.status,''))),'concluída','concluida') NOT IN ('concluida','cancelada','finalizada')";
+        if ($periodDays !== null) {
+            $windowDays = $periodDays - 1;
+            $whereParts[] = "((p.created_at >= DATE_SUB(CURDATE(), INTERVAL {$windowDays} DAY) AND p.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) OR p.created_at IS NULL)";
+        }
+        $where = $whereParts === [] ? '' : 'WHERE ' . implode(' AND ', $whereParts);
+        $createdAtSelect = $periodDays === null ? '' : ',p.created_at';
+        $createdAtGroup = $periodDays === null ? '' : ',p.created_at';
+        $aggregate="SELECT p.id,p.status,p.prazo_dias{$createdAtSelect},
             SUM(CASE WHEN {$type}='aguardando_envio' THEN 1 ELSE 0 END) envios,
             SUM(CASE WHEN {$type}='juntada_termo_envio' THEN 1 ELSE 0 END) termos,
             SUM(CASE WHEN {$type}='aguardando_devolucao' THEN 1 ELSE 0 END) devolucoes,
@@ -90,7 +101,7 @@ final class CartasExpedidasEstadoFluxo
             MAX(CASE WHEN {$type}='aguardando_devolucao' THEN s.updated_at END) devolucao_em
             FROM cartas_expedidas p LEFT JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id
             {$where}
-            GROUP BY p.id,p.status,p.prazo_dias";
+            GROUP BY p.id,p.status,p.prazo_dias{$createdAtGroup}";
         $closed="REPLACE(LOWER(TRIM(COALESCE(f.status,''))),'concluída','concluida') IN ('concluida','cancelada','finalizada')";
         return "SELECT f.*,CURRENT_DATE hoje,
             CASE WHEN {$closed} THEN 'encerrada'
@@ -134,7 +145,7 @@ final class CartasExpedidasEstadoFluxo
     public static function resumir(array $rows, ?DateTimeImmutable $hoje = null): array
     {
         $hoje=($hoje??new DateTimeImmutable($rows[0]['hoje']??'today'))->setTime(0,0);
-        $result=['envios'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
+        $result=['envios'=>0,'termos'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
         $filaIndeterminada=false; $prazoIndeterminado=false; $antiguidadeIndeterminada=false;
         foreach ($rows as $row) {
             if (($row['diagnostico']??null)!==null) $result['inconsistencias']++;
@@ -146,6 +157,7 @@ final class CartasExpedidasEstadoFluxo
                 if (!$date) $antiguidadeIndeterminada=true;
                 if ($date && ($result['envio_mais_antigo']===null || $date<$result['envio_mais_antigo'])) $result['envio_mais_antigo']=$date;
             }
+            if ($etapa==='juntada_termo_envio') $result['termos']++;
             if ($etapa!=='devolucao') continue;
             $result['devolucoes']++;
             $days=(int)($row['prazo_dias']??0);
@@ -170,7 +182,7 @@ final class CartasExpedidasEstadoFluxo
                 if ($result['proximo_vencimento']===null || $iso<$result['proximo_vencimento']) $result['proximo_vencimento']=$iso;
             }
         }
-        if ($filaIndeterminada) foreach (['envios','devolucoes','envio_mais_antigo'] as $key) $result[$key]=null;
+        if ($filaIndeterminada) foreach (['envios','termos','devolucoes','envio_mais_antigo'] as $key) $result[$key]=null;
         if ($antiguidadeIndeterminada) $result['envio_mais_antigo']=null;
         if ($prazoIndeterminado) foreach (['proximos','proximo_vencimento','vencidos','vence_hoje','proximas_48_horas','apos_48_horas_ate_7_dias','maior_atraso'] as $key) $result[$key]=null;
         return $result;

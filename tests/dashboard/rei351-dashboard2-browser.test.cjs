@@ -302,7 +302,7 @@ async function prepare(page) {
       const edicts = series(1, days === 30 ? edictTotal : days);
       const hearings = series(1, days === 30 ? hearingsTotal : days);
       const protection = series(1, days === 30 ? protectionTotal : days);
-      const flow = { disponivel: true, escopo: 'expedientes', cobertura: 'parcial', fontes: ['guias','cartas expedidas','ofícios'], etapas: { cadastradas: days, aguardando_expedicao: 4, expedidas: 3, enviadas: 2, cumpridas: 1 } };
+      const flow = { disponivel: true, escopo: 'expedientes', periodo_dias: days, cobertura: 'parcial', fontes: ['guias','cartas expedidas','ofícios'], etapas: { cadastradas: days, aguardando_expedicao: 4, expedidas: 3, enviadas: days === 7 ? 1 : 2, cumpridas: 1 } };
       const queue = { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels, entradas: Array(days).fill(2), conclusoes: Array(days).fill(1), saldo: Array.from({ length: days }, (_, index) => index - 10), cobertura_inicio: null, completa: true };
       const vision = { escopo: 'etapas_concluidas_trilha', labels, atividades: Array(days).fill(1), total: days, periodo_anterior_total: days - 5, cobertura_inicio: null, completa: true };
       const ageing = { faixas: [{ key: 'ate_7', label: 'Até 7 dias', count: 4 }, { key: '8_15', label: 'De 8 a 15 dias', count: 3 }, { key: '16_30', label: 'De 16 a 30 dias', count: 2 }, { key: 'mais_30', label: 'Mais de 30 dias', count: 1 }], rastreadas: 10, total_pendencias: 10, sem_data: 0, completa: true };
@@ -434,8 +434,10 @@ async function prepare(page) {
       await Promise.all([liveLike.waitForResponse(response => response.url().includes('/api/dashboard/resumo-v2.php')), liveLike.getByRole('option', { name: label }).click()]);
       await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
     };
+    assert.equal(await liveLike.locator('#d2-flow-sent').innerText(), '≥2', 'fluxo real carrega a série do período de 30 dias');
     readiness = { disponivel: false, escopo: 'partes_audiencias_futuras', total_partes: null, partes_cumpridas: null, partes_nao_concluidas: null, percentual_cumprido: null };
     await changePeriodForReadiness('Últimos 7 dias');
+    assert.equal(await liveLike.locator('#d2-flow-sent').innerText(), '≥1', 'fluxo operacional recarrega quando o seletor muda para 7 dias');
     assert.equal(await liveLike.locator('#d2-readiness-real').isVisible(), false);
     assert.match(await liveLike.locator('#d2-readiness-unavailable').innerText(), /indisponíveis/);
     assert.equal(await liveLike.locator('#d2-readiness-real-chart-data-table').count(), 0, 'transição elimina dados anteriores');

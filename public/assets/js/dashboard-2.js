@@ -858,7 +858,7 @@
     const personalList = shell.querySelector('.dashboard2-work-unavailable');
     const personalFootnote = shell.querySelector('.dashboard2-work-footnote');
     if (personalList) personalList.hidden = demo;
-    if (personalFootnote) personalFootnote.hidden = demo;
+    if (personalFootnote) { personalFootnote.hidden = true; personalFootnote.textContent = ''; }
     if (!demo) return;
 
     const table = document.getElementById('d2-work-demo');
@@ -996,7 +996,6 @@
     const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
-    const partialConsultCoverage = partialCoverageFor('consultas_realizadas');
     const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(value));
@@ -1080,16 +1079,7 @@
     });
     container.hidden = false;
     if (fallback) fallback.hidden = true;
-    if (footnote) {
-      const partialNotes = [
-        partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
-        partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
-        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
-      ].filter(Boolean);
-      const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função que registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
-      footnote.hidden = false;
-    }
+    if (footnote) { footnote.textContent = ''; footnote.hidden = true; }
   }
 
   function renderUnitMetrics(data) {
@@ -1217,12 +1207,10 @@
       if (count !== 0 && deadline !== null) scores.push(deadlineRank(deadline));
       if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
       const priority = scores.length ? Math.max(...scores) : null;
-      const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
       // Use the highest urgency level proven by any available criterion; missing
       // age/deadline data makes the level a lower bound, not an unknown color.
       const knownPriority = priority !== null;
-      const priorityIsPartial = knownPriority && !coverage && priority < 4;
       row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -1236,14 +1224,14 @@
       name.textContent = label;
       const badge = document.createElement('span');
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityIsPartial ? `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais` : priorityLabels[priority];
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityLabels[priority];
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
       const countCell = document.createElement('td');
       countCell.setAttribute('data-label', 'Quantidade');
       const value = document.createElement('strong');
-      value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
+      value.className = count === null ? 'dashboard2-pending-unavailable' : `dashboard2-pending-table-count dashboard2-pending-table-count--${knownPriority ? levels[priority] : 'unknown'}`;
       value.textContent = count === null ? unavailable : partialCount ? `≥ ${format(count)}` : format(count);
       if (partialCount) value.setAttribute('aria-label', `Pelo menos ${format(count)}; ${format(unknownGuides)} guias com situação desconhecida`);
       countCell.append(value);
@@ -1548,7 +1536,8 @@
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
     if (note) { note.replaceChildren(); note.hidden = true; }
-    if (!stages || typeof stages !== 'object' || metric.escopo !== 'expedientes') return;
+    if (!stages || typeof stages !== 'object' || metric.escopo !== 'expedientes'
+      || ![7, 30, 90].includes(data.periodo_dias) || metric.periodo_dias !== data.periodo_dias) return;
     const values = stageDefinitions.map(([key]) => safeCount(stages[key]));
     if (!values.some(value => value !== null)) return;
 
@@ -1557,16 +1546,14 @@
     if (fallback) fallback.hidden = true;
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
-    if (note) { note.hidden = false; note.textContent = 'Posição atual de guias, cartas expedidas e ofícios; editais não entram porque não há fase equivalente comprovada. Não representa conversão histórica.'; }
+    if (note) { note.textContent = ''; note.hidden = true; }
 
     const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
     const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
     if (complete && total === 0) {
-      if (note) note.textContent = 'Nenhum expediente nos fluxos mapeados. Posição atual, não conversão histórica.';
       return;
     }
     if (!complete || total === null || safeCount(total) === null) {
-      if (note) note.textContent = `Posição atual com cobertura parcial (${(metric.fontes || []).join(', ') || 'fontes indisponíveis'}); valores conhecidos são mínimos e não representam conversão histórica.`;
       return;
     }
     if (!progress || !legend) return;
@@ -1583,7 +1570,7 @@
       key.textContent = `${shortLabels[index]} ${format(Math.round(count / total * 100))}%`;
       legend.append(key);
     });
-    progress.setAttribute('aria-label', `Distribuição completa das ${format(total)} guias: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
+    progress.setAttribute('aria-label', `Distribuição completa dos ${format(total)} expedientes: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
     progress.hidden = total === 0;
     legend.hidden = total === 0;
     if (note) note.hidden = false;

@@ -36,7 +36,7 @@ $pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY
 $pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, created_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
-$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 foreach (['oficios_cartorio', 'oficios_gabinete'] as $table) {
     $pdo->exec("CREATE TABLE `$table` (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 }
@@ -398,6 +398,14 @@ $pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY
 $pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)')->execute(['pending-outgoing', 'em_andamento', 0, $day->format('Y-m-d') . ' 09:00:00']);
 $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-send', 'pending-outgoing', 'aguardando_envio', 1, 'em_andamento', $day->format('Y-m-d') . ' 09:00:00']);
 $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-return', 'pending-outgoing', 'aguardando_devolucao', 2, 'pendente', null]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)')->execute(['flow-sent-letter', 'aguardando cumprimento', 0, $day->modify('-10 days')->format('Y-m-d') . ' 09:00:00']);
+foreach ([
+    ['flow-sent-letter-send', 'aguardando_envio', 1, 'concluida'],
+    ['flow-sent-letter-term', 'juntada_termo_envio', 2, 'em_andamento'],
+    ['flow-sent-letter-return', 'aguardando_devolucao', 3, 'pendente'],
+] as [$id, $type, $order, $status]) {
+    $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute([$id, 'flow-sent-letter', $type, $order, $status, $status === 'pendente' ? null : $day->modify('-10 days')->format('Y-m-d') . ' 09:00:00']);
+}
 $pdo->prepare('INSERT INTO cartas_recebidas (id,status,prazo_dias,data_recebimento,created_at) VALUES (?,?,?,?,?)')->execute(['overdue-incoming', 'aguardando cumprimento', 30, $day->modify('-40 days')->format('Y-m-d'), $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
 $pdo->prepare('INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['overdue-incoming-fulfill', 'overdue-incoming', 'cumprimento', 1, 'em_andamento', $day->modify('-40 days')->format('Y-m-d') . ' 09:00:00']);
 $pdo->exec("INSERT INTO guias (id,status,created_at) VALUES ('guide-pending-status','pendente',NOW())");
@@ -427,7 +435,16 @@ $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES 
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-send-rule','ALLOCATE-GUIAS-ENVIO','Regra sintética de envio','guide-send-user')");
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-office-send-rule','ALLOCATE-CARTORIOOFICIOS','Regra sintética de envio de ofícios','synthetic-user'),('synthetic-office-join-rule','ALLOCATE-CARTORIOOFICIOS-JUNTADA','Regra sintética de juntada de ofícios','guide-send-user')");
 $pdo->exec("UPDATE oficios_cartorio SET status='em_andamento' WHERE id IN ('first','last')");
-$pdo->exec("INSERT INTO oficios_cartorio_subtarefas (id,oficio_cartorio_id,tipo,status,updated_at) VALUES ('pending-office-send-step','last','enviar_oficio','em_andamento',NOW()),('pending-office-join-step','first','juntar_termo_envio','em_andamento',NOW())");
+$pdo->exec("INSERT INTO oficios_cartorio_subtarefas (id,oficio_cartorio_id,tipo,ordem,status,updated_at) VALUES ('pending-office-send-step','last','enviar_oficio',1,'em_andamento',NOW()),('pending-office-join-step','first','juntar_termo_envio',2,'em_andamento',NOW())");
+$flowForPeriod = static fn(int $days): array => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'], null, $days)['geral']['fluxo_operacional'];
+$flow7 = $flowForPeriod(7);
+$flow30 = $flowForPeriod(30);
+$assert($flow7['periodo_dias'] === 7 && $flow30['periodo_dias'] === 30, 'Operational flow must carry the selected period.');
+$assert($flow7['fontes'] === ['guias', 'cartas expedidas', 'ofícios'] && $flow30['fontes'] === $flow7['fontes'], 'Operational flow must aggregate guides, outgoing letters and offices.');
+$assert($flow7['fontes_etapas']['ofícios']['enviadas'] === 0 && $flow30['fontes_etapas']['ofícios']['enviadas'] === 1, 'Operational flow must scope office phases to each selected registration window.');
+$assert($flow7['fontes_etapas']['cartas expedidas']['expedidas'] >= 1 && $flow7['fontes_etapas']['cartas expedidas']['enviadas'] >= 1, 'Operational flow must place outgoing letters in their verified issued/sent phases.');
+$assert($flow30['fontes_etapas']['cartas expedidas']['enviadas'] === $flow7['fontes_etapas']['cartas expedidas']['enviadas'] + 1, 'Operational flow must add older outgoing-letter phases only when the selected period includes them.');
+$assert($flow7['etapas']['enviadas'] !== $flow30['etapas']['enviadas'], 'Aggregated operational stages must change with the selected period.');
 $recordPendingStart = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,subtarefa_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,?,\'stage_started\',?,\'synthetic-user\',?)');
 foreach ([
     ['carta_expedida','out-overdue','out-overdue-return','aguardando_devolucao',-2],
@@ -560,8 +577,8 @@ $assert($age() === ['tempo_fila_dias'=>null, 'tempo_fila_cobertura'=>'parcial'],
 $pdo->exec("DELETE FROM editais_subtarefas WHERE id='pending-edict-old-publication'");
 $pdo->exec("DELETE FROM editais WHERE id='pending-edict-old'");
 $pdo->exec('DROP TABLE oficios_cartorio, oficios_gabinete, editais, cejusc_registros, sala_audiencias_pauta');
-$pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
-$pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE oficios_gabinete (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE cejusc_registros (id VARCHAR(40) PRIMARY KEY, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE sala_audiencias_pauta (id VARCHAR(40) PRIMARY KEY, id_pauta VARCHAR(40) UNIQUE, data_audiencia DATE NULL, hora_audiencia TIME NULL, tipo_audiencia VARCHAR(120) NULL, localizacao VARCHAR(255) NULL, status VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");

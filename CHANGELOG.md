@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0036
+
+**Data:** 2026-11-30 17:15:59 | **Commit:** `6e098c01` | **Tipo:** `patch`
+
+- fix: apply dashboard 2 flow period to all mapped sources
+
 ## V. 1.90.0035
 
 **Data:** 2026-11-30 16:25:47 | **Commit:** `9cf0b059` | **Tipo:** `patch`
@@ -8514,4 +8520,5 @@
 
 
 \n
+
 

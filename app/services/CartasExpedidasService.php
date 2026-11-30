@@ -395,6 +395,7 @@ final class CartasExpedidasService
             foreach ($rows as $row) if (trim((string) ($row['tipo'] ?? '')) === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) $hasNewTermStage = true;
             $byOrder = [];
             $target = null;
+            $legacyReturnId = null;
             foreach ($rows as $row) {
                 $row['tipo'] = mb_strtolower(trim((string) $row['tipo']), 'UTF-8');
                 if (!CartasExpedidasSubtarefasRepository::isTipoAtivo($row['tipo'])) continue;
@@ -402,6 +403,7 @@ final class CartasExpedidasService
                 $order = (int) $row['ordem'];
                 // Fluxo legado de duas etapas: preserva a devolução existente sem inventar um termo já concluído.
                 if (!$hasNewTermStage && $row['tipo'] === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO && $order === 2) {
+                    $legacyReturnId = (string) $row['id'];
                     $row['ordem'] = 3;
                     $order = 3;
                 }
@@ -425,6 +427,13 @@ final class CartasExpedidasService
             if ($order > 1 && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes de avançar a carta.');
             if ($order === 3 && $hasNewTermStage && (!isset($byOrder[2]) || $byOrder[2]['status'] !== 'concluida')) throw new InvalidArgumentException('Conclua a juntada do termo de envio antes da juntada/devolução.');
             if ($order === 1 && isset($byOrder[3]) && $byOrder[3]['status'] === 'concluida') throw new InvalidArgumentException('Juntada/devolução concluída antes do envio; revise a carta.');
+            if ($order === 1 && $legacyReturnId !== null) {
+                $normalizedReturn = $this->checkedStatement(
+                    'UPDATE cartas_expedidas_subtarefas SET ordem = 3 WHERE id = :id AND ordem = 2 AND tipo = :tipo',
+                    [':id' => $legacyReturnId, ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO]
+                );
+                if ($normalizedReturn->rowCount() !== 1) throw new RuntimeException('Não foi possível normalizar a ordem legada da juntada/devolução.');
+            }
             $data = CartorioSubtarefaUsuarioSessao::mergeDadosEspecificosComSessao($this->connection, $dadosJson);
             $sql = 'UPDATE cartas_expedidas_subtarefas SET status = :status, updated_at = NOW()';
             $params = [':status' => 'concluida', ':id' => $subtarefaId];

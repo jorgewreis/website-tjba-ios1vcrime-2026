@@ -72,7 +72,6 @@ $dashboard2LayoutKey = $dashboard2UserId === '' ? '' : hash('sha256', 'dashboard
             <li>Guias expedidas <strong>Indisponível</strong></li><li>Pessoas cadastradas <strong>Indisponível</strong></li>
             <li>Audiências cadastradas <strong>Indisponível</strong></li><li>Consultas realizadas <strong>Indisponível</strong></li>
           </ul>
-          <p class="dashboard2-footnote dashboard2-work-footnote">A trilha existente cobre apenas conclusões parciais de subtarefas, sem histórico retroativo.</p>
           <div id="d2-work-real" class="dashboard2-work-demo dashboard2-work-real" hidden></div>
           <div id="d2-work-demo" class="dashboard2-demo dashboard2-work-demo" hidden></div>
         </section>
@@ -89,9 +88,8 @@ $dashboard2LayoutKey = $dashboard2UserId === '' ? '' : hash('sha256', 'dashboard
               <span><i class="dashboard2-flow-stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"></rect><path d="M6 15 10 11l3 2 5-5"></path></svg></i><span>Enviado</span><strong id="d2-flow-sent">—</strong></span><b aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></b>
               <span><i class="dashboard2-flow-stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.2c0 4.3-2.9 7.5-7 9.3-4.1-1.8-7-5-7-9.3V6l7-2.5Z"></path><path d="m9 12 2 2 4-4"></path></svg></i><span>Cumprido</span><strong id="d2-flow-fulfilled">—</strong></span>
             </div>
-            <div id="d2-flow-real-progress" class="dashboard2-flow-progress" hidden role="img" aria-label="Distribuição atual das guias pelas cinco etapas"></div>
+            <div id="d2-flow-real-progress" class="dashboard2-flow-progress" hidden role="img" aria-label="Distribuição atual dos expedientes pelas cinco etapas"></div>
             <div id="d2-flow-real-legend" class="dashboard2-flow-legend" hidden></div>
-            <p id="d2-flow-note" class="dashboard2-coverage-note" hidden></p>
           </div>
           <p class="dashboard2-unavailable">Conversão e tempo por etapa indisponíveis: não há histórico completo de transições.</p>
         </section>

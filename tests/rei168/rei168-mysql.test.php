@@ -93,6 +93,15 @@ foreach(['parent','event'] as $failure) {
 }
 seed168($pdo,'missing-return','em_andamento',null); $service->concluirSubtarefa('missing-return-s'); $service->concluirSubtarefa('missing-return-term');
 check168(count($subs->findByCartaId('missing-return'))===3,'Missing future return created atomically after the term');
+seed168($pdo,'legacy');
+$pdo->exec("DELETE FROM cartas_expedidas_subtarefas WHERE id='legacy-term'");
+$pdo->exec("UPDATE cartas_expedidas_subtarefas SET ordem=2 WHERE id='legacy-r'");
+$service->concluirSubtarefa('legacy-s');
+$legacySteps=$subs->findByCartaId('legacy');
+check168(count($legacySteps)===3 && $legacySteps[1]['tipo']==='juntada_termo_envio' && (int)$legacySteps[1]['ordem']===2 && $legacySteps[2]['tipo']==='aguardando_devolucao' && (int)$legacySteps[2]['ordem']===3,'Legacy return order persisted when the sending term is inserted');
+$service->concluirSubtarefa((string)$legacySteps[1]['id']);
+$legacySteps=$subs->findByCartaId('legacy');
+check168(CartasExpedidasEstadoFluxo::classificar($legacySteps,'aguardando cumprimento')['etapa']==='devolucao','Legacy card continues after the term attachment');
 // Verify each connection again before exercising service writes in the disposable schema.
 $assertTarget168 = static function (PDO $connection) use ($marker): void {
     $expected=['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'];
@@ -120,7 +129,7 @@ $createdList=$reloadService->listCartas(['status'=>'aguardando_envio'],100,0);
 check168(in_array($created,array_column($createdList['rows'],'IdCarta'),true),'Created ID belongs to send list');
 $sendId=(string)$createdSteps[0]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($sendId);
 $sentSummary=CartasExpedidasEstadoFluxo::resumir($pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($sentSummary['envios']===$baseline['envios']-1 && $sentSummary['devolucoes']===$baseline['devolucoes'],'Send transfers into the term-attachment phase');
+check168($sentSummary['envios']===$baseline['envios'] && $sentSummary['termos']===$baseline['termos']+1 && $sentSummary['devolucoes']===$baseline['devolucoes'],'Send transfers the new card from the send queue into term attachment');
 $sentList=$service->listCartas(['status'=>'aguardando juntada do termo de envio'],100,0);
 check168(in_array($created,array_column($sentList['rows'],'IdCarta'),true),'Same created ID belongs to the term-attachment queue after reload');
 $reloadService->concluirSubtarefa((string)$createdSteps[1]['id']);

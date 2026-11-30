@@ -81,9 +81,7 @@
 .dashboard2-row-secondary { grid-template-columns: 1.45fr 1.06fr .99fr 1.02fr; height: 281px; margin-bottom: 0; }
 .dashboard2-card { position: relative; min-width: 0; min-height: 0; padding: 12px 13px; overflow: hidden; border: 1px solid var(--d2-border); border-radius: 16px; background: linear-gradient(145deg, rgb(255 255 255), rgb(251 248 255)); box-shadow: 0 5px 14px rgb(44 16 83 / 10%),0 1px 3px rgb(42 20 76 / 14%); }
 .dashboard2-card > header { display: flex; align-items: flex-start; gap: 8px; min-width: 0; min-height: 33px; margin: 0 0 6px; }
-.dashboard2-icon { display: grid; flex: 0 0 17px; place-items: center; width: 17px; height: 20px; color: #35136c; }
-.dashboard2-icon svg { display: none; }
-.dashboard2-icon::before { display: block; width: 14px; height: 18px; background-image: radial-gradient(circle at 2px 2px,#402264 1.35px,transparent 1.5px); background-size: 6px 6px; content: ""; }
+.dashboard2-icon { display: none; }
 .dashboard2-card h2 { margin: 0; color: #2b1642; font-size: 17px; font-weight: 740; letter-spacing: -.2px; line-height: 1.15; }
 .dashboard2-card header p { margin: 3px 0 0; color: #4d3c67; font-size: 11px; line-height: 1.25; }
 .dashboard2-card h2 small { color: #4d3c67; font-size: 12px; font-weight: 500; letter-spacing: 0; }
@@ -200,10 +198,7 @@
 .dashboard2-pending-name > .dashboard2-pending-icon { display: none; }
 .dashboard2-pending-name > span:last-child { display: grid; justify-items: start; gap: 2px; }
 .dashboard2-pending-name > span:last-child > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.dashboard2-pending-priority { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.2; }
-.dashboard2-pending-priority::before { content: '!'; display: inline-grid; place-items: center; width: 12px; height: 12px; border: 1px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; }
-.dashboard2-pending-priority--verde::before, .dashboard2-pending-priority--roxo::before { content: '✓'; }
-.dashboard2-pending-priority--unknown::before { content: '?'; }
+.dashboard2-pending-priority { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; line-height: 1.2; }
 .dashboard2-pending-priority--vermelho { color: #8c151c; background: #ffd9dc; }
 .dashboard2-pending-priority--laranja { color: #814100; background: #ffe3c4; }
 .dashboard2-pending-priority--amarelo { color: #705000; background: #fff0bf; }
@@ -211,6 +206,12 @@
 .dashboard2-pending-priority--roxo { color: #572492; background: #e9dcfa; }
 .dashboard2-pending-priority--unknown { color: #51465e; background: #eeeaf2; }
 .dashboard2-pending-table-count { display: inline-block; min-width: 28px; padding: 3px 6px; border-radius: 6px; background: #eee5fb; color: #38156b; text-align: center; }
+.dashboard2-pending-table-count--vermelho { color: #8c151c; background: #ffd9dc; }
+.dashboard2-pending-table-count--laranja { color: #814100; background: #ffe3c4; }
+.dashboard2-pending-table-count--amarelo { color: #705000; background: #fff0bf; }
+.dashboard2-pending-table-count--verde { color: #16652d; background: #d9f2df; }
+.dashboard2-pending-table-count--roxo { color: #572492; background: #e9dcfa; }
+.dashboard2-pending-table-count--unknown { color: #51465e; background: #eeeaf2; }
 .dashboard2-pending-count-note { display: block; color: #655878; font-size: 10px; }
 .dashboard2-pending-owner { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
 .dashboard2-pending-owner > span:nth-child(2) { overflow-wrap: normal; }
