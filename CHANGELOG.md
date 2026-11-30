@@ -5,12 +5,13 @@
 **Data:** 2026-11-30 07:38:15 | **Commit:** `11b4f499` | **Tipo:** `patch`
 
 - feat(dashboard2): show responsible and queue age
+- fix(dashboard2): scope pending age by task and stage
 
 ## V. 1.90.0007
 
-**Data:** 2026-11-30 07:25:06 | **Commit:** `8dae15dd` | **Tipo:** `patch`
+**Data:** 2026-11-30 07:27:07 | **Commit:** `40e2b1ef` | **Tipo:** `patch`
 
-- fix(dashboard2): scope pending age by task and stage
+- test(ui): detect installed playwright-core runtime
 
 ## V. 1.90.0006
 
@@ -8349,17 +8350,4 @@
 
 
 \n
-
-
-
-
-
-
-
-
-
-
-
-
-
 

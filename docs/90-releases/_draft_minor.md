@@ -26,4 +26,6 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(dashboard2): cover automatic guide and aging transitions** `[1f3e8039]`
 - **fix(dashboard2): scope pending age by task and stage** `[8dae15dd]`
 - **feat(dashboard2): show responsible and queue age** `[11b4f499]`
-
+- **fix: keep received letter management in details** `[426e040e]`
+- **fix: keep received letter management in details** `[437617ec]`
+- **test(ui): detect installed playwright-core runtime** `[40e2b1ef]`
