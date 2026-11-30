@@ -13,4 +13,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix: apply dashboard 2 flow period to all mapped sources** `[6e098c01]`
 - **merge: synchronize dashboard 2 with current main** `[d1140a37]`
 - **test: align dashboard productivity fixtures with task events** `[8489a4f6]`
+- **merge: sync dashboard 2 with latest main** `[c557c91d]`
 
