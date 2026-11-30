@@ -10,4 +10,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(cartorio): expand letter workflow stages and polish dashboard2** `[969db5fa]`
 - **fix(dashboard2): preserve all-card spacing and queue history integrity** `[1ed0da72]`
 - **fix(cartas): update tests for expanded workflow** `[9cf0b059]`
+- **fix: apply dashboard 2 flow period to all mapped sources** `[6e098c01]`
 
