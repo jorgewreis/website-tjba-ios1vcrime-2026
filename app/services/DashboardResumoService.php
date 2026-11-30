@@ -802,6 +802,16 @@ final class DashboardResumoService
             ]);
             if ((int) $unattributed->fetchColumn() > 0) return $unavailable;
 
+            // A row without both an owner and a usable timestamp could belong
+            // to any user and to any selected date range. It must invalidate
+            // the personal series rather than disappear from every user's sum.
+            $unknownAttributionAndDate = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%') "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            $unknownAttributionAndDate->execute();
+            if ((int) $unknownAttributionAndDate->fetchColumn() > 0) return $unavailable;
+
             $statement = $this->pdo->prepare(
                 "SELECT DATE(created_at) dia, COUNT(*) total FROM `{$table}` WHERE criado_por = ? "
                 . "AND ((created_at >= ? AND created_at < ?) OR created_at IS NULL "

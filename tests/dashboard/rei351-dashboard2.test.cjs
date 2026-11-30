@@ -141,18 +141,24 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(weekly.get('d2-unit-letters-value').textContent, '7 / 4');
   assert.equal(weeklyCharts[0].spec.labels.length, 7, 'período de sete dias mantém uma observação por dia');
 
+  const monthlyProtection = { labels: ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], values: [1, 2, 3, 4, 5, 6], total: 21 };
   for (const days of [7, 30, 90]) {
     const values = Array.from({ length: days }, (_, index) => index % 3);
     const labels = values.map((_, index) => `D${index + 1}`);
     const total = values.reduce((sum, value) => sum + value, 0);
     const { elements, renderedCharts: charts } = await executeDashboard({ periodo_dias: days, geral: {
-      medidas_cejusc_cadastradas: { periodo: { labels, values, total } },
+      medidas_cejusc_cadastradas: { periodo: { labels, values, total }, ultimos_6_meses: monthlyProtection },
     }, setor: {}, alertas: [] });
     const protection = charts.find(item => item.canvas.id === 'd2-unit-protection-chart');
     assert.ok(protection, `medidas deve renderizar para ${days} dias`);
-    assert.equal(protection.spec.datasets[0].data.reduce((sum, value) => sum + value, 0), total);
+    assert.deepEqual(protection.spec.labels, monthlyProtection.labels, 'o gráfico de medidas mantém seis intervalos mensais');
+    assert.deepEqual(protection.spec.datasets[0].data, monthlyProtection.values, 'o gráfico de medidas usa a série mensal, não os dias agrupados');
     assert.equal(elements.get('d2-unit-protection-value').textContent, String(total));
-    assert.equal(protection.spec.labels.length, days === 7 ? 7 : days === 30 ? 6 : 9);
+    const { elements: mismatchedElements, renderedCharts: mismatchedMonthly } = await executeDashboard({ periodo_dias: days, geral: {
+      medidas_cejusc_cadastradas: { periodo: { labels, values, total }, ultimos_6_meses: { ...monthlyProtection, total: 22 } },
+    }, setor: {}, alertas: [] });
+    assert.equal(mismatchedMonthly.some(item => item.canvas.id === 'd2-unit-protection-chart'), false, 'série mensal divergente deve falhar fechada');
+    assert.equal(mismatchedElements.get('d2-unit-protection-value').textContent, String(total), 'total do período continua visível mesmo quando a tendência mensal está inconsistente');
   }
 
   const { elements: radarElements, renderedCharts: radarCharts } = await executeDashboard({ geral: { radar_prazos_cartas: {
