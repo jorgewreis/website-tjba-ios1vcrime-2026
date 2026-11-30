@@ -29,10 +29,10 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): scope pending age by task and stage** `[8dae15dd]`
 - **feat(dashboard2): show responsible and queue age** `[11b4f499]`
 - **fix(dashboard2): retain valid totals and monthly trend** `[4f6ffba4]`
-
 - **fix(pdf): contornar MIME incorreto dos módulos PDF.js** `[e39d626c]`
-
 - **feat(dashboard2): somar buscas e visualizações de consultas** `[22b96b8f]`
-
 - **feat(dashboard2): gerenciar widgets do painel** `[fb731d7e]`
 - **test(pdf): validate canonical markdown output** `[a998fbbd]`
+- **fix(cartas-expedidas): alinhar alocacao por etapa** `[79276fc9]`
+- **fix(dashboard): preservar fallback de regras sem cartas abertas** `[7ba5d607]`
+- **fix(dashboard): limitar responsavel do prazo vencido** `[1c5d2b2b]`
