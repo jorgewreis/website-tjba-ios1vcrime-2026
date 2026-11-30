@@ -127,7 +127,12 @@ final class Dashboard2OperationalMetricsService
             'fontes_nao_mapeadas'=>[],
         ];
         if (!$authorized || !in_array($periodDays, [7,30,90], true)
-            || (int) $this->pdo->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())')->fetchColumn() !== -180) return $empty;
+            || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return $empty;
+        try {
+            if ((int) $this->pdo->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())')->fetchColumn() !== -180) return $empty;
+        } catch (Throwable) {
+            return $empty;
+        }
         $windowDays = $periodDays - 1;
 
         $flows = [];
