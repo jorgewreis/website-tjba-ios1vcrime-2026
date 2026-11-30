@@ -726,12 +726,7 @@ final class DashboardResumoService
     private function strictRecordedEventSeries(string $metric, int $periodDays, ?string $userId): array
     {
         $sources = [
-            'guias_expedidas' => [
-                'table' => 'tarefa_movimentacoes', 'coverage' => 'tarefa_movimentacoes',
-                'conditions' => ['entidade_tipo = :entity_type', 'evento = :event_type', 'etapa = :stage'],
-                'bindings' => [':entity_type' => 'guia', ':event_type' => 'stage_completed', ':stage' => 'expedicao_guia'],
-                'description' => 'histórico de expedição de guias',
-            ],
+            ...$this->strictOperationalEventDefinitions(),
             'consultas_realizadas' => [
                 'table' => 'dashboard2_consultas_eventos', 'coverage' => 'consultas_realizadas',
                 'conditions' => ["(evento_origem IS NULL OR evento_origem IN ('visualizacao_ficha', 'busca_listagem'))"], 'bindings' => [], 'description' => 'histórico de consultas e buscas concluídas',
@@ -841,6 +836,38 @@ final class DashboardResumoService
         }
     }
 
+    /** The same source definitions feed personal series and peer comparisons. */
+    private function strictOperationalEventDefinitions(): array
+    {
+        $common = ['table' => 'tarefa_movimentacoes', 'coverage' => 'tarefa_movimentacoes'];
+        return [
+            'cartas_expedidas' => $common + [
+                'conditions' => ['entidade_tipo = :entity_type', 'evento = :event_type', 'etapa = :stage'],
+                'bindings' => [':entity_type' => 'carta_expedida', ':event_type' => 'stage_completed', ':stage' => 'aguardando_envio'],
+                'peer_conditions' => "entidade_tipo = :entity_type AND evento = :event_type AND etapa = :stage",
+                'description' => 'histórico de envio concluído de cartas expedidas',
+            ],
+            'oficios_expedidos' => $common + [
+                'conditions' => ["evento = :event_type AND ((entidade_tipo = 'oficio_cartorio' AND etapa IN ('enviar_oficio', 'emissao')) OR (entidade_tipo = 'oficio_gabinete' AND etapa = 'emissao'))"],
+                'bindings' => [':event_type' => 'stage_completed'],
+                'peer_conditions' => "evento = :event_type AND ((entidade_tipo = 'oficio_cartorio' AND etapa IN ('enviar_oficio', 'emissao')) OR (entidade_tipo = 'oficio_gabinete' AND etapa = 'emissao'))",
+                'description' => 'histórico de envio e emissão concluídos de ofícios',
+            ],
+            'editais_expedidos' => $common + [
+                'conditions' => ['entidade_tipo = :entity_type', 'evento = :event_type', 'etapa = :stage'],
+                'bindings' => [':entity_type' => 'edital', ':event_type' => 'stage_completed', ':stage' => 'certificacao_publicacao'],
+                'peer_conditions' => "entidade_tipo = :entity_type AND evento = :event_type AND etapa = :stage",
+                'description' => 'histórico de publicação concluída de editais',
+            ],
+            'guias_expedidas' => $common + [
+                'conditions' => ['entidade_tipo = :entity_type', 'evento = :event_type', 'etapa = :stage'],
+                'bindings' => [':entity_type' => 'guia', ':event_type' => 'stage_completed', ':stage' => 'expedicao_guia'],
+                'peer_conditions' => 'entidade_tipo = :entity_type AND evento = :event_type AND etapa = :stage',
+                'description' => 'histórico de expedição de guias',
+            ],
+        ];
+    }
+
     /** Global party records only become attributable after an authenticated insert is recorded. */
     private function strictUserPeopleSeries(string $userId, int $periodDays): array
     {
@@ -945,13 +972,11 @@ final class DashboardResumoService
     {
         $labels = $this->strictDailyTableSeries('cartas_expedidas', $periodDays)['labels'];
         $unavailable = ['labels' => $labels, 'values' => array_fill(0, $periodDays, null), 'total' => null];
-        $letters = $this->strictUserDailyTableSeries('cartas_expedidas', $userId, $periodDays);
-        $officeCourt = $this->strictUserDailyTableSeries('oficios_cartorio', $userId, $periodDays);
-        $officeChambers = $this->strictUserDailyTableSeries('oficios_gabinete', $userId, $periodDays);
-        $edicts = $this->strictUserDailyTableSeries('editais', $userId, $periodDays);
+        $letters = $userId === '' ? $unavailable : $this->strictRecordedEventSeries('cartas_expedidas', $periodDays, $userId);
+        $offices = $userId === '' ? $unavailable : $this->strictRecordedEventSeries('oficios_expedidos', $periodDays, $userId);
+        $edicts = $userId === '' ? $unavailable : $this->strictRecordedEventSeries('editais_expedidos', $periodDays, $userId);
         $protection = $this->strictUserDailyTableSeries('cejusc_registros', $userId, $periodDays);
         $hearings = $this->strictUserDailyTableSeries('sala_audiencias_pauta', $userId, $periodDays);
-        $offices = $this->mergeStrictDailySeries($officeCourt, $officeChambers, $periodDays);
         if ($userId === '') {
             $letters = $offices = $edicts = $protection = $hearings = $unavailable;
         }
@@ -959,7 +984,7 @@ final class DashboardResumoService
         $metrics = [
             'cartas_expedidas' => $letters,
             'oficios_expedidos' => $offices,
-            'editais_cadastrados' => $edicts,
+            'editais_expedidos' => $edicts,
             'medidas_cejusc_cadastradas' => $protection,
             'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
             'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
@@ -985,7 +1010,7 @@ final class DashboardResumoService
     private function strictWorkComparisons(string $userId, int $periodDays, array $personalMetrics): array
     {
         $keys = [
-            'cartas_expedidas', 'oficios_expedidos', 'editais_cadastrados',
+            'cartas_expedidas', 'oficios_expedidos', 'editais_expedidos',
             'medidas_cejusc_cadastradas', 'guias_expedidas', 'pessoas_cadastradas',
             'audiencias_cadastradas', 'consultas_realizadas',
         ];
@@ -998,7 +1023,7 @@ final class DashboardResumoService
         foreach ($keys as $key) {
             $own = $personalMetrics[$key] ?? null;
             if (!is_array($own) || !is_int($own['total'] ?? null) || $own['total'] < 0) continue;
-            if (in_array($key, ['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'], true)
+            if (in_array($key, ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'], true)
                 && ($own['complete'] ?? false) !== true) continue;
 
             $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers, $userId);
@@ -1056,7 +1081,7 @@ final class DashboardResumoService
                 $candidateSectors = array_keys($sectorsByUser[$id] ?? []);
                 sort($candidate, SORT_STRING);
                 sort($candidateSectors, SORT_STRING);
-                if ($candidate === $ownProfiles && $candidateSectors === $ownSectors
+                if (array_intersect($candidate, $ownProfiles) !== [] && array_intersect($candidateSectors, $ownSectors) !== []
                     && ($institutionsByUser[$id] ?? '') === $ownInstitution) $peers[] = $id;
             }
             return $peers;
@@ -1069,13 +1094,12 @@ final class DashboardResumoService
     /** @param list<string> $peerIds @return list<int>|null */
     private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds, string $userId): ?array
     {
-        if ($metric === 'guias_expedidas') return $this->strictPeerGuideTotals($periodDays, $peerIds);
+        if (in_array($metric, ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas'], true)) {
+            return $this->strictPeerTaskEventTotals($metric, $periodDays, $peerIds);
+        }
         if ($metric === 'pessoas_cadastradas') return $this->strictPeerPeopleTotals($periodDays, $peerIds, $userId);
         if ($metric === 'consultas_realizadas') return null;
         $tables = match ($metric) {
-            'cartas_expedidas' => ['cartas_expedidas'],
-            'oficios_expedidos' => ['oficios_cartorio', 'oficios_gabinete'],
-            'editais_cadastrados' => ['editais'],
             'medidas_cejusc_cadastradas' => ['cejusc_registros'],
             'audiencias_cadastradas' => ['sala_audiencias_pauta'],
             default => [],
@@ -1088,6 +1112,59 @@ final class DashboardResumoService
             foreach ($counts as $id => $count) $totals[$id] += $count;
         }
         return array_values($totals);
+    }
+
+    /** @param list<string> $peerIds @return list<int>|null */
+    private function strictPeerTaskEventTotals(string $metric, int $periodDays, array $peerIds): ?array
+    {
+        $source = $this->strictOperationalEventDefinitions()[$metric] ?? null;
+        if ($source === null || $peerIds === [] || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return null;
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $fromLocal = $today->modify('-' . ($periodDays - 1) . ' days');
+        try {
+            $coverage = $this->pdo->prepare('SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1');
+            $coverage->execute([':metric' => 'tarefa_movimentacoes']);
+            $coverageUtc = self::strictUtcTimestamp($coverage->fetchColumn());
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            $utc = new DateTimeZone('UTC');
+            if ($coverageUtc === null || $databaseNow === null || $coverageUtc->setTimezone($timezone) > $fromLocal
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', $utc), $timezone)) return null;
+            $peerBindings = [];
+            $marks = [];
+            foreach ($peerIds as $index => $peerId) {
+                $key = ':peer_' . $index;
+                $marks[] = $key;
+                $peerBindings[$key] = $peerId;
+            }
+            $marks = implode(',', $marks);
+            $statement = $this->pdo->prepare(
+                "SELECT usuario_id, COUNT(*) total, MAX(ocorrido_em_utc) ultimo FROM tarefa_movimentacoes "
+                . "WHERE usuario_id IN ({$marks}) AND ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc "
+                . "AND {$source['peer_conditions']} GROUP BY usuario_id"
+            );
+            $statement->execute($peerBindings + $source['bindings'] + [
+                ':from_utc' => $fromLocal->setTimezone($utc)->format('Y-m-d H:i:s.u'),
+                ':until_utc' => $today->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s.u'),
+            ]);
+            $totals = array_fill_keys($peerIds, 0);
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (string) ($row['usuario_id'] ?? '');
+                $count = $row['total'] ?? null;
+                $lastEvent = self::strictUtcTimestamp($row['ultimo'] ?? null);
+                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))
+                    || $lastEvent === null || $lastEvent > $databaseNow) return null;
+                $totals[$id] = (int) $count;
+            }
+            $after = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($after === null || $after < $databaseNow
+                || !self::clocksCompatible($after, new DateTimeImmutable('now', $utc), $timezone)
+                || $after->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return null;
+            return array_values($totals);
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo por eventos operacionais]: falha interna.');
+            return null;
+        }
     }
 
     /** @param list<string> $peerIds @return array<string, int>|null */
@@ -1234,52 +1311,6 @@ final class DashboardResumoService
         } catch (Throwable $e) {
             error_log('dashboard resumo [cobertura de pessoas]: falha interna.');
             return false;
-        }
-    }
-
-    /** @param list<string> $peerIds @return list<int>|null */
-    private function strictPeerGuideTotals(int $periodDays, array $peerIds): ?array
-    {
-        if (!$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return null;
-        $timezone = new DateTimeZone('America/Bahia');
-        $today = new DateTimeImmutable('today', $timezone);
-        $fromLocal = $today->modify('-' . ($periodDays - 1) . ' days');
-        try {
-            $coverage = $this->pdo->prepare('SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1');
-            $coverage->execute([':metric' => 'tarefa_movimentacoes']);
-            $coverageUtc = self::strictUtcTimestamp($coverage->fetchColumn());
-            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
-            if ($coverageUtc === null || $databaseNow === null || $coverageUtc->setTimezone($timezone) > $fromLocal
-                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)) return null;
-            $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
-            $statement = $this->pdo->prepare(
-                "SELECT usuario_id, COUNT(*) total, MAX(ocorrido_em_utc) ultimo FROM tarefa_movimentacoes "
-                . "WHERE usuario_id IN ({$placeholders}) AND ocorrido_em_utc >= ? AND ocorrido_em_utc < ? "
-                . "AND entidade_tipo = 'guia' AND evento = 'stage_completed' AND etapa = 'expedicao_guia' "
-                . "GROUP BY usuario_id"
-            );
-            $statement->execute([
-                ...$peerIds,
-                $fromLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
-                $today->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
-            ]);
-            $totals = array_fill_keys($peerIds, 0);
-            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $id = (string) ($row['usuario_id'] ?? '');
-                $count = $row['total'] ?? null;
-                $lastEvent = self::strictUtcTimestamp($row['ultimo'] ?? null);
-                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))
-                    || $lastEvent === null || $lastEvent > $databaseNow) return null;
-                $totals[$id] = (int) $count;
-            }
-            $afterQuery = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
-            if ($afterQuery === null || $afterQuery < $databaseNow
-                || !self::clocksCompatible($afterQuery, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
-                || $afterQuery->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return null;
-            return array_values($totals);
-        } catch (Throwable $e) {
-            error_log('dashboard resumo [comparativo de guias]: falha interna.');
-            return null;
         }
     }
 

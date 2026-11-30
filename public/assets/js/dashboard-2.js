@@ -117,7 +117,7 @@
   const unitDemoMetrics = {
     offices: { value: '148', delta: '↑ +18%', negative: false, chart: { type: 'bar', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Ofícios expedidos', data: [12, 17, 21, 25, 31, 42], color: '#7b20e8' }], options: { hideAxes: true } } },
     letters: { value: '86 / 73', delta: '↑ +12%', negative: false, chart: { type: 'barline', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ type: 'bar', label: 'Expedidas', data: [10, 15, 12, 21, 20, 28], color: '#7b20e8' }, { type: 'bar', label: 'Recebidas', data: [7, 11, 10, 15, 18, 22], color: '#38bd63' }], options: { hideAxes: true, groupedBars: true, barPercentage: .7, categoryPercentage: .72 } } },
-    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais expedidos', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
+    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais cadastrados', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
     protection: { value: '7', delta: '↑ +8%', negative: false, chart: { type: 'bar', labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun'], datasets: [{ label: 'Medidas protetivas cadastradas', data: [1, 1, 2, 1, 1, 1], color: '#6726e5' }], options: { hideAxes: true } } },
     guides: { value: '52', delta: '↑ +14%', negative: false, chart: { type: 'area', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Guias expedidas', data: [6, 11, 9, 15, 14, 21], color: '#7b20e8', fill: true, pointRadius: 0 }], options: { hideAxes: true } } },
     hearings: { value: '39', delta: '↓ −8%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Audiências cadastradas', data: [7, 9, 8, 12, 10, 15], color: '#7b20e8', stepped: true, pointRadius: 0 }], options: { hideAxes: true } } },
@@ -968,7 +968,7 @@
     const rows = [
       ['cartas_expedidas', 'Cartas expedidas'],
       ['oficios_expedidos', 'Ofícios expedidos'],
-      ['editais_cadastrados', 'Editais expedidos'],
+      ['editais_expedidos', 'Editais expedidos'],
       ['medidas_cejusc_cadastradas', 'Medidas protetivas cadastradas'],
       ['guias_expedidas', 'Guias expedidas'],
       ['pessoas_cadastradas', 'Pessoas cadastradas'],
@@ -997,14 +997,30 @@
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
     const partialConsultCoverage = partialCoverageFor('consultas_realizadas');
+    const partialOperationalCoverage = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
+      .some(partialCoverageFor);
+    const operationalCoverageStartedAt = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
+      .map(key => work.metricas[key]?.coverage_started_at)
+      .find(value => typeof value === 'string' && !Number.isNaN(new Date(value).getTime()));
+    const sourceDescriptions = {
+      cartas_expedidas: 'Cartas: envio concluído, atribuído a quem confirmou a etapa.',
+      oficios_expedidos: 'Ofícios: envio concluído no Cartório ou emissão concluída no Gabinete.',
+      editais_expedidos: 'Editais: publicação concluída, atribuída a quem confirmou a etapa.',
+      medidas_cejusc_cadastradas: 'Medidas protetivas: cadastro registrado em CEJUSC.',
+      guias_expedidas: 'Guias: etapa de expedição concluída no histórico de tarefas.',
+      pessoas_cadastradas: 'Pessoas: cadastros atribuídos ao usuário quando a autoria é identificável.',
+      audiencias_cadastradas: 'Audiências: pauta cadastrada pelo usuário.',
+      consultas_realizadas: 'Consultas: buscas e fichas registradas; pode haver falhas de telemetria.',
+    };
     const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(value));
     const usable = rows.some(([key]) => {
       const series = work.metricas[key];
       return validSeries(series) && safeCount(series.total) !== null
-        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
-          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
+        && (!['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas'].includes(key)
+          || series.complete === true || (key === 'guias_expedidas' ? partialGuideCoverage
+            : key === 'pessoas_cadastradas' ? partialPeopleCoverage : partialCoverageFor(key)));
     });
     if (!usable) return;
 
@@ -1017,8 +1033,9 @@
     rows.forEach(([key, label], index) => {
       const series = work.metricas[key];
       const available = validSeries(series) && safeCount(series.total) !== null
-        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
-          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
+        && (!['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas'].includes(key)
+          || series.complete === true || (key === 'guias_expedidas' ? partialGuideCoverage
+            : key === 'pessoas_cadastradas' ? partialPeopleCoverage : partialCoverageFor(key)));
       const row = document.createElement('div');
       row.className = 'dashboard2-work-demo-row';
 
@@ -1034,22 +1051,23 @@
       row.append(activity);
 
       const value = document.createElement('strong');
+      value.title = sourceDescriptions[key] || label;
       const identifiedPartial = available && series.identified_partial === true && series.complete === false;
-      value.textContent = available ? `${identifiedPartial ? '≥ ' : ''}${format(series.total)}` : unavailable;
-      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas' || key === 'consultas_realizadas')
+      const partialCoverage = available && (['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key))
         && series.complete === false && (identifiedPartial || (typeof series.coverage_started_at === 'string'
           && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
+      value.textContent = available ? `${identifiedPartial || partialCoverage ? '≥ ' : ''}${format(series.total)}` : unavailable;
       const coverageLabel = partialCoverage && typeof series.coverage_started_at === 'string' && !Number.isNaN(new Date(series.coverage_started_at).getTime()) ? formatCoverageDate(series.coverage_started_at) : null;
       if (partialCoverage) {
         const coverageNote = document.createElement('small');
         coverageNote.className = 'dashboard2-work-coverage-note';
-        coverageNote.textContent = identifiedPartial ? 'mínimo identificado' : 'no período · registro parcial';
+        coverageNote.textContent = identifiedPartial ? 'mínimo identificado' : `registro desde ${coverageLabel}`;
         value.append(coverageNote);
       }
       row.append(value);
 
       const comparison = work.comparativo_unidade?.[key];
-      const comparisonCoverageComplete = !['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
+      const comparisonCoverageComplete = !['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         || series?.complete === true;
       const comparisonAvailable = comparisonCoverageComplete && comparison?.disponivel === true
         && Number.isInteger(comparison.percentual);
@@ -1085,9 +1103,10 @@
         partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
         partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
         partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
+        partialOperationalCoverage ? `Cartas, ofícios e editais: conclusões operacionais registradas desde ${operationalCoverageStartedAt ? formatCoverageDate(operationalCoverageStartedAt) : 'o início da trilha'}; período anterior sem cobertura.` : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função que registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
+      footnote.textContent = `Cada linha usa a fonte que corresponde à atividade: cadastro identificado ou etapa operacional concluída.${coverageText} Comparativo percentual com a média dos colegas ativos da mesma instituição que compartilham setor e função compatíveis e registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
       footnote.hidden = false;
     }
   }
@@ -1892,7 +1911,7 @@
       renderWorkMetrics(data);
       renderVolumeChart(data);
       renderOfficesChart(data);
-      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
+      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais cadastrados', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
       renderProtectionMonthlyChart(data);
       renderGuideExpeditionChart(data);
       renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', color: '#168df0', datasetOptions: { stepped: true, pointRadius: 0 } });
