@@ -8,6 +8,8 @@ if (!preg_match('/^[a-f0-9]{64}$/',$marker)) throw new RuntimeException('Invalid
 $pdo=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
 if ($pdo->query('SELECT DATABASE()')->fetchColumn()!=='rei168_test' || !str_starts_with((string)$pdo->query('SELECT VERSION()')->fetchColumn(),'8.4.')) throw new RuntimeException('Unexpected database');
 $worker=($argv[1]??'')==='--race-worker';
+// alocacoes_regras stays absent in this fixture: configured owners are optional,
+// and completing a stage must remain transactional when no allocation rule exists.
 $expectedTables=$worker ? ['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'] : ['rei168_test_guard'];
 if ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN)!==$expectedTables || !hash_equals($marker,(string)$pdo->query('SELECT marker FROM rei168_test_guard')->fetchColumn())) throw new RuntimeException('Sentinel/schema mismatch');
 if ((string)$pdo->query('SELECT @@lower_case_table_names')->fetchColumn()!==getenv('REI168_EXPECT_LOWER_CASE')) throw new RuntimeException('Wrong case mode');
