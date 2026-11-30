@@ -2,7 +2,7 @@
 
 ## V. 1.90.0034
 
-**Data:** 2026-11-30 16:03:14 | **Commit:** `1ed0da72` | **Tipo:** `patch`
+**Data:** 2026-11-30 16:03:14 | **Commit:** `c904d1ac` | **Tipo:** `patch`
 
 - fix(dashboard2): preserve all-card spacing and queue history integrity
 
@@ -8508,10 +8508,3 @@
 
 
 \n
-
-
-
-
-
-
-
