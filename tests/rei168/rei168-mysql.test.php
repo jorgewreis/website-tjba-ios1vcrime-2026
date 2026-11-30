@@ -223,7 +223,7 @@ try {
     }
 }
 check168((int)$pdo->query("SELECT COUNT(*) FROM dashboard_conclusoes WHERE referencia_interna='race-s'")->fetchColumn()===1,'Concurrent send emits exactly one event');
-check168($pdo->query("SELECT status FROM cartas_expedidas WHERE id='race'")->fetchColumn()==='aguardando cumprimento','Concurrent parent advances once');
+check168($pdo->query("SELECT status FROM cartas_expedidas WHERE id='race'")->fetchColumn()==='aguardando juntada do termo de envio','Concurrent send advances parent to the term attachment phase exactly once');
 $raceSnapshot=snapshot168($pdo); sleep(1); $retry=$service->concluirSubtarefa('race-s','{"overwrite":"forbidden"}');
 check168($retry['repeticao']===true && snapshot168($pdo)===$raceSnapshot,'Post-concurrency retry preserves timestamp data and single event');
 // Legacy ambiguity must not silently inflate totals or select an arbitrary step.
