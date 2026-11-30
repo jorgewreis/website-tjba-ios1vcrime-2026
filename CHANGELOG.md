@@ -2,7 +2,7 @@
 
 ## V. 1.90.0020
 
-**Data:** 2026-11-30 10:29:03 | **Commit:** `72f2fe2e` | **Tipo:** `patch`
+**Data:** 2026-11-30 10:29:03 | **Commit:** `8eb0694d` | **Tipo:** `patch`
 
 - fix(dashboard2): usar fontes confiáveis nos prazos e responsáveis
 
