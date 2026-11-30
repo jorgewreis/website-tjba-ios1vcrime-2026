@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
-require_once __DIR__ . '/../helpers/CartasExpedidasEnvioRegra.php';
+require_once __DIR__ . '/../repositories/CartasExpedidasAlocadosRepository.php';
 require_once __DIR__ . '/Dashboard2GuiasPendencias.php';
 require_once __DIR__ . '/DashboardAgendaDetalhes.php';
 require_once __DIR__ . '/Dashboard2OperationalMetricsService.php';
@@ -14,7 +14,7 @@ final class DashboardResumoService
     private bool $strictDashboard2Metrics;
     private bool $agendaDetailsAuthorized;
     private const MODULES = [
-        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Cumprimento de carta expedida']],
+        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Juntada/devolução de carta expedida']],
         'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida']],
         'guias' => ['label'=>'Guias','table' => 'guias_subtarefas', 'parent' => 'guias', 'fk' => 'guia_id', 'route' => 'guias', 'types'=>['detalhamento_informacoes'=>'Detalhamento de informações','calculo_pena_multa'=>'Cálculo da pena de multa','expedicao_guia'=>'Expedição de guia','aguardando_assinatura'=>'Assinatura de guia','juntada_automatica'=>'Juntada aos autos','gerar_pdf'=>'Geração de PDF','envio_guia'=>'Envio de guia','juntada_termo_envio'=>'Juntada do termo de envio'],'orders'=>['detalhamento_informacoes'=>1,'calculo_pena_multa'=>2,'expedicao_guia'=>3,'aguardando_assinatura'=>4,'juntada_automatica'=>5,'gerar_pdf'=>6,'envio_guia'=>7,'juntada_termo_envio'=>8]],
         'editais' => ['label'=>'Editais','table' => 'editais_subtarefas', 'parent' => 'editais', 'fk' => 'edital_id', 'route' => 'editais', 'types'=>['certificacao_publicacao'=>'Publicação de edital','certificacao_decurso_prazo'=>'Decurso de prazo']],
@@ -53,6 +53,7 @@ final class DashboardResumoService
         $includeCartorio = in_array('CARTORIO', $activeAreas, true);
         $queues = [];
         $expedidasResumo = null;
+        $estadosExpedidas = [];
         $total = 0;
         $hasQueueErrors = false;
         $oldest = null;
@@ -323,6 +324,7 @@ final class DashboardResumoService
         $pendingCartorioItems = [
             'cartas_prazos_vencidos' => $overdueLetters,
             'cartas_expedidas_envio' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_envio'),
+            'cartas_expedidas_devolucao' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_devolucao'),
             'guias_expedicao' => $this->queueCount($queues, 'guias', 'expedicao_guia'),
             'guias_envio' => $this->queueCount($queues, 'guias', 'envio_guia'),
             'editais_publicacao' => $this->queueCount($queues, 'editais', 'certificacao_publicacao'),
@@ -343,39 +345,89 @@ final class DashboardResumoService
         if ($guideCoverage !== null) $pendingCartorio['cobertura_guias'] = $guideCoverage;
         $responsaveisRegras = [];
         $responsaveisProprios = [];
+        $alocacoesCartasExpedidas = [];
+        $activeLetters = [];
+        $responsaveisIds = [];
         if ($includeCartorio) {
             try {
-                $envio = CartasExpedidasEnvioRegra::responsavel($this->pdo);
-                if ($envio !== null) {
-                    $responsaveisRegras['cartas_expedidas_envio'] = $envio['nome'];
-                    $responsaveisProprios['cartas_expedidas_envio'] = trim($userId) === $envio['id'];
+                foreach ($estadosExpedidas as $state) {
+                    $stage = trim((string) ($state['etapa'] ?? ''));
+                    $letterId = trim((string) ($state['id'] ?? ''));
+                    if ($letterId !== '' && in_array($stage, ['envio', 'devolucao'], true)) {
+                        $activeLetters[$letterId] = $stage;
+                    }
                 }
-            } catch (Throwable $e) { error_log('dashboard resumo [responsável pelo envio de cartas]: falha interna.'); }
+                if ($activeLetters !== []) {
+                    $alocacoesCartasExpedidas = (new CartasExpedidasAlocadosRepository($this->pdo))->findByCartaIds(array_keys($activeLetters));
+                    $ownersByStage = ['envio' => [], 'devolucao' => []];
+                    foreach ($activeLetters as $letterId => $stage) {
+                        $allocation = $alocacoesCartasExpedidas[$letterId][0] ?? null;
+                        if (!is_array($allocation)) continue;
+                        $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
+                        $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
+                        if ($ownerId !== '' && $ownerName !== '') {
+                            $ownersByStage[$stage][$ownerId] = $ownerName;
+                        }
+                    }
+                    foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
+                        if ($ownersByStage[$stage] === []) continue;
+                        $responsaveisRegras[$key] = implode(', ', array_values($ownersByStage[$stage]));
+                        $responsaveisProprios[$key] = trim($userId) !== '' && array_key_exists(trim($userId), $ownersByStage[$stage]);
+                    }
+                }
+            } catch (Throwable $e) { error_log('dashboard resumo [responsáveis pelas etapas das cartas expedidas]: falha interna.'); }
             try {
                 $stmt = $this->pdo->prepare('SELECT u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
-                foreach (['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'] as $key=>$regra) {
+                $ruleMappings = ['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'];
+                if ($activeLetters === []) {
+                    // When there are no open outgoing letters, expose the configured
+                    // rule owners as a dashboard fallback. With open letters, always
+                    // use their persisted assignment so rule changes do not rewrite history.
+                    $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
+                    $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
+                }
+                foreach ($ruleMappings as $key=>$regra) {
                     $stmt->execute([$regra]);
                     $usuario=$stmt->fetch(PDO::FETCH_ASSOC);
                     $nome=$usuario ? trim(trim((string)($usuario['nome']??'')) . ' ' . trim((string)($usuario['sobrenome']??''))) : '';
                     if ($nome !== '') {
                         $responsaveisRegras[$key]=$nome;
                         $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
+                        $responsaveisIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
                     }
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
         }
-        // This is the person designated by the dispatch rule, not proof of
-        // individual assignment for every letter in the aggregate.
+        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'guias' => 2, 'oficios' => 3];
+        uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
+        uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         $pendingCartorio['detalhes'] = [];
-        if (isset($responsaveisRegras['cartas_expedidas_envio'])) {
-            $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
-                'responsaveis' => [[
-                    'nome' => $responsaveisRegras['cartas_expedidas_envio'],
-                    'proprio' => $responsaveisProprios['cartas_expedidas_envio'] ?? false,
-                    'vinculo' => 'regra_envio',
-                ]],
-            ];
-            $pendingCartorio['detalhes']['cartas_prazos_vencidos'] = $pendingCartorio['detalhes']['cartas_expedidas_envio'];
+        foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
+            $people = [];
+            foreach ($estadosExpedidas as $state) {
+                if (trim((string) ($state['etapa'] ?? '')) !== $stage) continue;
+                $letterId = trim((string) ($state['id'] ?? ''));
+                $allocation = $letterId !== '' ? ($alocacoesCartasExpedidas[$letterId][0] ?? null) : null;
+                if (!is_array($allocation)) continue;
+                $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
+                $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
+                if ($ownerId === '' || $ownerName === '') continue;
+                $people[$ownerId] = [
+                    'nome' => $ownerName,
+                    'proprio' => trim($userId) !== '' && trim($userId) === $ownerId,
+                    'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
+                ];
+            }
+            if ($people !== []) {
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            } elseif ($activeLetters === [] && isset($responsaveisRegras[$key], $responsaveisIds[$key])) {
+                $people[$responsaveisIds[$key]] = [
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
+                    'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
+                ];
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            }
         }
         if (isset($responsaveisRegras['guias'])) {
             $pendingCartorio['detalhes']['guias_expedicao'] = [

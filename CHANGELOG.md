@@ -1,10 +1,23 @@
 # Changelog
 
+## V. 1.90.0017
+
+**Data:** 2026-11-30 09:39:47 | **Commit:** `024f0391` | **Tipo:** `patch`
+
+- fix(dashboard): recalcular destaque apos total de atrasos
+
+## V. 1.90.0016
+
+**Data:** 2026-11-30 09:34:44 | **Commit:** `cca5b148` | **Tipo:** `patch`
+
+- fix(dashboard): limitar responsavel do prazo vencido
+
 ## V. 1.90.0015
 
-**Data:** 2026-11-30 09:48:39 | **Commit:** `b286e565` | **Tipo:** `patch`
+**Data:** 2026-11-30 09:28:11 | **Commit:** `4aaddf34` | **Tipo:** `patch`
 
-- fix(pdf): bypass cached PDF.js 404 responses
+- fix(dashboard): preservar fallback de regras sem cartas abertas
+- fix(cartas-expedidas): alinhar alocacao por etapa (`f6edb5ab`)
 
 ## V. 1.90.0014
 
@@ -8392,6 +8405,3 @@
 
 
 \n
-
-
-

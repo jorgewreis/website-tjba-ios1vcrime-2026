@@ -15,8 +15,10 @@ require_once __DIR__ . '/../../../helpers/CartasExpedidasUiCopy.php';
 require_once __DIR__ . '/../../../helpers/RegistroMetadataHelper.php';
 
 $idCarta = trim((string) ($row['IdCarta'] ?? ''));
-$nomeResponsavelEnvio = isset($responsavelRegraEnvio) && class_exists(CartasExpedidasEnvioRegra::class, false)
-    ? CartasExpedidasEnvioRegra::responsavelNaEtapa((string) ($row['EtapaEfetiva'] ?? ''), $responsavelRegraEnvio)
+$alocadosCarta = is_array($row['Alocados'] ?? null) ? $row['Alocados'] : [];
+$responsavelCartaAtiva = $alocadosCarta[0] ?? null;
+$nomeResponsavelEtapa = is_array($responsavelCartaAtiva)
+    ? trim((string) ($responsavelCartaAtiva['nome_completo'] ?? ''))
     : '';
 $st = CartasExpedidasEstadoFluxo::normalizar((string) ($row['Status'] ?? ''));
 $isAguardandoCumprimento = ($row['EtapaEfetiva'] ?? '') === 'devolucao' || $st === 'aguardando cumprimento';
@@ -300,10 +302,10 @@ if (!empty($cartasPiloto)) {
         </div>
         <div class="register-block carta-info-column">
             <div class="register-block-content">
-                    <?php if ($nomeResponsavelEnvio !== ''): ?>
+                    <?php if ($nomeResponsavelEtapa !== ''): ?>
                         <div class="register-block-content-item">
-                            <span class="register-block-content-item-text">Envio:</span>
-                            <span class="register-block-content-item-value"><?php echo htmlspecialchars($nomeResponsavelEnvio, ENT_QUOTES, 'UTF-8'); ?></span>
+                            <span class="register-block-content-item-text"><?php echo $isAguardandoCumprimento ? 'Juntada/devolução:' : 'Envio:'; ?></span>
+                            <span class="register-block-content-item-value"><?php echo htmlspecialchars($nomeResponsavelEtapa, ENT_QUOTES, 'UTF-8'); ?></span>
                         </div>
                     <?php endif; ?>
                 <div class="register-block-content-item">
