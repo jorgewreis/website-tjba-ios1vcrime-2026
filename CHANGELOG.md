@@ -2,15 +2,12 @@
 
 ## V. 1.90.0009
 
-**Data:** 2026-11-30 07:48:04 | **Commit:** `2173b3a1` | **Tipo:** `patch`
+**Data:** 2026-11-30 07:48:04 | **Commit:** `086c9444` | **Tipo:** `patch`
 
+- fix(test): prefer repository Playwright packages
 - merge: synchronize main before Playwright fix
 
 ## V. 1.90.0008
-
-**Data:** 2026-11-30 07:43:40 | **Commit:** `a6d6be18` | **Tipo:** `patch`
-
-- fix(test): prefer repository Playwright packages
 
 **Data:** 2026-11-30 07:38:15 | **Commit:** `11b4f499` | **Tipo:** `patch`
 
@@ -8360,21 +8357,4 @@
 
 
 \n
-
-<<<<<<< HEAD
-
-
-
-
-
-
-
-
-
-
-
-
-
-=======
->>>>>>> origin/main
 
