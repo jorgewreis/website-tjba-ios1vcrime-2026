@@ -611,6 +611,7 @@ try {
 } catch (InvalidArgumentException) {}
 $fixtureStage = 'alocacao_autorizada';
 require_once '/repo/app/services/OficiosCartorioService.php';
+$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartorio_oficios_alocados (id VARCHAR(40) PRIMARY KEY, oficio_id VARCHAR(40),
     usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
 $pdo->exec("ALTER TABLE guias_alocados ADD PRIMARY KEY (id)");
@@ -623,7 +624,18 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
     $ins = $pdo->prepare("INSERT INTO `$table` (id,`$parent`,usuario_id,tipo,created_at) VALUES (?,?,?,?,NOW())");
     foreach ([['Own321','owner','specific'],['Other321','peer','specific'],['Rule321','owner','rule'],
               ['All321','owner','all'],['Unknown321','owner','legacy']] as [$id,$who,$kind]) {
-        $ins->execute([$id,'FIXTURE-321-'.$id,$who,$kind]);
+        $parentId = 'FIXTURE-321-' . $id;
+        if ($table === 'guias_alocados') {
+            $parentInsert = $pdo->prepare("INSERT INTO guias (id,status,processo_id,created_at) VALUES (?, 'ativa', 'A', NOW())");
+            $parentInsert->execute([$parentId]);
+        } elseif ($table === 'cartorio_oficios_alocados') {
+            $parentInsert = $pdo->prepare("INSERT INTO oficios_cartorio (id,processo_id) VALUES (?, 'A')");
+            $parentInsert->execute([$parentId]);
+        } else {
+            $parentInsert = $pdo->prepare("INSERT INTO sala_audiencias_pauta (id_pauta,ativo,processo,status) VALUES (?,1,'A','designada')");
+            $parentInsert->execute([$parentId]);
+        }
+        $ins->execute([$id,$parentId,$who,$kind]);
     }
     foreach (['Other321','Rule321','All321','Unknown321','Missing321'] as $nonOwned) {
         if ($domain->removeAlocado($nonOwned,'owner',false)) throw new RuntimeException('Alocação fora do escopo foi removida.');

@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0003
+
+**Data:** 2026-11-30 06:52:21 | **Commit:** `b913dae5` | **Tipo:** `patch`
+
+- test(pauta): seed allocation parent fixtures
+
 ## V. 1.90.0002
 
 **Data:** 2026-11-30 06:47:03 | **Commit:** `4742a48b` | **Tipo:** `patch`
@@ -8313,6 +8319,7 @@
 
 
 \n
+
 
 
 
