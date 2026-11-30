@@ -352,10 +352,17 @@ final class DashboardResumoService
         $pendingCartorioItems = [
             'cartas_prazos_vencidos' => $overdueLetters,
             'cartas_expedidas_envio' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_envio'),
+            'oficios_envio' => null,
+            'oficios_juntada' => null,
             'guias_expedicao' => $this->queueCount($queues, 'guias', 'expedicao_guia'),
             'guias_envio' => $this->queueCount($queues, 'guias', 'envio_guia'),
             'editais_publicacao' => $this->queueCount($queues, 'editais', 'certificacao_publicacao'),
         ];
+        if ($includeCartorio && $this->strictDashboard2Metrics) {
+            $officePending = $this->strictOfficePendingCounts();
+            $pendingCartorioItems['oficios_envio'] = $officePending['envio'];
+            $pendingCartorioItems['oficios_juntada'] = $officePending['juntada'];
+        }
         $guideCoverage = null;
         if ($includeCartorio && $this->strictDashboard2Metrics) {
             $guidePending = $this->strictGuidePendingCounts();
@@ -429,9 +436,17 @@ final class DashboardResumoService
                 $ruleMappings = [
                     'guias' => 'ALLOCATE-GUIAS',
                     'guias_expedicao' => 'ALLOCATE-GUIAS-EXPEDICAO',
-                    'guias_envio' => 'ALLOCATE-GUIAS-ENVIO',
+                    // Preserve o resumo legado; apenas Dashboard 2 usa a regra
+                    // de expedição também para representar a fila de envio.
+                    'guias_envio' => $this->strictDashboard2Metrics
+                        ? 'ALLOCATE-GUIAS-EXPEDICAO'
+                        : 'ALLOCATE-GUIAS-ENVIO',
                     'oficios' => 'ALLOCATE-CARTORIOOFICIOS',
                 ];
+                if ($this->strictDashboard2Metrics) {
+                    $ruleMappings['oficios_envio'] = 'ALLOCATE-CARTORIOOFICIOS';
+                    $ruleMappings['oficios_juntada'] = 'ALLOCATE-CARTORIOOFICIOS-JUNTADA';
+                }
                 $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
                 $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
                 foreach ($ruleMappings as $key=>$regra) {
@@ -477,7 +492,7 @@ final class DashboardResumoService
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsável da regra de envio de cartas]: falha interna.'); }
         }
-        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'cartas_expedidas_vencidas' => 2, 'guias' => 3, 'guias_expedicao' => 4, 'guias_envio' => 5, 'oficios' => 6];
+        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'cartas_expedidas_vencidas' => 2, 'guias' => 3, 'guias_expedicao' => 4, 'guias_envio' => 5, 'oficios' => 6, 'oficios_envio' => 7, 'oficios_juntada' => 8];
         uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         $pendingCartorio['detalhes'] = [];
@@ -534,6 +549,16 @@ final class DashboardResumoService
                 $pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'];
         }
         foreach (['guias_expedicao', 'guias_envio'] as $key) {
+            if (!isset($responsaveisRegras[$key], $responsaveisIds[$key])) continue;
+            $pendingCartorio['detalhes'][$key] = [
+                'responsaveis' => [[
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
+                    'vinculo' => 'regra_alocacao',
+                ]],
+            ];
+        }
+        foreach (['oficios_envio', 'oficios_juntada'] as $key) {
             if (!isset($responsaveisRegras[$key], $responsaveisIds[$key])) continue;
             $pendingCartorio['detalhes'][$key] = [
                 'responsaveis' => [[
@@ -1606,6 +1631,30 @@ final class DashboardResumoService
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [pendências de guias]: falha interna.');
+            return $unavailable;
+        }
+    }
+
+    /** Counts only active Cartório office subtasks whose parent office remains open. */
+    private function strictOfficePendingCounts(): array
+    {
+        $unavailable = ['envio'=>null, 'juntada'=>null];
+        try {
+            if (!$this->tableExists('oficios_cartorio') || !$this->tableExists('oficios_cartorio_subtarefas')) return $unavailable;
+            $statusColumn = $this->pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='oficios_cartorio' AND COLUMN_NAME='status'");
+            $statusColumn->execute();
+            if ((int) $statusColumn->fetchColumn() !== 1) return $unavailable;
+            $query = $this->pdo->query("SELECT s.tipo,COUNT(DISTINCT s.id) total FROM oficios_cartorio_subtarefas s JOIN oficios_cartorio p ON p.id=s.oficio_cartorio_id WHERE s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada') GROUP BY s.tipo");
+            if ($query === false) return $unavailable;
+            $counts = ['enviar_oficio'=>0, 'juntar_termo_envio'=>0];
+            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $type = (string) ($row['tipo'] ?? '');
+                if (!array_key_exists($type, $counts)) return $unavailable;
+                $counts[$type] = (int) ($row['total'] ?? 0);
+            }
+            return ['envio'=>$counts['enviar_oficio'], 'juntada'=>$counts['juntar_termo_envio']];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [pendências de ofícios]: falha interna.');
             return $unavailable;
         }
     }

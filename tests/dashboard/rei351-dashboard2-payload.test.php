@@ -2,13 +2,15 @@
 declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/app/helpers/Dashboard2Payload.php';
 function checkPayload(bool $value, string $message): void { if (!$value) throw new RuntimeException($message); }
-$items = ['cartas_prazos_vencidos'=>2,'cartas_expedidas_envio'=>4,'guias_expedicao'=>3,'guias_envio'=>5,'editais_publicacao'=>1];
+$items = ['cartas_prazos_vencidos'=>2,'cartas_expedidas_envio'=>4,'oficios_envio'=>1,'oficios_juntada'=>2,'guias_expedicao'=>3,'guias_envio'=>5,'editais_publicacao'=>1];
 $pending = [
     'disponivel'=>true, 'escopo'=>'cartorio', 'escopo_prazos'=>'cartas_expedidas_e_recebidas', 'itens'=>$items,
     'cobertura_guias'=>['completa'=>true,'desconhecidas'=>0,'expedicao_minimo'=>3,'envio_minimo'=>5],
     'detalhes'=>[
         'cartas_prazos_vencidos'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'alocacao_manual']]],
         'cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'alocacao_manual']], 'tempo_fila_dias'=>4,'tempo_fila_cobertura'=>'completa'],
+        'oficios_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa'],
+        'oficios_juntada'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>false,'vinculo'=>'regra_alocacao']], 'tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa'],
         'guias_expedicao'=>['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa'],
         'editais_publicacao'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>false,'vinculo'=>'alocacao_edital']], 'tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa'],
     ],
@@ -20,6 +22,10 @@ $summary['usuario'] = ['dashboard2' => ['comparativo_unidade' => [
 ]]];
 $payload = Dashboard2Payload::fromResumo($summary, 7);
 checkPayload($payload['pendencias_cartorio'] == $pending, 'Contrato estrito deve sobreviver integralmente.');
+checkPayload($payload['pendencias_cartorio']['itens']['oficios_envio'] === 1
+    && $payload['pendencias_cartorio']['itens']['oficios_juntada'] === 2
+    && $payload['pendencias_cartorio']['detalhes']['oficios_juntada']['responsaveis'][0]['vinculo'] === 'regra_alocacao',
+    'As duas etapas de ofício devem atravessar o payload com contagem, responsável e cobertura de idade.');
 checkPayload($payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['vinculo'] === 'alocacao_manual'
     && $payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'] === $payload['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'], 'A linha agregada de cartas vencidas deve preservar o vínculo manual vigente.');
 checkPayload($payload['periodo_dias'] === 7 && $payload['agenda']['audiencias_7d'] === null, 'Período e proteção da agenda devem ser mantidos.');
