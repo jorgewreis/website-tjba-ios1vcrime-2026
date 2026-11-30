@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
 if (!function_exists('curl_init')) throw new RuntimeException('ext-curl é necessária para o teste local do gateway.');
+require_once $root . '/app/services/PdfIntelligenceOXRGateway.php';
 
 function freePort(): int
 {
@@ -266,6 +267,7 @@ $upstreamPort = 0;
 $bridgePort = 0;
 $upstream = null;
 $bridge = null;
+$unavailableDbBridge = null;
 $publicApi = null;
 try {
     if (file_put_contents($fixture, "%PDF-1.4\n% fixture fictício de teste\n%%EOF\n") === false
@@ -280,7 +282,10 @@ try {
     $baseEnvironment['OXR_TEST_MODE_FILE'] = $modeFile;
     $baseEnvironment['OXR_TEST_STATS_FILE'] = $statsFile;
     $upstream = startPhpServer(__DIR__ . '/pdf-intelligence-oxr-fake-upstream.php', $upstreamPort, $baseEnvironment);
+    [$syntheticAdmin, $syntheticDatabase, $syntheticDbEnvironment] = createSyntheticAuthDatabase();
+    $dbEnvironment = array_intersect_key($syntheticDbEnvironment, array_flip(['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'DB_CHARSET']));
     $bridgeEnvironment = $baseEnvironment;
+    $bridgeEnvironment = array_merge($bridgeEnvironment, $dbEnvironment);
     $bridgeEnvironment['PDF_INTELLIGENCE_OXR_ENABLED'] = '1';
     $bridgeEnvironment['OXR_PRIVATE_BASE_URL'] = 'http://127.0.0.1:' . $upstreamPort;
     $bridgeEnvironment['OXR_PRIVATE_API_KEY'] = 'test-key';
@@ -289,9 +294,12 @@ try {
     $bridgeEnvironment['ALL_PROXY'] = 'http://127.0.0.1:1';
     $bridgeEnvironment['NO_PROXY'] = '';
     $bridge = startPhpServer(__DIR__ . '/pdf-intelligence-oxr-http-bridge.php', $bridgePort, $bridgeEnvironment);
+    $unavailableDbPort = freePort();
+    $unavailableDbEnvironment = $bridgeEnvironment;
+    $unavailableDbEnvironment['DB_NAME'] = $syntheticDatabase . '_missing';
+    $unavailableDbBridge = startPhpServer(__DIR__ . '/pdf-intelligence-oxr-http-bridge.php', $unavailableDbPort, $unavailableDbEnvironment);
     $publicApiPort = freePort();
     $publicEnvironment = $baseEnvironment;
-    [$syntheticAdmin, $syntheticDatabase, $syntheticDbEnvironment] = createSyntheticAuthDatabase();
     $publicEnvironment = array_merge($publicEnvironment, $syntheticDbEnvironment);
     $publicEnvironment['APP_SESSION_PATH'] = $sessionDirectory;
     $publicEnvironment['PDF_INTELLIGENCE_OXR_ENABLED'] = '1';
@@ -346,11 +354,40 @@ try {
         throw new RuntimeException('POST autorizado com CSRF válido não encaminhou PDF sintético à rota real/gateway falso.');
     }
 
+    $lockStatement = $syntheticAdmin->prepare('SELECT GET_LOCK(?, 0)');
+    $lockStatement->execute([PdfIntelligenceOXRGateway::CONCURRENCY_LOCK_NAME]);
+    if ((int) $lockStatement->fetchColumn() !== 1) throw new RuntimeException('Não foi possível reservar o named lock para o teste de concorrência.');
+    try {
+        $parseCountBeforeBusy = readUpstreamStats($statsFile)['parse'] ?? 0;
+        [$status, $payload] = httpRequest($parseUrl, ['path' => $fixture], [$sessionCookie, $originHeader, 'X-CSRF-Token: ' . $csrfToken]);
+        if ($status !== 429 || !isset($payload['error'])
+            || (readUpstreamStats($statsFile)['parse'] ?? 0) !== $parseCountBeforeBusy) {
+            throw new RuntimeException('O gateway deve recusar com 429 sem chamar o upstream enquanto outro parse possui o named lock.');
+        }
+    } finally {
+        $releaseLock = $syntheticAdmin->prepare('SELECT RELEASE_LOCK(?)');
+        $releaseLock->execute([PdfIntelligenceOXRGateway::CONCURRENCY_LOCK_NAME]);
+        if ((int) $releaseLock->fetchColumn() !== 1) throw new RuntimeException('O named lock sintético não foi liberado após o caso ocupado.');
+    }
+
+    [$status, $payload] = httpRequest($parseUrl, ['path' => $fixture], [$sessionCookie, $originHeader, 'X-CSRF-Token: ' . $csrfToken]);
+    if ($status !== 200 || (int) ($payload['code'] ?? -1) !== 0
+        || (readUpstreamStats($statsFile)['parse'] ?? 0) !== 2) {
+        throw new RuntimeException('O gateway não retomou o processamento após liberação do named lock.');
+    }
+
     [$healthStatus, $health] = httpRequest('http://127.0.0.1:' . $bridgePort . '/health');
     if ($healthStatus !== 200 || ($health['available'] ?? false) !== true) throw new RuntimeException('Health sintético do serviço local falhou.');
     [$status, $payload] = httpRequest('http://127.0.0.1:' . $bridgePort . '/parse', ['path' => $fixture]);
     if ($status !== 200 || (int) ($payload['code'] ?? -1) !== 0 || count($payload['data']['result']['outputs']['json']['pages'] ?? []) !== 1) {
         throw new RuntimeException('Encaminhamento multipart ao OXR sintético não preservou o envelope esperado.');
+    }
+
+    $parseCountBeforeDatabaseFailure = readUpstreamStats($statsFile)['parse'] ?? 0;
+    [$status, $payload] = httpRequest('http://127.0.0.1:' . $unavailableDbPort . '/parse', ['path' => $fixture]);
+    if ($status !== 503 || !isset($payload['error'])
+        || (readUpstreamStats($statsFile)['parse'] ?? 0) !== $parseCountBeforeDatabaseFailure) {
+        throw new RuntimeException('Falha do MySQL/named lock deve falhar fechada sem encaminhar o PDF ao upstream.');
     }
 
     file_put_contents($modeFile, 'redirect');
@@ -367,13 +404,19 @@ try {
     [$status, $payload] = httpRequest('http://127.0.0.1:' . $bridgePort . '/parse', ['path' => $fixture]);
     if ($status !== 413 || !isset($payload['error'])) throw new RuntimeException('Limite de páginas OXR não foi aplicado.');
 
+    file_put_contents($modeFile, 'ok');
+    [$status, $payload] = httpRequest('http://127.0.0.1:' . $bridgePort . '/parse', ['path' => $fixture]);
+    if ($status !== 200 || (int) ($payload['code'] ?? -1) !== 0) {
+        throw new RuntimeException('Falhas do upstream não devem manter ocupado o named lock OXR.');
+    }
+
     $invalid = $temp . DIRECTORY_SEPARATOR . 'invalid.pdf';
     file_put_contents($invalid, 'texto fictício não PDF');
     [$status] = httpRequest('http://127.0.0.1:' . $bridgePort . '/parse', ['path' => $invalid]);
     if ($status !== 415) throw new RuntimeException('O gateway deve recusar upload sem assinatura PDF.');
 } finally {
     $cleanupErrors = [];
-    foreach ([['servidor HTTP das rotas', $publicApi], ['bridge HTTP de teste', $bridge], ['upstream falso', $upstream]] as [$label, $server]) {
+    foreach ([['servidor HTTP das rotas', $publicApi], ['bridge MySQL indisponível', $unavailableDbBridge], ['bridge HTTP de teste', $bridge], ['upstream falso', $upstream]] as [$label, $server]) {
         if (is_array($server)) cleanupAttempt($cleanupErrors, $label, static function () use ($server): void { stopPhpServer($server); });
     }
 
