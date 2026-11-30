@@ -6,4 +6,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 - **docs(release): update current release note** `[d23db190]`
 - **fix: allow optional allocation rules during transitions** `[bb920850]`
+- **test: cover missing allocation rule table** `[ab28b960]`
 
