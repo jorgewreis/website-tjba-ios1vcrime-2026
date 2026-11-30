@@ -7,6 +7,7 @@ let playwright,playwrightEntry;
 try {
  playwright=require('../../helpers/playwright-runtime.cjs').loadPlaywright({moduleEnv:'REI73_PLAYWRIGHT_MODULE',baseDir:__dirname});
  playwrightEntry=playwright.__repoResolvedPath;
+ console.log('Playwright package: installed; Chromium: installed.');
 } catch(error) {
  console.error('PREREQUISITE FAILED: Playwright package or installed Chromium unavailable. Set REI73_PLAYWRIGHT_MODULE or PLAYWRIGHT_MODULE. No dependency/browser downloads are performed. '+error.message);
  process.exit(2);
@@ -71,6 +72,6 @@ function html(){return '<!doctype html><html lang="pt-BR"><head><meta charset="u
  assert.equal(consoleErrors.filter(e=>e.message==='Failed to load resource: net::ERR_FAILED').length,1);
  assert.ok(consoleErrors.every(e=>e.url==='http://oficios.synthetic.test/api/cartorio-oficios/concluir-subtarefa.php'),'Unexpected console error source');
  const files=['app/views/internal/cartorio-oficios-list.php','public/assets/js/shared/oficios-list.js'];
- fs.writeFileSync(path.join(out,'evidence.json'),JSON.stringify({base:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),trackedStatus,browser:browser.version(),playwrightEntry,node:process.version,renderer:states._provenance,checks,posts,errors,consoleErrors,unexpected,resourceHashes,fontReplacements,hashes:Object.fromEntries(files.concat(['tests/ui/rei73-oficios-browser/run.cjs','tests/ui/rei73-oficios-browser/render.php']).map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(root,f))).digest('hex')])),limits:'Real PHP row and inline action fragments, real shared JS/CSS. Synthetic view states and intercepted responses; notification sink adapter. Google font CSS replaced by empty local response. No frame/login/auth/backend/database or sequence-rule proof. No production.'},null,2));
+ fs.writeFileSync(path.join(out,'evidence.json'),JSON.stringify({base:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),trackedStatus,browser:browser.version(),playwrightEntry,runtimeStatus:playwright.__repoRuntimeStatus,node:process.version,renderer:states._provenance,checks,posts,errors,consoleErrors,unexpected,resourceHashes,fontReplacements,hashes:Object.fromEntries(files.concat(['tests/ui/rei73-oficios-browser/run.cjs','tests/ui/rei73-oficios-browser/render.php']).map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(root,f))).digest('hex')])),limits:'Real PHP row and inline action fragments, real shared JS/CSS. Synthetic view states and intercepted responses; notification sink adapter. Google font CSS replaced by empty local response. No frame/login/auth/backend/database or sequence-rule proof. No production.'},null,2));
  console.log('PASS Chromium',browser.version(),checks.length,'scenarios;',posts.length,'POSTs; evidence',path.join(out,'evidence.json'));
 }finally{await browser.close();}})().catch(e=>{fs.writeFileSync(path.join(out,'failure.json'),JSON.stringify({error:e.stack,checks,posts,errors,consoleErrors,unexpected},null,2));console.error(e);console.error('Evidence directory:',out);process.exitCode=1;});
