@@ -13,6 +13,10 @@ set_exception_handler(static function (Throwable $exception) use (&$fixtureStage
             $message = preg_replace('/\s+/', ' ', trim($exception->getMessage()));
             fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=edital_replay message=' . substr((string) $message, 0, 180) . "\n");
         }
+        if ($code === 'alocacao_autorizada') {
+            $message = preg_replace('/\s+/', ' ', trim($exception->getMessage()));
+            fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=alocacao_autorizada message=' . substr((string) $message, 0, 180) . "\n");
+        }
     }
     exit(1);
 });
@@ -615,6 +619,8 @@ $pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_
 $pdo->exec('CREATE TABLE cartorio_oficios_alocados (id VARCHAR(40) PRIMARY KEY, oficio_id VARCHAR(40),
     usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
 $pdo->exec("ALTER TABLE guias_alocados ADD PRIMARY KEY (id)");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES
+    ('owner','Fixture','Owner'),('peer','Fixture','Peer'),('gestor','Fixture','Gestor')");
 $allocationModules = [
     [new GuiasService($peer), 'guias_alocados', 'guia_id'],
     [new OficiosCartorioService($peer), 'cartorio_oficios_alocados', 'oficio_id'],

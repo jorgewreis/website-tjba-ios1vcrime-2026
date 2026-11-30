@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0005
+
+**Data:** 2026-11-30 06:57:05 | **Commit:** `c30b9e4c` | **Tipo:** `patch`
+
+- test(REI-69): report allocation fixture failure
+
 ## V. 1.90.0004
 
 **Data:** 2026-11-30 06:53:53 | **Commit:** `3cff9183` | **Tipo:** `patch`
@@ -8325,6 +8331,7 @@
 
 
 \n
+
 
 
 
