@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0001
+
+**Data:** 2026-11-30 06:45:18 | **Commit:** `46e984e0` | **Tipo:** `patch`
+
+- fix(dashboard2): link responsible guide IDs without user joins
+
 ## V. 1.89.0019
 
 **Data:** 2026-11-29 19:06:23 | **Commit:** `088b380c` | **Tipo:** `patch`
@@ -8301,6 +8307,7 @@
 
 
 \n
+
 
 
 

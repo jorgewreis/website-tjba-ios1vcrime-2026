@@ -544,6 +544,8 @@ $pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, processo_id VARCHA
     status VARCHAR(40), observacoes TEXT, updated_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40), tipo VARCHAR(50),
     ordem INT, status VARCHAR(40), dados_especificos TEXT, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais_alocados (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40), usuario_id VARCHAR(40),
+    tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("INSERT INTO editais (id,tipo_edital,prazo_dias,status) VALUES ('ED-SINT','edital',5,'aguardando publicação')");
 $pdo->exec("INSERT INTO editais_subtarefas (id,edital_id,tipo,ordem,status) VALUES
     ('PUB','ED-SINT','certificacao_publicacao',1,'em_andamento'),('DEC','ED-SINT','certificacao_decurso_prazo',2,'pendente')");
@@ -554,25 +556,25 @@ $pdo->beginTransaction();
 try {
     $pdo->query("SELECT id FROM editais WHERE id='ED-SINT' FOR UPDATE")->closeCursor();
     try {
-        $otherEdition->concluirSubtarefa('PUB', $payload);
+        $otherEdition->concluirSubtarefa('PUB', $payload, 'synthetic');
         throw new LogicException('Certificação ignorou lock do edital.');
     } catch (PDOException $error) {
         if ((int) ($error->errorInfo[1] ?? 0) !== 1205 || $peer->inTransaction()) throw $error;
     }
-    $edition->concluirSubtarefa('PUB', $payload);
+    $edition->concluirSubtarefa('PUB', $payload, 'synthetic');
     $pdo->commit();
 } finally {
     if ($pdo->inTransaction()) $pdo->rollBack();
 }
 $editalTables = ['editais','editais_subtarefas'];
 $initial = snapshot69p($peer, $editalTables);
-if (($otherEdition->concluirSubtarefa('PUB', $payload)['replayed'] ?? false) !== true
+if (($otherEdition->concluirSubtarefa('PUB', $payload, 'synthetic')['replayed'] ?? false) !== true
     || snapshot69p($peer, $editalTables) !== $initial) throw new RuntimeException('Replay idêntico não foi sem efeito.');
 foreach (['aguardando decurso', 'concluída', 'cancelada'] as $status) {
     $pdo->prepare("UPDATE editais SET status=? WHERE id='ED-SINT'")->execute([$status]);
     $snapshot = snapshot69p($peer, $editalTables);
     try {
-        $otherEdition->concluirSubtarefa('PUB', '{"data_publicacao":"2099-12-01"}');
+        $otherEdition->concluirSubtarefa('PUB', '{"data_publicacao":"2099-12-01"}', 'synthetic');
         throw new LogicException('Replay com divergência aceito.');
     } catch (InvalidArgumentException) {}
     if (snapshot69p($peer, $editalTables) !== $snapshot || $peer->inTransaction()) {

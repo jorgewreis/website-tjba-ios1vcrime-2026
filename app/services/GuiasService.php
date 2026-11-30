@@ -1455,7 +1455,7 @@ final class GuiasService
 
     private function responsibleForGuide(string $guiaId): ?string
     {
-        foreach ($this->alocadosRepository->findByGuiaId($guiaId) as $allocation) {
+        foreach ($this->alocadosRepository->findResponsibilityAssignments($guiaId) as $allocation) {
             if (trim((string) ($allocation['tipo'] ?? '')) !== GuiasAlocadosRepository::TIPO_RULE) continue;
             $userId = trim((string) ($allocation['usuario_id'] ?? ''));
             if ($userId !== '') return $userId;
