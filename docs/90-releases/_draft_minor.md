@@ -4,6 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(cartorio): padronizar classe e prazo vencido** `[aa1e8a6a]`
-- **fix(cartorio): explicitar situação do prazo** `[4adcc606]`
+- **fix(dashboard2): show complete agenda and workload metrics** `[93e6885e]`
 

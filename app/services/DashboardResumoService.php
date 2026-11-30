@@ -496,6 +496,18 @@ final class DashboardResumoService
         uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         $pendingCartorio['detalhes'] = [];
+        if (is_int($overdueDeadlines['expedidas'] ?? null) && is_int($overdueDeadlines['recebidas'] ?? null)) {
+            $lateDays = [];
+            foreach (['expedidas', 'recebidas'] as $letterType) {
+                $count = $overdueDeadlines[$letterType];
+                $days = $letterType === 'expedidas' ? $mostOverdueExpedidaDays : $mostOverdueRecebidaDays;
+                if ($count === 0) $lateDays[] = 0;
+                elseif (is_int($days) && $days >= 0) $lateDays[] = $days;
+            }
+            if (count($lateDays) === 2) {
+                $pendingCartorio['detalhes']['cartas_prazos_vencidos']['atraso_maximo_dias'] = max($lateDays);
+            }
+        }
         foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
             $people = [];
             foreach ($estadosExpedidas as $state) {
@@ -962,9 +974,10 @@ final class DashboardResumoService
     }
 
     /**
-     * Percentage against the mean of at least three other active users with
-     * the same effective profile set. Only the percentage leaves this service.
-     * Partial sources and zero peer means are intentionally suppressed.
+     * Percentage against the mean of other active users with the same
+     * effective profile set who recorded at least one item in that metric.
+     * Only the percentage leaves this service. Partial sources and zero peer
+     * means are intentionally suppressed.
      *
      * @param array<string, array<string, mixed>> $personalMetrics
      * @return array<string, array{disponivel:bool, percentual?:int}>
@@ -979,7 +992,7 @@ final class DashboardResumoService
         $unavailable = array_fill_keys($keys, ['disponivel' => false]);
         if ($userId === '' || !$this->strictDashboard2Metrics) return $unavailable;
         $peers = $this->strictComparisonPeers($userId);
-        if ($peers === null || count($peers) < 3) return $unavailable;
+        if ($peers === null || $peers === []) return $unavailable;
 
         $out = $unavailable;
         foreach ($keys as $key) {
@@ -989,8 +1002,13 @@ final class DashboardResumoService
                 && ($own['complete'] ?? false) !== true) continue;
 
             $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers, $userId);
-            if ($peerTotals === null || count($peerTotals) < 3 || count($peerTotals) !== count($peers)) continue;
-            $mean = array_sum($peerTotals) / count($peerTotals);
+            if ($peerTotals === null || count($peerTotals) !== count($peers)) continue;
+            $participants = array_values(array_filter(
+                $peerTotals,
+                static fn ($total): bool => is_int($total) && $total > 0
+            ));
+            if ($participants === []) continue;
+            $mean = array_sum($participants) / count($participants);
             if (!is_finite($mean) || $mean <= 0) continue;
             $percentage = (int) round((($own['total'] - $mean) / $mean) * 100, 0, PHP_ROUND_HALF_UP);
             $out[$key] = ['disponivel' => true, 'percentual' => $percentage];

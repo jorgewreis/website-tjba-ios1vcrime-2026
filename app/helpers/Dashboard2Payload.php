@@ -114,6 +114,11 @@ final class Dashboard2Payload
                     $days = null; $ageCoverage = 'indisponivel';
                 }
                 $clean[$key] = array_merge($clean[$key] ?? [], ['tempo_fila_dias'=>$days, 'tempo_fila_cobertura'=>$ageCoverage]);
+                $maximumDelay = $age['atraso_maximo_dias'] ?? null;
+                if ($key === 'cartas_prazos_vencidos' && $values[$key] > 0
+                    && self::nonnegativeInt($maximumDelay) && $maximumDelay > 0) {
+                    $clean[$key]['atraso_maximo_dias'] = $maximumDelay;
+                }
             }
             $output['detalhes'] = $clean;
         }

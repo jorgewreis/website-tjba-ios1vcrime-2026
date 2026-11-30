@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0033
+
+**Data:** 2026-11-30 15:29:09 | **Commit:** `93e6885e` | **Tipo:** `patch`
+
+- fix(dashboard2): show complete agenda and workload metrics
+
 ## V. 1.90.0032
 
 **Data:** 2026-11-30 15:06:44 | **Commit:** `4adcc606` | **Tipo:** `patch`
@@ -8496,6 +8502,7 @@
 
 
 \n
+
 
 
 
