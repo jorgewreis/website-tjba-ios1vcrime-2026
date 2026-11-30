@@ -1060,7 +1060,7 @@
       } else {
         comparisonCell.className = 'dashboard2-work-comparison-unavailable';
         comparisonCell.textContent = unavailable;
-        comparisonCell.setAttribute('aria-label', 'Comparativo indisponível: cobertura insuficiente, média dos colegas zero ou menos de três outros usuários elegíveis.');
+        comparisonCell.setAttribute('aria-label', 'Comparativo indisponível: cobertura insuficiente, média dos colegas zero ou menos de três usuários elegíveis da mesma unidade, setor e função.');
       }
       row.append(comparisonCell);
 
@@ -1103,7 +1103,7 @@
         partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade e função; requer ao menos 3 colegas e cobertura completa.`;
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função; requer ao menos 3 colegas e cobertura completa.`;
       footnote.hidden = false;
     }
   }

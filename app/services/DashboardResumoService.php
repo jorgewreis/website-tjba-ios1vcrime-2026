@@ -956,7 +956,7 @@ final class DashboardResumoService
             if (in_array($key, ['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'], true)
                 && ($own['complete'] ?? false) !== true) continue;
 
-            $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers);
+            $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers, $userId);
             if ($peerTotals === null || count($peerTotals) < 3 || count($peerTotals) !== count($peers)) continue;
             $mean = array_sum($peerTotals) / count($peerTotals);
             if (!is_finite($mean) || $mean <= 0) continue;
@@ -969,28 +969,45 @@ final class DashboardResumoService
     /** @return list<string>|null */
     private function strictComparisonPeers(string $userId): ?array
     {
-        if (!$this->tableExists('usuarios') || !$this->tableExists('usuario_perfil')) return null;
+        if (!$this->tableExists('usuarios') || !$this->tableExists('usuario_perfil')
+            || !$this->tableExists('usuario_setor') || !$this->tableExists('setores')) return null;
         try {
             $query = $this->pdo->query(
-                'SELECT u.id_usuario, up.perfil FROM usuarios u '
+                'SELECT u.id_usuario, u.instituicao, up.perfil, us.setor FROM usuarios u '
                 . 'JOIN usuario_perfil up ON up.usuario = u.id_usuario '
+                . 'JOIN usuario_setor us ON us.usuario = u.id_usuario '
+                . 'JOIN setores s ON s.id_setor = us.setor AND COALESCE(s.ativo, 1) = 1 '
                 . 'WHERE COALESCE(u.cadastro_ativo, 1) = 1 AND TRIM(COALESCE(up.perfil, \'\')) <> \'\''
             );
             $profilesByUser = [];
+            $sectorsByUser = [];
+            $institutionsByUser = [];
             while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
                 $id = trim((string) ($row['id_usuario'] ?? ''));
                 $profile = strtoupper(trim((string) ($row['perfil'] ?? '')));
-                if ($id !== '' && $profile !== '') $profilesByUser[$id][$profile] = true;
+                $sector = trim((string) ($row['setor'] ?? ''));
+                $institution = trim((string) ($row['instituicao'] ?? ''));
+                if ($id !== '' && $profile !== '' && $sector !== '' && $institution !== '') {
+                    $profilesByUser[$id][$profile] = true;
+                    $sectorsByUser[$id][$sector] = true;
+                    $institutionsByUser[$id] = mb_strtolower($institution, 'UTF-8');
+                }
             }
             $ownProfiles = array_keys($profilesByUser[$userId] ?? []);
-            if ($ownProfiles === []) return null;
+            $ownSectors = array_keys($sectorsByUser[$userId] ?? []);
+            $ownInstitution = $institutionsByUser[$userId] ?? '';
+            if ($ownProfiles === [] || $ownSectors === [] || $ownInstitution === '') return null;
             sort($ownProfiles, SORT_STRING);
+            sort($ownSectors, SORT_STRING);
             $peers = [];
             foreach ($profilesByUser as $id => $profileSet) {
                 if (strcasecmp($id, $userId) === 0) continue;
                 $candidate = array_keys($profileSet);
+                $candidateSectors = array_keys($sectorsByUser[$id] ?? []);
                 sort($candidate, SORT_STRING);
-                if ($candidate === $ownProfiles) $peers[] = $id;
+                sort($candidateSectors, SORT_STRING);
+                if ($candidate === $ownProfiles && $candidateSectors === $ownSectors
+                    && ($institutionsByUser[$id] ?? '') === $ownInstitution) $peers[] = $id;
             }
             return $peers;
         } catch (Throwable $e) {
@@ -1000,7 +1017,7 @@ final class DashboardResumoService
     }
 
     /** @param list<string> $peerIds @return list<int>|null */
-    private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds): ?array
+    private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds, string $userId): ?array
     {
         if ($metric === 'guias_expedidas') return $this->strictPeerGuideTotals($periodDays, $peerIds);
         if (in_array($metric, ['pessoas_cadastradas', 'consultas_realizadas'], true)) return null;
@@ -1015,7 +1032,7 @@ final class DashboardResumoService
         if ($tables === []) return null;
         $totals = array_fill_keys($peerIds, 0);
         foreach ($tables as $table) {
-            $counts = $this->strictPeerCreatedRecordTotals($table, $periodDays, $peerIds);
+            $counts = $this->strictPeerCreatedRecordTotals($table, $periodDays, $peerIds, $userId);
             if ($counts === null) return null;
             foreach ($counts as $id => $count) $totals[$id] += $count;
         }
@@ -1023,7 +1040,7 @@ final class DashboardResumoService
     }
 
     /** @param list<string> $peerIds @return array<string, int>|null */
-    private function strictPeerCreatedRecordTotals(string $table, int $periodDays, array $peerIds): ?array
+    private function strictPeerCreatedRecordTotals(string $table, int $periodDays, array $peerIds, string $userId): ?array
     {
         $allowed = ['cartas_expedidas', 'oficios_cartorio', 'oficios_gabinete', 'editais', 'cejusc_registros', 'sala_audiencias_pauta'];
         if (!in_array($table, $allowed, true) || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return null;
@@ -1043,17 +1060,23 @@ final class DashboardResumoService
             );
             $unattributed->execute([$from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
             if ((int) $unattributed->fetchColumn() > 0) return null;
-            $unknown = $this->pdo->query(
+            $coverageIds = array_values(array_unique([...$peerIds, $userId]));
+            $unknown = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE criado_por IN (" . implode(',', array_fill(0, count($coverageIds), '?')) . ') '
+                . "AND (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%')"
+            );
+            $unknown->execute($coverageIds);
+            if ((int) $unknown->fetchColumn() > 0) return null;
+            $unknownUnattributed = $this->pdo->query(
                 "SELECT COUNT(*) FROM `{$table}` WHERE (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%') "
                 . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
             );
-            if ((int) $unknown->fetchColumn() > 0) return null;
+            if ((int) $unknownUnattributed->fetchColumn() > 0) return null;
 
             $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
             $statement = $this->pdo->prepare(
                 "SELECT criado_por, COUNT(*) total FROM `{$table}` WHERE criado_por IN ({$placeholders}) "
-                . 'AND ((created_at >= ? AND created_at < ?) OR created_at IS NULL '
-                . "OR CAST(created_at AS CHAR) LIKE '0000-00-00%') GROUP BY criado_por"
+                . 'AND created_at >= ? AND created_at < ? GROUP BY criado_por'
             );
             $statement->execute([...$peerIds, $from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
             $totals = array_fill_keys($peerIds, 0);

@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0025
+
+**Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`
+
+- fix(dashboard): restrict productivity comparison cohort
+
 ## V. 1.90.0024
 
 **Data:** 2026-11-30 12:04:49 | **Commit:** `3cbd7dd5` | **Tipo:** `patch`
@@ -8447,4 +8453,5 @@
 
 
 \n
+
 
