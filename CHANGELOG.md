@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0004
+
+**Data:** 2026-11-30 06:53:53 | **Commit:** `3cff9183` | **Tipo:** `patch`
+
+- test(pauta): seed concurrent allocation parents
+
 ## V. 1.90.0003
 
 **Data:** 2026-11-30 06:52:21 | **Commit:** `b913dae5` | **Tipo:** `patch`
@@ -8319,6 +8325,7 @@
 
 
 \n
+
 
 
 

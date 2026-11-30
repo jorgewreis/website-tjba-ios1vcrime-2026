@@ -645,6 +645,13 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
         || !$domain->removeAlocado('All321','gestor',true) || $domain->removeAlocado('Unknown321','gestor',true)) {
         throw new RuntimeException('Remoções permitidas ou tratamento de tipo desconhecido incorretos.');
     }
+    if ($table === 'guias_alocados') {
+        $pdo->exec("INSERT INTO guias (id,status,processo_id,created_at) VALUES ('FIXTURE-321','ativa','A',NOW())");
+    } elseif ($table === 'cartorio_oficios_alocados') {
+        $pdo->exec("INSERT INTO oficios_cartorio (id,processo_id) VALUES ('FIXTURE-321','A')");
+    } else {
+        $pdo->exec("INSERT INTO sala_audiencias_pauta (id_pauta,ativo,processo,status) VALUES ('FIXTURE-321',1,'A','designada')");
+    }
     $ins->execute(['Concurrent321','FIXTURE-321','owner','specific']);
     $pdo->beginTransaction();
     try {
