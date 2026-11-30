@@ -26,6 +26,7 @@ $day = new DateTimeImmutable('today');
 $pdo->exec("CREATE TABLE cartas_expedidas (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NOT NULL DEFAULT 'concluida', prazo_dias INT NOT NULL DEFAULT 0, criado_por VARCHAR(64) NULL, created_at DATETIME NULL) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE alocacoes_regras (id VARCHAR(40) PRIMARY KEY, regra VARCHAR(120) NOT NULL, descricao VARCHAR(255) NOT NULL, usuario_id VARCHAR(40) NULL, usuario_atualiza_id VARCHAR(40) NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(120) NOT NULL, sobrenome VARCHAR(120) NULL, instituicao VARCHAR(160) NULL, cadastro_ativo TINYINT(1) NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE cartas_expedidas_alocados (id VARCHAR(40) PRIMARY KEY, carta_expedida_id VARCHAR(40) NOT NULL, usuario_id VARCHAR(40) NOT NULL, tipo VARCHAR(24) NOT NULL, created_at DATETIME NULL, KEY idx_test_alocados_carta (carta_expedida_id)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE usuario_perfil (usuario VARCHAR(40) NOT NULL, perfil VARCHAR(40) NOT NULL) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE setores (id_setor VARCHAR(40) PRIMARY KEY, nome VARCHAR(120) NOT NULL, codigo_area VARCHAR(40) NULL, ativo TINYINT(1) NOT NULL DEFAULT 1) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE usuario_setor (usuario VARCHAR(40) NOT NULL, setor VARCHAR(40) NOT NULL) ENGINE=InnoDB');
@@ -418,8 +419,12 @@ $pdo->exec("INSERT INTO usuario_setor (usuario,setor) VALUES ('synthetic-user','
 $pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,instituicao,cadastro_ativo) VALUES ('peer-other-function','Colega','Outra função','1ª Vara Crime de Ilhéus',1)");
 $pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('peer-other-function','SERVIDOR-GABINETE')");
 $pdo->exec("INSERT INTO usuario_setor (usuario,setor) VALUES ('peer-other-function','vara-ilheus')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,instituicao,cadastro_ativo) VALUES ('guide-send-user','Pessoa Envio','Guias','1ª Vara Crime de Ilhéus',1)");
+$pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('guide-send-user','SERVIDOR-CARTORIO')");
+$pdo->exec("INSERT INTO cartas_expedidas_alocados (id,carta_expedida_id,usuario_id,tipo,created_at) VALUES ('pending-send-manual','pending-outgoing','guide-send-user','specific',NOW())");
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra sintética','synthetic-user')");
-$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-rule','ALLOCATE-GUIAS','Regra sintética','synthetic-user')");
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-expedition-rule','ALLOCATE-GUIAS-EXPEDICAO','Regra sintética de expedição','synthetic-user')");
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-send-rule','ALLOCATE-GUIAS-ENVIO','Regra sintética de envio','guide-send-user')");
 $recordPendingStart = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,subtarefa_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,?,\'stage_started\',?,\'synthetic-user\',?)');
 foreach ([
     ['carta_expedida','out-overdue','out-overdue-return','aguardando_devolucao',-2],
@@ -449,10 +454,11 @@ $assert(is_array($pending) && $pending['disponivel'] === true
     ], JSON_UNESCAPED_UNICODE));
 $jsonPending = $wire($pendingSummary)['pendencias_cartorio'];
 $assert($jsonPending['itens'] === $pending['itens'] && $jsonPending['cobertura_guias'] === $pending['cobertura_guias'], 'Serviço → adaptador → JSON deve preservar totais e cobertura.');
-$assert(($jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']], 'JSON deve preservar responsável e destaque do usuário.');
-$assert(($jsonPending['detalhes']['cartas_prazos_vencidos']['responsaveis'] ?? null) === $jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'], 'Cartas vencidas devem usar exatamente a mesma regra de envio.');
-$assert(($jsonPending['detalhes']['guias_expedicao']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Guias devem expor a regra de alocação e destacar o usuário.');
-$assert(($jsonPending['detalhes']['guias_envio']['responsaveis'] ?? null) === $jsonPending['detalhes']['guias_expedicao']['responsaveis'], 'Expedição e envio de guias devem usar a mesma regra.');
+$assert(($jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Envio Guias','proprio'=>false,'vinculo'=>'alocacao_manual']], 'JSON deve preservar responsável já gravado na tarefa quando a regra atual for diferente: ' . json_encode($jsonPending['detalhes']['cartas_expedidas_envio'] ?? null, JSON_UNESCAPED_UNICODE));
+$assert(($jsonPending['detalhes']['cartas_prazos_vencidos']['responsaveis'] ?? null) === $jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'], 'Cartas vencidas devem preservar o responsável da fila de envio.');
+$assert(($jsonPending['detalhes']['guias_expedicao']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Guias devem expor a regra própria da etapa de expedição.');
+$assert(($jsonPending['detalhes']['guias_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Envio Guias','proprio'=>false,'vinculo'=>'regra_alocacao']], 'Guias devem expor a regra própria da etapa de envio.');
+$assert(($jsonPending['detalhes']['cartas_prazos_vencidos']['responsaveis'] ?? null) === $jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'], 'Cartas vencidas devem preservar o responsável da fila de envio.');
 $assert(($jsonPending['detalhes']['editais_publicacao']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'alocacao_edital']], 'Editais pendentes devem exibir o responsável atual sem expor o tipo de alocação.');
 $assert(($jsonPending['detalhes']['cartas_expedidas_envio']['tempo_fila_dias'] ?? null) === 5
     && ($jsonPending['detalhes']['cartas_prazos_vencidos']['tempo_fila_cobertura'] ?? null) === 'completa'
@@ -463,15 +469,15 @@ $otherPending = $wire((new DashboardResumoService($pdo, true))->resumo('another-
 $assert(($otherPending['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['proprio'] ?? null) === false && ($otherPending['detalhes']['guias_expedicao']['responsaveis'][0]['proprio'] ?? null) === false, 'Other user must not be highlighted.');
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-duplicate-letter-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra duplicada sintética','missing-user')");
 $ambiguousLetterOwner = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
-$assert(!isset($ambiguousLetterOwner['detalhes']['cartas_expedidas_envio']['responsaveis'])
-    && !isset($ambiguousLetterOwner['detalhes']['cartas_prazos_vencidos']['responsaveis']),
-    'Regra duplicada de envio não deve selecionar responsável arbitrariamente.');
+$assert(($ambiguousLetterOwner['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Envio Guias','proprio'=>false,'vinculo'=>'alocacao_manual']]
+    && ($ambiguousLetterOwner['detalhes']['cartas_prazos_vencidos']['responsaveis'] ?? null) === $ambiguousLetterOwner['detalhes']['cartas_expedidas_envio']['responsaveis'],
+    'A regra ambígua não deve apagar o responsável já gravado na tarefa.');
 $pdo->exec("DELETE FROM alocacoes_regras WHERE id='synthetic-duplicate-letter-rule'");
-$pdo->exec("DELETE FROM alocacoes_regras WHERE id='synthetic-guide-rule'");
+$pdo->exec("DELETE FROM alocacoes_regras WHERE id IN ('synthetic-guide-expedition-rule','synthetic-guide-send-rule')");
 $withoutGuideRule = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
 $assert(!isset($withoutGuideRule['detalhes']['guias_expedicao']['responsaveis']), 'An absent guide rule must not invent a responsible user.');
 $assert(!isset($withoutGuideRule['detalhes']['guias_envio']['responsaveis']), 'An absent guide rule must not invent an envio responsible user.');
-$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-rule','ALLOCATE-GUIAS','Regra sintética','synthetic-user')");
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-send-rule','ALLOCATE-GUIAS-ENVIO','Regra sintética de envio','synthetic-user')");
 foreach ([ [['GABINETE'], null], [['CARTORIO','GABINETE'], 'GABINETE'] ] as [$allowedAreas, $selectedArea]) {
     $deniedSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', $allowedAreas, $selectedArea);
     $deniedPending = $wire($deniedSummary)['pendencias_cartorio'];
@@ -505,7 +511,7 @@ $assert($business['guias_expedicao'] === null && $business['guias_envio'] === nu
 $assert(($partialSummary['cobertura_guias'] ?? null) === ['completa'=>false,'desconhecidas'=>1,'expedicao_minimo'=>2,'envio_minimo'=>5], 'Cobertura parcial deve preservar mínimos comprovados sem apresentá-los como totais.');
 $jsonPartial = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
 $assert(($jsonPartial['cobertura_guias'] ?? null) === $partialSummary['cobertura_guias'] && $jsonPartial['itens']['guias_expedicao'] === null && $jsonPartial['itens']['guias_envio'] === null, 'JSON deve preservar mínimos parciais sem fabricar totais.');
-$assert(($jsonPartial['detalhes']['guias_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Cobertura parcial das guias não deve ocultar a regra comprovada de alocação.');
+$assert(($jsonPartial['detalhes']['guias_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Cobertura parcial das guias não deve ocultar a regra comprovada de envio.');
 $pdo->exec("DELETE FROM guias_subtarefas WHERE id='business-duplicate'");
 $pdo->exec("UPDATE guias SET status='concluída' WHERE id='business-guide-7'");
 $business = $businessPending();

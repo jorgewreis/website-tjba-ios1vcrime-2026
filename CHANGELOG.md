@@ -8,9 +8,10 @@
 
 ## V. 1.90.0024
 
-**Data:** 2026-11-30 12:04:49 | **Commit:** `3cbd7dd5` | **Tipo:** `patch`
+**Data:** 2026-11-30 | **Commits:** `3cbd7dd5`, `8f9b914f` | **Tipo:** `patch`
 
 - feat(dashboard): compare personal productivity with peers
+- fix(dashboard): restore allocation responsibility labels
 
 ## V. 1.90.0023
 
@@ -8453,5 +8454,3 @@
 
 
 \n
-
-

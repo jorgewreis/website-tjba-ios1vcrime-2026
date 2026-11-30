@@ -7,8 +7,8 @@ $pending = [
     'disponivel'=>true, 'escopo'=>'cartorio', 'escopo_prazos'=>'cartas_expedidas_e_recebidas', 'itens'=>$items,
     'cobertura_guias'=>['completa'=>true,'desconhecidas'=>0,'expedicao_minimo'=>3,'envio_minimo'=>5],
     'detalhes'=>[
-        'cartas_prazos_vencidos'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']]],
-        'cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']], 'tempo_fila_dias'=>4,'tempo_fila_cobertura'=>'completa'],
+        'cartas_prazos_vencidos'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'alocacao_manual']]],
+        'cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'alocacao_manual']], 'tempo_fila_dias'=>4,'tempo_fila_cobertura'=>'completa'],
         'guias_expedicao'=>['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa'],
         'editais_publicacao'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>false,'vinculo'=>'alocacao_edital']], 'tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa'],
     ],
@@ -20,7 +20,8 @@ $summary['usuario'] = ['dashboard2' => ['comparativo_unidade' => [
 ]]];
 $payload = Dashboard2Payload::fromResumo($summary, 7);
 checkPayload($payload['pendencias_cartorio'] == $pending, 'Contrato estrito deve sobreviver integralmente.');
-checkPayload($payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'] === $payload['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'], 'A linha agregada de cartas vencidas deve aceitar o responsável da regra de envio.');
+checkPayload($payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['vinculo'] === 'alocacao_manual'
+    && $payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'] === $payload['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'], 'A linha agregada de cartas vencidas deve preservar o vínculo manual vigente.');
 checkPayload($payload['periodo_dias'] === 7 && $payload['agenda']['audiencias_7d'] === null, 'Período e proteção da agenda devem ser mantidos.');
 checkPayload($payload['usuario']['dashboard2']['comparativo_unidade']['cartas_expedidas'] === ['disponivel'=>true,'percentual'=>17]
     && $payload['usuario']['dashboard2']['comparativo_unidade']['oficios_expedidos'] === ['disponivel'=>false]
