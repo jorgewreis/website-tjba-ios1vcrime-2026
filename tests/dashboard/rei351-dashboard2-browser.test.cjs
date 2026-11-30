@@ -90,10 +90,10 @@ async function prepare(page) {
         assert.equal((await chart('guides')).datasets[0].fill, true);
         assert.equal((await chart('hearings')).datasets[0].stepped, true);
         assert.equal(await desktop.locator('.dashboard2-unit-vision .dashboard2-vision-legend:visible span').count(), 2, 'Visão da Vara compara dois períodos na visualização ativa');
-        assert.deepEqual(await desktop.locator('.dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo', 'Evolução (30 dias)'], 'Meu trabalho compara produtividade e mantém a evolução do período selecionado');
-        assert.equal(await desktop.locator('.dashboard2-work-sparkline-chart').evaluateAll(items => items.filter(canvas => Chart.getChart(canvas)).length), 8, 'oito tendências individuais são gráficos ativos');
+        assert.deepEqual(await desktop.locator('.dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo'], 'Meu trabalho substitui a tendência pelo comparativo de produtividade');
+        assert.equal(await desktop.locator('.dashboard2-work-sparkline-chart').count(), 0, 'Meu trabalho não exibe mais a tendência individual');
         assert.equal(await desktop.locator('.dashboard2-agenda-days').evaluate(element => getComputedStyle(element).gridTemplateRows.split(' ').length), 7, 'agenda mostra semana lateral no desktop');
-        assert.ok(await desktop.locator('.dashboard2-sr-only').count() >= 17, 'gráficos oferecem tabela de dados acessível');
+        assert.ok(await desktop.locator('.dashboard2-sr-only').count() >= 11, 'os gráficos restantes oferecem tabelas de dados acessíveis');
 
         const edicts = desktop.locator('#d2-unit-edicts-chart');
         await edicts.focus();
@@ -328,7 +328,8 @@ async function prepare(page) {
     });
     await liveLike.goto(base + '/preview-dashboard2');
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo', 'Evolução (30 dias)'], 'tabela real segue o período global e o modelo aprovado');
+    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo'], 'tabela real substitui a tendência pelo comparativo e segue o período global');
+    assert.equal(await liveLike.locator('#d2-work-real .dashboard2-work-sparkline-chart').count(), 0, 'tabela real não renderiza tendências individuais');
     assert.equal(await liveLike.locator('#d2-work-real .dashboard2-work-average-unavailable').count(), 0, 'não mostra uma média de unidade sem fonte');
     assert.equal(await liveLike.locator('#d2-work-real .dashboard2-work-comparison-unavailable').count(), 8, 'comparativo não comprovado aparece como indisponível para as oito atividades');
     const checkKpiTypography = async () => {
@@ -495,8 +496,8 @@ async function prepare(page) {
     });
     await liveLike.locator('#d2-period-toggle').click();
     await liveLike.getByRole('option', { name: 'Últimos 7 dias' }).click();
-    await liveLike.waitForFunction(() => document.querySelector('#d2-work-real .dashboard2-work-demo-head')?.textContent.includes('Evolução (7 dias)'));
-    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo', 'Evolução (7 dias)'], 'rótulo da evolução acompanha o período selecionado');
+    await liveLike.waitForFunction(() => document.querySelector('#d2-work-real .dashboard2-work-demo-head')?.textContent.includes('Comparativo'));
+    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo'], 'tabela mantém resultado do período selecionado e comparação');
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
     assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '7', 'o valor de medidas acompanha o período global');
     assert.deepEqual(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.map(row => row.cells[0].textContent.trim())),

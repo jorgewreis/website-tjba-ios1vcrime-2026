@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0026
+
+**Data:** 2026-11-30 12:43:35 | **Commit:** `e4755c5e` | **Tipo:** `patch`
+
+- fix(dashboard): replace personal trend with peer comparison
+
 ## V. 1.90.0025
 
 **Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`
