@@ -345,6 +345,7 @@ final class DashboardResumoService
         if ($guideCoverage !== null) $pendingCartorio['cobertura_guias'] = $guideCoverage;
         $responsaveisRegras = [];
         $responsaveisProprios = [];
+        $configuredRuleOwnerIds = [];
         $alocacoesCartasExpedidas = [];
         $activeLetters = [];
         $responsaveisIds = [];
@@ -359,9 +360,28 @@ final class DashboardResumoService
                 }
                 if ($activeLetters !== []) {
                     $alocacoesCartasExpedidas = (new CartasExpedidasAlocadosRepository($this->pdo))->findByCartaIds(array_keys($activeLetters));
+                    $stmt = $this->pdo->prepare('SELECT u.id_usuario FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
+                    $stmt->execute(['ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO']);
+                    $configuredReturnOwner = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if ($configuredReturnOwner) {
+                        $configuredRuleOwnerIds['cartas_expedidas_devolucao'] = trim((string) ($configuredReturnOwner['id_usuario'] ?? ''));
+                    }
                     $ownersByStage = ['envio' => [], 'devolucao' => []];
                     foreach ($activeLetters as $letterId => $stage) {
-                        $allocation = $alocacoesCartasExpedidas[$letterId][0] ?? null;
+                        $allocation = null;
+                        foreach ($alocacoesCartasExpedidas[$letterId] ?? [] as $candidate) {
+                            $tipo = trim((string) ($candidate['tipo'] ?? ''));
+                            // The current schema does not retain which stage a RULE allocation
+                            // belongs to. If the Devolução rule is empty, a retained Envio
+                            // allocation cannot be treated as the current stage owner.
+                            if ($stage === 'devolucao'
+                                && $tipo === CartorioAlocacaoTipo::RULE
+                                && !isset($configuredRuleOwnerIds['cartas_expedidas_devolucao'])) {
+                                continue;
+                            }
+                            $allocation = $candidate;
+                            break;
+                        }
                         if (!is_array($allocation)) continue;
                         $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
                         $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
@@ -379,21 +399,23 @@ final class DashboardResumoService
             try {
                 $stmt = $this->pdo->prepare('SELECT u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
                 $ruleMappings = ['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'];
-                if ($activeLetters === []) {
-                    // When there are no open outgoing letters, expose the configured
-                    // rule owners as a dashboard fallback. With open letters, always
-                    // use their persisted assignment so rule changes do not rewrite history.
-                    $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
-                    $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
-                }
+                $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
+                $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
                 foreach ($ruleMappings as $key=>$regra) {
                     $stmt->execute([$regra]);
                     $usuario=$stmt->fetch(PDO::FETCH_ASSOC);
                     $nome=$usuario ? trim(trim((string)($usuario['nome']??'')) . ' ' . trim((string)($usuario['sobrenome']??''))) : '';
+                    if (str_starts_with($key, 'cartas_expedidas_') && $usuario) {
+                        $configuredRuleOwnerIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
+                    }
                     if ($nome !== '') {
-                        $responsaveisRegras[$key]=$nome;
-                        $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
                         $responsaveisIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
+                        if ($activeLetters === [] || !str_starts_with($key, 'cartas_expedidas_')) {
+                            // With open letters, keep displaying their persisted owner so a
+                            // later rule edit does not silently rewrite assignment history.
+                            $responsaveisRegras[$key]=$nome;
+                            $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
+                        }
                     }
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
@@ -407,7 +429,17 @@ final class DashboardResumoService
             foreach ($estadosExpedidas as $state) {
                 if (trim((string) ($state['etapa'] ?? '')) !== $stage) continue;
                 $letterId = trim((string) ($state['id'] ?? ''));
-                $allocation = $letterId !== '' ? ($alocacoesCartasExpedidas[$letterId][0] ?? null) : null;
+                $allocation = null;
+                foreach ($letterId !== '' ? ($alocacoesCartasExpedidas[$letterId] ?? []) : [] as $candidate) {
+                    $tipo = trim((string) ($candidate['tipo'] ?? ''));
+                    if ($stage === 'devolucao'
+                        && $tipo === CartorioAlocacaoTipo::RULE
+                        && !isset($configuredRuleOwnerIds['cartas_expedidas_devolucao'])) {
+                        continue;
+                    }
+                    $allocation = $candidate;
+                    break;
+                }
                 if (!is_array($allocation)) continue;
                 $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
                 $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
