@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0001
+
+**Data:** 2026-11-30 20:30:27 | **Commit:** `d23db190` | **Tipo:** `patch`
+
+- docs(release): update current release note
+
 ## V. 1.90.0041
 
 **Data:** 2026-11-30 17:43:24 | **Commit:** `41812581` | **Tipo:** `patch`
@@ -8551,6 +8557,7 @@
 
 
 \n
+
 
 
 

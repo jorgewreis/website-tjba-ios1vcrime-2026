@@ -1,10 +1,10 @@
 ![Badge](https://img.shields.io/badge/MINOR-blue?style=for-the-badge)
 
-**Data de Lançamento:** 15 de abril de 2026
+**Data de Lançamento:** 30 de novembro de 2026
 
 # V. 1.91
 
-> refactor: simplify ranking logic in productivity service and views by removing sector-based grouping, enhancing clarity and performance
+> feat: complete dashboard operational task tracking
 
 ## Nível de Impacto
 
@@ -12,7 +12,7 @@
 
 ## Alterações
 
-- **refactor: simplify ranking logic in productivity service and views by removing sector-based grouping, enhancing clarity and performance** `[3880ec8]`
+- **feat: complete dashboard operational task tracking** `[41ade9da]`
 
 ---
 
