@@ -4,5 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(dashboard): use trusted dates for combined radar** `[3b96119d]`
+- **fix(dashboard): clarify overdue letter scope** `[92df3711]`
 
