@@ -136,7 +136,10 @@ final class SalaAudienciasPautaService
             $allocationType = trim((string) ($row['tipo'] ?? ''));
             $allocationSource = match ($allocationType) {
                 SalaAudienciasPautaAlocadosRepository::TIPO_ALL => 'automatic',
-                SalaAudienciasPautaAlocadosRepository::TIPO_RULE => throw new LogicException('Audiência não possui regra de alocação configurada.'),
+                // Historical rule rows can survive without an identifiable
+                // rule code in this module; record them as automatic instead
+                // of fabricating a rule identifier.
+                SalaAudienciasPautaAlocadosRepository::TIPO_RULE => 'automatic',
                 default => 'manual',
             };
             if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) return false;

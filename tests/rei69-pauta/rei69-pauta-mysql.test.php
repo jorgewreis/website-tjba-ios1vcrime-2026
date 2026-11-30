@@ -652,6 +652,14 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
         || !$domain->removeAlocado('All321','gestor',true) || $domain->removeAlocado('Unknown321','gestor',true)) {
         throw new RuntimeException('Remoções permitidas ou tratamento de tipo desconhecido incorretos.');
     }
+    if ($table === 'sala_audiencias_pauta_alocados') {
+        $movement = $pdo->prepare("SELECT usuario_id,responsavel_usuario_id,responsavel_anterior_usuario_id,processo_id,origem_alocacao,regra_alocacao FROM tarefa_movimentacoes WHERE entidade_tipo='audiencia' AND entidade_id=? AND evento='assigned' ORDER BY id DESC LIMIT 1");
+        $movement->execute(['FIXTURE-321-Rule321']);
+        if ($movement->fetch(PDO::FETCH_ASSOC) !== [
+            'usuario_id'=>'gestor','responsavel_usuario_id'=>null,'responsavel_anterior_usuario_id'=>'owner',
+            'processo_id'=>'A','origem_alocacao'=>'automatic','regra_alocacao'=>null,
+        ]) throw new RuntimeException('Remoção de regra legada precisa registrar ator, processo e responsável anterior sem inventar código.');
+    }
     if ($table === 'guias_alocados') {
         $pdo->exec("INSERT INTO guias (id,status,processo_id,created_at) VALUES ('FIXTURE-321','ativa','A',NOW())");
     } elseif ($table === 'cartorio_oficios_alocados') {
