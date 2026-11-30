@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0006
+
+**Data:** 2026-11-30 07:07:14 | **Commit:** `1f3e8039` | **Tipo:** `patch`
+
+- test(dashboard2): cover automatic guide and aging transitions
+
 ## V. 1.90.0005
 
 **Data:** 2026-11-30 06:57:05 | **Commit:** `c30b9e4c` | **Tipo:** `patch`
@@ -8331,6 +8337,7 @@
 
 
 \n
+
 
 
 

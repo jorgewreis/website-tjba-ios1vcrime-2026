@@ -10,6 +10,7 @@ class CadastroGuiasSqlite extends PDO
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
         $query = preg_replace('/\s+FOR\s+UPDATE\s*$/i', '', $query);
+        $query = preg_replace('/\s+COLLATE\s+utf8mb4_unicode_ci/i', '', $query);
         if (preg_match('/^UPDATE\s/i', ltrim($query))) $query = preg_replace('/\s+LIMIT\s+1\s*$/i', '', $query);
         return parent::prepare($query, $options);
     }
@@ -29,7 +30,7 @@ final class CadastroGuiasCommitAmbiguo extends CadastroGuiasSqlite
 $db = new CadastroGuiasSqlite();
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->sqliteCreateFunction('NOW', static fn(): string => '2026-11-20 00:00:00', 0);
-$db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY)');
+$db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
 $db->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-TESTE')");
 $db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT NULL, evento TEXT, etapa TEXT NULL, status_anterior TEXT NULL, status_novo TEXT NULL, usuario_id TEXT, responsavel_usuario_id TEXT NULL, processo_id TEXT NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
 $_SESSION = ['id_usuario' => 'USR-TESTE'];
@@ -101,6 +102,7 @@ $db->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, cl
 $db->exec('CREATE TABLE processos_partes (id TEXT PRIMARY KEY, processo_id TEXT, parte_id TEXT, tipo_parte TEXT, polo TEXT, prioridade_mulher INTEGER, prioridade_crianca_adolescente INTEGER, prioridade_idoso INTEGER, prioridade_pessoa_deficiencia INTEGER, created_at TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE guias_subtarefas (id TEXT PRIMARY KEY, guia_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT, usuario_id TEXT, usuario_atualiza_id TEXT, created_at TEXT, updated_at TEXT)');
+$db->exec('CREATE TABLE salario_minimo (vigencia_inicio TEXT, valor REAL)');
 $input = ['numero_processo' => '0000001-69.2020.8.05.0001', 'confirmar_nova_pessoa' => true, 'denunciado' => 'Pessoa Teste Tardia', 'regime' => 'Aberto'];
 $db->exec("CREATE TRIGGER falha_quarta_subtarefa BEFORE INSERT ON guias_subtarefas WHEN NEW.ordem = 4 BEGIN SELECT RAISE(ABORT, 'falha tardia'); END");
 try {
@@ -122,6 +124,37 @@ if ($id === '' || (int)$db->query('SELECT COUNT(*) FROM guias')->fetchColumn() !
     || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='created' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1
     || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='stage_started' AND etapa='detalhamento_informacoes'")->fetchColumn() !== 1) {
     throw new RuntimeException('Retentativa válida não persistiu conjunto esperado.');
+}
+
+// Editing an existing guide with complete details records both automatic transitions.
+$updatedDetails = (new GuiasService($db))->update($id, ['data_fato' => '2020-01-01', 'dias_multa' => 1]);
+$autoEvents = $db->prepare("SELECT evento,etapa,usuario_id FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=? AND subtarefa_id IS NOT NULL ORDER BY id");
+$autoEvents->execute([$id]);
+$updatedStageEvents = $autoEvents->fetchAll(PDO::FETCH_ASSOC);
+if (!$updatedDetails
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='stage_completed' AND etapa='detalhamento_informacoes' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='stage_started' AND etapa='calculo_pena_multa' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1
+    || $db->query('SELECT status FROM guias_subtarefas WHERE guia_id=' . $db->quote($id) . ' AND ordem=1')->fetchColumn() !== 'concluida'
+    || $db->query('SELECT status FROM guias_subtarefas WHERE guia_id=' . $db->quote($id) . ' AND ordem=2')->fetchColumn() !== 'em_andamento'
+    || count($updatedStageEvents) !== 3) {
+    throw new RuntimeException('Edição não registrou conclusão do detalhamento e início do cálculo.');
+}
+(new GuiasService($db))->update($id, ['data_fato' => '2020-01-01', 'dias_multa' => 1]);
+if ((int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento IN ('stage_completed','stage_started')")->fetchColumn() !== 3) {
+    throw new RuntimeException('Repetição idêntica duplicou as transições automáticas.');
+}
+
+// Creation with details records the same transitions in its original transaction.
+$automaticInput = $input;
+$automaticInput['numero_processo'] = '0000001-69.2020.8.05.0001';
+$automaticInput['denunciado'] = 'Pessoa Sintetica Automatico';
+$automaticInput['data_fato'] = '2020-01-01';
+$automaticInput['dias_multa'] = 1;
+$automaticId = (new GuiasService($db))->create($automaticInput);
+if ($automaticId === ''
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($automaticId) . " AND evento='stage_completed' AND etapa='detalhamento_informacoes' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($automaticId) . " AND evento='stage_started' AND etapa='calculo_pena_multa' AND usuario_id='USR-TESTE'")->fetchColumn() !== 1) {
+    throw new RuntimeException('Cadastro com detalhes não registrou as duas transições automáticas.');
 }
 
 // Legacy CPF formatting must resolve to the same person, and update must not

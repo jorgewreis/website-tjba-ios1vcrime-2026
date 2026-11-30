@@ -61,6 +61,7 @@ jobs:
           node tests/datajud/ficha-datajud-ui.test.cjs
           node tests/processos-partes/responsible-sector-ui.test.js
           php tests/instituicoes-publicas/access-policy.test.php
+          php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php

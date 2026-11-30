@@ -23,4 +23,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(pauta): seed allocation parent fixtures** `[b913dae5]`
 - **test(pauta): seed concurrent allocation parents** `[3cff9183]`
 - **test(REI-69): report allocation fixture failure** `[c30b9e4c]`
+- **test(dashboard2): cover automatic guide and aging transitions** `[1f3e8039]`
 

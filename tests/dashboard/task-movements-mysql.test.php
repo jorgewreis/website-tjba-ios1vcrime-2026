@@ -213,6 +213,18 @@ $aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_ex
 if ($aging['faixas'][0]['count']!==1 || $aging['rastreadas']!==1 || $aging['sem_data']!==0 || !$aging['completa']) {
     throw new RuntimeException('Envelhecimento não utilizou a data efetiva de entrada na etapa: '.var_export($aging,true));
 }
+$assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
+    $pdo->exec("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=UTC_TIMESTAMP(6)-INTERVAL {$days} DAY-INTERVAL 12 HOUR WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'");
+    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+    $counts = array_column($result['faixas'], 'count', 'key');
+    if (!$result['completa'] || $result['rastreadas'] !== 1 || ($counts[$expectedKey] ?? null) !== 1
+        || array_sum(array_filter($counts, static fn(int $count, string $key): bool => $key !== $expectedKey, ARRAY_FILTER_USE_BOTH)) !== 0) {
+        throw new RuntimeException("Envelhecimento por dias de calendário classificou incorretamente {$days} dias: ".var_export($result,true));
+    }
+};
+$assertCalendarAgeBucket(8, '8_a_15_dias');
+$assertCalendarAgeBucket(16, '16_a_30_dias');
+$assertCalendarAgeBucket(31, 'mais_de_30_dias');
 
 echo "PASS task-movements-mysql: migration InnoDB, checks, índices, transação, UTC + 1 ano, idempotência e expurgo.\n";
 echo "PASS Dashboard2OperationalMetricsService: fluxo guia, evolução, visão da unidade e aging.\n";
