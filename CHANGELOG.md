@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0019
+
+**Data:** 2026-11-30 10:02:44 | **Commit:** `71f0fbf3` | **Tipo:** `patch`
+
+- fix(dashboard): ignore stale return allocation
+
 ## V. 1.90.0018
 
 **Data:** 2026-11-30 09:48:12 | **Commit:** `dcc983f7` | **Tipo:** `patch`
@@ -8411,6 +8417,7 @@
 
 
 \n
+
 
 
 
