@@ -537,6 +537,12 @@ $unattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthe
 $assert(is_array($unattributedPersonal) && $unattributedPersonal['total'] === null
     && $unattributedPersonal['values'] === array_fill(0, 30, null),
     'Personal productivity must be unavailable when a period record has no creator attribution.');
+$pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,NULL,NULL)')->execute(['undated-unattributed-office']);
+$undatedUnattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2']['metricas']['oficios_expedidos'];
+$assert(is_array($undatedUnattributedPersonal) && $undatedUnattributedPersonal['total'] === null
+    && $undatedUnattributedPersonal['values'] === array_fill(0, 30, null),
+    'Rows without both date and creator must invalidate personal totals because their period and owner are unknown.');
+$pdo->exec("DELETE FROM oficios_cartorio WHERE id='undated-unattributed-office'");
 $markerLocal = $day->modify('-1 day')->setTime(12, 0, 0, 500000);
 $markerUtc = $markerLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
 $pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$markerUtc]);

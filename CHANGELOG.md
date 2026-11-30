@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0011
+
+**Data:** 2026-11-30 08:08:21 | **Commit:** `ceceef91` | **Tipo:** `patch`
+
+- fix(dashboard2): retain valid totals and monthly trend
+
 ## V. 1.90.0010
 
 **Data:** 2026-11-30 07:58:36 | **Commit:** `d79c0688` | **Tipo:** `patch`
@@ -8362,4 +8368,5 @@
 
 
 \n
+
 
