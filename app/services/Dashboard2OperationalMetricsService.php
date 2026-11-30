@@ -213,7 +213,9 @@ final class Dashboard2OperationalMetricsService
             ['key'=>'16_a_30_dias','label'=>'De 16 a 30 dias'],
             ['key'=>'mais_de_30_dias','label'=>'Mais de 30 dias'],
         ];
-        $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false];
+        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'];
+        $unavailableDetails = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'indisponivel']);
+        $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false,'detalhes'=>$unavailableDetails];
         if (!$authorized || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
         foreach (['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'] as $key) {
             if (!isset($expectedCounts[$key]) || !is_int($expectedCounts[$key]) || $expectedCounts[$key] < 0) return $empty;
@@ -221,14 +223,31 @@ final class Dashboard2OperationalMetricsService
         // Dates from legacy queue rows are not substituted for real stage-entry events.
         // If a pending row predates instrumentation, its age stays in sem_data.
         $expectedTotal = array_sum(array_map('intval', $expectedCounts));
-        if ($expectedTotal === 0) return ['faixas'=>array_map(static fn($item)=>$item+['count'=>0],$labels),'rastreadas'=>0,'total_pendencias'=>0,'sem_data'=>0,'completa'=>true];
+        if ($expectedTotal === 0) {
+            $details = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'completa']);
+            return ['faixas'=>array_map(static fn($item)=>$item+['count'=>0],$labels),'rastreadas'=>0,'total_pendencias'=>0,'sem_data'=>0,'completa'=>true,'detalhes'=>$details];
+        }
         try {
             $coverage = $this->coverageStart('tarefa_movimentacoes');
             if ($coverage === null) return $empty;
             $tasks = $this->pendingStageRows($expectedCounts);
             if (count($tasks) !== $expectedTotal) throw new RuntimeException('Snapshot de pendências divergiu: esperado '.$expectedTotal.', recebido '.count($tasks).'.');
             $counts = array_fill_keys(array_column($labels,'key'),0); $tracked = 0;
+            $ages = array_fill_keys($pendingKeys, []);
+            $trackedByKey = array_fill_keys($pendingKeys, 0);
+            $keyForTask = static function (array $task): ?string {
+                return match ((string)($task['entity_type']??'') . ':' . (string)($task['stage']??'')) {
+                    'carta_expedida:aguardando_devolucao', 'carta_recebida:cumprimento' => 'cartas_prazos_vencidos',
+                    'carta_expedida:aguardando_envio' => 'cartas_expedidas_envio',
+                    'guia:expedicao_guia' => 'guias_expedicao',
+                    'guia:envio_guia' => 'guias_envio',
+                    'edital:certificacao_publicacao' => 'editais_publicacao',
+                    default => null,
+                };
+            };
             foreach ($tasks as $task) {
+                $detailKey = $keyForTask($task);
+                if ($detailKey === null) throw new RuntimeException('Tipo de pendência fora do catálogo.');
                 if (!is_string($task['occurred_at_utc'] ?? null)) continue;
                 $occurred = $this->parseUtc($task['occurred_at_utc']);
                 if ($occurred === null || $occurred > new DateTimeImmutable('now',new DateTimeZone('UTC'))) continue;
@@ -241,11 +260,22 @@ final class Dashboard2OperationalMetricsService
                 if ($age < 0) continue;
                 $key = $age <= 7 ? 'ate_7_dias' : ($age <= 15 ? '8_a_15_dias' : ($age <= 30 ? '16_a_30_dias' : 'mais_de_30_dias'));
                 $counts[$key]++; $tracked++;
+                $trackedByKey[$detailKey]++;
+                $ages[$detailKey][] = $age;
+            }
+            $details = [];
+            foreach ($pendingKeys as $key) {
+                $expectedCount = $expectedCounts[$key];
+                $complete = $trackedByKey[$key] === $expectedCount;
+                $details[$key] = [
+                    'tempo_fila_dias'=>$complete && $expectedCount > 0 ? max($ages[$key]) : null,
+                    'tempo_fila_cobertura'=>$complete ? 'completa' : 'parcial',
+                ];
             }
             return [
                 'faixas'=>array_map(static fn($item)=>$item+['count'=>$counts[$item['key']]],$labels),
                 'rastreadas'=>$tracked,'total_pendencias'=>$expectedTotal,'sem_data'=>$expectedTotal-$tracked,
-                'completa'=>$tracked===$expectedTotal,
+                'completa'=>$tracked===$expectedTotal,'detalhes'=>$details,
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [envelhecimento de pendências]: '.$e->getMessage());
@@ -324,9 +354,17 @@ final class Dashboard2OperationalMetricsService
             $marks = implode(',',array_fill(0,count($ids),'?'));
             $query = $this->pdo->prepare("SELECT subtarefa_id,MAX(ocorrido_em_utc) occurred_at_utc FROM tarefa_movimentacoes WHERE entidade_tipo=? AND evento='stage_started' AND etapa=? AND subtarefa_id IN ({$marks}) GROUP BY subtarefa_id");
             $query->execute([$entityType,$stage,...$ids]);
-            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $times[(string)$row['subtarefa_id']] = (string)$row['occurred_at_utc'];
+            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                // Subtask IDs are local to each module table and can collide.
+                // Keep the same entity/stage scope used by the query grouping.
+                $timeKey = $entityType . ':' . $stage . ':' . (string) $row['subtarefa_id'];
+                $times[$timeKey] = (string) $row['occurred_at_utc'];
+            }
         }
-        foreach ($tasks as &$task) $task['occurred_at_utc'] = $times[(string)$task['subtask_id']] ?? null;
+        foreach ($tasks as &$task) {
+            $timeKey = (string) $task['entity_type'] . ':' . (string) $task['stage'] . ':' . (string) $task['subtask_id'];
+            $task['occurred_at_utc'] = $times[$timeKey] ?? null;
+        }
         unset($task);
         return $tasks;
     }

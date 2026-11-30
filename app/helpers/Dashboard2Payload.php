@@ -76,7 +76,7 @@ final class Dashboard2Payload
         $details = $source['detalhes'] ?? null;
         if (is_array($details)) {
             $clean = [];
-            foreach (['cartas_expedidas_envio'=>'regra_envio', 'cartas_prazos_vencidos'=>'regra_envio', 'guias_expedicao'=>'regra_alocacao', 'guias_envio'=>'regra_alocacao'] as $key => $expectedLink) {
+            foreach (['cartas_expedidas_envio'=>'regra_envio', 'cartas_prazos_vencidos'=>'regra_envio', 'guias_expedicao'=>'regra_alocacao', 'guias_envio'=>'regra_alocacao', 'editais_publicacao'=>'alocacao_edital'] as $key => $expectedLink) {
                 $people = $details[$key]['responsaveis'] ?? null;
                 if (is_array($people) && array_is_list($people)) {
                     $responsible = [];
@@ -88,15 +88,17 @@ final class Dashboard2Payload
                     if ($responsible !== []) $clean[$key] = ['responsaveis'=>$responsible];
                 }
             }
-            $age = $details['editais_publicacao'] ?? null;
-            if (is_array($age) && in_array($age['tempo_fila_cobertura'] ?? null, ['completa','parcial','indisponivel'], true)) {
+            foreach ($names as $key) {
+                $age = $details[$key] ?? null;
+                $ageCoverage = is_array($age) ? ($age['tempo_fila_cobertura'] ?? null) : null;
+                if (!in_array($ageCoverage, ['completa','parcial','indisponivel'], true)) continue;
                 $days = $age['tempo_fila_dias'] ?? null;
-                $ageCoverage = $age['tempo_fila_cobertura'];
                 if ($ageCoverage !== 'completa') $days = null;
-                elseif (!self::nonnegativeInt($days) || !self::nonnegativeInt($values['editais_publicacao']) || $values['editais_publicacao'] === 0) {
+                elseif ($values[$key] === 0) $days = null;
+                elseif (!self::nonnegativeInt($days) || !self::nonnegativeInt($values[$key])) {
                     $days = null; $ageCoverage = 'indisponivel';
                 }
-                $clean['editais_publicacao'] = ['tempo_fila_dias'=>$days, 'tempo_fila_cobertura'=>$ageCoverage];
+                $clean[$key] = array_merge($clean[$key] ?? [], ['tempo_fila_dias'=>$days, 'tempo_fila_cobertura'=>$ageCoverage]);
             }
             $output['detalhes'] = $clean;
         }

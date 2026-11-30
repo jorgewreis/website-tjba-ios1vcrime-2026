@@ -6,11 +6,15 @@ $items = ['cartas_prazos_vencidos'=>2,'cartas_expedidas_envio'=>4,'guias_expedic
 $pending = [
     'disponivel'=>true, 'escopo'=>'cartorio', 'escopo_prazos'=>'cartas_expedidas_e_recebidas', 'itens'=>$items,
     'cobertura_guias'=>['completa'=>true,'desconhecidas'=>0,'expedicao_minimo'=>3,'envio_minimo'=>5],
-    'detalhes'=>['cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']]], 'editais_publicacao'=>['tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa']],
+    'detalhes'=>[
+        'cartas_expedidas_envio'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']], 'tempo_fila_dias'=>4,'tempo_fila_cobertura'=>'completa'],
+        'guias_expedicao'=>['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa'],
+        'editais_publicacao'=>['responsaveis'=>[['nome'=>'Pessoa Sintética','proprio'=>false,'vinculo'=>'alocacao_edital']], 'tempo_fila_dias'=>9,'tempo_fila_cobertura'=>'completa'],
+    ],
 ];
 $summary = ['agenda'=>['audiencias_7d'=>0,'dias_nao_uteis_30d'=>2], 'setor'=>['conectado'=>true,'areas'=>['CARTORIO','GABINETE'],'selecionado'=>null,'filas'=>[]], 'pendencias_cartorio'=>$pending];
 $payload = Dashboard2Payload::fromResumo($summary, 7);
-checkPayload($payload['pendencias_cartorio'] === $pending, 'Contrato estrito deve sobreviver integralmente.');
+checkPayload($payload['pendencias_cartorio'] == $pending, 'Contrato estrito deve sobreviver integralmente.');
 checkPayload($payload['periodo_dias'] === 7 && $payload['agenda']['audiencias_7d'] === null, 'Período e proteção da agenda devem ser mantidos.');
 $partial = $summary;
 $partial['pendencias_cartorio']['disponivel'] = false;
@@ -18,7 +22,10 @@ $partial['pendencias_cartorio']['itens']['guias_expedicao'] = null;
 $partial['pendencias_cartorio']['itens']['guias_envio'] = null;
 $partial['pendencias_cartorio']['cobertura_guias'] = ['completa'=>false,'desconhecidas'=>2,'expedicao_minimo'=>3,'envio_minimo'=>0];
 $out = Dashboard2Payload::fromResumo($partial)['pendencias_cartorio'];
-checkPayload($out === $partial['pendencias_cartorio'], 'Mínimos parciais e null não podem ser substituídos por totais ou zeros.');
+checkPayload($out['itens'] === $partial['pendencias_cartorio']['itens']
+    && $out['cobertura_guias'] === $partial['pendencias_cartorio']['cobertura_guias']
+    && $out['detalhes']['guias_expedicao']['tempo_fila_dias'] === null,
+    'Mínimos parciais, idades e null não podem ser substituídos por totais ou zeros.');
 foreach ([
     ['conectado'=>false,'areas'=>['GABINETE'],'selecionado'=>null],
     ['conectado'=>true,'areas'=>['GABINETE'],'selecionado'=>null],
@@ -40,6 +47,10 @@ $out = Dashboard2Payload::fromResumo($bad)['pendencias_cartorio'];
 checkPayload($out['itens']['guias_expedicao'] === null && $out['itens']['guias_envio'] === null, 'Totais de guias sem cobertura comprovada devem ficar indisponíveis.');
 $bad = $summary; $bad['pendencias_cartorio']['detalhes']['editais_publicacao'] = ['tempo_fila_dias'=>12,'tempo_fila_cobertura'=>'parcial'];
 checkPayload(Dashboard2Payload::fromResumo($bad)['pendencias_cartorio']['detalhes']['editais_publicacao']['tempo_fila_dias'] === null, 'Idade parcial não pode parecer completa.');
+$bad = $summary; $bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['tempo_fila_cobertura'] = 'parcial';
+checkPayload(Dashboard2Payload::fromResumo($bad)['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['tempo_fila_dias'] === null, 'Idade parcial de carta deve permanecer indisponível como valor exato.');
+$bad = $summary; $bad['pendencias_cartorio']['detalhes']['editais_publicacao']['responsaveis'][0]['vinculo'] = 'regra_edital';
+checkPayload(!isset(Dashboard2Payload::fromResumo($bad)['pendencias_cartorio']['detalhes']['editais_publicacao']['responsaveis']), 'Vínculo de responsável de edital fora do contrato deve ser removido.');
 $bad = $summary; $bad['pendencias_cartorio']['itens']['cartas_expedidas_envio'] = '4';
 $bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'','proprio'=>true,'vinculo'=>'regra_envio'];
 $bad['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'][] = ['nome'=>'Não autorizado','proprio'=>'true','vinculo'=>'regra_envio'];

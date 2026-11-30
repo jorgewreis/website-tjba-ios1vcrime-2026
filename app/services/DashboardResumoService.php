@@ -398,7 +398,15 @@ final class DashboardResumoService
             $result['geral']['fluxo_operacional'] = $operationalMetrics->guideFlow($includeCartorio);
             $result['geral']['evolucao_fila'] = $operationalMetrics->queueEvolution($periodDays);
             $result['geral']['visao_vara'] = $operationalMetrics->unitActivities($periodDays);
-            $result['geral']['envelhecimento_pendencias'] = $operationalMetrics->pendingAging($includeCartorio, $pendingCartorioItems);
+            $pendingAging = $operationalMetrics->pendingAging($includeCartorio, $pendingCartorioItems);
+            $result['geral']['envelhecimento_pendencias'] = $pendingAging;
+            if ($includeCartorio) {
+                foreach (($pendingAging['detalhes'] ?? []) as $key => $detail) {
+                    if ($key !== 'editais_publicacao') $pendingCartorio['detalhes'][$key] = array_merge($pendingCartorio['detalhes'][$key] ?? [], $detail);
+                }
+                $editalOwners = $this->strictEditalPendingOwners($pendingCartorioItems['editais_publicacao'], $userId);
+                if ($editalOwners !== []) $pendingCartorio['detalhes']['editais_publicacao']['responsaveis'] = $editalOwners;
+            }
             $result['agenda'] = $this->strictAgendaWeek(in_array('AUDIENCIAS', $activeAreas, true));
             $result['agenda']['prontidao'] = $this->strictHearingReadiness(in_array('AUDIENCIAS', $activeAreas, true) && $this->agendaDetailsAuthorized);
             $result['usuario']['dashboard2'] = $this->strictPersonalMetrics($userId, $periodDays);
@@ -1234,6 +1242,44 @@ final class DashboardResumoService
         } catch (Throwable $e) {
             error_log('dashboard resumo [tempo fila editais]: falha interna.');
             return $unavailable;
+        }
+    }
+
+    /** Current assignee for every edital waiting for publication certification. */
+    private function strictEditalPendingOwners(?int $expectedCount, string $userId): array
+    {
+        if ($expectedCount === null || $expectedCount === 0 || !$this->tableExists('editais_alocados')) return [];
+        try {
+            $query = $this->pdo->query(
+                "SELECT p.id AS edital_id,a.usuario_id,u.nome,u.sobrenome "
+                . "FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id "
+                . "LEFT JOIN editais_alocados a ON a.edital_id=p.id "
+                . "LEFT JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = a.usuario_id COLLATE utf8mb4_unicode_ci "
+                . "WHERE s.tipo='certificacao_publicacao' AND s.status='em_andamento' "
+                . "AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada') "
+                . "ORDER BY p.id,a.created_at,a.id"
+            );
+            $byEdital = [];
+            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $byEdital[(string)$row['edital_id']][] = $row;
+            if (count($byEdital) !== $expectedCount) return [];
+            $owners = [];
+            foreach ($byEdital as $rows) {
+                $assignee = null;
+                foreach ($rows as $row) {
+                    $id = trim((string)($row['usuario_id'] ?? ''));
+                    $name = trim(trim((string)($row['nome'] ?? '')) . ' ' . trim((string)($row['sobrenome'] ?? '')));
+                    if ($id !== '' && $name !== '') { $assignee = ['id'=>$id,'nome'=>$name]; break; }
+                }
+                if ($assignee === null) return [];
+                $owners[$assignee['id']] = [
+                    'nome'=>$assignee['nome'], 'proprio'=>trim($userId) !== '' && trim($userId) === $assignee['id'],
+                    'vinculo'=>'alocacao_edital',
+                ];
+            }
+            return array_values($owners);
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [responsáveis por editais]: falha interna.');
+            return [];
         }
     }
 
