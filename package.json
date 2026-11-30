@@ -1,6 +1,6 @@
 {
   "dependencies": {
     "chart.js": "^4.5.1",
-    "clarus-css": "^1.0.0"
+    "fokus-styles": "3.0.0"
   }
 }
