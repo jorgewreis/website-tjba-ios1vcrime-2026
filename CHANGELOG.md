@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0002
+
+**Data:** 2026-11-30 20:38:10 | **Commit:** `3d8cc037` | **Tipo:** `patch`
+
+- fix: refine cartorio offices row actions
+
 ## V. 1.91.0001
 
 **Data:** 2026-11-30 20:21:55 | **Commit:** `b75e7687` | **Tipo:** `patch`
@@ -8557,6 +8563,7 @@
 
 
 \n
+
 
 
 
