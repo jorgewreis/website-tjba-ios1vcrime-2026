@@ -164,8 +164,10 @@ if (($plan['key'] ?? null) !== 'idx_tarefa_movimentacoes_expira') {
 
 require_once getenv('DASHBOARD2_GUIDE_CLASSIFIER_PATH') ?: (__DIR__ . '/../../app/services/Dashboard2GuiasPendencias.php');
 require_once getenv('DASHBOARD2_OPERATIONAL_SERVICE_PATH') ?: (__DIR__ . '/../../app/services/Dashboard2OperationalMetricsService.php');
+require_once getenv('CARTAS_EXPEDIDAS_ESTADO_FLUXO_PATH') ?: (__DIR__ . '/../../app/helpers/CartasExpedidasEstadoFluxo.php');
+$pdo->exec("SET time_zone = '-03:00'");
 $pdo->exec("CREATE TABLE guias (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32)) ENGINE=InnoDB");
-$pdo->exec("CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY,guia_id VARCHAR(64),tipo VARCHAR(64),ordem INT,status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY,guia_id VARCHAR(64),tipo VARCHAR(64),ordem INT,status VARCHAR(32),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
 $pdo->exec("INSERT INTO guias VALUES ('guide-flow-1','pendente')");
 $guideStages = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','aguardando_assinatura','juntada_automatica','gerar_pdf','envio_guia','juntada_termo_envio'];
 $stageInsert = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status) VALUES (?,?,?,?,?)');
@@ -211,15 +213,23 @@ if ($activity['atividades'][$last]!==2 || $activity['total']!==2 || $activity['p
     throw new RuntimeException('Visão da Vara não agrupou as conclusões por período.');
 }
 $pdo->exec("CREATE TABLE cartas_expedidas (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32),prazo_dias INT) ENGINE=InnoDB");
-$pdo->exec("CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_expedida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32),updated_at DATETIME) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_expedida_id VARCHAR(64),tipo VARCHAR(64),ordem INT,status VARCHAR(32),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
 $pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32),prazo_dias INT,data_recebimento DATE) ENGINE=InnoDB");
-$pdo->exec("CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE oficios_cartorio (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(64) PRIMARY KEY,oficio_cartorio_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE editais (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE editais_subtarefas (id VARCHAR(64) PRIMARY KEY,edital_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB");
 $pdo->exec("INSERT INTO cartas_expedidas VALUES ('letter-overdue-1','pendente',7)");
-$pdo->exec("INSERT INTO cartas_expedidas_subtarefas VALUES ('letter-send-stage','letter-overdue-1','aguardando_envio','concluida',DATE_SUB(CURDATE(),INTERVAL 10 DAY)),('shared-stage-id','letter-overdue-1','aguardando_devolucao','em_andamento',UTC_TIMESTAMP())");
+$pdo->exec("INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES ('letter-send-stage','letter-overdue-1','aguardando_envio',1,'concluida',DATE_SUB(CURDATE(),INTERVAL 20 DAY),DATE_SUB(CURDATE(),INTERVAL 20 DAY)),('shared-stage-id','letter-overdue-1','aguardando_devolucao',2,'em_andamento',DATE_SUB(CURDATE(),INTERVAL 20 DAY),DATE_SUB(CURDATE(),INTERVAL 20 DAY))");
+$radar = $operational->outgoingLetterDeadlineBuckets(true);
+if (($radar['disponivel'] ?? false) !== true || ($radar['vencidos'] ?? null) !== 1 || ($radar['maior_atraso_dias'] ?? null) !== 13) {
+    throw new RuntimeException('Radar expedido deve alinhar o prazo com a data da etapa concluída no módulo: '.var_export($radar,true));
+}
 $bahiaToday = new DateTimeImmutable('today', new DateTimeZone('America/Bahia'));
 $receivedDueToday = $pdo->prepare("INSERT INTO cartas_recebidas VALUES ('received-due-today','pendente',7,?)");
 $receivedDueToday->execute([$bahiaToday->modify('-7 days')->format('Y-m-d')]);
-$pdo->exec("INSERT INTO cartas_recebidas_subtarefas VALUES ('received-due-today-fulfil','received-due-today','cumprimento','em_andamento')");
+$pdo->exec("INSERT INTO cartas_recebidas_subtarefas (id,carta_recebida_id,tipo,status) VALUES ('received-due-today-fulfil','received-due-today','cumprimento','em_andamento')");
 $letterSentEvent = $guideStartEvent;
 $letterSentEvent['entity_type']='carta_expedida'; $letterSentEvent['entity_id']='letter-overdue-1';
 $letterSentEvent['subtask_id']='letter-send-stage'; $letterSentEvent['event']='stage_completed';
@@ -234,6 +244,7 @@ $letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZo
 $letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start');
 $pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
 $pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
+$pdo->exec("UPDATE guias_subtarefas SET updated_at=DATE_SUB(NOW(),INTERVAL 2 DAY) WHERE guia_id='guide-flow-1' AND ordem=3");
 $simulationUtc = $bahiaToday->setTime(9, 0)->setTimezone(new DateTimeZone('UTC'));
 $pdo->exec("SET time_zone = '+14:00'");
 $pdo->exec('SET TIMESTAMP = ' . $simulationUtc->getTimestamp());
@@ -243,7 +254,7 @@ if (!is_array($boundaryDates) || $boundaryDates[0] !== $bahiaToday->modify('+1 d
 }
 $aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
 $pdo->exec('SET TIMESTAMP = 0');
-$pdo->exec("SET time_zone = '+00:00'");
+$pdo->exec("SET time_zone = '-03:00'");
 if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']
     || $aging['detalhes']['guias_expedicao'] !== ['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa']
     || $aging['detalhes']['cartas_prazos_vencidos'] !== ['tempo_fila_dias'=>20,'tempo_fila_cobertura'=>'completa']) {
@@ -251,6 +262,7 @@ if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $agi
 }
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
     $pdo->exec("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=UTC_TIMESTAMP(6)-INTERVAL {$days} DAY-INTERVAL 12 HOUR WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'");
+    $pdo->exec("UPDATE guias_subtarefas SET updated_at=DATE_SUB(NOW(),INTERVAL {$days} DAY)-INTERVAL 12 HOUR WHERE guia_id='guide-flow-1' AND ordem=3");
     $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
     $counts = array_column($result['faixas'], 'count', 'key');
     if (!$result['completa'] || $result['rastreadas'] !== 1 || ($counts[$expectedKey] ?? null) !== 1

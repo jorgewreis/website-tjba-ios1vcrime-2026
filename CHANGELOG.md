@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0039
+
+**Data:** 2026-11-30 17:37:13 | **Commit:** `c557c91d` | **Tipo:** `patch`
+
+- merge: sync dashboard 2 with latest main
+
 ## V. 1.90.0038
 
 **Data:** 2026-11-30 17:26:09 | **Commit:** `8489a4f6` | **Tipo:** `patch`
@@ -8533,6 +8539,7 @@
 
 
 \n
+
 
 
 

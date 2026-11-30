@@ -1047,15 +1047,15 @@
       const value = document.createElement('strong');
       value.title = sourceDescriptions[key] || label;
       const identifiedPartial = available && series.identified_partial === true && series.complete === false;
-      value.textContent = available ? `${identifiedPartial ? '≥ ' : ''}${format(series.total)}` : unavailable;
-      const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas' || key === 'consultas_realizadas')
+      const partialCoverage = available && ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         && series.complete === false && (identifiedPartial || (typeof series.coverage_started_at === 'string'
           && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
+      value.textContent = available ? `${identifiedPartial || partialCoverage ? '≥ ' : ''}${format(series.total)}` : unavailable;
       const coverageLabel = partialCoverage && typeof series.coverage_started_at === 'string' && !Number.isNaN(new Date(series.coverage_started_at).getTime()) ? formatCoverageDate(series.coverage_started_at) : null;
       if (partialCoverage) {
         const coverageNote = document.createElement('small');
         coverageNote.className = 'dashboard2-work-coverage-note';
-        coverageNote.textContent = identifiedPartial ? 'mínimo identificado' : 'no período · registro parcial';
+        coverageNote.textContent = identifiedPartial ? 'mínimo identificado' : `registro desde ${coverageLabel}`;
         value.append(coverageNote);
       }
       row.append(value);
@@ -1203,10 +1203,8 @@
       // O serviço agrega expedidas e recebidas em cumprimento e só envia
       // um número quando ambas as fontes de prazo estão íntegras.
       const count = partialCount ? minimum : safeCount(items?.[key]);
-      // Age is factual only when the movement log covers every item in this
-      // queue. Pre-instrumentation rows must stay unavailable, not be shown
-      // as a partial or estimated waiting time.
-      const age = detail.tempo_fila_cobertura === 'completa' ? safeCount(detail.tempo_fila_dias) : null;
+      const ageCoverage = detail.tempo_fila_cobertura;
+      const age = ['completa', 'parcial'].includes(ageCoverage) ? safeCount(detail.tempo_fila_dias) : null;
       const lateDays = key === 'cartas_prazos_vencidos' ? safeCount(detail.atraso_maximo_dias) : null;
       const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
@@ -1265,7 +1263,7 @@
         ageIcon.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"></rect><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17"></path></svg>';
         const ageText = document.createElement('span');
         const ageParts = [];
-        if (age !== null) ageParts.push(`Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'} na etapa${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`);
+        if (age !== null) ageParts.push(`${ageCoverage === 'parcial' ? 'Pelo menos: ' : 'Mais antiga: '}${format(age)} ${age === 1 ? 'dia' : 'dias'} na etapa${ageCoverage === 'parcial' ? ' · dados parciais' : ''}`);
         if (lateDays !== null && lateDays > 0) ageParts.push(`Atraso máximo: ${format(lateDays)} ${lateDays === 1 ? 'dia' : 'dias'}`);
         ageText.textContent = ageParts.join(' · ');
         ageCell.append(ageIcon, ageText);

@@ -418,19 +418,19 @@ async function executeDashboard(payload, responseOk = true) {
     },
   } }, setor: {}, alertas: [] });
   const workRows = partialWork.get('d2-work-real').children;
-  assert.equal(workRows[8].children[1].textContent, '2');
+  assert.equal(workRows[8].children[1].textContent, '≥ 2', 'partial work history is identified as a minimum');
   assert.equal(partialWork.get('d2-work-footnote').hidden, true);
   const guideWorkRow = workRows[5];
-  assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
-  assert.equal(guideWorkRow.children[1].children[0].textContent, 'no período · registro parcial');
+  assert.equal(guideWorkRow.children[1].textContent, '≥ 2', 'partial real guide history shows its covered event count as a minimum');
+  assert.equal(guideWorkRow.children[1].children[0].textContent, 'registro desde 28/11/2026');
   assert.match(guideWorkRow['aria-label'], /nos últimos 30 dias; registro parcial, cobertura iniciada em 28\/11\/2026/);
   const peopleWorkRow = workRows[6];
-  assert.equal(peopleWorkRow.children[1].textContent, '2', 'partial person history shows authenticated creations since tracking began');
-  assert.equal(peopleWorkRow.children[1].children[0].textContent, 'no período · registro parcial');
+  assert.equal(peopleWorkRow.children[1].textContent, '≥ 2', 'partial person history shows authenticated creations as a minimum');
+  assert.equal(peopleWorkRow.children[1].children[0].textContent, 'registro desde 28/11/2026');
   assert.match(peopleWorkRow['aria-label'], /nos últimos 30 dias; registro parcial, cobertura iniciada em 28\/11\/2026/);
   assert.equal(partialWork.get('d2-work-footnote').textContent, '');
 
-  const completeWorkSeries = { labels: Array.from({length: 7}, (_, index) => `D${index + 1}`), values: [0,0,0,0,0,0,4], total: 4 };
+  const completeWorkSeries = { labels: Array.from({length: 7}, (_, index) => `D${index + 1}`), values: [0,0,0,0,0,0,4], total: 4, complete: true };
   const { elements: comparedWork } = await executeDashboard({ periodo_dias: 7, usuario: { dashboard2: {
     periodo_dias: 7,
     metricas: { cartas_expedidas: { ...completeWorkSeries, complete: true } },
@@ -445,7 +445,7 @@ async function executeDashboard(payload, responseOk = true) {
     periodo_dias: 30, metricas: { consultas_realizadas: { labels: personalLabels, values: pastValues, total: 2, complete: false, coverage_started_at: '2020-01-01T12:00:00Z' } },
   } }, setor: {}, alertas: [] });
   const consultationRow = earlierCoverage.get('d2-work-real').children[8];
-  assert.equal(consultationRow.children[1].children[0].textContent, 'no período · registro parcial');
+  assert.equal(consultationRow.children[1].children[0].textContent, 'registro desde 01/01/2020');
   assert.match(consultationRow['aria-label'], /2 nos últimos 30 dias; registro parcial, cobertura iniciada em 01\/01\/2020/);
   assert.equal(earlierCoverage.get('d2-work-footnote').hidden, true);
 
