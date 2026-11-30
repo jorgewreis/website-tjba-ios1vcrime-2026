@@ -346,9 +346,10 @@ final class DashboardResumoService
         $responsaveisRegras = [];
         $responsaveisProprios = [];
         $alocacoesCartasExpedidas = [];
+        $activeLetters = [];
+        $responsaveisIds = [];
         if ($includeCartorio) {
             try {
-                $activeLetters = [];
                 foreach ($estadosExpedidas as $state) {
                     $stage = trim((string) ($state['etapa'] ?? ''));
                     $letterId = trim((string) ($state['id'] ?? ''));
@@ -377,17 +378,29 @@ final class DashboardResumoService
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis pelas etapas das cartas expedidas]: falha interna.'); }
             try {
                 $stmt = $this->pdo->prepare('SELECT u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
-                foreach (['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'] as $key=>$regra) {
+                $ruleMappings = ['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'];
+                if ($activeLetters === []) {
+                    // When there are no open outgoing letters, expose the configured
+                    // rule owners as a dashboard fallback. With open letters, always
+                    // use their persisted assignment so rule changes do not rewrite history.
+                    $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
+                    $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
+                }
+                foreach ($ruleMappings as $key=>$regra) {
                     $stmt->execute([$regra]);
                     $usuario=$stmt->fetch(PDO::FETCH_ASSOC);
                     $nome=$usuario ? trim(trim((string)($usuario['nome']??'')) . ' ' . trim((string)($usuario['sobrenome']??''))) : '';
                     if ($nome !== '') {
                         $responsaveisRegras[$key]=$nome;
                         $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
+                        $responsaveisIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
                     }
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
         }
+        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'guias' => 2, 'oficios' => 3];
+        uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
+        uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         $pendingCartorio['detalhes'] = [];
         foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
             $people = [];
@@ -405,7 +418,16 @@ final class DashboardResumoService
                     'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
                 ];
             }
-            if ($people !== []) $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            if ($people !== []) {
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            } elseif ($activeLetters === [] && isset($responsaveisRegras[$key], $responsaveisIds[$key])) {
+                $people[$responsaveisIds[$key]] = [
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
+                    'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
+                ];
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            }
         }
         if (isset($responsaveisRegras['guias'])) {
             $pendingCartorio['detalhes']['guias_expedicao'] = [

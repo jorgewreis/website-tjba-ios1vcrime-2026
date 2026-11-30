@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0015
+
+**Data:** 2026-11-30 09:28:11 | **Commit:** `0303f603` | **Tipo:** `patch`
+
+- fix(dashboard): preservar fallback de regras sem cartas abertas
+
 ## V. 1.90.0014
 
 **Data:** 2026-11-30 09:23:37 | **Commit:** `fb731d7e` | **Tipo:** `patch`
@@ -8386,5 +8392,6 @@
 
 
 \n
+
 
 
