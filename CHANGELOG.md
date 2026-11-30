@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0006
+
+**Data:** 2026-11-30 20:55:36 | **Commit:** `bf25ff19` | **Tipo:** `patch`
+
+- test: align rollback retries with four letter stages
+
 ## V. 1.91.0005
 
 **Data:** 2026-11-30 20:53:13 | **Commit:** `3ccb4fd2` | **Tipo:** `patch`
@@ -8585,6 +8591,7 @@
 
 
 \n
+
 
 
 
