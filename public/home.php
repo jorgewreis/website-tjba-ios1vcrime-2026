@@ -648,7 +648,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                     { iconImage: '/assets/icons/Newspaper-Fold--Streamline-Ultimate.png', label: 'Editais', target: 'editais' },
                     { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' },
                     { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' },
-                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' }
+                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' },
+                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios — nova interface', target: 'oficioscartorio2' }
                 ]
             },
             {

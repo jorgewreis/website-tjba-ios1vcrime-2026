@@ -6,6 +6,10 @@
 
 - docs(release): update current release note
 
+**Data:** 2026-11-30 20:21:55 | **Commit:** `b75e7687` | **Tipo:** `patch`
+
+- fix: align cartorio offices with letters layout
+
 ## V. 1.90.0041
 
 **Data:** 2026-11-30 17:43:24 | **Commit:** `41812581` | **Tipo:** `patch`

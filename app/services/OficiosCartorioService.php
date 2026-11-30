@@ -5,12 +5,14 @@ require_once __DIR__ . '/../repositories/OficiosCartorioRepository.php';
 require_once __DIR__ . '/../repositories/OficiosCartorioSubtarefasRepository.php';
 require_once __DIR__ . '/../repositories/OficiosCartorioAlocadosRepository.php';
 require_once __DIR__ . '/../repositories/AlocacoesRegrasRepository.php';
+require_once __DIR__ . '/../repositories/OficiosCartorioFluxosRepository.php';
 require_once __DIR__ . '/../repositories/ProcessosRepository.php';
 require_once __DIR__ . '/../repositories/ClassesRepository.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
 require_once __DIR__ . '/../helpers/CnjValidator.php';
 require_once __DIR__ . '/../helpers/AlocacaoTarefasPerfisHelper.php';
+require_once __DIR__ . '/../helpers/OficiosCartorioTipos.php';
 require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class OficiosCartorioService
@@ -20,6 +22,7 @@ final class OficiosCartorioService
     private OficiosCartorioSubtarefasRepository $subtarefasRepository;
     private OficiosCartorioAlocadosRepository $alocadosRepository;
     private AlocacoesRegrasRepository $alocacoesRegrasRepository;
+    private OficiosCartorioFluxosRepository $fluxosRepository;
     private ProcessosRepository $processosRepository;
     private ClassesRepository $classesRepository;
     private TaskMovementEventRecorder $movementEvents;
@@ -49,6 +52,7 @@ final class OficiosCartorioService
         $this->subtarefasRepository = new OficiosCartorioSubtarefasRepository($connection);
         $this->alocadosRepository = new OficiosCartorioAlocadosRepository($connection);
         $this->alocacoesRegrasRepository = new AlocacoesRegrasRepository($connection);
+        $this->fluxosRepository = new OficiosCartorioFluxosRepository($connection);
         $this->processosRepository = new ProcessosRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
         $this->movementEvents = new TaskMovementEventRecorder();
@@ -318,6 +322,101 @@ final class OficiosCartorioService
             $this->connection->rollBack();
             throw $e;
         }
+    }
+
+    /** Criação da tela paralela: CCM é padrão; somente tipos configurados passam pelo Cartório. */
+    public function createForConfiguredType(array $payload): array
+    {
+        $tipo = trim((string) ($payload['tipo_oficio'] ?? ''));
+        if (!in_array($tipo, OficiosCartorioTipos::lista(), true)) {
+            throw new InvalidArgumentException('Selecione um tipo de ofício válido.');
+        }
+        $payload['forma_cumprimento'] = $this->fluxosRepository->fluxoPara($tipo);
+        if ($payload['forma_cumprimento'] !== 'cartorio') {
+            $payload['meio_envio'] = null;
+        }
+        return $this->createWithNumber($payload);
+    }
+
+    /** Atualização restrita a ofícios pendentes, antes da conclusão de qualquer etapa. */
+    public function updatePendingForConfiguredType(string $id, array $payload, ?string $actorId): void
+    {
+        $id = trim($id);
+        $tipoRaw = trim((string) ($payload['tipo_oficio'] ?? ''));
+        $numeroProcesso = trim((string) ($payload['numero_processo'] ?? ''));
+        $meioEnvio = trim((string) ($payload['meio_envio'] ?? ''));
+        if ($id === '' || !in_array($tipoRaw, OficiosCartorioTipos::lista(), true)) {
+            throw new InvalidArgumentException('Ofício ou tipo de ofício inválido.');
+        }
+        $this->executarAtomico(function () use ($id, $tipoRaw, $numeroProcesso, $meioEnvio, $actorId): void {
+            $oficio = $this->repository->findByIdForUpdate($id);
+            if ($oficio === null) {
+                throw new InvalidArgumentException('Ofício não encontrado.');
+            }
+            $tarefasExistentes = $this->subtarefasRepository->findByOficioId($id);
+            $ccmSemEtapas = ($oficio['status'] ?? '') === 'finalizada'
+                && ($oficio['forma_cumprimento'] ?? '') === 'ccm'
+                && $tarefasExistentes === [];
+            if (($oficio['status'] ?? '') !== 'pendente' && !$ccmSemEtapas) {
+                throw new InvalidArgumentException('Somente ofícios sem etapas concluídas podem ser editados.');
+            }
+            foreach ($tarefasExistentes as $task) {
+                if (($task['status'] ?? '') === 'concluida') {
+                    throw new InvalidArgumentException('O ofício não pode ser alterado após a conclusão de uma etapa.');
+                }
+            }
+
+            // A configuração define novos fluxos; editar um registro antigo sem trocar o tipo
+            // conserva sua forma já persistida para manter compatibilidade entre as duas telas.
+            $mesmoTipo = trim((string) ($oficio['tipo_oficio'] ?? '')) === $tipoRaw;
+            $forma = $mesmoTipo
+                ? (string) ($oficio['forma_cumprimento'] ?? 'ccm')
+                : $this->fluxosRepository->fluxoPara($tipoRaw);
+            $fluxoMudou = $forma !== (string) ($oficio['forma_cumprimento'] ?? 'ccm');
+            $meioEnvio = $meioEnvio !== '' ? $meioEnvio : (string) ($oficio['meio_envio'] ?? '');
+            if ($forma === 'cartorio' && !in_array($meioEnvio, self::MEIOS_VALIDOS, true)) {
+                throw new InvalidArgumentException('Selecione o meio de envio do ofício.');
+            }
+            if ($forma !== 'cartorio') {
+                $meioEnvio = '';
+            }
+            $administrativo = in_array($tipoRaw, self::TIPOS_OFICIO_ADMINISTRATIVOS, true);
+            if (!$administrativo && $numeroProcesso === '') {
+                throw new InvalidArgumentException('O número do processo é obrigatório para este tipo de ofício.');
+            }
+
+            $processoId = null;
+            $numeroFormatado = self::NUMERO_PROCESSO_SEM_VINCULO;
+            if ($numeroProcesso !== '') {
+                if (!CnjValidator::isFormatted($numeroProcesso) || !CnjValidator::isValid($numeroProcesso)) {
+                    throw new InvalidArgumentException('Número do processo inválido. Informe um CNJ completo.');
+                }
+                $digits = preg_replace('/\D+/', '', $numeroProcesso) ?? '';
+                $numeroFormatado = $this->formatarCNJ($digits);
+                $processoId = $this->processosRepository->ensureProcess($numeroFormatado, null, null, null);
+            } elseif (!in_array($tipoRaw, self::TIPOS_OFICIO_ADMINISTRATIVOS, true)) {
+                throw new InvalidArgumentException('O número do processo é obrigatório para este tipo de ofício.');
+            }
+
+            $novoStatus = $forma === 'cartorio' ? 'pendente' : 'finalizada';
+            $this->repository->updateEditableFields($id, [
+                'processo_id' => $processoId,
+                'numero_processo' => $numeroFormatado,
+                'tipo_oficio' => TextFormatter::formatProperName($tipoRaw, 255),
+                'forma_cumprimento' => $forma,
+                'meio_envio' => $forma === 'cartorio' ? $meioEnvio : null,
+                'status' => $novoStatus,
+                'atualizado_por' => $actorId,
+            ]);
+
+            if ($fluxoMudou) {
+                $this->subtarefasRepository->deleteByOficioId($id);
+                if ($forma === 'cartorio') {
+                    $this->subtarefasRepository->create($id, OficiosCartorioSubtarefasRepository::TIPO_ENVIAR, 1, 'em_andamento');
+                    $this->subtarefasRepository->create($id, OficiosCartorioSubtarefasRepository::TIPO_JUNTAR, 2, 'pendente');
+                }
+            }
+        });
     }
 
     public function concluirSubtarefa(string $subtarefaId, ?string $atualizadoPor = null): array

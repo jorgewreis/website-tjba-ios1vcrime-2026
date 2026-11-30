@@ -4,7 +4,7 @@
 
 # V. 1.91
 
-> feat: complete dashboard operational task tracking
+> feat: complete dashboard and cartorio operational workflows
 
 ## Nível de Impacto
 
@@ -13,6 +13,7 @@
 ## Alterações
 
 - **feat: complete dashboard operational task tracking** `[41ade9da]`
+- **feat: add parallel cartorio offices page** `[baa0f81f]`
 
 ---
 
