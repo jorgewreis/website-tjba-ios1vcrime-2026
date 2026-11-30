@@ -6,6 +6,7 @@ final class PdfIntelligenceOXRGateway
 {
     public const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
     public const MAX_PAGES = 300;
+    public const CONCURRENCY_LOCK_NAME = 'pdfi_oxr_parse';
     private const CONNECT_TIMEOUT_SECONDS = 3;
     private const REQUEST_TIMEOUT_SECONDS = 180;
     private const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
@@ -56,6 +57,31 @@ final class PdfIntelligenceOXRGateway
     {
         $config = self::configuration();
         if ($config === null || !function_exists('curl_init')) return ['available' => false];
+
+        $connection = null;
+        $lockAcquired = false;
+        $lockReleased = false;
+        try {
+            $connection = self::databaseConnection();
+            if ($connection === null || $connection->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                return ['available' => false];
+            }
+            $lockResult = self::acquireConcurrencyLock($connection);
+            if ($lockResult !== true) return ['available' => false];
+            $lockAcquired = true;
+        } catch (Throwable) {
+            return ['available' => false];
+        } finally {
+            if ($lockAcquired && $connection instanceof PDO) {
+                try {
+                    $lockReleased = self::releaseConcurrencyLock($connection);
+                } catch (Throwable) {
+                    // The request-scoped connection releases named locks when it closes.
+                }
+            }
+        }
+        if (!$lockReleased) return ['available' => false];
+
         $base = str_ends_with($config['base_url'], '/v1')
             ? substr($config['base_url'], 0, -3)
             : $config['base_url'];
@@ -103,53 +129,111 @@ final class PdfIntelligenceOXRGateway
             return self::error(415, 'O arquivo enviado não é um PDF válido.');
         }
 
-        $fields = [
-            'file' => new CURLFile($path, 'application/pdf', 'document.pdf'),
-            'api_key' => $config['api_key'],
-            'output_formats' => 'json',
-        ];
-        $url = self::apiBase($config) . '/parse/sync';
-        $handle = curl_init($url);
-        if ($handle === false) return self::error(503, 'O processamento OXR privado está indisponível.');
+        $connection = null;
+        $lockAcquired = false;
+        try {
+            $connection = self::databaseConnection();
+            if ($connection === null || $connection->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                return self::error(503, 'O processamento OXR privado está indisponível.');
+            }
 
-        $response = '';
-        $tooLarge = false;
-        curl_setopt_array($handle, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $fields,
-            CURLOPT_RETURNTRANSFER => false,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
-            CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT_SECONDS,
-            CURLOPT_PROXY => '',
-            CURLOPT_NOPROXY => '*',
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_HTTPHEADER => ['Accept: application/json'],
-            CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$response, &$tooLarge): int {
-                if (strlen($response) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
-                    $tooLarge = true;
-                    return 0;
+            $lockResult = self::acquireConcurrencyLock($connection);
+            if ($lockResult === false) {
+                return self::error(429, 'O processamento OXR está ocupado. Aguarde e tente novamente.');
+            }
+            if ($lockResult !== true) {
+                return self::error(503, 'O processamento OXR privado está indisponível.');
+            }
+            $lockAcquired = true;
+
+            $fields = [
+                'file' => new CURLFile($path, 'application/pdf', 'document.pdf'),
+                'api_key' => $config['api_key'],
+                'output_formats' => 'json',
+            ];
+            $url = self::apiBase($config) . '/parse/sync';
+            $handle = curl_init($url);
+            if ($handle === false) return self::error(503, 'O processamento OXR privado está indisponível.');
+
+            $response = '';
+            $tooLarge = false;
+            try {
+                curl_setopt_array($handle, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $fields,
+                    CURLOPT_RETURNTRANSFER => false,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
+                    CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT_SECONDS,
+                    CURLOPT_PROXY => '',
+                    CURLOPT_NOPROXY => '*',
+                    CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                    CURLOPT_HTTPHEADER => ['Accept: application/json'],
+                    CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$response, &$tooLarge): int {
+                        if (strlen($response) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
+                            $tooLarge = true;
+                            return 0;
+                        }
+                        $response .= $chunk;
+                        return strlen($chunk);
+                    },
+                ]);
+                $executed = curl_exec($handle);
+                $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+            } finally {
+                curl_close($handle);
+            }
+
+            if ($executed === false || $tooLarge || $status < 200 || $status >= 300) {
+                return self::error(502, 'O gateway OXR não concluiu o processamento do PDF.');
+            }
+            $payload = json_decode($response, true);
+            $pages = $payload['data']['result']['outputs']['json']['pages'] ?? null;
+            if (!is_array($payload) || (int) ($payload['code'] ?? -1) !== 0 || !is_array($pages)) {
+                return self::error(502, 'O gateway OXR retornou uma resposta inválida.');
+            }
+            if (count($pages) > self::MAX_PAGES) {
+                return self::error(413, 'O PDF excede o limite de 300 páginas.');
+            }
+            return ['status' => 200, 'payload' => $payload];
+        } catch (Throwable) {
+            return self::error(503, 'O processamento OXR privado está indisponível.');
+        } finally {
+            if ($lockAcquired && $connection instanceof PDO) {
+                try {
+                    self::releaseConcurrencyLock($connection);
+                } catch (Throwable) {
+                    // Closing the request-scoped PDO connection also releases its MySQL named locks.
                 }
-                $response .= $chunk;
-                return strlen($chunk);
-            },
-        ]);
-        $executed = curl_exec($handle);
-        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        curl_close($handle);
+            }
+        }
+    }
 
-        if ($executed === false || $tooLarge || $status < 200 || $status >= 300) {
-            return self::error(502, 'O gateway OXR não concluiu o processamento do PDF.');
+    private static function databaseConnection(): ?PDO
+    {
+        if (!class_exists('Conection')) {
+            require_once dirname(__DIR__) . '/helpers/Conection.php';
         }
-        $payload = json_decode($response, true);
-        $pages = $payload['data']['result']['outputs']['json']['pages'] ?? null;
-        if (!is_array($payload) || (int) ($payload['code'] ?? -1) !== 0 || !is_array($pages)) {
-            return self::error(502, 'O gateway OXR retornou uma resposta inválida.');
-        }
-        if (count($pages) > self::MAX_PAGES) {
-            return self::error(413, 'O PDF excede o limite de 300 páginas.');
-        }
-        return ['status' => 200, 'payload' => $payload];
+        if (!class_exists('Conection')) return null;
+        $connection = Conection::getInstance()->getConnection();
+        return $connection instanceof PDO ? $connection : null;
+    }
+
+    /** @return bool|null true when acquired, false when occupied, null when unavailable/invalid */
+    private static function acquireConcurrencyLock(PDO $connection): ?bool
+    {
+        $statement = $connection->prepare('SELECT GET_LOCK(?, 0)');
+        $statement->execute([self::CONCURRENCY_LOCK_NAME]);
+        $value = $statement->fetchColumn();
+        if ($value === null || $value === false || !is_numeric($value)) return null;
+        return (int) $value === 1 ? true : ((int) $value === 0 ? false : null);
+    }
+
+    private static function releaseConcurrencyLock(PDO $connection): bool
+    {
+        $statement = $connection->prepare('SELECT RELEASE_LOCK(?)');
+        $statement->execute([self::CONCURRENCY_LOCK_NAME]);
+        return (int) $statement->fetchColumn() === 1;
     }
 
     private static function apiBase(array $config): string
