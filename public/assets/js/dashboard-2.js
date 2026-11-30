@@ -262,6 +262,7 @@
   }
 
   function appendAgendaField(parent, label, value) {
+    if (typeof value !== 'string' || !value.trim() || value.trim() === 'Indisponível') return;
     const row = document.createElement('div');
     row.className = 'dashboard2-agenda-detail-field';
     const name = document.createElement('strong');
@@ -416,7 +417,16 @@
       title.textContent = process?.numero || event.title;
       const meta = document.createElement('span');
       meta.className = 'dashboard2-agenda-event-meta';
-      [event.title, process?.classe ? `Classe: ${process.classe}` : 'Classe indisponível', event.processo?.sigilo === 'sigiloso' ? 'Sigiloso' : process ? 'Não sigiloso' : 'Sigilo indisponível', process?.assuntos ? `Assuntos: ${agendaList(process.assuntos)}` : 'Assuntos indisponíveis', process?.prioridades ? `Prioridades: ${agendaList(process.prioridades)}` : 'Prioridades indisponíveis'].forEach(value => {
+      const tags = [];
+      if (typeof event.title === 'string' && event.title.trim()) tags.push(event.title.trim());
+      if (typeof process?.classe === 'string' && process.classe.trim()) tags.push(`Classe: ${process.classe.trim()}`);
+      if (event.processo?.sigilo === 'sigiloso') tags.push('Sigiloso');
+      else if (event.processo?.sigilo === 'publico') tags.push('Não sigiloso');
+      const assuntos = Array.isArray(process?.assuntos) ? process.assuntos.filter(item => typeof item === 'string' && item.trim()) : [];
+      const prioridades = Array.isArray(process?.prioridades) ? process.prioridades.filter(item => typeof item === 'string' && item.trim()) : [];
+      if (assuntos.length) tags.push(`Assuntos: ${agendaList(assuntos)}`);
+      if (prioridades.length) tags.push(`Prioridades: ${agendaList(prioridades)}`);
+      tags.forEach(value => {
         const chip = document.createElement('span');
         chip.textContent = value;
         meta.append(chip);
@@ -424,8 +434,12 @@
       details.append(title, meta);
       const tag = document.createElement('span');
       tag.className = 'dashboard2-agenda-tag';
-      tag.textContent = event.tag;
-      button.append(time, details, tag);
+      if (typeof event.tag === 'string' && event.tag.trim()) {
+        tag.textContent = event.tag.trim();
+        button.append(time, details, tag);
+      } else {
+        button.append(time, details);
+      }
       button.addEventListener('mouseenter', () => { if (window.innerWidth > 600 && window.matchMedia('(hover: hover)').matches) showAgendaDetails(event, button); });
       button.addEventListener('mouseleave', () => { scheduleAgendaDetailsClose(); });
       button.addEventListener('focus', () => { if (suppressAgendaFocus) { suppressAgendaFocus = false; return; } if (button.matches(':focus-visible')) showAgendaDetails(event, button); });
@@ -1044,12 +1058,12 @@
         const percentage = comparison.percentual;
         comparisonCell.className = `dashboard2-work-comparison${percentage < 0 ? ' is-negative' : ''}`;
         comparisonCell.textContent = `${percentage > 0 ? '+' : ''}${String(percentage).replace('-', '−')}%`;
-        comparisonCell.title = 'Comparação percentual com a média dos demais usuários elegíveis no mesmo período.';
-        comparisonCell.setAttribute('aria-label', `${percentage > 0 ? 'acima' : percentage < 0 ? 'abaixo' : 'igual'} à média dos demais usuários elegíveis em ${Math.abs(percentage)} por cento`);
+        comparisonCell.title = 'Diferença percentual em relação à média dos usuários que registraram essa atividade no período.';
+        comparisonCell.setAttribute('aria-label', `${percentage > 0 ? 'acima' : percentage < 0 ? 'abaixo' : 'igual'} à média dos usuários que registraram essa atividade em ${Math.abs(percentage)} por cento`);
       } else {
         comparisonCell.className = 'dashboard2-work-comparison-unavailable';
         comparisonCell.textContent = unavailable;
-        comparisonCell.setAttribute('aria-label', 'Comparativo indisponível: cobertura insuficiente, média dos colegas zero ou menos de três usuários elegíveis da mesma unidade, setor e função.');
+        comparisonCell.setAttribute('aria-label', 'Comparativo indisponível: fonte incompleta ou nenhum outro usuário com atividade registrada para essa comparação.');
       }
       row.append(comparisonCell);
 
@@ -1059,7 +1073,7 @@
           ? (identifiedPartial ? `Pelo menos ${format(series.total)} nos últimos ${periodDays} dias; histórico incompleto${key === 'pessoas_cadastradas' ? '; cadastros sem autoria e registros excluídos não são contabilizados' : ''}${coverageLabel ? `; trilha nova desde ${coverageLabel}` : ''}` : `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`)
           : `${format(series.total)} nos últimos ${periodDays} dias`;
       const comparisonDescription = comparisonAvailable
-        ? `comparação com a média dos demais usuários elegíveis ${comparison.percentual > 0 ? 'acima' : comparison.percentual < 0 ? 'abaixo' : 'igual'} em ${Math.abs(comparison.percentual)} por cento`
+        ? `comparação com a média dos demais usuários que registraram a atividade ${comparison.percentual > 0 ? 'acima' : comparison.percentual < 0 ? 'abaixo' : 'igual'} em ${Math.abs(comparison.percentual)} por cento`
         : `comparativo ${unavailable}`;
       row.setAttribute('aria-label', `${label}: ${measureDescription}; ${comparisonDescription}`);
       container.append(row);
@@ -1073,7 +1087,7 @@
         partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função; requer ao menos 3 colegas e cobertura completa.`;
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função que registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
       footnote.hidden = false;
     }
   }
@@ -1186,7 +1200,8 @@
       // O serviço agrega expedidas e recebidas em cumprimento e só envia
       // um número quando ambas as fontes de prazo estão íntegras.
       const count = partialCount ? minimum : safeCount(items?.[key]);
-      const age = key === 'cartas_prazos_vencidos' ? null : safeCount(detail.tempo_fila_dias);
+      const age = safeCount(detail.tempo_fila_dias);
+      const lateDays = key === 'cartas_prazos_vencidos' ? safeCount(detail.atraso_maximo_dias) : null;
       const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
       const ageRank = n => n >= 30 ? 4 : n >= 15 ? 3 : n >= 7 ? 2 : n >= 3 ? 1 : 0;
@@ -1238,14 +1253,17 @@
       const ageCell = document.createElement('td');
       ageCell.setAttribute('data-label', 'Tempo na fila');
       if (count === 0 && !partialCount) ageCell.textContent = '—';
-      else if (age === null) ageCell.textContent = unavailable;
+      else if (age === null && lateDays === null) ageCell.textContent = unavailable;
       else {
         const ageIcon = document.createElement('span');
         ageIcon.className = 'dashboard2-pending-calendar';
         ageIcon.setAttribute('aria-hidden', 'true');
         ageIcon.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"></rect><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17"></path></svg>';
         const ageText = document.createElement('span');
-        ageText.textContent = `Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'}${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`;
+        const ageParts = [];
+        if (age !== null) ageParts.push(`Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'} na etapa${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`);
+        if (lateDays !== null && lateDays > 0) ageParts.push(`Atraso máximo: ${format(lateDays)} ${lateDays === 1 ? 'dia' : 'dias'}`);
+        ageText.textContent = ageParts.join(' · ');
         ageCell.append(ageIcon, ageText);
       }
       const ownerCell = document.createElement('td');
@@ -1425,6 +1443,8 @@
     if (body) { body.hidden = true; window.Dashboard2Charts?.destroyAll(body); }
     ['d2-radar-total', 'd2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'].forEach(id => setText(id, null));
     const staleCanvas = document.getElementById('d2-radar-real-chart');
+    const maxDelayNode = document.getElementById('d2-radar-max-overdue');
+    if (maxDelayNode) { maxDelayNode.hidden = true; maxDelayNode.textContent = ''; }
     if (staleCanvas) { staleCanvas.hidden = true; staleCanvas.setAttribute('aria-label', 'Dados de prazos indisponíveis.'); }
     document.getElementById('d2-radar-real-chart-data-table')?.remove?.();
     if (unavailableNode) { unavailableNode.hidden = false; unavailableNode.textContent = 'Prazos de cartas indisponíveis neste resumo.'; }
@@ -1471,6 +1491,25 @@
     if (scope) scope.textContent = metric.escopo === 'cartas_expedidas'
       ? 'Prazos de cartas expedidas'
       : 'Prazos de cartas expedidas e recebidas';
+    const deadlineCounts = data.setor?.prazos_vencidos;
+    const deadlineAges = data.setor?.prazos_vencidos_dias;
+    const outgoingOverdue = safeCount(deadlineCounts?.expedidas);
+    const receivedOverdue = safeCount(deadlineCounts?.recebidas);
+    let maximumDelay = null;
+    if (metric.escopo === 'cartas_expedidas' && outgoingOverdue === counts[0]) maximumDelay = safeCount(deadlineAges?.expedidas);
+    else if (metric.escopo === 'cartas_expedidas_e_recebidas' && outgoingOverdue !== null && receivedOverdue !== null
+      && outgoingOverdue + receivedOverdue === counts[0]) {
+      const outgoingMax = safeCount(deadlineAges?.expedidas);
+      const receivedMax = safeCount(deadlineAges?.recebidas);
+      if (outgoingOverdue === 0 && receivedOverdue === 0) maximumDelay = 0;
+      else if ((outgoingOverdue === 0 || outgoingMax !== null) && (receivedOverdue === 0 || receivedMax !== null)) {
+        maximumDelay = Math.max(outgoingOverdue === 0 ? 0 : outgoingMax, receivedOverdue === 0 ? 0 : receivedMax);
+      }
+    }
+    if (maxDelayNode && maximumDelay !== null && maximumDelay > 0) {
+      maxDelayNode.textContent = `Atraso máximo: ${format(maximumDelay)} ${maximumDelay === 1 ? 'dia' : 'dias'}`;
+      maxDelayNode.hidden = false;
+    }
     staleCanvas.hidden = false;
     staleCanvas.setAttribute('aria-label', `${format(total)} prazos de cartas: ${counts.map((count, index) => `${names[index]} ${format(count)}`).join(', ')}.`);
     unavailableNode.hidden = true;

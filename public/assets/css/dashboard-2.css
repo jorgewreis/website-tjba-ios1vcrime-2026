@@ -160,6 +160,7 @@
 .dashboard2-radar-legend strong { color: #211135; font-size: 11px; }
 .dashboard2-radar-legend small { color: #766b83; font-size: 10px; font-weight: 500; }
 .dashboard2-radar-scope { margin: 0 0 9px; color: #766b83; font-size: 10px; line-height: 1.3; }
+.dashboard2-radar-delay { margin: -4px 0 9px; color: #9b2e39; font-size: 10px; font-weight: 650; line-height: 1.3; }
 .dashboard2-chart-legend { display: flex; justify-content: flex-end; gap: 14px; margin: -4px 0 0; color: #493b5b; font-size: 11px; }
 .dashboard2-chart-legend span,.dashboard2-vision-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .dashboard2-chart-legend span:nth-child(1) i { background: #8a36ec; }
