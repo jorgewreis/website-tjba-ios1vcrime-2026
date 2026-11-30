@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0021
+
+**Data:** 2026-11-30 10:54:14 | **Commit:** `3b96119d` | **Tipo:** `patch`
+
+- fix(dashboard): use trusted dates for combined radar
+
 ## V. 1.90.0020
 
 **Data:** 2026-11-30 10:29:03 | **Commit:** `8eb0694d` | **Tipo:** `patch`
@@ -8423,6 +8429,7 @@
 
 
 \n
+
 
 
 

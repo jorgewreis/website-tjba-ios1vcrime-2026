@@ -358,6 +358,12 @@ $assert($radarResult === [
     'proximos_7_dias' => 8,
     'total_monitorado' => 10,
 ], 'Radar deve somar somente cartas, separar D0, D+1..D+2 e D+3..D+6 e excluir D+7: ' . json_encode($radarResult, JSON_UNESCAPED_UNICODE));
+$pdo->prepare('UPDATE cartas_expedidas_subtarefas SET updated_at=? WHERE id=?')
+    ->execute([$day->modify('-20 days')->format('Y-m-d') . ' 12:00:00', 'out-day-6-send']);
+$radarAfterLegacyTimestampDrift = $radar($pdo);
+$assert($radarAfterLegacyTimestampDrift === $radarResult,
+    'Radar agregado deve manter as faixas das movimentações confirmadas quando updated_at legado divergir: '
+        . json_encode($radarAfterLegacyTimestampDrift, JSON_UNESCAPED_UNICODE));
 $receivedParent->execute(['in-invalid-date', 'aguardando cumprimento', 1, null, null]);
 $receivedStep->execute(['in-invalid-date-fulfill', 'in-invalid-date', 'cumprimento', 1, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
 $assert($radar($pdo)['disponivel'] === false, 'Active received letter with an invalid deadline start must disable the radar.');

@@ -597,14 +597,20 @@ final class DashboardResumoService
             $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
                 ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
                 : null;
-            $todayLetters = is_int($expedidasResumo['vence_hoje'] ?? null) && is_int($receivedUpcomingBuckets['vence_hoje'] ?? null)
-                ? $expedidasResumo['vence_hoje'] + $receivedUpcomingBuckets['vence_hoje']
+            $outgoingDeadlineSource = $this->strictDashboard2Metrics
+                ? (($trustedOutgoingDeadlines['disponivel'] ?? false) === true ? $trustedOutgoingDeadlines : [])
+                : ($expedidasResumo ?? []);
+            $todayOutgoing = $outgoingDeadlineSource['vence_hoje'] ?? null;
+            $next48HoursOutgoing = $outgoingDeadlineSource['proximas_48_horas'] ?? null;
+            $restOfWeekOutgoing = $outgoingDeadlineSource['apos_48_horas_ate_7_dias'] ?? null;
+            $todayLetters = is_int($todayOutgoing) && is_int($receivedUpcomingBuckets['vence_hoje'] ?? null)
+                ? $todayOutgoing + $receivedUpcomingBuckets['vence_hoje']
                 : null;
-            $next48HoursLetters = is_int($expedidasResumo['proximas_48_horas'] ?? null) && is_int($receivedUpcomingBuckets['proximas_48_horas'] ?? null)
-                ? $expedidasResumo['proximas_48_horas'] + $receivedUpcomingBuckets['proximas_48_horas']
+            $next48HoursLetters = is_int($next48HoursOutgoing) && is_int($receivedUpcomingBuckets['proximas_48_horas'] ?? null)
+                ? $next48HoursOutgoing + $receivedUpcomingBuckets['proximas_48_horas']
                 : null;
-            $restOfWeekLetters = is_int($expedidasResumo['apos_48_horas_ate_7_dias'] ?? null) && is_int($receivedUpcomingBuckets['apos_48_horas_ate_7_dias'] ?? null)
-                ? $expedidasResumo['apos_48_horas_ate_7_dias'] + $receivedUpcomingBuckets['apos_48_horas_ate_7_dias']
+            $restOfWeekLetters = is_int($restOfWeekOutgoing) && is_int($receivedUpcomingBuckets['apos_48_horas_ate_7_dias'] ?? null)
+                ? $restOfWeekOutgoing + $receivedUpcomingBuckets['apos_48_horas_ate_7_dias']
                 : null;
             $monitoredTotal = $overdueLetters !== null && $todayLetters !== null && $next48HoursLetters !== null && $restOfWeekLetters !== null
                 ? $overdueLetters + $todayLetters + $next48HoursLetters + $restOfWeekLetters
