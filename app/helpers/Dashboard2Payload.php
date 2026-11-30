@@ -21,7 +21,7 @@ final class Dashboard2Payload
     /** Preserve only the strict service contract and never infer zero from legacy queues. */
     private static function pendenciasCartorio(array $summary): array
     {
-        $names = ['cartas_prazos_vencidos','cartas_expedidas_envio','cartas_expedidas_devolucao','guias_expedicao','guias_envio','editais_publicacao'];
+        $names = ['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'];
         $values = array_fill_keys($names, null);
         $unavailable = ['disponivel'=>false, 'escopo'=>'cartorio', 'itens'=>$values];
         $sector = $summary['setor'] ?? null;
@@ -76,7 +76,7 @@ final class Dashboard2Payload
         $details = $source['detalhes'] ?? null;
         if (is_array($details)) {
             $clean = [];
-            foreach (['cartas_expedidas_envio'=>'regra_envio', 'cartas_expedidas_devolucao'=>'regra_devolucao', 'guias_expedicao'=>'regra_alocacao', 'guias_envio'=>'regra_alocacao', 'editais_publicacao'=>'alocacao_edital'] as $key => $expectedLink) {
+            foreach (['cartas_prazos_vencidos'=>'regra_envio', 'cartas_expedidas_envio'=>'regra_envio', 'guias_expedicao'=>'regra_alocacao', 'guias_envio'=>'regra_alocacao', 'editais_publicacao'=>'alocacao_edital'] as $key => $expectedLink) {
                 $people = $details[$key]['responsaveis'] ?? null;
                 if (is_array($people) && array_is_list($people)) {
                     $responsible = [];

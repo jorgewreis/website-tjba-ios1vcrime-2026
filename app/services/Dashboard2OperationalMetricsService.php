@@ -100,6 +100,92 @@ final class Dashboard2OperationalMetricsService
         }
     }
 
+    /**
+     * Deadline buckets for dispatched outgoing letters, based only on the
+     * transactional movement log. Legacy subtask updated_at is not proof of
+     * dispatch because older migrations could rewrite it.
+     */
+    public function outgoingLetterDeadlineBuckets(bool $authorized): array
+    {
+        $empty = [
+            'disponivel'=>false, 'escopo'=>'cartas_expedidas', 'cobertura'=>'indisponivel',
+            'vencidos'=>null, 'vence_hoje'=>null, 'proximas_48_horas'=>null,
+            'apos_48_horas_ate_7_dias'=>null, 'proximos_7_dias'=>null,
+            'total_monitorado'=>null, 'maior_atraso_dias'=>null, 'proximo_vencimento'=>null,
+        ];
+        if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || !$this->tableExists('cartas_expedidas') || !$this->tableExists('cartas_expedidas_subtarefas')
+            || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
+
+        try {
+            $offsetMinutes = (int) $this->pdo->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())')->fetchColumn();
+            if ($offsetMinutes !== -180) return $empty;
+            $coverage = $this->coverageStart('tarefa_movimentacoes');
+            if ($coverage === null || $coverage > new DateTimeImmutable('now', new DateTimeZone('UTC'))) return $empty;
+
+            $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(true))->fetchAll(PDO::FETCH_ASSOC);
+            $pending = [];
+            foreach ($states as $state) {
+                $stage = (string) ($state['etapa'] ?? '');
+                if ($stage === 'indeterminada') return $empty;
+                if ($stage !== 'devolucao') continue;
+                $id = trim((string) ($state['id'] ?? ''));
+                $days = $state['prazo_dias'] ?? null;
+                if ($id === '' || !(is_int($days) || (is_string($days) && ctype_digit($days)))) return $empty;
+                $days = (int) $days;
+                if ($days > 0) $pending[$id] = $days;
+            }
+
+            $today = new DateTimeImmutable('today', $this->timezone);
+            $counts = ['vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0];
+            $largestOverdue = null;
+            $nearest = null;
+            if ($pending !== []) {
+                $marks = implode(',', array_fill(0, count($pending), '?'));
+                $query = $this->pdo->prepare(
+                    "SELECT entidade_id,"
+                    . "MAX(CASE WHEN evento='stage_completed' THEN ocorrido_em_utc END) envio_concluido_em,"
+                    . "MAX(CASE WHEN evento='stage_started' THEN ocorrido_em_utc END) envio_reaberto_em "
+                    . "FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND etapa='aguardando_envio' "
+                    . "AND evento IN ('stage_started','stage_completed') AND entidade_id IN ({$marks}) GROUP BY entidade_id"
+                );
+                $query->execute(array_keys($pending));
+                $events = [];
+                foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $event) $events[(string) $event['entidade_id']] = $event;
+
+                foreach ($pending as $id => $days) {
+                    $event = $events[$id] ?? null;
+                    $sent = is_array($event) && is_string($event['envio_concluido_em'] ?? null)
+                        ? $this->parseUtc($event['envio_concluido_em']) : null;
+                    $reopened = is_array($event) && $event['envio_reaberto_em'] !== null
+                        ? (is_string($event['envio_reaberto_em']) ? $this->parseUtc($event['envio_reaberto_em']) : null) : null;
+                    if ($sent === null || $sent < $coverage || ($reopened !== null && $reopened > $sent)) return $empty;
+
+                    $due = $sent->setTimezone($this->timezone)->setTime(0, 0)->modify('+' . $days . ' days');
+                    if ($due < $today) {
+                        $counts['vencidos']++;
+                        $largestOverdue = max($largestOverdue ?? 0, (int) $due->diff($today)->days);
+                    } elseif ($due <= $today->modify('+6 days')) {
+                        if ($due == $today) $counts['vence_hoje']++;
+                        elseif ($due <= $today->modify('+2 days')) $counts['proximas_48_horas']++;
+                        else $counts['apos_48_horas_ate_7_dias']++;
+                        $iso = $due->format('Y-m-d');
+                        if ($nearest === null || $iso < $nearest) $nearest = $iso;
+                    }
+                }
+            }
+            $upcoming = $counts['vence_hoje'] + $counts['proximas_48_horas'] + $counts['apos_48_horas_ate_7_dias'];
+            return [
+                'disponivel'=>true, 'escopo'=>'cartas_expedidas', 'cobertura'=>'completa',
+                ...$counts, 'proximos_7_dias'=>$upcoming, 'total_monitorado'=>$counts['vencidos'] + $upcoming,
+                'maior_atraso_dias'=>$largestOverdue, 'proximo_vencimento'=>$nearest,
+            ];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [datas comprovadas de expedição]: falha interna.');
+            return $empty;
+        }
+    }
+
     /** Entradas/conclusões de etapa por dia; saldo é a variação acumulada no período. */
     public function queueEvolution(int $periodDays): array
     {
@@ -288,7 +374,7 @@ final class Dashboard2OperationalMetricsService
         $sql = [];
         $bindings = [];
         if ($expected['cartas_prazos_vencidos'] > 0) {
-            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_devolucao' stage FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_devolucao' AND s.status='em_andamento' JOIN cartas_expedidas_subtarefas env ON env.carta_expedida_id=p.id AND env.tipo='aguardando_envio' AND env.status='concluida' WHERE p.prazo_dias>0 AND DATE_ADD(DATE(env.updated_at),INTERVAL p.prazo_dias DAY)<CURDATE() AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_devolucao' stage FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_devolucao' AND s.status='em_andamento' JOIN (SELECT entidade_id,MAX(CASE WHEN evento='stage_completed' THEN ocorrido_em_utc END) envio_concluido_em,MAX(CASE WHEN evento='stage_started' THEN ocorrido_em_utc END) envio_reaberto_em FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND etapa='aguardando_envio' AND evento IN ('stage_started','stage_completed') GROUP BY entidade_id) envio ON envio.entidade_id=p.id JOIN dashboard2_metric_coverage cobertura ON cobertura.metric_key='tarefa_movimentacoes' WHERE envio.envio_concluido_em>=cobertura.coverage_started_at_utc AND (envio.envio_reaberto_em IS NULL OR envio.envio_reaberto_em<=envio.envio_concluido_em) AND p.prazo_dias>0 AND DATE_ADD(DATE(CONVERT_TZ(envio.envio_concluido_em,'+00:00','-03:00')),INTERVAL p.prazo_dias DAY)<CURDATE() AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $sql[] = "SELECT 'carta_recebida' entity_type,p.id entity_id,s.id subtask_id,'cumprimento' stage FROM cartas_recebidas p JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=p.id AND s.tipo='cumprimento' AND s.status='em_andamento' WHERE p.prazo_dias>0 AND p.data_recebimento IS NOT NULL AND DATE_ADD(DATE(p.data_recebimento),INTERVAL p.prazo_dias DAY)<CURDATE() AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['cartas_prazos_vencidos'] = $expected['cartas_prazos_vencidos'];
         }
