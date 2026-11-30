@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0029
+
+**Data:** 2026-11-30 14:16:00 | **Commit:** `7124d757` | **Tipo:** `patch`
+
+- fix(dashboard2): reject unknown guide statuses in flow
+
 ## V. 1.90.0028
 
 **Data:** 2026-11-30 14:00:13 | **Commit:** `e597a0d8` | **Tipo:** `patch`
@@ -8472,4 +8478,5 @@
 
 
 \n
+
 

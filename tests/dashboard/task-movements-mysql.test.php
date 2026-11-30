@@ -216,6 +216,13 @@ $pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY,status VAR
 $pdo->exec("CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32)) ENGINE=InnoDB");
 $pdo->exec("INSERT INTO cartas_expedidas VALUES ('letter-overdue-1','pendente',7)");
 $pdo->exec("INSERT INTO cartas_expedidas_subtarefas VALUES ('letter-send-stage','letter-overdue-1','aguardando_envio','concluida',DATE_SUB(CURDATE(),INTERVAL 10 DAY)),('shared-stage-id','letter-overdue-1','aguardando_devolucao','em_andamento',UTC_TIMESTAMP())");
+$letterSentEvent = $guideStartEvent;
+$letterSentEvent['entity_type']='carta_expedida'; $letterSentEvent['entity_id']='letter-overdue-1';
+$letterSentEvent['subtask_id']='letter-send-stage'; $letterSentEvent['event']='stage_completed';
+$letterSentEvent['stage']='aguardando_envio'; $letterSentEvent['from']='em_andamento'; $letterSentEvent['to']='concluida';
+$letterSentEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-20 days')->format('Y-m-d\\TH:i:s.u\\Z');
+$letterSentEvent['idempotency_key']=hash('sha256','letter-overdue-send-completed');
+$pdo->beginTransaction(); $repository->record($pdo,$letterSentEvent); $pdo->commit();
 $letterStartEvent = $guideStartEvent;
 $letterStartEvent['entity_type']='carta_expedida'; $letterStartEvent['entity_id']='letter-overdue-1';
 $letterStartEvent['subtask_id']='shared-stage-id'; $letterStartEvent['stage']='aguardando_devolucao';
@@ -223,7 +230,7 @@ $letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZo
 $letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start');
 $pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
 $pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
-$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
 if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']
     || $aging['detalhes']['guias_expedicao'] !== ['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa']
     || $aging['detalhes']['cartas_prazos_vencidos'] !== ['tempo_fila_dias'=>20,'tempo_fila_cobertura'=>'completa']) {
@@ -231,7 +238,7 @@ if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $agi
 }
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
     $pdo->exec("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=UTC_TIMESTAMP(6)-INTERVAL {$days} DAY-INTERVAL 12 HOUR WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'");
-    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
     $counts = array_column($result['faixas'], 'count', 'key');
     if (!$result['completa'] || $result['rastreadas'] !== 1 || ($counts[$expectedKey] ?? null) !== 1
         || array_sum(array_filter($counts, static fn(int $count, string $key): bool => $key !== $expectedKey, ARRAY_FILTER_USE_BOTH)) !== 0) {
@@ -241,6 +248,16 @@ $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use 
 $assertCalendarAgeBucket(8, '8_a_15_dias');
 $assertCalendarAgeBucket(16, '16_a_30_dias');
 $assertCalendarAgeBucket(31, 'mais_de_30_dias');
+
+$pdo->exec("INSERT INTO guias VALUES ('guide-flow-unknown','estado_legado_desconhecido')");
+foreach ($guideStages as $index=>$stageType) {
+    $stageInsert->execute(['unknown-guide-stage-'.($index+1),'guide-flow-unknown',$stageType,$index+1,'pendente']);
+}
+$unknownFlow = $operational->guideFlow(true);
+if ($unknownFlow['cobertura'] !== 'parcial' || $unknownFlow['desconhecidas'] !== 1
+    || $unknownFlow['total'] !== 1 || $unknownFlow['etapas']['aguardando_expedicao'] !== 1) {
+    throw new RuntimeException('Status principal desconhecido de guia foi contado como ativo: '.var_export($unknownFlow,true));
+}
 
 echo "PASS task-movements-mysql: migration InnoDB, checks, índices, transação, UTC + 1 ano, idempotência e expurgo.\n";
 echo "PASS Dashboard2OperationalMetricsService: fluxo guia, evolução, visão da unidade e aging.\n";
