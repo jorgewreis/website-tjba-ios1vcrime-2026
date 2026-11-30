@@ -615,7 +615,8 @@ try {
 } catch (InvalidArgumentException) {}
 $fixtureStage = 'alocacao_autorizada';
 require_once '/repo/app/services/OficiosCartorioService.php';
-$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40), criado_por VARCHAR(40) NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40), tipo VARCHAR(40), ordem INT, status VARCHAR(40), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartorio_oficios_alocados (id VARCHAR(40) PRIMARY KEY, oficio_id VARCHAR(40),
     usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
 $pdo->exec("ALTER TABLE guias_alocados ADD PRIMARY KEY (id)");
