@@ -112,6 +112,6 @@ $oxrEnabled = getenv('PDF_INTELLIGENCE_OXR_ENABLED') === '1';
 <script src="/assets/js/modules/skills/pdf-intelligence-oxr.js?v=<?php echo @filemtime(__DIR__ . '/../../../public/assets/js/modules/skills/pdf-intelligence-oxr.js') ?: time(); ?>" defer></script>
 <script src="/assets/js/modules/skills/pdf-intelligence-pipeline.js?v=<?php echo @filemtime(__DIR__ . '/../../../public/assets/js/modules/skills/pdf-intelligence-pipeline.js') ?: time(); ?>" defer></script>
 <script src="/assets/js/modules/skills/pdf-intelligence.js?v=<?php echo @filemtime(__DIR__ . '/../../../public/assets/js/modules/skills/pdf-intelligence.js') ?: time(); ?>" defer></script>
-<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"></script>
+<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1"></script>
 </body>
 </html>

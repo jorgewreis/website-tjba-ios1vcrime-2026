@@ -8,6 +8,12 @@ Após relato de que o modo experimental não iniciava o processamento, a inspeç
 
 A correção proposta mantém a mesma versão e API do PDF.js e publica cópias byte a byte do build e do worker com extensão `.js`, servidas pelo MIME JavaScript que o mesmo host já usa para PDF.js 3.11.174. O bootstrap ESM importa a cópia `.js`, e processamento e prévia apontam ao worker `.js`. A versão original continua preservada. A regressão autenticada verifica o MIME recebido pelo navegador, a rota PHP, o processamento de um PDF fictício e a prévia. Até a PR correspondente passar no runner confiável e o deploy ser verificado, produção continua afetada; esta alteração isolada não comprova a correção em produção.
 
+## Reincidência em produção — cache negativo dos bundles PDF.js — 30/11/2026
+
+Após o deploy `46419729725` para `de40833d`, a origem já servia os três assets `.js`, mas a Cloudflare ainda respondia `404 text/html` em cache (`CF-Cache-Status: HIT`, `Cache-Control: max-age=604800`) para os URLs sem query do bootstrap, build e worker. Os mesmos caminhos com query nova responderam `200 application/javascript` (`MISS`), e o conteúdo dos bundles correspondeu aos arquivos locais; isso isolou a causa na resposta negativa antiga da edge, não na ausência dos arquivos no deploy. A interface então não inicializava `window.pdfjsLib` e exibia a mensagem genérica de falha.
+
+A correção acrescenta `?v=6.5.438.1` ao bootstrap, ao import do build e ao worker tanto no processamento quanto na prévia. O teste de acesso verifica a revisão nos três pontos. A nova revisão ainda precisa passar na validação e no deploy; depois, conferir por `GET` com a URL versionada que os três retornam JavaScript e concluir o processamento com fixture PDF fictícia no fluxo autenticado. Isso não substitui homologação no navegador do usuário.
+
 ## Atualização de estado — 30/11/2026
 
 O `main` consultado está no SHA `988f6f66ec82eb76821d0decdb75da486d687656`; o deploy PROD [#46404324602](https://github.com/jorgewreis/website-tjba-ios1vcrime-2026/actions/runs/46404324602) concluiu com sucesso para esse SHA, incluindo migrações, sincronização e pós-deploy. A consulta HTTP pública exibiu `V. 1.90.0009`; o módulo PDF Intelligence e o modelo pt-BR responderam 200, e as rotas OXR responderam 401 sem sessão. Isso confirma publicação dos recursos e o bloqueio anônimo das rotas, não o acesso autenticado nem a homologação formal da ferramenta. A PR #657 corrigiu a resolução inconsistente de Playwright e seu deploy está incluído neste SHA.

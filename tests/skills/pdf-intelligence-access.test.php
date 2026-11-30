@@ -87,10 +87,10 @@ if (!is_file($oxrHealthApi) || !is_file($oxrParseApi)
 if (!is_string($oxrAdapter) || !str_contains($oxrAdapter, "var GATEWAY = '/api/internal/pdf-intelligence/oxr'")) {
     throw new RuntimeException('OXR só pode apontar para o gateway privado da aplicação.');
 }
-if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_contains($view, 'type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"') || !str_contains($view, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
+if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_contains($view, 'type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1"') || !str_contains($view, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
     throw new RuntimeException('A ferramenta experimental deve carregar PDF.js com MIME compatível e JSZip localmente, sem CDN público.');
 }
-if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
+if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
     throw new RuntimeException('Worker, CMaps e fontes do PDF.js experimental devem permanecer locais e versionados com a API.');
 }
 if (!is_string($htaccess) || !str_contains($htaccess, 'AddType application/wasm .wasm')) {
@@ -113,7 +113,7 @@ $pdfjsBootstrap = file_get_contents($root . '/public/assets/pdf-intelligence/pdf
 if (hash_file('sha256', $pdfjsBuildModule) !== hash_file('sha256', $pdfjsBuildAlias)
     || hash_file('sha256', $pdfjsWorkerModule) !== hash_file('sha256', $pdfjsWorkerAlias)
     || !is_string($pdfjsBootstrap)
-    || !str_contains($pdfjsBootstrap, "from './build/pdf.min.js'")) {
+    || !str_contains($pdfjsBootstrap, "from './build/pdf.min.js?v=6.5.438.1'")) {
     throw new RuntimeException('Os aliases .js devem preservar os módulos PDF.js e apontar para o build com MIME JavaScript padrão.');
 }
 foreach ([
