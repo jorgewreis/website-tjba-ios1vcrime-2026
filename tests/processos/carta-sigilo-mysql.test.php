@@ -141,7 +141,7 @@ foreach ($inputs as $case => $extra) {
 }
 $letterCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn();
 $subtaskCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
-if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 2
+if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 3
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='created'")->fetchColumn() !== count($inputs)
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='stage_started'")->fetchColumn() !== count($inputs)) {
     throw new RuntimeException('Criação completa de cartas/subtarefas não persistiu as quantidades esperadas.');
@@ -233,7 +233,7 @@ $pdo->exec('DROP TRIGGER rei78_delay_idempotent');
 if ($childExit !== 0 || trim($childId) !== $concurrentId || $childError !== ''
     || (int) $pdo->query("SELECT COUNT(*) FROM cartas_expedidas WHERE idempotency_key = '" . $concurrentKey . "'")->fetchColumn() !== 1
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $raceLetterCount + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 2) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 3) {
     throw new RuntimeException('Duas requisições simultâneas com a mesma chave não retornaram uma única carta: ' . trim($childError));
 }
 
@@ -277,7 +277,7 @@ foreach ([[$existingCnj, 1], ['0000004-24.2020.8.05.0001', 0]] as [$cnj, $expect
     if ($process === null || (int) $process['sigiloso'] !== $expectedSigilo
         || $letter->fetchColumn() !== $process['id'] || $pdo->inTransaction()
         || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-        || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 2) {
+        || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
         throw new RuntimeException('Sucesso com classe ausente não preservou sigilo e gravações da carta.');
     }
 }
@@ -293,7 +293,7 @@ $letter->execute([$newRestrictedLetter]);
 if ($newRestricted === null || (int) $newRestricted['sigiloso'] !== 1
     || $newRestricted['classe_id'] !== $expectedClassId || $letter->fetchColumn() !== $newRestricted['id']
     || $pdo->inTransaction() || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 2) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
     throw new RuntimeException('Processo novo com sigilo solicitado ou carta não foi confirmado.');
 }
 
@@ -316,7 +316,7 @@ $matrix = static function (bool $failure) use ($pdo, $service, $base, $existingC
         $after = $repository->findByNumero($existingCnj);
         if ($before === null || $after === null || (int) $after['sigiloso'] !== $initial || $pdo->inTransaction()
             || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $letters + ($failure ? 0 : 1)
-            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $subtasks + ($failure ? 0 : 2)
+            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $subtasks + ($failure ? 0 : 3)
             || ($failure && $before !== $after)) { throw new RuntimeException('Matriz de sigilo, transação ou rollback falhou.'); }
         if (!$failure) {
             $stmt = $pdo->prepare('SELECT processo_origem_id FROM cartas_expedidas WHERE id = ?');
@@ -331,7 +331,7 @@ $beforeFailureLetters = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas
 $beforeFailureSubtasks = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
 $beforeFailureMovements = (int) $pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn();
 $beforeFailureClasses = (int) $pdo->query('SELECT COUNT(*) FROM classes')->fetchColumn();
-$pdo->exec("CREATE TRIGGER rei88_fail_subtask BEFORE INSERT ON cartas_expedidas_subtarefas FOR EACH ROW BEGIN IF NEW.tipo = 'aguardando_devolucao' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'rei88 falha induzida na segunda subtarefa'; END IF; END");
+$pdo->exec("CREATE TRIGGER rei88_fail_subtask BEFORE INSERT ON cartas_expedidas_subtarefas FOR EACH ROW BEGIN IF NEW.tipo = 'juntada_termo_envio' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'rei88 falha induzida na segunda subtarefa'; END IF; END");
 $matrix(true);
 $failurePayload = array_merge($base, [
     'classe_codigo' => 'REI88-ROLLBACK-CLASS',
@@ -363,7 +363,7 @@ $pdo->exec('DROP TRIGGER rei88_fail_subtask');
 $retryAfterRollbackId = $service->create($failurePayload);
 if ($service->create($failurePayload) !== $retryAfterRollbackId
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeFailureLetters + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeFailureSubtasks + 2) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeFailureSubtasks + 3) {
     throw new RuntimeException('Retry após rollback não foi idempotente ou criou registros duplicados.');
 }
 
@@ -472,7 +472,7 @@ foreach ([0, 1] as $targetSigilo) foreach ([['editor', 'carta'], ['carta', 'edit
         $final = (new ProcessosRepository($pdo))->findByNumero('0000004-24.2020.8.05.0001');
         if ($final === null || (int) $final['sigiloso'] !== $targetSigilo
             || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 2) {
+            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
             throw new RuntimeException('Estado final da disputa sintética divergente.');
         }
     } finally {

@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0035
+
+**Data:** 2026-11-30 16:25:47 | **Commit:** `9cf0b059` | **Tipo:** `patch`
+
+- fix(cartas): update tests for expanded workflow
+
 ## V. 1.90.0034
 
 **Data:** 2026-11-30 16:03:14 | **Commit:** `c904d1ac` | **Tipo:** `patch`
@@ -8508,3 +8514,4 @@
 
 
 \n
+
