@@ -9,4 +9,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test: cover missing allocation rule table** `[ab28b960]`
 - **test: align isolated fixtures with four-stage letter flow** `[1ed0c669]`
 - **test: expect four subtasks in carta creation cases** `[3ccb4fd2]`
+- **test: align rollback retries with four letter stages** `[bf25ff19]`
 
