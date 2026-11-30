@@ -19,6 +19,7 @@ class EndpointTest(unittest.TestCase):
                 'public/api/dashboard/registrar-consulta.php': (ROOT / 'public/api/dashboard/registrar-consulta.php').read_text(encoding='utf-8'),
                 'app/helpers/ApiAccessGuard.php': (ROOT / 'app/helpers/ApiAccessGuard.php').read_text(encoding='utf-8'),
                 'app/views/internal/_dashboard-consulta-evento.php': (ROOT / 'app/views/internal/_dashboard-consulta-evento.php').read_text(encoding='utf-8'),
+                'app/helpers/DashboardConsultaSearchTokenHelper.php': (ROOT / 'app/helpers/DashboardConsultaSearchTokenHelper.php').read_text(encoding='utf-8'),
                 'config/config.php': '<?php',
                 'config/security.php': '''<?php
 class Security { static function isAuthenticated() { return getenv('AUTH') === 'yes'; }
@@ -79,24 +80,27 @@ require __DIR__ . '/public/api/dashboard/registrar-consulta.php';
                 self.assertIn('"ok":true', body)
                 self.assertEqual(request(SEED='no', TYPE=kind, PROFILE=profile)[0], '403')
             self.assertEqual((root / 'events').read_text().splitlines(), ['synthetic-user:parte:visualizacao_ficha', 'synthetic-user:processo:visualizacao_ficha', 'synthetic-user:instituicao:visualizacao_ficha'])
-            issuer = root / 'issue.php'
-            issuer.write_text('''<?php
-session_save_path(getenv('SESSION_DIR')); session_id('synthetic'); session_start();
-$_SESSION['id_usuario'] = 'synthetic-user'; require __DIR__ . '/config/security.php';
-$dashboardConsultaTipo = getenv('TYPE'); $dashboardConsultaOrigem = getenv('ORIGIN'); $_GET['dashboard_search_nonce'] = getenv('SEARCH_NONCE'); require __DIR__ . '/app/views/internal/_dashboard-consulta-evento.php';
+            token_script = root / 'search-token.php'
+            token_script.write_text('''<?php
+session_save_path(getenv('SESSION_DIR')); session_id('search-token'); session_start();
+$_SESSION['id_usuario'] = 'synthetic-user';
+require __DIR__ . '/app/helpers/DashboardConsultaSearchTokenHelper.php';
+if (getenv('ACTION') === 'issue') { echo DashboardConsultaSearchTokenHelper::issue(getenv('TYPE')); exit; }
+$nonce = getenv('NONCE'); $type = getenv('TYPE');
+if (getenv('ACTION') === 'wrong-type') { echo DashboardConsultaSearchTokenHelper::consume($type === 'processo' ? 'parte' : 'processo', $nonce) ? 'accepted' : 'rejected'; exit; }
+echo DashboardConsultaSearchTokenHelper::consume($type, $nonce) ? 'accepted' : 'rejected';
 ''', encoding='utf-8')
-            for kind, origin, profile in [('parte', 'visualizacao_ficha', 'consultapartesedit'), ('processo', 'visualizacao_ficha', 'consultaprocessosedit'), ('instituicao', 'visualizacao_ficha', 'instituicoespublicasedit'),
-                                          ('processo', 'busca_listagem', 'consultaprocessos'), ('parte', 'busca_listagem', 'consultapartes'), ('instituicao', 'busca_listagem', 'instituicoespublicas')]:
-                issue = subprocess.run([php, str(issuer)], env={**base, 'TYPE': kind, 'ORIGIN': origin, 'SEARCH_NONCE': 'b' * 48}, capture_output=True, text=True, timeout=10)
+            for kind in ['processo', 'parte', 'instituicao']:
+                issue = subprocess.run([php, str(token_script)], env={**base, 'TYPE': kind, 'ACTION': 'issue'}, capture_output=True, text=True, timeout=10)
                 self.assertEqual(issue.returncode, 0, issue.stderr)
-                token = re.search(r'nonce: "([a-f0-9]{48})"', issue.stdout)
-                self.assertIsNotNone(token, issue.stdout)
-                if origin == 'busca_listagem':
-                    duplicate_issue = subprocess.run([php, str(issuer)], env={**base, 'TYPE': kind, 'ORIGIN': origin, 'SEARCH_NONCE': 'b' * 48}, capture_output=True, text=True, timeout=10)
-                    duplicate_token = re.search(r'nonce: "([a-f0-9]{48})"', duplicate_issue.stdout)
-                    self.assertEqual(duplicate_token.group(1), token.group(1), 'reload da mesma busca deve manter idempotência')
-                self.assertEqual(request(SEED='no', NONCE=token.group(1), PROFILE=profile)[1], '{"ok":true}')
-                self.assertEqual(request(SEED='no', NONCE=token.group(1), PROFILE=profile)[0], '403')
+                nonce = issue.stdout.strip()
+                self.assertRegex(nonce, r'^[a-f0-9]{48}$')
+                wrong_type = subprocess.run([php, str(token_script)], env={**base, 'TYPE': kind, 'ACTION': 'wrong-type', 'NONCE': nonce}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(wrong_type.stdout, 'rejected', 'token não pode ser reutilizado entre categorias')
+                consume = subprocess.run([php, str(token_script)], env={**base, 'TYPE': kind, 'ACTION': 'consume', 'NONCE': nonce}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(consume.stdout, 'accepted')
+                replay = subprocess.run([php, str(token_script)], env={**base, 'TYPE': kind, 'ACTION': 'consume', 'NONCE': nonce}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(replay.stdout, 'rejected', 'token de busca deve ser de uso único')
 
 
 if __name__ == '__main__':

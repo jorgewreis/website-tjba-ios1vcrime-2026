@@ -234,4 +234,26 @@ $pdo->exec('DROP TABLE dashboard2_metric_coverage');
 try { $service->registrar('usuario-sintetico', 'parte', 'visualizacao_ficha', str_repeat('4', 48)); throw new RuntimeException('Falha de cobertura ignorada.'); }
 catch (PDOException $expected) {}
 if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 4) throw new RuntimeException('Rollback não reverteu o evento.');
+$pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
+$pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)')->execute(['consultas_realizadas', $coverage]);
+
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+$_SESSION['id_usuario'] = 'usuario-sintetico';
+require_once __DIR__ . '/../../app/helpers/DashboardConsultaSearchTokenHelper.php';
+$serverSearchToken = DashboardConsultaSearchTokenHelper::issue('processo');
+$_GET['dashboard_search_nonce'] = $serverSearchToken;
+$dashboardConsultaTipo = 'processo';
+$dashboardConsultaOrigem = 'busca_listagem';
+$connection = $pdo;
+ob_start();
+require __DIR__ . '/../../app/views/internal/_dashboard-consulta-evento.php';
+$serverCaptureFallback = ob_get_clean();
+if ($serverCaptureFallback !== '') throw new RuntimeException('O registro síncrono deveria dispensar a chamada de contingência.');
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 5) throw new RuntimeException('Busca concluída no servidor não foi persistida.');
+ob_start();
+require __DIR__ . '/../../app/views/internal/_dashboard-consulta-evento.php';
+ob_end_clean();
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 5) throw new RuntimeException('Reenvio do token consumido duplicou evento.');
+$pdo->prepare('DELETE FROM dashboard2_consultas_eventos WHERE evento_chave=?')->execute([hash('sha256', $dashboardConsultaNonce)]);
+$pdo->exec('DROP TABLE dashboard2_metric_coverage');
 echo "PASS: categorias, cobertura e rollback de eventos de consultas.\n";

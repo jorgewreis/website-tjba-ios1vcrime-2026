@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0018
+
+**Data:** 2026-11-30 09:48:12 | **Commit:** `dcc983f7` | **Tipo:** `patch`
+
+- fix(dashboard2): persistir consultas no servidor
+
 ## V. 1.90.0017
 
 **Data:** 2026-11-30 09:39:47 | **Commit:** `024f0391` | **Tipo:** `patch`
