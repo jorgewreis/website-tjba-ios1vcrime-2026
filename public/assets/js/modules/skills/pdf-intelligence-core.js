@@ -769,6 +769,43 @@
         });
     }
 
+    function describeProcessingFailure(error) {
+        var code = error && typeof error.code === 'string' ? error.code : '';
+        var name = error && typeof error.name === 'string' ? error.name : '';
+        var failures = {
+            PDF_ENGINE_UNAVAILABLE: {
+                code: 'PDF_ENGINE_UNAVAILABLE',
+                message: 'O motor PDF.js local não carregou. Recarregue a tela e tente novamente.'
+            },
+            OCR_ASSETS_UNAVAILABLE: {
+                code: 'OCR_ASSETS_UNAVAILABLE',
+                message: 'Os recursos locais de OCR não carregaram. Recarregue a tela e tente novamente.'
+            },
+            OXR_DISABLED: {
+                code: 'OXR_DISABLED',
+                message: 'O modo OXR avançado está desabilitado neste ambiente.'
+            },
+            PDF_PAGE_OCR_FAILED: {
+                code: 'PDF_PAGE_OCR_FAILED',
+                message: 'O OCR local falhou em uma página. Tente o modo Rápido e confira o PDF original.'
+            }
+        };
+        if (Object.prototype.hasOwnProperty.call(failures, code)) return failures[code];
+        if (name === 'InvalidPDFException') {
+            return { code: 'PDF_INVALID', message: 'O arquivo não pôde ser lido como um PDF válido. Confira se ele não está corrompido.' };
+        }
+        if (name === 'MissingPDFException') {
+            return { code: 'PDF_EMPTY', message: 'O arquivo PDF parece vazio ou incompleto.' };
+        }
+        if (name === 'PasswordException') {
+            return { code: 'PDF_PROTECTED', message: 'O PDF parece protegido por senha. Use uma cópia autorizada sem bloqueio de leitura.' };
+        }
+        return {
+            code: 'PDF_PROCESSING_FAILED',
+            message: 'Uma etapa local do processamento falhou. Tente o modo Rápido e informe este código se o problema persistir.'
+        };
+    }
+
     return {
         version: '0.1.0',
         createBlock: createBlock,
@@ -792,6 +829,7 @@
         estimateStructuredJsonBytes: estimateStructuredJsonBytes,
         RESOURCE_LIMITS: RESOURCE_LIMITS,
         evaluateFileAdmission: evaluateFileAdmission,
-        uniqueFilenames: uniqueFilenames
+        uniqueFilenames: uniqueFilenames,
+        describeProcessingFailure: describeProcessingFailure
     };
 }));

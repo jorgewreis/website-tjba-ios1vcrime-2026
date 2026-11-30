@@ -23,6 +23,23 @@ test('PDF.js calcula coordenadas com convertToViewportPoint quando a API não ex
     assert.deepEqual(coordinates, { x: 0.97, y: 0.01, width: 0.01, height: 0.03 });
 });
 
+test('falhas exibidas ao usuário são classificadas sem propagar mensagem ou conteúdo do erro', () => {
+    const invalid = core.describeProcessingFailure(Object.assign(new Error('trecho sigiloso do documento'), { name: 'InvalidPDFException' }));
+    const missingEngine = core.describeProcessingFailure(Object.assign(new Error('falha interna'), { code: 'PDF_ENGINE_UNAVAILABLE' }));
+    const unknown = core.describeProcessingFailure(new Error('nome de parte, processo e texto extraído'));
+
+    assert.deepEqual(invalid, {
+        code: 'PDF_INVALID',
+        message: 'O arquivo não pôde ser lido como um PDF válido. Confira se ele não está corrompido.'
+    });
+    assert.equal(missingEngine.code, 'PDF_ENGINE_UNAVAILABLE');
+    assert.match(missingEngine.message, /PDF.js local não carregou/);
+    assert.equal(unknown.code, 'PDF_PROCESSING_FAILED');
+    for (const result of [invalid, missingEngine, unknown]) {
+        assert.doesNotMatch(JSON.stringify(result), /sigiloso|parte|processo|texto extraído/);
+    }
+});
+
 test('pipeline híbrido mantém página nativa e chama OCR somente para página sem texto', async () => {
     const calls = [];
     const dependencies = {
