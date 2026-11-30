@@ -38,6 +38,11 @@ final class Dashboard2OperationalMetricsService
             $parentStatus = '';
             $stages = [];
             $classify = static function (string $status, array $stages) use (&$counts, &$known, &$unknown): void {
+                $normalizedParent = str_replace('concluída', 'concluida', mb_strtolower(trim($status), 'UTF-8'));
+                $finished = in_array($normalizedParent, ['concluida','finalizada'], true);
+                if (!$finished && !in_array($normalizedParent, ['pendente','em_andamento','em andamento','a fazer'], true)) {
+                    $unknown++; return;
+                }
                 if (count($stages) !== 8) { $unknown++; return; }
                 $byOrder = [];
                 foreach ($stages as $stage) {
@@ -53,18 +58,16 @@ final class Dashboard2OperationalMetricsService
                 }
                 for ($order=1; $order<=8; $order++) if (!isset($byOrder[$order])) { $unknown++; return; }
 
-                $normalizedParent = str_replace('concluída', 'concluida', mb_strtolower(trim($status), 'UTF-8'));
                 $firstOpen = null;
                 foreach ($byOrder as $order=>$stepStatus) {
                     if (in_array($stepStatus, ['pendente','em_andamento'], true)) { $firstOpen = $order; break; }
                 }
                 if ($firstOpen === null) {
-                    if (in_array($normalizedParent, ['concluida','finalizada'], true)
-                        && $byOrder[8] === 'concluida') $counts['cumpridas']++;
+                    if ($finished && $byOrder[8] === 'concluida') $counts['cumpridas']++;
                     else { $unknown++; return; }
                     $known++; return;
                 }
-                if (in_array($normalizedParent, ['concluida','finalizada'], true)) { $unknown++; return; }
+                if ($finished) { $unknown++; return; }
                 if ($firstOpen <= 2) $counts['cadastradas']++;
                 elseif ($firstOpen === 3) $counts['aguardando_expedicao']++;
                 elseif ($firstOpen <= 7) $counts['expedidas']++;
