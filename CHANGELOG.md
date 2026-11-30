@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0013
+
+**Data:** 2026-11-30 09:17:01 | **Commit:** `a998fbbd` | **Tipo:** `patch`
+
+- test(pdf): validate canonical markdown output
+
 ## V. 1.90.0012
 
 **Data:** 2026-11-30 08:50:46 | **Commit:** `e39d626c` | **Tipo:** `patch`
@@ -8374,3 +8380,4 @@
 
 
 \n
+
