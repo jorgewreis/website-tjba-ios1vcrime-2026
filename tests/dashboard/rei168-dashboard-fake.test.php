@@ -32,6 +32,9 @@ final class Connection168 extends PDO
             if ($this->fail) throw new PDOException('synthetic failure');
             return new Statement168($this->states);
         }
+        if (str_contains($query, 'proximos_7_dias') && str_contains($query, 'cartas_recebidas_subtarefas')) {
+            return new Statement168([['vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'proximos_7_dias'=>0,'proximo'=>null]]);
+        }
         if (str_contains($query,'JOIN cartas_expedidas_subtarefas')) throw new RuntimeException('Independent old deadline query must not survive');
         return new Statement168();
     }
@@ -48,15 +51,15 @@ function queue168(array $result,string $type): ?int {
 $pdo=new Connection168();
 $service=new DashboardResumoService($pdo);
 $base=['id'=>'c','prazo_dias'=>5,'envio_em'=>'2026-11-20 10:00:00','hoje'=>'2026-11-24','diagnostico'=>null];
-foreach ([['envio',1,0,0],['devolucao',0,1,1],['encerrada',0,0,0]] as [$stage,$send,$back,$soon]) {
+foreach ([['envio',1,0,0,0],['juntada_termo_envio',0,1,0,0],['devolucao',0,0,1,1],['encerrada',0,0,0,0]] as [$stage,$send,$term,$back,$soon]) {
     $pdo->states=[array_merge($base,['etapa'=>$stage])];
     $before=$pdo->snapshots;
     $result=$service->resumo('ficticio',['CARTORIO']);
     assert168($pdo->snapshots===$before+1,'One snapshot for queue and deadlines');
-    assert168(queue168($result,'aguardando_envio')===$send && queue168($result,'aguardando_devolucao')===$back,'Transition counts');
-    assert168($result['geral']['tarefas_abertas']===$send+$back,'Total no double counting');
+    assert168(queue168($result,'aguardando_envio')===$send && queue168($result,'juntada_termo_envio')===$term && queue168($result,'aguardando_devolucao')===$back,'Transition counts');
+    assert168($result['geral']['tarefas_abertas']===$send+$term+$back,'Total no double counting: '.json_encode(['total'=>$result['geral']['tarefas_abertas'],'send'=>$send,'term'=>$term,'return'=>$back,'queues'=>$result['geral']['filas']], JSON_UNESCAPED_UNICODE));
     assert168($result['geral']['cartas_cadastradas']['expedidas']===9,'Historical registrations are independent from the open queue');
-    assert168($result['prazos_proximos_7d']===$soon,'Pending executable return supplies deadline');
+    assert168($result['prazos_proximos_7d']===$soon,'Pending executable return supplies deadline for '.$stage.': '.var_export($result['prazos_proximos_7d'], true));
 }
 $pdo->states=[array_merge($base,['etapa'=>'envio','diagnostico'=>'devolucao_ausente'])];
 $result=$service->resumo('ficticio',['CARTORIO']);
@@ -67,7 +70,7 @@ assert168(queue168($result,'aguardando_devolucao')===1 && !$result['fila_parcial
 assert168($result['prazos_proximos_7d']===null && $result['setor']['prazos_vencidos']['expedidas']===null,'Missing date yields unknown deadlines');
 $pdo->states=[array_merge($base,['etapa'=>'indeterminada','diagnostico'=>'etapas_duplicadas'])];
 $result=$service->resumo('ficticio',['CARTORIO']);
-assert168(queue168($result,'aguardando_envio')===null && $result['geral']['tarefas_abertas']===null && $result['fila_parcial'],'Ambiguous data never appears as zero');
+assert168(queue168($result,'aguardando_envio')===null && queue168($result,'juntada_termo_envio')===null && $result['geral']['tarefas_abertas']===null && $result['fila_parcial'],'Ambiguous data never appears as zero');
 assert168($result['geral']['cartas_cadastradas']['expedidas']===9,'Historical series is available despite an ambiguous operational record');
 $pdo->states=[
     array_merge($base,['id'=>'stale','status'=>'em_andamento','etapa'=>'encerrada']),

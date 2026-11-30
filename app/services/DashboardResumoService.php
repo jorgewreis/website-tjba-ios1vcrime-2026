@@ -14,8 +14,8 @@ final class DashboardResumoService
     private bool $strictDashboard2Metrics;
     private bool $agendaDetailsAuthorized;
     private const MODULES = [
-        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Juntada/devolução de carta expedida']],
-        'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida']],
+        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Cadastro/expedição de carta','juntada_termo_envio'=>'Juntada de termo de envio','aguardando_devolucao'=>'Juntada/devolução de carta']],
+        'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida','juntada_termo_devolucao'=>'Juntada do termo de devolução','baixa'=>'Baixa de carta recebida']],
         'guias' => ['label'=>'Guias','table' => 'guias_subtarefas', 'parent' => 'guias', 'fk' => 'guia_id', 'route' => 'guias', 'types'=>['detalhamento_informacoes'=>'Detalhamento de informações','calculo_pena_multa'=>'Cálculo da pena de multa','expedicao_guia'=>'Expedição de guia','aguardando_assinatura'=>'Assinatura de guia','juntada_automatica'=>'Juntada aos autos','gerar_pdf'=>'Geração de PDF','envio_guia'=>'Envio de guia','juntada_termo_envio'=>'Juntada do termo de envio'],'orders'=>['detalhamento_informacoes'=>1,'calculo_pena_multa'=>2,'expedicao_guia'=>3,'aguardando_assinatura'=>4,'juntada_automatica'=>5,'gerar_pdf'=>6,'envio_guia'=>7,'juntada_termo_envio'=>8]],
         'editais' => ['label'=>'Editais','table' => 'editais_subtarefas', 'parent' => 'editais', 'fk' => 'edital_id', 'route' => 'editais', 'types'=>['certificacao_publicacao'=>'Publicação de edital','certificacao_decurso_prazo'=>'Decurso de prazo']],
         'oficios' => ['label'=>'Ofícios','table' => 'oficios_cartorio_subtarefas', 'parent' => 'oficios_cartorio', 'fk' => 'oficio_cartorio_id', 'route' => 'oficioscartorio', 'types'=>['enviar_oficio'=>'Envio de ofício']],
@@ -166,10 +166,11 @@ final class DashboardResumoService
                         if ($snapshot === false) throw new RuntimeException('Consulta de cartas expedidas indisponível.');
                         $estadosExpedidas = $snapshot->fetchAll(PDO::FETCH_ASSOC);
                         $expedidasResumo = CartasExpedidasEstadoFluxo::resumir($estadosExpedidas);
-                        if ($expedidasResumo['envios'] === null) throw new RuntimeException('Etapa efetiva de cartas expedidas indeterminada.');
+                        if ($expedidasResumo['envios'] === null || $expedidasResumo['termos'] === null) throw new RuntimeException('Etapa efetiva de cartas expedidas indeterminada.');
                         $moduleCount=0;
                         $rows=[
                             ['tipo'=>'aguardando_envio','total'=>$expedidasResumo['envios'],'oldest'=>$expedidasResumo['envio_mais_antigo']],
+                            ['tipo'=>'juntada_termo_envio','total'=>$expedidasResumo['termos'],'oldest'=>null],
                             ['tipo'=>'aguardando_devolucao','total'=>$expedidasResumo['devolucoes'],'oldest'=>null],
                         ];
                     } else {
@@ -389,8 +390,9 @@ final class DashboardResumoService
                 foreach ($estadosExpedidas as $state) {
                     $stage = trim((string) ($state['etapa'] ?? ''));
                     $letterId = trim((string) ($state['id'] ?? ''));
-                    if ($letterId !== '' && in_array($stage, ['envio', 'devolucao'], true)) {
-                        $activeLetters[$letterId] = $stage;
+                    if ($letterId !== '' && in_array($stage, ['envio', 'juntada_termo_envio', 'devolucao'], true)) {
+                        // A juntada do termo de envio usa o mesmo responsável da etapa Envio.
+                        $activeLetters[$letterId] = $stage === 'juntada_termo_envio' ? 'envio' : $stage;
                     }
                 }
                 if ($activeLetters !== []) {
@@ -588,7 +590,7 @@ final class DashboardResumoService
         $result = ['geral'=>['tarefas_abertas'=>$reportedTotal,'filas'=>$queues,'cartas_cadastradas'=>['expedidas'=>$lettersRegistered['expedidas'],'recebidas'=>$lettersRegistered['recebidas'],'ultimos_30_dias'=>['labels'=>$last30DaysLabels,'expedidas'=>$last30DaysLetters['expedidas'],'recebidas'=>$last30DaysLetters['recebidas']]],'oficios_cadastrados'=>['ano'=>['cartorio'=>$officesRegistered['cartorio'],'gabinete'=>$officesRegistered['gabinete']],'ultimos_30_dias'=>$officeSeries],'cadastros_mensais'=>['labels'=>$registrationLabels,'values'=>$registrations],'conclusoes_semanais'=>$globalCompletions], 'setor'=>['areas'=>$areas,'selecionado'=>$selectedArea,'conectado'=>$includeCartorio,'tarefas_abertas'=>$sectorTotal,'filas'=>$sectorQueues,'responsaveis_regras'=>$responsaveisRegras,'responsaveis_proprios'=>$responsaveisProprios,'prazos_vencidos'=>$overdueDeadlines,'prazos_vencidos_dias'=>['expedidas'=>$mostOverdueExpedidaDays,'recebidas'=>$mostOverdueRecebidaDays],'cadastros_mensais'=>$includeCartorio?['labels'=>$registrationLabels,'values'=>$registrations]:['labels'=>[],'values'=>[]]], 'usuario'=>$completed, 'agenda'=>$calendar,'alertas'=>$alerts,'fila_mais_antiga_em'=>$oldest,'fila_mais_antiga_etapa'=>$oldestLabel,'prazos_proximos_7d'=>$deadlinesSoon,'cartas_recebidas_aguardando_devolucao'=>$cartasEmDevolucao,'atualizado_em'=>date(DATE_ATOM),'fila_parcial'=>$hasQueueErrors,'cartas_expedidas_inconsistencias'=>$expedidasResumo['inconsistencias']??null];
         if ($this->strictDashboard2Metrics) {
             $operationalMetrics = new Dashboard2OperationalMetricsService($this->pdo);
-            $result['geral']['fluxo_operacional'] = $operationalMetrics->guideFlow($includeCartorio);
+            $result['geral']['fluxo_operacional'] = $operationalMetrics->operationalFlow($includeCartorio, $periodDays);
             $result['geral']['evolucao_fila'] = $operationalMetrics->queueEvolution($periodDays);
             $result['geral']['visao_vara'] = $operationalMetrics->unitActivities($periodDays);
             $pendingAging = $operationalMetrics->pendingAging($includeCartorio, $pendingCartorioItems);
@@ -1017,7 +1019,9 @@ final class DashboardResumoService
         $unavailable = array_fill_keys($keys, ['disponivel' => false]);
         if ($userId === '' || !$this->strictDashboard2Metrics) return $unavailable;
         $peers = $this->strictComparisonPeers($userId);
-        if ($peers === null || $peers === []) return $unavailable;
+        // A unidade decidiu não expor comparações com menos de três colegas
+        // elegíveis; evita inferência individual a partir de grupos pequenos.
+        if ($peers === null || count($peers) < 3) return $unavailable;
 
         $out = $unavailable;
         foreach ($keys as $key) {

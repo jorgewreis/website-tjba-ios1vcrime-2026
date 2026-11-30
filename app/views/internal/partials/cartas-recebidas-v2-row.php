@@ -8,7 +8,9 @@ $idCarta = trim((string) ($row['IdCarta'] ?? ''));
 $status = strtolower(trim((string) ($row['Status'] ?? '')));
 $isConcluida = in_array($status, ['concluída', 'concluida', 'finalizada'], true);
 $isCancelada = $status === 'cancelada';
-$tituloStatus = CartasRecebidasUiCopy::resolverTituloTarefaListagem((string) ($row['Status'] ?? ''), []);
+$allSubtasks = is_array($row['SubtarefasAll'] ?? null) ? $row['SubtarefasAll'] : [];
+$activeSubtask = is_array($row['Subtarefas'][0] ?? null) ? $row['Subtarefas'][0] : null;
+$tituloStatus = CartasRecebidasUiCopy::resolverTituloTarefaListagem((string) ($row['Status'] ?? ''), $allSubtasks);
 $badgeText = $isConcluida ? 'Finalizada' : ($isCancelada ? 'Cancelada' : $tituloStatus);
 $badgeClass = CartasRecebidasUiCopy::classeCssBadgeStatusTarefa((string) ($row['Status'] ?? ''));
 if ($badgeClass === 'status-cancelled') $badgeClass = 'status-canceled';
@@ -34,12 +36,14 @@ $abrirDisabled = !empty($row['bloco_processo_abrir_disabled']);
 $metadata = RegistroMetadataHelper::fromListRow($row, 'cartas_recebidas', $registroListViewerContext, $connection);
 $editHref = trim((string) ($metadata['edit_href'] ?? ''));
 $showEdit = !empty($metadata['show_edit']) && $editHref !== '' && !$isConcluida && !$isCancelada;
-$subtarefaIcone = $status === CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO
+$subtarefaIcone = (int) ($activeSubtask['ordem'] ?? 1) > 1
     ? 'Button-Next--Streamline-Ultimate.png'
     : 'Button-Play-1--Streamline-Ultimate.png';
 $podeAvancar = !$isConcluida && !$isCancelada && CartasRecebidasUiCopy::tarefaEstaEmAndamento($status);
 $mostrarReiniciar = $status!==CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO;
-$botaoTitle = $status === CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO ? 'Devolver carta recebida' : 'Registrar cumprimento';
+$botaoTitle = $activeSubtask !== null
+    ? CartasRecebidasUiCopy::tituloBotaoPorTipo((string) ($activeSubtask['tipo'] ?? ''))
+    : 'Registrar etapa da carta recebida';
 $showDelete = !empty($metadata['show_delete']);
 ?>
 <div class="register-line full carta-expedida-v2-row carta-recebida-v2-row" data-carta-id="<?php echo htmlspecialchars($idCarta, ENT_QUOTES); ?>" data-registro-id="<?php echo htmlspecialchars($idCarta, ENT_QUOTES); ?>">

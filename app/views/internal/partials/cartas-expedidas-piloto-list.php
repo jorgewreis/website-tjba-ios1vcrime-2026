@@ -11,6 +11,7 @@ $prioridadesPiloto = CartasExpedidasPrioridade::paraCartas($connection, array_co
 $ceAgora = time();
 $groups = [
     'envio' => ['Aguardando envio', $statusCounts['aguardando_envio'], []],
+    'juntada_termo_envio' => ['Juntada do termo de envio', $statusCounts['aguardando_termo_envio'], []],
     'devolucao' => ['Aguardando juntada/devolução', $statusCounts['aguardando_cumprimento'], []],
     'encerrada' => ['Finalizadas', $statusCounts['concluída'], []],
     'cancelada' => ['Canceladas', $statusCounts['cancelada'], []],
@@ -43,7 +44,7 @@ $js = '/assets/js/modules/cartorio/cartas-expedidas/piloto.js';
   <header class="ce-header">
    <div class="ce-header-copy"><p class="ce-eyebrow">Cartório / Expedição</p><h1>Cartas Expedidas</h1><p class="ce-support">Acompanhe e gerencie as cartas expedidas pela unidade.</p></div>
    <div class="ce-tools">
-
+    <?php if ($canDelete): ?><a class="ce-button" href="?page=cartasexpedidasrules&amp;piloto=1" data-ce-frame data-title="Regra de envio">Regra de envio</a><?php else: ?><button class="ce-button" type="button" disabled title="Disponível apenas para Chefia ou Admin">Regra de envio</button><?php endif; ?>
     <a class="ce-button primary" href="?page=cartasexpedidascreate&amp;piloto=1" data-ce-frame data-title="Nova carta expedida">+ Novo cadastro</a>
    </div>
   </header>
@@ -52,7 +53,7 @@ $js = '/assets/js/modules/cartorio/cartas-expedidas/piloto.js';
     <input type="search" name="processo" aria-label="Pesquisar por processo" placeholder="Pesquisar por processo" value="<?= $e($processoFilter) ?>">
     <select name="status" aria-label="Status da carta">
      <option value="">Todos os status</option>
-     <?php foreach (['aguardando_envio'=>'Aguardando envio','aguardando_cumprimento'=>'Aguardando juntada/devolução','concluída'=>'Finalizadas','cancelada'=>'Canceladas'] as $key=>$name): ?>
+     <?php foreach (['aguardando_envio'=>'Aguardando envio','aguardando_termo_envio'=>'Juntada do termo de envio','aguardando_cumprimento'=>'Aguardando juntada/devolução','concluída'=>'Finalizadas','cancelada'=>'Canceladas'] as $key=>$name): ?>
      <option value="<?= $e($key) ?>" <?= $statusFilter===$key?'selected':'' ?>><?= $e($name) ?></option>
      <?php endforeach; ?>
     </select>

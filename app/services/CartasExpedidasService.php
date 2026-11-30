@@ -261,6 +261,13 @@ final class CartasExpedidasService
         );
         $this->subtarefasRepository->create(
             $idCarta,
+            CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO,
+            CartasExpedidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_ENVIO,
+            'pendente',
+            null
+        );
+        $this->subtarefasRepository->create(
+            $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO,
             CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO,
             'pendente',
@@ -384,13 +391,22 @@ final class CartasExpedidasService
             $tasks = $this->checkedStatement('SELECT * FROM cartas_expedidas_subtarefas WHERE carta_expedida_id = :id ORDER BY ordem, id FOR UPDATE', [':id' => $cartaId]);
             $rows = $tasks->fetchAll(PDO::FETCH_ASSOC);
             $tasks->closeCursor();
+            $hasNewTermStage = false;
+            foreach ($rows as $row) if (trim((string) ($row['tipo'] ?? '')) === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) $hasNewTermStage = true;
             $byOrder = [];
             $target = null;
+            $legacyReturnId = null;
             foreach ($rows as $row) {
                 $row['tipo'] = mb_strtolower(trim((string) $row['tipo']), 'UTF-8');
                 if (!CartasExpedidasSubtarefasRepository::isTipoAtivo($row['tipo'])) continue;
                 $row['status'] = str_replace('concluída', 'concluida', mb_strtolower(trim((string) $row['status']), 'UTF-8'));
                 $order = (int) $row['ordem'];
+                // Fluxo legado de duas etapas: preserva a devolução existente sem inventar um termo já concluído.
+                if (!$hasNewTermStage && $row['tipo'] === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO && $order === 2) {
+                    $legacyReturnId = (string) $row['id'];
+                    $row['ordem'] = 3;
+                    $order = 3;
+                }
                 if (!CartasExpedidasSubtarefasRepository::isOrdemAtiva($order)
                     || CartasExpedidasSubtarefasRepository::tipoPorOrdem($order) !== $row['tipo']
                     || isset($byOrder[$order])
@@ -408,8 +424,16 @@ final class CartasExpedidasService
             }
             if ($terminal || $carta['status'] === 'cancelada') throw new InvalidArgumentException('Carta indisponível para conclusão.');
             $order = (int) $target['ordem'];
-            if ($order === 2 && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes da devolução.');
-            if ($order === 1 && isset($byOrder[2]) && $byOrder[2]['status'] === 'concluida') throw new InvalidArgumentException('Devolução concluída antes do envio; revise a carta.');
+            if ($order > 1 && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes de avançar a carta.');
+            if ($order === 3 && $hasNewTermStage && (!isset($byOrder[2]) || $byOrder[2]['status'] !== 'concluida')) throw new InvalidArgumentException('Conclua a juntada do termo de envio antes da juntada/devolução.');
+            if ($order === 1 && isset($byOrder[3]) && $byOrder[3]['status'] === 'concluida') throw new InvalidArgumentException('Juntada/devolução concluída antes do envio; revise a carta.');
+            if ($order === 1 && $legacyReturnId !== null) {
+                $normalizedReturn = $this->checkedStatement(
+                    'UPDATE cartas_expedidas_subtarefas SET ordem = 3 WHERE id = :id AND ordem = 2 AND tipo = :tipo',
+                    [':id' => $legacyReturnId, ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO]
+                );
+                if ($normalizedReturn->rowCount() !== 1) throw new RuntimeException('Não foi possível normalizar a ordem legada da juntada/devolução.');
+            }
             $data = CartorioSubtarefaUsuarioSessao::mergeDadosEspecificosComSessao($this->connection, $dadosJson);
             $sql = 'UPDATE cartas_expedidas_subtarefas SET status = :status, updated_at = NOW()';
             $params = [':status' => 'concluida', ':id' => $subtarefaId];
@@ -426,19 +450,34 @@ final class CartasExpedidasService
                 $newStageId = 'CES-' . strtoupper(bin2hex(random_bytes(13)));
                 $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,2,:status,NOW(),NOW())', [
                     ':id' => $newStageId, ':carta' => $cartaId,
-                    ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO, ':status' => 'pendente',
+                    ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, ':status' => 'pendente',
                 ]);
-                $byOrder[2] = ['id' => $newStageId, 'tipo' => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO, 'ordem' => 2, 'status' => 'pendente'];
+                $byOrder[2] = ['id' => $newStageId, 'tipo' => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, 'ordem' => 2, 'status' => 'pendente'];
             }
-            if ($order === 1 && isset($byOrder[2]) && $byOrder[2]['status'] !== 'concluida') {
-                $next = $byOrder[2];
-                $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId);
+            if ($order < 3) {
+                $nextOrder = $order + 1;
+                if (!isset($byOrder[$nextOrder])) {
+                    $newStageId = 'CES-' . strtoupper(bin2hex(random_bytes(13)));
+                    $nextType = CartasExpedidasSubtarefasRepository::tipoPorOrdem($nextOrder);
+                    $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,:ordem,:status,NOW(),NOW())', [
+                        ':id' => $newStageId, ':carta' => $cartaId, ':tipo' => $nextType, ':ordem' => $nextOrder, ':status' => 'pendente',
+                    ]);
+                    $byOrder[$nextOrder] = ['id' => $newStageId, 'tipo' => $nextType, 'ordem' => $nextOrder, 'status' => 'pendente'];
+                }
+                $next = $byOrder[$nextOrder];
+                if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
+                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId);
+                }
                 if ($next['status'] !== 'em_andamento') {
                     $this->checkedStatement('UPDATE cartas_expedidas_subtarefas SET status=:status,updated_at=NOW() WHERE id=:id', [':status' => 'em_andamento', ':id' => $next['id']]);
                     $this->recordTaskMovement('stage_started', (string) $cartaId, (string) $next['id'], (string) $next['tipo'], (string) $next['status'], 'em_andamento', trim((string) $actorId), $this->responsibleForOutgoingLetter((string) $cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, 'stage-start:' . (string) $next['id'] . ':' . (string) ($next['updated_at'] ?? $subtarefaId));
                 }
             }
-            $newParentStatus = $order === 1 ? 'aguardando cumprimento' : 'concluída';
+            $newParentStatus = match ($order) {
+                1 => 'aguardando juntada do termo de envio',
+                2 => 'aguardando cumprimento',
+                default => 'concluída',
+            };
             $this->checkedStatement('UPDATE cartas_expedidas SET status = :status, updated_at = NOW() WHERE id = :id', [':status' => $newParentStatus, ':id' => $cartaId]);
             if ((string) $carta['status'] !== $newParentStatus) {
                 $this->recordTaskMovement('status_changed', (string) $cartaId, null, 'cadastro', (string) $carta['status'], $newParentStatus, trim((string) $actorId), $this->responsibleForOutgoingLetter((string) $cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, 'parent-status:' . (string) ($carta['updated_at'] ?? $cartaId));
@@ -449,8 +488,8 @@ final class CartasExpedidasService
                     ':usuario' => $userId, ':modulo' => 'cartas_expedidas', ':area' => 'CARTORIO', ':referencia' => $subtarefaId,
                 ]);
             }
-            $result = ['tarefa_principal_concluida' => $order === 2, 'repeticao' => false];
-            if ($order === 2) $result['tarefa_principal_mensagem'] = 'Tarefa principal concluída automaticamente: carta expedida do processo ' . ($carta['numero_processo_origem'] ?? 'não informado') . '.';
+            $result = ['tarefa_principal_concluida' => $order === 3, 'repeticao' => false];
+            if ($order === 3) $result['tarefa_principal_mensagem'] = 'Tarefa principal concluída automaticamente: carta expedida do processo ' . ($carta['numero_processo_origem'] ?? 'não informado') . '.';
             return $result;
         });
     }
@@ -742,7 +781,7 @@ final class CartasExpedidasService
     }
 
     /**
-     * Cria as subtarefas iniciais (envio + devolução pendente) quando a carta ainda não possui nenhuma.
+     * Cria as subtarefas iniciais do fluxo quando a carta ainda não possui nenhuma.
      *
      * @throws InvalidArgumentException Se a carta não existir ou já possuir subtarefas.
      */
@@ -762,7 +801,7 @@ final class CartasExpedidasService
             $exists = $tasks->fetchColumn() !== false;
             $tasks->closeCursor();
             if ($exists) throw new InvalidArgumentException('Esta carta já possui subtarefas.');
-            foreach ([1 => 'em_andamento', 2 => 'pendente'] as $order => $status) {
+            foreach ([1 => 'em_andamento', 2 => 'pendente', 3 => 'pendente'] as $order => $status) {
                 $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,:ordem,:status,NOW(),NOW())', [
                     ':id' => 'CES-' . strtoupper(bin2hex(random_bytes(13))), ':carta' => $cartaId,
                     ':tipo' => CartasExpedidasSubtarefasRepository::tipoPorOrdem($order), ':ordem' => $order, ':status' => $status,

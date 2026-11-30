@@ -1,10 +1,53 @@
 # Changelog
 
+## V. 1.90.0041
+
+**Data:** 2026-11-30 17:43:24 | **Commit:** `41812581` | **Tipo:** `patch`
+
+- test: include outgoing term phase status
+
+## V. 1.90.0040
+
+**Data:** 2026-11-30 17:40:59 | **Commit:** `5bbc62f5` | **Tipo:** `patch`
+
+- test: expect outgoing term attachment phase
+
+## V. 1.90.0039
+
+**Data:** 2026-11-30 17:37:13 | **Commit:** `c557c91d` | **Tipo:** `patch`
+
+- merge: sync dashboard 2 with latest main
+
+## V. 1.90.0038
+
+**Data:** 2026-11-30 17:26:09 | **Commit:** `8489a4f6` | **Tipo:** `patch`
+
+- test: align dashboard productivity fixtures with task events
+
+## V. 1.90.0037
+
+**Data:** 2026-11-30 17:20:44 | **Commit:** `d1140a37` | **Tipo:** `patch`
+
+- merge: synchronize dashboard 2 with current main
+
+## V. 1.90.0036
+
+**Data:** 2026-11-30 17:15:59 | **Commit:** `6e098c01` | **Tipo:** `patch`
+
+- fix: apply dashboard 2 flow period to all mapped sources
+
+## V. 1.90.0035
+
+**Data:** 2026-11-30 16:25:47 | **Commit:** `9cf0b059` | **Tipo:** `patch`
+
+- fix(cartas): update tests for expanded workflow
+
 ## V. 1.90.0034
 
-**Data:** 2026-11-30 16:21:15 | **Commit:** `ec81525d` | **Tipo:** `patch`
+**Data:** 2026-11-30 16:03:14 | **Commit:** `c904d1ac` | **Tipo:** `patch`
 
-- fix(dashboard2): alinhar fontes operacionais e média dos colegas [patch]
+- fix(dashboard2): preserve all-card spacing and queue history integrity
+- fix(dashboard2): align operational sources and peer average (`ec81525d`)
 
 ## V. 1.90.0033
 

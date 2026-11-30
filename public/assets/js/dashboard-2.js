@@ -117,7 +117,7 @@
   const unitDemoMetrics = {
     offices: { value: '148', delta: '↑ +18%', negative: false, chart: { type: 'bar', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Ofícios expedidos', data: [12, 17, 21, 25, 31, 42], color: '#7b20e8' }], options: { hideAxes: true } } },
     letters: { value: '86 / 73', delta: '↑ +12%', negative: false, chart: { type: 'barline', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ type: 'bar', label: 'Expedidas', data: [10, 15, 12, 21, 20, 28], color: '#7b20e8' }, { type: 'bar', label: 'Recebidas', data: [7, 11, 10, 15, 18, 22], color: '#38bd63' }], options: { hideAxes: true, groupedBars: true, barPercentage: .7, categoryPercentage: .72 } } },
-    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais cadastrados', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
+    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais expedidos', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
     protection: { value: '7', delta: '↑ +8%', negative: false, chart: { type: 'bar', labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun'], datasets: [{ label: 'Medidas protetivas cadastradas', data: [1, 1, 2, 1, 1, 1], color: '#6726e5' }], options: { hideAxes: true } } },
     guides: { value: '52', delta: '↑ +14%', negative: false, chart: { type: 'area', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Guias expedidas', data: [6, 11, 9, 15, 14, 21], color: '#7b20e8', fill: true, pointRadius: 0 }], options: { hideAxes: true } } },
     hearings: { value: '39', delta: '↓ −8%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Audiências cadastradas', data: [7, 9, 8, 12, 10, 15], color: '#7b20e8', stepped: true, pointRadius: 0 }], options: { hideAxes: true } } },
@@ -858,7 +858,7 @@
     const personalList = shell.querySelector('.dashboard2-work-unavailable');
     const personalFootnote = shell.querySelector('.dashboard2-work-footnote');
     if (personalList) personalList.hidden = demo;
-    if (personalFootnote) personalFootnote.hidden = demo;
+    if (personalFootnote) { personalFootnote.hidden = true; personalFootnote.textContent = ''; }
     if (!demo) return;
 
     const table = document.getElementById('d2-work-demo');
@@ -968,7 +968,7 @@
     const rows = [
       ['cartas_expedidas', 'Cartas expedidas'],
       ['oficios_expedidos', 'Ofícios expedidos'],
-      ['editais_expedidos', 'Editais expedidos'],
+      ['editais_cadastrados', 'Editais expedidos'],
       ['medidas_cejusc_cadastradas', 'Medidas protetivas cadastradas'],
       ['guias_expedidas', 'Guias expedidas'],
       ['pessoas_cadastradas', 'Pessoas cadastradas'],
@@ -996,12 +996,6 @@
     const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
-    const partialConsultCoverage = partialCoverageFor('consultas_realizadas');
-    const partialOperationalCoverage = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
-      .some(partialCoverageFor);
-    const operationalCoverageStartedAt = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
-      .map(key => work.metricas[key]?.coverage_started_at)
-      .find(value => typeof value === 'string' && !Number.isNaN(new Date(value).getTime()));
     const sourceDescriptions = {
       cartas_expedidas: 'Cartas: envio concluído, atribuído a quem confirmou a etapa.',
       oficios_expedidos: 'Ofícios: envio concluído no Cartório ou emissão concluída no Gabinete.',
@@ -1053,7 +1047,7 @@
       const value = document.createElement('strong');
       value.title = sourceDescriptions[key] || label;
       const identifiedPartial = available && series.identified_partial === true && series.complete === false;
-      const partialCoverage = available && (['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key))
+      const partialCoverage = available && ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         && series.complete === false && (identifiedPartial || (typeof series.coverage_started_at === 'string'
           && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
       value.textContent = available ? `${identifiedPartial || partialCoverage ? '≥ ' : ''}${format(series.total)}` : unavailable;
@@ -1067,7 +1061,7 @@
       row.append(value);
 
       const comparison = work.comparativo_unidade?.[key];
-      const comparisonCoverageComplete = !['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
+      const comparisonCoverageComplete = !['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         || series?.complete === true;
       const comparisonAvailable = comparisonCoverageComplete && comparison?.disponivel === true
         && Number.isInteger(comparison.percentual);
@@ -1098,17 +1092,7 @@
     });
     container.hidden = false;
     if (fallback) fallback.hidden = true;
-    if (footnote) {
-      const partialNotes = [
-        partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
-        partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
-        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
-        partialOperationalCoverage ? `Cartas, ofícios e editais: conclusões operacionais registradas desde ${operationalCoverageStartedAt ? formatCoverageDate(operationalCoverageStartedAt) : 'o início da trilha'}; período anterior sem cobertura.` : '',
-      ].filter(Boolean);
-      const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Cada linha usa a fonte que corresponde à atividade: cadastro identificado ou etapa operacional concluída.${coverageText} Comparativo percentual com a média dos colegas ativos da mesma instituição que compartilham setor e função compatíveis e registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
-      footnote.hidden = false;
-    }
+    if (footnote) { footnote.textContent = ''; footnote.hidden = true; }
   }
 
   function renderUnitMetrics(data) {
@@ -1120,7 +1104,7 @@
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) {
-      lettersTitle.textContent = 'Cartas expedidas / recebidas';
+      lettersTitle.textContent = 'Cartas exp. e rec.';
       lettersTitle.setAttribute('aria-label', 'Cartas expedidas e recebidas cadastradas');
       lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
     }
@@ -1234,12 +1218,10 @@
       if (count !== 0 && deadline !== null) scores.push(deadlineRank(deadline));
       if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
       const priority = scores.length ? Math.max(...scores) : null;
-      const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
       // Use the highest urgency level proven by any available criterion; missing
       // age/deadline data makes the level a lower bound, not an unknown color.
       const knownPriority = priority !== null;
-      const priorityIsPartial = knownPriority && !coverage && priority < 4;
       row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -1253,14 +1235,14 @@
       name.textContent = label;
       const badge = document.createElement('span');
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityIsPartial ? `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais` : priorityLabels[priority];
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityLabels[priority];
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
       const countCell = document.createElement('td');
       countCell.setAttribute('data-label', 'Quantidade');
       const value = document.createElement('strong');
-      value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
+      value.className = count === null ? 'dashboard2-pending-unavailable' : `dashboard2-pending-table-count dashboard2-pending-table-count--${knownPriority ? levels[priority] : 'unknown'}`;
       value.textContent = count === null ? unavailable : partialCount ? `≥ ${format(count)}` : format(count);
       if (partialCount) value.setAttribute('aria-label', `Pelo menos ${format(count)}; ${format(unknownGuides)} guias com situação desconhecida`);
       countCell.append(value);
@@ -1565,25 +1547,24 @@
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
     if (note) { note.replaceChildren(); note.hidden = true; }
-    if (!stages || typeof stages !== 'object' || metric.escopo !== 'guias') return;
+    if (!stages || typeof stages !== 'object' || metric.escopo !== 'expedientes'
+      || ![7, 30, 90].includes(data.periodo_dias) || metric.periodo_dias !== data.periodo_dias) return;
     const values = stageDefinitions.map(([key]) => safeCount(stages[key]));
     if (!values.some(value => value !== null)) return;
 
-    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : format(values[index])));
+    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : `${metric.cobertura === 'completa' ? '' : '≥'}${format(values[index])}`));
     region.hidden = false;
     if (fallback) fallback.hidden = true;
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
-    if (note) { note.hidden = false; note.textContent = 'Posição atual das guias por etapa; não representa conversão histórica.'; }
+    if (note) { note.textContent = ''; note.hidden = true; }
 
     const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
     const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
     if (complete && total === 0) {
-      if (note) note.textContent = 'Nenhuma guia no fluxo atual. Posição atual, não conversão histórica.';
       return;
     }
     if (!complete || total === null || safeCount(total) === null) {
-      if (note) note.textContent = 'Posição atual das guias com cobertura parcial; etapas sem contagem comprovada não entram na distribuição.';
       return;
     }
     if (!progress || !legend) return;
@@ -1600,7 +1581,7 @@
       key.textContent = `${shortLabels[index]} ${format(Math.round(count / total * 100))}%`;
       legend.append(key);
     });
-    progress.setAttribute('aria-label', `Distribuição completa das ${format(total)} guias: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
+    progress.setAttribute('aria-label', `Distribuição completa dos ${format(total)} expedientes: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
     progress.hidden = total === 0;
     legend.hidden = total === 0;
     if (note) note.hidden = false;
@@ -1912,7 +1893,7 @@
       renderWorkMetrics(data);
       renderVolumeChart(data);
       renderOfficesChart(data);
-      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais cadastrados', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
+      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
       renderProtectionMonthlyChart(data);
       renderGuideExpeditionChart(data);
       renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', color: '#168df0', datasetOptions: { stepped: true, pointRadius: 0 } });

@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-Submódulo do Módulo de Cartório (m4) para gestão de **cartas recebidas** (precatórias recebidas de outros tribunais). Fluxo: **Cadastro** → **Cumprimento** → **Devolução**.
+Submódulo do Módulo de Cartório (m4) para gestão de **cartas recebidas** (precatórias recebidas de outros tribunais). Fluxo: **Cadastro** → **Cumprimento** → **Devolução** → **Juntada do termo de devolução** → **Baixa**.
 
 Textos canônicos: [`app/helpers/CartasRecebidasUiCopy.php`](../../../app/helpers/CartasRecebidasUiCopy.php).
 
@@ -18,38 +18,41 @@ Textos canônicos: [`app/helpers/CartasRecebidasUiCopy.php`](../../../app/helper
 |--------|--------|
 | `aguardando cumprimento` | Após cadastro; subtarefa 1 (`cumprimento`) em andamento |
 | `aguardando devolução` | Após concluir cumprimento; subtarefa 2 (`devolucao`) em andamento |
-| `concluída` | Após concluir devolução |
+| `aguardando juntada do termo de devolução` | Após concluir a devolução; subtarefa 3 em andamento |
+| `aguardando baixa` | Após juntar o termo; subtarefa 4 em andamento |
+| `concluída` | Após concluir a baixa |
 | `cancelada` | Cancelamento da tarefa |
 
 (Exclusão padrão na listagem: concluída e cancelada; usuário filtra se quiser ver.)
 
-## 4. Subtarefas (2 etapas ativas)
+## 4. Subtarefas (4 etapas ativas)
 
 | Ordem | Tipo | Título da tarefa (UI) | Botão na listagem | Complemento |
 |-------|------|------------------------|-------------------|-------------|
 | 1 | `cumprimento` | Aguardando cumprimento | Cumprir | Nenhum |
 | 2 | `devolucao` | Aguardando devolução | Devolver | Nenhum |
+| 3 | `juntada_termo_devolucao` | Aguardando juntada do termo de devolução | Juntar termo de devolução | Nenhum |
+| 4 | `baixa` | Aguardando baixa | Dar baixa | Nenhum |
 
-- Cadastro cria as duas subtarefas: ordem 1 `em_andamento`, ordem 2 `pendente`.
-- Concluir ordem 1: tarefa → `aguardando devolução`; ordem 2 → `em_andamento`.
-- Concluir ordem 2: tarefa → `concluída`.
-- Quando o status visível é diferente de `Aguardando cumprimento`, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. Reiniciar retorna a primeira etapa para `em_andamento`, a segunda para `pendente` e o registro principal para `aguardando cumprimento`, em transação. Os eventos de produção registrados permanecem preservados.
+- Cadastro cria quatro subtarefas em sequência: ordem 1 `em_andamento`, ordens 2–4 `pendente`.
+- Concluir cada etapa ativa inicia a próxima; concluir a baixa encerra a tarefa.
+- A etapa de Devolução aplica `ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO`; Juntada do termo mantém esse responsável; Baixa aplica `ALLOCATE-CARTASRECEBIDAS-BAIXA`.
+- Quando o status visível é diferente de `Aguardando cumprimento`, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. Reiniciar retorna a primeira etapa para `em_andamento`, as demais para `pendente` e o registro principal para `aguardando cumprimento`, em transação. Os eventos de produção registrados permanecem preservados.
 - Cadastro duplicado é bloqueado pelo número do processo de origem normalizado para os 20 dígitos CNJ, independentemente da finalidade ou do status do registro existente. A verificação inclui concluídas e canceladas e usa bloqueio de banco por CNJ durante a criação, evitando cadastros concorrentes repetidos.
 
 ## 5. Timeline (edição)
 
 - Cadastro: «Carta recebida e cadastrada».
-- Duas linhas de subtarefa com textos de `CartasRecebidasUiCopy` / `CartorioTimelineHelper` (`cartas_recebidas`).
+- Quatro linhas de subtarefa com textos de `CartasRecebidasUiCopy` / `CartorioTimelineHelper` (`cartas_recebidas`).
 - Concluídas: «Cumprimento registrado» e «Carta devolvida ao juízo deprecante».
 
 ## 6. Migração de dados legados
 
-Script único: [`scripts/migrate-cartas-recebidas-2-subtarefas.php`](../../../scripts/migrate-cartas-recebidas-2-subtarefas.php) — remove subtarefas antigas e recria ordens 1–2; normaliza `em_andamento` da tarefa principal para `aguardando devolução`.
+O script histórico de duas subtarefas é somente de referência e não deve ser repetido; o fluxo atual preserva registros legados e cria fases seguintes quando o usuário conclui a etapa ativa.
 
 ## 7. Alocação
 
-- Cartas Recebidas não utiliza alocação automática, regra de responsável ou alocação direcionada.
-- Registros de alocação antigos podem permanecer no banco para preservação histórica, mas não são exibidos nem alterados pelo fluxo atual.
+- Cumprimento usa `ALLOCATE-CARTASRECEBIDAS`; Devolução usa `ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO`; Juntada do termo mantém o responsável da Devolução; Baixa usa `ALLOCATE-CARTASRECEBIDAS-BAIXA`.
 
 ## 8. Permissões
 

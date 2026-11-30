@@ -18,6 +18,12 @@ for parent, send, back in itertools.product(['em_andamento', 'cancelada'], [None
 for order in [None, 0, 2]:
     cases.append(dict(parent='em_andamento', rows=[dict(id='e',tipo='aguardando_envio',ordem=order,status='pendente',updated_at=None)]))
 cases.append(dict(parent='em_andamento',rows=[dict(id=str(i),tipo='aguardando_envio',ordem=1,status='pendente',updated_at=None) for i in range(2)]))
+cases += [
+    dict(parent='em_andamento',rows=[dict(id='s',tipo='aguardando_envio',ordem=1,status='concluida',updated_at=None),dict(id='t',tipo='juntada_termo_envio',ordem=2,status='em_andamento',updated_at=None),dict(id='d',tipo='aguardando_devolucao',ordem=3,status='pendente',updated_at=None)]),
+    dict(parent='em_andamento',rows=[dict(id='s',tipo='aguardando_envio',ordem=1,status='concluida',updated_at=None),dict(id='t',tipo='juntada_termo_envio',ordem=2,status='concluida',updated_at=None),dict(id='d',tipo='aguardando_devolucao',ordem=3,status='em_andamento',updated_at=None)]),
+    dict(parent='concluída',rows=[dict(id='s',tipo='aguardando_envio',ordem=1,status='concluida',updated_at=None),dict(id='t',tipo='juntada_termo_envio',ordem=2,status='concluida',updated_at=None),dict(id='d',tipo='aguardando_devolucao',ordem=3,status='concluida',updated_at=None)]),
+    dict(parent='em_andamento',rows=[dict(id='s',tipo='aguardando_envio',ordem=1,status='concluida',updated_at=None),dict(id='t',tipo='juntada_termo_envio',ordem=2,status='pendente',updated_at=None),dict(id='d',tipo='aguardando_devolucao',ordem=3,status='concluida',updated_at=None)]),
+]
 php = 'require $argv[1]; $cases=json_decode(stream_get_contents(STDIN),true); echo json_encode(array_map(fn($c)=>CartasExpedidasEstadoFluxo::classificar($c["rows"],$c["parent"]),$cases));'
 expected = json.loads(subprocess.check_output(['php','-r',php,str(helper)],input=json.dumps(cases),text=True, encoding="utf-8"))
 with sqlite3.connect(':memory:') as conn:
@@ -35,7 +41,7 @@ print(f'PASS REI168: {len(cases)} classificações PHP/SQL equivalentes; apenas 
 
 # Execute the actual repository WHERE builder against a mixed synthetic set.
 repository = root / 'app/repositories/CartasExpedidasRepository.php'
-php_filters = 'require $argv[1]; $r=(new ReflectionClass(CartasExpedidasRepository::class))->newInstanceWithoutConstructor(); $m=new ReflectionMethod($r,"buildFilterClause"); $o=[]; foreach (["","aguardando_envio","aguardando_cumprimento","concluída","indeterminada"] as $status) {$o[$status]=$m->invoke($r,["status"=>$status],"ce",true);} echo json_encode($o);'
+php_filters = 'require $argv[1]; $r=(new ReflectionClass(CartasExpedidasRepository::class))->newInstanceWithoutConstructor(); $m=new ReflectionMethod($r,"buildFilterClause"); $o=[]; foreach (["","aguardando_envio","aguardando_termo_envio","aguardando_cumprimento","concluída","indeterminada"] as $status) {$o[$status]=$m->invoke($r,["status"=>$status],"ce",true);} echo json_encode($o);'
 filters = json.loads(subprocess.check_output(['php','-r',php_filters,str(repository)],text=True,encoding='utf-8'))
 parents = []
 tasks = []
@@ -56,7 +62,8 @@ with sqlite3.connect(':memory:') as conn:
         for index,(case,state) in enumerate(zip(cases,expected)):
             stage=state['etapa']
             status={'envio':'em_andamento','devolucao':'aguardando cumprimento','indeterminada':'indeterminada'}.get(stage,'cancelada' if case['parent']=='cancelada' else 'concluída')
-            selected={'aguardando_envio':'em_andamento','aguardando_cumprimento':'aguardando cumprimento'}.get(requested,requested)
+            status={'juntada_termo_envio':'aguardando juntada do termo de envio'}.get(stage,status)
+            selected={'aguardando_envio':'em_andamento','aguardando_termo_envio':'aguardando juntada do termo de envio','aguardando_cumprimento':'aguardando cumprimento'}.get(requested,requested)
             if (not requested and stage!='encerrada') or (requested and status==selected): wanted.add(str(index))
         assert actual==wanted,(requested,actual,wanted)
 print('PASS REI168: repository filters select identical known/ambiguous/closed sets before pagination.')

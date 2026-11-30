@@ -32,11 +32,14 @@ $isCancelada = $st === 'cancelada';
 $isTerminal = $isConcluida || $isCancelada;
 
 $modeloEnvio = false;
+$modeloTermo = false;
 $modeloDevolucao = false;
 if (!$isTerminal && $subtarefaAtivaUi !== null) {
     $tipoAtivo = trim((string) ($subtarefaAtivaUi['tipo'] ?? ''));
     if ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO) {
         $modeloDevolucao = true;
+    } elseif ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) {
+        $modeloTermo = true;
     } else {
         $modeloEnvio = true;
     }

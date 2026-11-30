@@ -69,7 +69,7 @@ foreach ([[], ['tipo_carta' => 'outro'], ['tipo_carta' => ['ordem']], ['classe_c
     }
 }
 if ((int) $db->query('SELECT COUNT(*) FROM cartas_recebidas')->fetchColumn() !== count($cases)
-    || (int) $db->query('SELECT COUNT(*) FROM cartas_recebidas_subtarefas')->fetchColumn() !== 2 * count($cases)) {
+    || (int) $db->query('SELECT COUNT(*) FROM cartas_recebidas_subtarefas')->fetchColumn() !== 4 * count($cases)) {
     throw new RuntimeException('Quantidade inesperada de cartas ou subtarefas.');
 }
 echo "PASS: classes oficiais gravadas no cadastro, sem DataJud, sem alterar sigilo\n";

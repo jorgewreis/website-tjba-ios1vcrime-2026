@@ -192,6 +192,8 @@ final class CartasRecebidasService
         $repo->create($idCarta, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
         $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS', $idCarta);
         $repo->create($idCarta, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
+        $repo->create($idCarta, $repo::TIPO_JUNTADA_TERMO_DEVOLUCAO, $repo::ORDEM_JUNTADA_TERMO_DEVOLUCAO, 'pendente', null);
+        $repo->create($idCarta, $repo::TIPO_BAIXA, $repo::ORDEM_BAIXA, 'pendente', null);
 
         $this->repository->update($idCarta, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO]);
 
@@ -286,15 +288,21 @@ final class CartasRecebidasService
                 throw new InvalidArgumentException('Subtarefa inválida para o fluxo atual.');
             }
 
-            if ($ordem > CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO) {
-                $anterior = $this->connection->prepare('SELECT `id`, `status` FROM `cartas_recebidas_subtarefas` WHERE `carta_recebida_id` = :carta_id AND `ordem` = :ordem ORDER BY `updated_at` DESC LIMIT 1 FOR UPDATE');
-                $anterior->execute([
-                    ':carta_id' => $cartaId,
-                    ':ordem' => CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO,
-                ]);
-                $anterior = $anterior->fetch(PDO::FETCH_ASSOC);
-                if ($anterior === false || strtolower(trim((string) ($anterior['status'] ?? ''))) !== 'concluida') {
-                    throw new InvalidArgumentException('Conclua o cumprimento antes de devolver a carta.');
+            // Use locking reads after the parent lock so a transaction that waited
+            // behind another stage completion cannot validate against an older
+            // REPEATABLE READ snapshot.
+            $allStages = $this->subtarefasRepository->findByCartaIdForUpdate($cartaId);
+            $byOrder = [];
+            foreach ($allStages as $stage) {
+                $stageOrder = (int) ($stage['ordem'] ?? 0);
+                if (isset($byOrder[$stageOrder])) throw new InvalidArgumentException('Fluxo de etapas duplicado; revise a carta recebida.');
+                $byOrder[$stageOrder] = $stage;
+            }
+            for ($priorOrder = CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO; $priorOrder < $ordem; $priorOrder++) {
+                $prior = $byOrder[$priorOrder] ?? null;
+                $priorStatus = self::normalizarStatusSubtarefa((string) ($prior['status'] ?? ''));
+                if (!is_array($prior) || $priorStatus !== 'concluida') {
+                    throw new InvalidArgumentException('Conclua as etapas anteriores antes de avançar a carta recebida.');
                 }
             }
 
@@ -311,7 +319,7 @@ final class CartasRecebidasService
                 $proximaOrdem = $this->subtarefasRepository->obterProximaOrdem($ordem);
                 if ($proximaOrdem !== null) {
                     $proximoTipo = $this->subtarefasRepository->obterProximoTipo($ordem);
-                    $existente = $this->subtarefasRepository->findByCartaIdEOrdem($cartaId, $proximaOrdem);
+                    $existente = $byOrder[$proximaOrdem] ?? null;
                     if ($existente === null) {
                         $this->subtarefasRepository->create($cartaId, (string) $proximoTipo, $proximaOrdem, 'em_andamento', null);
                         $novoStage = $this->subtarefasRepository->findByCartaIdEOrdem($cartaId, $proximaOrdem);
@@ -326,15 +334,19 @@ final class CartasRecebidasService
                             if ($statusProx !== 'em_andamento') $this->recordTaskMovement($cartaId, (string) ($existente['id'] ?? ''), 'stage_started', (string) ($existente['tipo'] ?? $proximoTipo), $statusProx, 'em_andamento', $actorId, $this->responsibleUserId($cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                         }
                     }
-                    $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId);
-                    $this->repository->update($cartaId, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO]);
+                    if ($proximaOrdem === CartasRecebidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
+                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId);
+                    } elseif ($proximaOrdem === CartasRecebidasSubtarefasRepository::ORDEM_BAIXA) {
+                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-BAIXA', $cartaId);
+                    }
+                    $this->repository->update($cartaId, ['status' => self::statusPorOrdem($proximaOrdem)]);
                     $result = ['tarefa_principal_concluida' => false];
                 } else {
                     $this->repository->update($cartaId, ['status' => 'concluída']);
                     $result = $this->resultadoConclusaoCarta($cartaId);
                 }
             } else {
-                $result = $ordem === CartasRecebidasSubtarefasRepository::ORDEM_DEVOLUCAO
+                $result = $ordem === CartasRecebidasSubtarefasRepository::ORDEM_BAIXA
                     ? $this->resultadoConclusaoCarta($cartaId)
                     : ['tarefa_principal_concluida' => false];
             }
@@ -625,6 +637,8 @@ final class CartasRecebidasService
             $repo = $this->subtarefasRepository;
             $stageId = $repo->create($cartaId, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
             $repo->create($cartaId, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
+            $repo->create($cartaId, $repo::TIPO_JUNTADA_TERMO_DEVOLUCAO, $repo::ORDEM_JUNTADA_TERMO_DEVOLUCAO, 'pendente', null);
+            $repo->create($cartaId, $repo::TIPO_BAIXA, $repo::ORDEM_BAIXA, 'pendente', null);
             $newStatus = CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO;
             $this->repository->update($cartaId, ['status' => $newStatus]);
             $processId = isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null;
@@ -652,5 +666,22 @@ final class CartasRecebidasService
             $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
             $this->alocadosRepository->addAlocado($cartaId, $userId, CartasRecebidasAlocadosRepository::TIPO_RULE);
         });
+    }
+
+    private static function normalizarStatusSubtarefa(string $status): string
+    {
+        $status = mb_strtolower(trim($status), 'UTF-8');
+        return $status === 'concluída' ? 'concluida' : $status;
+    }
+
+    private static function statusPorOrdem(int $ordem): string
+    {
+        return match ($ordem) {
+            CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO => CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO,
+            CartasRecebidasSubtarefasRepository::ORDEM_DEVOLUCAO => CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO,
+            CartasRecebidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_DEVOLUCAO => CartasRecebidasUiCopy::STATUS_AGUARDANDO_JUNTADA_TERMO,
+            CartasRecebidasSubtarefasRepository::ORDEM_BAIXA => CartasRecebidasUiCopy::STATUS_AGUARDANDO_BAIXA,
+            default => throw new InvalidArgumentException('Ordem de etapa inválida para carta recebida.'),
+        };
     }
 }
