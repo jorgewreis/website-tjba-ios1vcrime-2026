@@ -1184,7 +1184,6 @@
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
       ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail'],
-      ['cartas_expedidas_devolucao', 'Cartas aguardando juntada/devolução', 'mail'],
       ['guias_expedicao', 'Guias aguardando expedição', 'guide'],
       ['guias_envio', 'Guias aguardando envio', 'guide'],
       ['editais_publicacao', 'Editais aguardando certificação', 'announcement'],

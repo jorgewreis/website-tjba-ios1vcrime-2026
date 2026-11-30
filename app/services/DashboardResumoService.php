@@ -256,6 +256,7 @@ final class DashboardResumoService
         $cartasEmDevolucao=$this->queueCount($queues,'cartas_recebidas','devolucao');
         $deadlinesSoon=null;
         $nearestDeadline=null;
+        $nearestReceivedDeadline=null;
         $receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];
         try {
             if ($this->strictDashboard2Metrics && !$registrationTimezoneAligned) {
@@ -292,14 +293,41 @@ final class DashboardResumoService
                     $receivedUpcomingBuckets[$bucket]=(int)$deadline[$bucket];
                 }
                 $deadlinesSoon += $receivedUpcomingBuckets['proximos_7_dias'];
-                if(!empty($deadline['proximo'])&&($nearestDeadline===null||$deadline['proximo']<$nearestDeadline))$nearestDeadline=(string)$deadline['proximo'];
+                if (!empty($deadline['proximo'])) {
+                    $nearestReceivedDeadline = (string) $deadline['proximo'];
+                    if ($nearestDeadline === null || $nearestReceivedDeadline < $nearestDeadline) $nearestDeadline = $nearestReceivedDeadline;
+                }
             }
         } catch(Throwable $e) { $deadlinesSoon=null;$receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];error_log('dashboard resumo [prazos]: '.$e->getMessage()); }
+        $trustedOutgoingDeadlines = null;
+        if ($this->strictDashboard2Metrics) {
+            $trustedOutgoingDeadlines = (new Dashboard2OperationalMetricsService($this->pdo))
+                ->outgoingLetterDeadlineBuckets($includeCartorio);
+            if (!$includeCartorio || ($trustedOutgoingDeadlines['disponivel'] ?? false) !== true
+                || !is_int($receivedUpcomingBuckets['proximos_7_dias'] ?? null)) {
+                // The legacy sent-subtask updated_at can be rewritten by old
+                // migrations. Keep all combined deadline indicators unavailable
+                // until every active dispatched letter has a verified movement.
+                $deadlinesSoon = null;
+                $nearestDeadline = null;
+            } else {
+                $deadlinesSoon = $trustedOutgoingDeadlines['proximos_7_dias'] + $receivedUpcomingBuckets['proximos_7_dias'];
+                $nearestDeadline = $trustedOutgoingDeadlines['proximo_vencimento'];
+                if ($nearestReceivedDeadline !== null && ($nearestDeadline === null || $nearestReceivedDeadline < $nearestDeadline)) {
+                    $nearestDeadline = $nearestReceivedDeadline;
+                }
+            }
+        }
         $overdueDeadlines=['expedidas'=>null,'recebidas'=>null];
         $mostOverdueExpedidaDays=null;
         $mostOverdueRecebidaDays=null;
         if($includeCartorio){
-            if ($expedidasResumo !== null) {
+            if ($this->strictDashboard2Metrics) {
+                if (($trustedOutgoingDeadlines['disponivel'] ?? false) === true) {
+                    $overdueDeadlines['expedidas'] = $trustedOutgoingDeadlines['vencidos'];
+                    $mostOverdueExpedidaDays = $trustedOutgoingDeadlines['maior_atraso_dias'];
+                }
+            } elseif ($expedidasResumo !== null) {
                 $overdueDeadlines['expedidas']=$expedidasResumo['vencidos'];
                 $mostOverdueExpedidaDays=$expedidasResumo['maior_atraso'];
             }
@@ -324,7 +352,6 @@ final class DashboardResumoService
         $pendingCartorioItems = [
             'cartas_prazos_vencidos' => $overdueLetters,
             'cartas_expedidas_envio' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_envio'),
-            'cartas_expedidas_devolucao' => $this->queueCount($queues, 'cartas_expedidas', 'aguardando_devolucao'),
             'guias_expedicao' => $this->queueCount($queues, 'guias', 'expedicao_guia'),
             'guias_envio' => $this->queueCount($queues, 'guias', 'envio_guia'),
             'editais_publicacao' => $this->queueCount($queues, 'editais', 'certificacao_publicacao'),
@@ -349,6 +376,7 @@ final class DashboardResumoService
         $alocacoesCartasExpedidas = [];
         $activeLetters = [];
         $responsaveisIds = [];
+        $cartasEnvioRuleOwner = null;
         if ($includeCartorio) {
             try {
                 foreach ($estadosExpedidas as $state) {
@@ -420,6 +448,23 @@ final class DashboardResumoService
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
         }
+        if ($includeCartorio && $this->strictDashboard2Metrics) {
+            try {
+                $stmt = $this->pdo->prepare('SELECT r.usuario_id,u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r LEFT JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 2');
+                $stmt->execute(['ALLOCATE-CARTAS-EXPEDIDAS-ENVIO']);
+                $assignments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                $assigned = count($assignments) === 1 ? $assignments[0] : null;
+                $ownerId = trim((string) ($assigned['id_usuario'] ?? ''));
+                $ownerName = trim(trim((string) ($assigned['nome'] ?? '')) . ' ' . trim((string) ($assigned['sobrenome'] ?? '')));
+                if ($ownerId !== '' && $ownerId === trim((string) ($assigned['usuario_id'] ?? '')) && $ownerName !== '') {
+                    $cartasEnvioRuleOwner = [
+                        'nome'=>$ownerName,
+                        'proprio'=>trim($userId) !== '' && trim($userId) === $ownerId,
+                        'vinculo'=>'regra_envio',
+                    ];
+                }
+            } catch (Throwable $e) { error_log('dashboard resumo [responsável da regra de envio de cartas]: falha interna.'); }
+        }
         $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'guias' => 2, 'oficios' => 3];
         uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
@@ -460,6 +505,28 @@ final class DashboardResumoService
                 ];
                 $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
             }
+        }
+        if ($cartasEnvioRuleOwner !== null) {
+            $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
+                'responsaveis' => [$cartasEnvioRuleOwner],
+            ];
+        }
+        if (isset($pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'])) {
+            // The overdue row combines outgoing and received letters. Per the
+            // Dashboard 2 rule, its owner is the same configured assignment as
+            // outgoing-letter dispatch; do not derive an owner from the mixed set.
+            $pendingCartorio['detalhes']['cartas_prazos_vencidos']['responsaveis'] =
+                $pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'];
+        }
+        if ($includeCartorio && $this->strictDashboard2Metrics && $cartasEnvioRuleOwner === null) {
+            // The rule table has no uniqueness constraint. If the configured
+            // assignment is missing, duplicated, or references no valid user,
+            // do not expose a per-letter owner as a substitute for the approved
+            // unit-level rule owner.
+            unset(
+                $pendingCartorio['detalhes']['cartas_expedidas_envio'],
+                $pendingCartorio['detalhes']['cartas_prazos_vencidos']
+            );
         }
         if (isset($responsaveisRegras['guias'])) {
             $pendingCartorio['detalhes']['guias_expedicao'] = [
@@ -556,10 +623,16 @@ final class DashboardResumoService
             // apresentar somente expedidas, sem atribuir zero às recebidas.
             $outgoingBuckets = [];
             foreach (['vencidos', 'vence_hoje', 'proximas_48_horas', 'apos_48_horas_ate_7_dias', 'proximos'] as $key) {
-                $value = $expedidasResumo[$key] ?? null;
+                $value = $this->strictDashboard2Metrics
+                    ? ($trustedOutgoingDeadlines[
+                        $key === 'proximos' ? 'proximos_7_dias' : $key
+                    ] ?? null)
+                    : ($expedidasResumo[$key] ?? null);
                 $outgoingBuckets[$key] = is_int($value) && $value >= 0 ? $value : null;
             }
-            $outgoingComplete = $includeCartorio && $registrationTimezoneAligned && !in_array(null, $outgoingBuckets, true)
+            $outgoingComplete = $includeCartorio && $registrationTimezoneAligned
+                && (!$this->strictDashboard2Metrics || ($trustedOutgoingDeadlines['disponivel'] ?? false) === true)
+                && !in_array(null, $outgoingBuckets, true)
                 && $outgoingBuckets['proximos'] === $outgoingBuckets['vence_hoje'] + $outgoingBuckets['proximas_48_horas'] + $outgoingBuckets['apos_48_horas_ate_7_dias'];
             $result['geral']['radar_prazos_cartas_expedidas'] = [
                 'disponivel' => $outgoingComplete,

@@ -335,6 +335,9 @@ foreach ([['out-overdue', -2, 1], ['out-today', -1, 1], ['out-day-1', 0, 1], ['o
     $outgoingParent->execute([$id, 'aguardando cumprimento', $days, $sentAt]);
     $outgoingStep->execute([$id . '-send', $id, 'aguardando_envio', 1, 'concluida', $sentAt]);
     $outgoingStep->execute([$id . '-return', $id, 'aguardando_devolucao', 2, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
+    $sentUtc = (new DateTimeImmutable($sentAt, new DateTimeZone('America/Bahia')))->setTimezone(new DateTimeZone('UTC'));
+    $pdo->prepare("INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES ('carta_expedida',?,'stage_completed','aguardando_envio','synthetic-user',?)")
+        ->execute([$id, $sentUtc->format('Y-m-d H:i:s.u')]);
 }
 foreach ([['in-overdue', -2, 1], ['in-today', -1, 1], ['in-day-1', 0, 1], ['in-day-2', 0, 2], ['in-day-6', 0, 6], ['in-day-7', 0, 7]] as [$id, $offset, $days]) {
     $receivedOn = $day->modify(sprintf('%+d days', $offset))->format('Y-m-d');
@@ -365,6 +368,12 @@ $assert($outgoingOnly['disponivel'] === true && $outgoingOnly['escopo'] === 'car
     && $outgoingOnly['vencidos'] === 1 && $outgoingOnly['vence_hoje'] === 1
     && $outgoingOnly['proximas_48_horas'] === 2 && $outgoingOnly['apos_48_horas_ate_7_dias'] === 1
     && $outgoingOnly['total_monitorado'] === 5, 'Radar de expedidas deve permanecer disponível com escopo explícito.');
+$outgoingParent->execute(['out-missing-dispatch-event', 'aguardando cumprimento', 1, $day->modify('-5 days')->format('Y-m-d') . ' 12:00:00']);
+$outgoingStep->execute(['out-missing-dispatch-event-send', 'out-missing-dispatch-event', 'aguardando_envio', 1, 'concluida', $day->modify('-5 days')->format('Y-m-d') . ' 12:00:00']);
+$outgoingStep->execute(['out-missing-dispatch-event-return', 'out-missing-dispatch-event', 'aguardando_devolucao', 2, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
+$assert($radar($pdo)['disponivel'] === false, 'Carta expedida ativa sem evento comprovado de envio deve suspender os prazos agregados.');
+$pdo->exec("DELETE FROM cartas_expedidas_subtarefas WHERE carta_expedida_id='out-missing-dispatch-event'");
+$pdo->exec("DELETE FROM cartas_expedidas WHERE id='out-missing-dispatch-event'");
 $pdo->exec("DELETE FROM cartas_recebidas_subtarefas WHERE carta_recebida_id='in-invalid-date'");
 $pdo->exec("DELETE FROM cartas_recebidas WHERE id='in-invalid-date'");
 $pdo->exec("SET SESSION time_zone='+00:00'");
@@ -437,6 +446,12 @@ $assert(($jsonPending['detalhes']['cartas_expedidas_envio']['tempo_fila_dias'] ?
     'Idade da fila deve chegar às linhas de cartas e guias com cobertura completa: ' . json_encode($jsonPending['detalhes'] ?? null, JSON_UNESCAPED_UNICODE));
 $otherPending = $wire((new DashboardResumoService($pdo, true))->resumo('another-user', ['CARTORIO']))['pendencias_cartorio'];
 $assert(($otherPending['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['proprio'] ?? null) === false && ($otherPending['detalhes']['guias_expedicao']['responsaveis'][0]['proprio'] ?? null) === false, 'Other user must not be highlighted.');
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-duplicate-letter-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra duplicada sintética','missing-user')");
+$ambiguousLetterOwner = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
+$assert(!isset($ambiguousLetterOwner['detalhes']['cartas_expedidas_envio']['responsaveis'])
+    && !isset($ambiguousLetterOwner['detalhes']['cartas_prazos_vencidos']['responsaveis']),
+    'Regra duplicada de envio não deve selecionar responsável arbitrariamente.');
+$pdo->exec("DELETE FROM alocacoes_regras WHERE id='synthetic-duplicate-letter-rule'");
 $pdo->exec("DELETE FROM alocacoes_regras WHERE id='synthetic-guide-rule'");
 $withoutGuideRule = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
 $assert(!isset($withoutGuideRule['detalhes']['guias_expedicao']['responsaveis']), 'An absent guide rule must not invent a responsible user.');
