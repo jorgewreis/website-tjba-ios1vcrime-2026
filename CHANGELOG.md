@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0007
+
+**Data:** 2026-11-30 07:27:07 | **Commit:** `40e2b1ef` | **Tipo:** `patch`
+
+- test(ui): detect installed playwright-core runtime
+
 ## V. 1.90.0006
 
 **Data:** 2026-11-30 07:07:14 | **Commit:** `1f3e8039` | **Tipo:** `patch`
@@ -8337,6 +8343,7 @@
 
 
 \n
+
 
 
 
