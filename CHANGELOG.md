@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0026
+
+**Data:** 2026-11-30 12:38:49 | **Commit:** `22a47b2b` | **Tipo:** `patch`
+
+- fix(pdf): distinguir títulos Setext de separadores
+
 ## V. 1.90.0025
 
 **Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`

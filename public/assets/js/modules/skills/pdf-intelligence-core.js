@@ -465,6 +465,9 @@
         var referencesLevel = null;
         var orderedExpected = null;
         function issue(code, line, message) { violations.push({ code: code, line: line, message: message }); }
+        function isThematicBreak(line) {
+            return /^ {0,3}(?:\*([ \t]*\*){2,}|-([ \t]*-){2,}|_([ \t]*_){2,})[ \t]*$/.test(line);
+        }
 
         lines.forEach(function (line, index) {
             var lineNumber = index + 1;
@@ -483,7 +486,7 @@
                 return;
             }
             if (fence) return;
-            if (/^\s*[*+]\s+/.test(line)) issue('unordered-list-marker', lineNumber, 'Use exclusivamente o marcador - em listas não ordenadas.');
+            if (/^\s*[*+]\s+/.test(line) && !isThematicBreak(line)) issue('unordered-list-marker', lineNumber, 'Use exclusivamente o marcador - em listas não ordenadas.');
             var ordered = line.match(/^\s*(\d+)[.)]\s+/);
             if (ordered) {
                 var current = Number(ordered[1]);
@@ -501,7 +504,10 @@
                 if (lineNumber > 1 && lines[index - 1].trim()) issue('heading-spacing-before', lineNumber, 'Títulos devem ser separados do parágrafo anterior por uma linha em branco.');
                 if (index + 1 < lines.length && lines[index + 1].trim()) issue('heading-spacing-after', lineNumber, 'Títulos devem ser separados do conteúdo seguinte por uma linha em branco.');
             }
-            if (index > 0 && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(line) && lines[index - 1].trim() && !/^\s*\|.*\|\s*$/.test(lines[index - 1])) {
+            var previousLine = index > 0 ? lines[index - 1] : '';
+            var previousIsThematicBreak = isThematicBreak(previousLine);
+            var previousIsBlock = previousIsThematicBreak || /^ {0,3}(?:#{1,6}(?:\s|$)|>|(?:[*+-]|\d+[.)])\s+|`{3,}|~{3,}|<|\|)/.test(previousLine);
+            if (index > 0 && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(line) && previousLine.trim() && !previousIsBlock) {
                 issue('setext-heading', lineNumber, 'Títulos devem usar somente a sintaxe ATX com #.');
             }
             if (index > 0 && !line.trim() && !lines[index - 1].trim() && index < lines.length - 1 && lines[index + 1].trim()) {
