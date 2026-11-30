@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0024
+
+**Data:** 2026-11-30 12:08:32 | **Commit:** `8f9b914f` | **Tipo:** `patch`
+
+- fix(dashboard): restore allocation responsibility labels
+
 ## V. 1.90.0023
 
 **Data:** 2026-11-30 11:52:14 | **Commit:** `bdd7d021` | **Tipo:** `patch`
@@ -8441,3 +8447,15 @@
 
 
 \n
+<<<<<<< HEAD
+=======
+
+
+
+
+
+
+
+
+
+>>>>>>> 2c5b2e05 (fix(dashboard): restore allocation responsibility labels)

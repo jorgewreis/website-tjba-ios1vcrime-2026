@@ -76,14 +76,22 @@ final class Dashboard2Payload
         $details = $source['detalhes'] ?? null;
         if (is_array($details)) {
             $clean = [];
-            foreach (['cartas_prazos_vencidos'=>'regra_envio', 'cartas_expedidas_envio'=>'regra_envio', 'guias_expedicao'=>'regra_alocacao', 'guias_envio'=>'regra_alocacao', 'editais_publicacao'=>'alocacao_edital'] as $key => $expectedLink) {
+            foreach ([
+                'cartas_prazos_vencidos'=>['regra_envio','alocacao_manual'],
+                'cartas_expedidas_envio'=>['regra_envio','alocacao_manual'],
+                'guias_expedicao'=>['regra_alocacao'],
+                'guias_envio'=>['regra_alocacao'],
+                'editais_publicacao'=>['alocacao_edital'],
+            ] as $key => $allowedLinks) {
                 $people = $details[$key]['responsaveis'] ?? null;
                 if (is_array($people) && array_is_list($people)) {
                     $responsible = [];
                     foreach ($people as $person) {
-                        if (!is_array($person) || !is_string($person['nome'] ?? null) || trim($person['nome']) === ''
-                            || !is_bool($person['proprio'] ?? null) || ($person['vinculo'] ?? null) !== $expectedLink) continue;
-                        $responsible[] = ['nome'=>$person['nome'], 'proprio'=>$person['proprio'], 'vinculo'=>$expectedLink];
+                        if (!is_array($person)) continue;
+                        $link = $person['vinculo'] ?? null;
+                        if (!is_string($person['nome'] ?? null) || trim($person['nome']) === ''
+                            || !is_bool($person['proprio'] ?? null) || !in_array($link, $allowedLinks, true)) continue;
+                        $responsible[] = ['nome'=>$person['nome'], 'proprio'=>$person['proprio'], 'vinculo'=>$link];
                     }
                     if ($responsible !== []) $clean[$key] = ['responsaveis'=>$responsible];
                 }

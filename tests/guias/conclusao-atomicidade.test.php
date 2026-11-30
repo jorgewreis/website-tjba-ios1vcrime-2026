@@ -22,8 +22,11 @@ final class GuiasTestePDO extends PDO
         $this->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT, usuario_id TEXT, usuario_atualiza_id TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE dashboard2_metric_coverage (metric_key TEXT PRIMARY KEY, coverage_started_at_utc TEXT)');
         $this->exec('CREATE TABLE guias_expedicao_historico (id TEXT PRIMARY KEY, guia_id TEXT, subtarefa_id TEXT, usuario_id TEXT, ocorrido_em_utc TEXT)');
-        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
+        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT, cadastro_ativo INTEGER DEFAULT 1)');
         $this->exec("INSERT INTO usuarios (id_usuario, nome, sobrenome, email) VALUES ('USR-TESTE', 'Usuário', 'Sintético', 'usuario-sintetico@example.invalid')");
+        $this->exec("INSERT INTO usuarios (id_usuario, nome, sobrenome, email) VALUES ('USR-EXPEDICAO', 'Usuário', 'Expedição', 'expedicao@example.invalid'), ('USR-ENVIO', 'Usuário', 'Envio', 'envio@example.invalid')");
+        $this->exec('CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT)');
+        $this->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('USR-TESTE','SERVIDOR'),('USR-EXPEDICAO','SERVIDOR'),('USR-ENVIO','SERVIDOR')");
         $this->exec('CREATE TABLE processos (id TEXT PRIMARY KEY)');
         $this->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
         $this->exec("INSERT INTO guias (id, numero_processo, denunciado, tipo, status) VALUES ('G1', 'synthetic', 'Sintético', 'Guia', 'em_andamento')");
@@ -81,6 +84,13 @@ function estado(PDO $db): string
         $db->query('SELECT * FROM dashboard2_metric_coverage ORDER BY metric_key')->fetchAll(PDO::FETCH_ASSOC),
         $db->query('SELECT * FROM tarefa_movimentacoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
     ], JSON_THROW_ON_ERROR);
+}
+
+function aplicarRegraEtapa(GuiasService $service, string $guiaId): void
+{
+    $method = new ReflectionMethod(GuiasService::class, 'applyRuleForCurrentStage');
+    $method->setAccessible(true);
+    $method->invoke($service, $guiaId);
 }
 
 function deveRecusar(PDO $db, string $subtarefa, ?string $payload): void
@@ -170,6 +180,7 @@ if (($result['tarefa_principal_concluida'] ?? null) !== true
     || $db->query("SELECT status FROM guias WHERE id='G1'")->fetchColumn() !== 'concluída') {
     throw new RuntimeException('Conclusão final não encerrou a guia.');
 }
+
 $antesRepeticao = estado($db);
 $result = $service->concluirSubtarefa('ST8', '{}', 'USR-TESTE');
 if (($result['tarefa_principal_concluida'] ?? null) !== true
@@ -177,6 +188,23 @@ if (($result['tarefa_principal_concluida'] ?? null) !== true
     || estado($db) !== $antesRepeticao
     || (int) $db->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetchColumn() !== 1) {
     throw new RuntimeException('Retentativa da conclusão final não foi idempotente.');
+}
+
+$db = guiasFixture(7);
+$db->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('rule-expedition','ALLOCATE-GUIAS-EXPEDICAO','Expedição','USR-EXPEDICAO'),('rule-send','ALLOCATE-GUIAS-ENVIO','Envio','USR-ENVIO')");
+$db->exec("INSERT INTO guias_alocados (id,guia_id,usuario_id,tipo,created_at) VALUES ('previous-rule','G1','USR-TESTE','rule','2026-01-01'),('manual-owner','G1','USR-TESTE','specific','2026-01-01')");
+aplicarRegraEtapa(new GuiasService($db), 'G1');
+$guideAssignments = $db->query("SELECT usuario_id,tipo FROM guias_alocados ORDER BY tipo,usuario_id")->fetchAll(PDO::FETCH_ASSOC);
+if ($guideAssignments !== [['usuario_id'=>'USR-ENVIO','tipo'=>'rule'], ['usuario_id'=>'USR-TESTE','tipo'=>'specific']]) {
+    throw new RuntimeException('Etapa de envio deve usar a regra de envio e preservar alocações manuais: ' . json_encode($guideAssignments));
+}
+
+$db = guiasFixture(7);
+$db->exec("INSERT INTO guias_alocados (id,guia_id,usuario_id,tipo,created_at) VALUES ('stale-rule','G1','USR-TESTE','rule','2026-01-01'),('manual-owner','G1','USR-TESTE','specific','2026-01-01')");
+aplicarRegraEtapa(new GuiasService($db), 'G1');
+$guideAssignments = $db->query("SELECT usuario_id,tipo FROM guias_alocados ORDER BY tipo")->fetchAll(PDO::FETCH_ASSOC);
+if ($guideAssignments !== [['usuario_id'=>'USR-TESTE','tipo'=>'specific']]) {
+    throw new RuntimeException('Etapa sem regra deve remover responsável automático anterior e preservar a alocação manual.');
 }
 
 $db = guiasFixture(3);
