@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Smoke sintético PDF.js · PDF Intelligence</title>
+<body>
+<output id="result" data-status="pending">PENDENTE</output>
+<script src="/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js"></script>
+<script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-pdfjs.js"></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script>
+<script src="/assets/js/modules/skills/pdf-intelligence-pipeline.js"></script>
+<script src="/tests/skills/pdf-intelligence-fixtures.js"></script>
+<script src="/tests/skills/pdf-intelligence-metrics.js"></script>
+<script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script>
+<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"></script>
+<script type="module">
+var pdfjsLib = window.pdfjsLib;
+document.addEventListener('DOMContentLoaded', function () {
+(async function () {
+    var output = document.getElementById('result');
+    var loadingTasks = new WeakMap();
+    async function loadPdf(bytes) {
+        var task = pdfjsLib.getDocument({
+            data: bytes,
+            isEvalSupported: false,
+            cMapUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/',
+            cMapPacked: true,
+            standardFontDataUrl: '/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'
+        });
+        try {
+            var pdf = await task.promise;
+            loadingTasks.set(pdf, task);
+            return pdf;
+        }
+        catch (error) {
+            try { await task.destroy(); } catch (_cleanupError) {}
+            throw error;
+        }
+    }
+    async function destroyPdf(pdf) {
+        var task = loadingTasks.get(pdf);
+        if (task) await task.destroy();
+    }
+    try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
+        var corpus = PdfIntelligenceFixtures.createCorpus();
+        if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
+        var tableColumnsPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
+            { text: 'SERVICO', x: 72, y: 700 }, { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 },
+            { text: 'TEXTO POSTERIOR', x: 72, y: 640 },
+            { text: 'COLUNA A LINHA 1', x: 72, y: 590 }, { text: 'COLUNA B LINHA 1', x: 350, y: 590 },
+            { text: 'COLUNA A LINHA 2', x: 72, y: 560 }, { text: 'COLUNA B LINHA 2', x: 350, y: 560 }
+        ] }]));
+        var tableColumnsResult = await App.PdfIntelligencePdfJs.extractNativePage(await tableColumnsPdf.getPage(1), 1, pdfjsLib);
+        var tableColumnsMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Tabela e colunas fictícias', pages: [tableColumnsResult] });
+        var orderedFragments = ['ITEM', 'TEXTO POSTERIOR', 'COLUNA A LINHA 1', 'COLUNA A LINHA 2', 'COLUNA B LINHA 1', 'COLUNA B LINHA 2'];
+        if (tableColumnsResult.blocks[0].type !== 'table' || orderedFragments.some(function (fragment, index) { return tableColumnsMarkdown.indexOf(fragment) < 0 || (index > 0 && tableColumnsMarkdown.indexOf(orderedFragments[index - 1]) >= tableColumnsMarkdown.indexOf(fragment)); })) throw new Error('Tabela e colunas sintéticas não preservaram ordem: ' + tableColumnsMarkdown);
+        await destroyPdf(tableColumnsPdf);
+        var annotatedPdf = await loadPdf(PdfIntelligenceFixtures.createAnnotatedPdf());
+        var annotatedPage = await annotatedPdf.getPage(1);
+        var annotations = await annotatedPage.getAnnotations({ intent: 'display' });
+        var annotationText = (await annotatedPage.getTextContent()).items.map(function (item) { return item.str; }).join(' ');
+        if (!annotations.some(function (item) { return item.subtype === 'Stamp' && item.hasAppearance; }) || !annotations.some(function (item) { return item.subtype === 'Text'; }) || annotationText.includes('NOTA FICTICIA')) throw new Error('A fixture não reproduziu a distinção entre anotações e texto nativo.');
+        for (var annotationMode of ['fast', 'hybrid']) {
+            var annotationResult = await App.PdfIntelligencePipeline.extractPage(annotatedPage, 1, annotationMode, { core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib });
+            var annotationMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'PDF fictício anotado', pages: [annotationResult] });
+            if (!annotationResult.occurrences.some(function (item) { return item.code === 'pdf-annotations-review-required'; }) || !annotationMarkdown.includes('Anotações podem não estar representadas')) throw new Error('Anotação sem aviso no resultado ou Markdown: ' + annotationMode);
+        }
+        async function annotationPixel(mode) {
+            var annotationViewport = annotatedPage.getViewport({ scale: 1 });
+            var canvas = document.createElement('canvas');
+            canvas.width = annotationViewport.width; canvas.height = annotationViewport.height;
+            var context = canvas.getContext('2d');
+            context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+            var options = { canvasContext: context, viewport: annotationViewport };
+            if (mode !== undefined) options.annotationMode = mode;
+            await annotatedPage.render(options).promise;
+            return Array.from(context.getImageData(120, 272, 1, 1).data).slice(0, 3);
+        }
+        var disabledPixel = await annotationPixel(pdfjsLib.AnnotationMode.DISABLE);
+        var enabledPixel = await annotationPixel(pdfjsLib.AnnotationMode.ENABLE);
+        var defaultPixel = await annotationPixel();
+        if (disabledPixel.join(',') !== '255,255,255' || enabledPixel.join(',') !== '255,0,0' || defaultPixel.join(',') !== '255,0,0') throw new Error('A aparência do carimbo divergiu entre renderização desativada, ativada e padrão.');
+        await destroyPdf(annotatedPdf);
+        for (var vectorFixture of ['curve', 'line', 'none']) {
+            var vectorPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ vectorFixture: vectorFixture, lines: [
+                { text: 'DECISAO FICTICIA CONTEUDO NATIVO SUFICIENTE PARA EXTRACAO SEM OCR', x: 72, y: 720 }
+            ] }]));
+            var vectorPage = await vectorPdf.getPage(1);
+            for (var vectorMode of ['fast', 'hybrid']) {
+                var vectorResult = await App.PdfIntelligencePipeline.extractPage(vectorPage, 1, vectorMode, {
+                    core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib,
+                    ocr: { recognizePage: function () { throw new Error('OCR inesperado em página nativa.'); } }
+                });
+                var vectorWarning = vectorResult.occurrences.some(function (item) { return item.code === 'native-vector-review-required'; });
+                var vectorMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Documento fictício', pages: [vectorResult] });
+                if (vectorWarning !== (vectorFixture !== 'none') || vectorResult.engine !== 'pdf.js' || !vectorMarkdown.includes('DECISAO FICTICIA')) throw new Error('Inspeção vetorial ou extração nativa incorreta: ' + vectorFixture + '/' + vectorMode);
+                if (vectorWarning && !vectorMarkdown.includes('Elementos gráficos vetoriais exigem conferência')) throw new Error('Aviso vetorial ausente do Markdown.');
+            }
+            await destroyPdf(vectorPdf);
+        }
+        var splitNumberPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: '0000000', x: 72, y: 700, size: 12 },
+            { text: '-00.2026.8.05.0001', x: 118.704, y: 700, size: 12.1 }
+        ] }]));
+        var splitNumber = await App.PdfIntelligencePdfJs.extractNativePage(await splitNumberPdf.getPage(1), 1, pdfjsLib);
+        if (!splitNumber.blocks.some(function (block) { return block.text === '0000000-00.2026.8.05.0001'; })) throw new Error('O identificador dividido em fontes contíguas não foi preservado.');
+        await destroyPdf(splitNumberPdf);
+        var splitTablePdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
+            { text: '0000000', x: 72, y: 700, size: 12 }, { text: '-00.2026.8.05.0001', x: 118.704, y: 700, size: 12.1 },
+            { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 }
+        ] }]));
+        var splitTable = await App.PdfIntelligencePdfJs.extractNativePage(await splitTablePdf.getPage(1), 1, pdfjsLib);
+        if (!splitTable.blocks.some(function (block) { return block.type === 'table' && block.text.includes('0000000-00.2026.8.05.0001'); })) throw new Error('O identificador contíguo na célula da tabela não foi preservado.');
+        await destroyPdf(splitTablePdf);
+        var escapedPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [
+            { text: 'ITEM', x: 72, y: 730 }, { text: 'QTD', x: 260, y: 730 }, { text: 'VALOR', x: 440, y: 730 },
+            { text: 'A \\| B', x: 72, y: 700 }, { text: '2', x: 260, y: 700 }, { text: 'R$ 100,00', x: 440, y: 700 },
+            { text: 'C', x: 72, y: 670 }, { text: '3', x: 260, y: 670 }, { text: 'R$ 200,00', x: 440, y: 670 }
+        ] }]));
+        var escapedPage = await escapedPdf.getPage(1);
+        var escapedResult = await App.PdfIntelligencePdfJs.extractNativePage(escapedPage, 1, pdfjsLib);
+        var escapedMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Tabela fictícia', pages: [escapedResult] });
+        if (!escapedResult.blocks.some(function (block) { return block.type === 'table'; })) throw new Error('Tabela com barra e pipe não reconstruída.');
+        await destroyPdf(escapedPdf);
+        var pdf = await loadPdf(corpus.nativeMultipage);
+        if (pdf.numPages !== 3) throw new Error('O corpus nativo deve conter três páginas.');
+        var extracted = [];
+        var rotationGeometry = null;
+        for (var pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            var page = await pdf.getPage(pageNumber);
+            if (pageNumber === 2) {
+                var rotatedViewport = page.getViewport({ scale: 1 });
+                rotationGeometry = { rotation: page.rotate, width: rotatedViewport.width, height: rotatedViewport.height };
+                if (page.rotate !== 90 || rotatedViewport.width <= rotatedViewport.height) throw new Error('A rotação de 90 graus não produziu geometria horizontal na viewport/canvas.');
+            }
+            var pageResult = await App.PdfIntelligencePdfJs.extractNativePage(page, pageNumber, pdfjsLib);
+            if (pageResult.blocks.some(function (block) { return !block.coordinates; })) throw new Error('Coordenadas ausentes na página ' + pageNumber + '.');
+            extracted.push(pageResult.blocks.map(function (block) { return block.text; }).join('\n'));
+            page.cleanup();
+        }
+        await destroyPdf(pdf);
+        if (!/FICHA FICTICIA 2026/.test(extracted[0]) || !/PROCESSO FICTÍCIO/.test(extracted[0]) || !/Ação no órgão público da Bahia/.test(extracted[0]) || !/PAGINA ROTACIONADA/.test(extracted[1]) || !/TEXTO DE TESTE/.test(extracted[1])) throw new Error('Texto nativo, acentos ou página rotacionada não foram preservados: ' + JSON.stringify(extracted));
+        var nativeMetrics = extracted.map(function (text, index) {
+            return { page: index + 1, expected: corpus.groundTruth.nativeMultipage[index], actual: text, cer: PdfIntelligenceMetrics.cer(corpus.groundTruth.nativeMultipage[index], text), wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.nativeMultipage[index], text) };
+        });
+        var nativeCriticalMetrics = PdfIntelligenceMetrics.criticalFieldRecall(corpus.groundTruth.criticalFields, extracted.join('\n'));
+        if (!/ITEM/.test(extracted[2]) || !/QTD/.test(extracted[2]) || !/VALOR/.test(extracted[2]) || !/SERVICO FICTICIO/.test(extracted[2]) || !/\b2\b/.test(extracted[2]) || !/R\$ 100,00/.test(extracted[2]) || !/CARIMBO FICTICIO/.test(extracted[2]) || !/ASSINATURA FICTICIA/.test(extracted[2])) throw new Error('Cabeçalho, valores ou rótulos textuais da tabela fictícia não foram preservados.');
+
+        var twoColumnPdf = await loadPdf(corpus.twoColumns);
+        var twoColumnPage = await twoColumnPdf.getPage(1);
+        var twoColumnResult = await App.PdfIntelligencePdfJs.extractNativePage(twoColumnPage, 1, pdfjsLib);
+        var twoColumnText = twoColumnResult.blocks.map(function (block) { return block.text; });
+        ['COLUNA A LINHA 1', 'COLUNA A LINHA 2', 'COLUNA B LINHA 1', 'COLUNA B LINHA 2'].forEach(function (text) {
+            if (twoColumnText.indexOf(text) < 0) throw new Error('Texto ausente no fixture de duas colunas: ' + text);
+        });
+        if (!(twoColumnText.indexOf('COLUNA A LINHA 1') < twoColumnText.indexOf('COLUNA A LINHA 2') && twoColumnText.indexOf('COLUNA A LINHA 2') < twoColumnText.indexOf('COLUNA B LINHA 1') && twoColumnText.indexOf('COLUNA B LINHA 1') < twoColumnText.indexOf('COLUNA B LINHA 2'))) throw new Error('A ordem de leitura das duas colunas foi intercalada.');
+        if (!twoColumnResult.occurrences.some(function (item) { return item.code === 'possible-multiple-columns'; })) throw new Error('A página em colunas não foi sinalizada para revisão.');
+        await destroyPdf(twoColumnPdf);
+
+        var threeColumnPdf = await loadPdf(corpus.threeColumns);
+        var threeColumnPage = await threeColumnPdf.getPage(1);
+        var threeColumnResult = await App.PdfIntelligencePdfJs.extractNativePage(threeColumnPage, 1, pdfjsLib);
+        if (threeColumnResult.blocks.map(function (block) { return block.text; }).join('|') !== 'A1|A2|B1|B2|C1|C2') throw new Error('O PDF sintético de três colunas perdeu a ordem esperada.');
+        await destroyPdf(threeColumnPdf);
+
+        var multirowTablePdf = await loadPdf(corpus.multirowTable);
+        var multirowTablePage = await multirowTablePdf.getPage(1);
+        var multirowTableResult = await App.PdfIntelligencePdfJs.extractNativePage(multirowTablePage, 1, pdfjsLib);
+        var multirowTableBlock = multirowTableResult.blocks.find(function (block) { return block.type === 'table'; });
+        if (!multirowTableBlock || !multirowTableBlock.text.includes('| SERVICO A | 2 | R$ 100,00 |') || !multirowTableBlock.text.includes('| SERVICO B | 3 | R$ 200,00 |')) throw new Error('A tabela fictícia de múltiplas linhas/células não foi reconstruída integralmente: ' + JSON.stringify(multirowTableResult));
+        var multirowTableMetrics = {
+            cer: PdfIntelligenceMetrics.cer(corpus.groundTruth.multirowTable, multirowTableBlock.text),
+            wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.multirowTable, multirowTableBlock.text),
+            criticalFields: PdfIntelligenceMetrics.criticalFieldRecall(corpus.groundTruth.multirowTableFields, multirowTableBlock.text),
+            markdownValid: App.PdfIntelligenceCore.validateMarkdown('# Tabela fictícia\n\n' + multirowTableBlock.text).valid,
+            reconstructedRows: 2
+        };
+        if (multirowTableMetrics.criticalFields.recall !== 1 || !multirowTableMetrics.markdownValid) throw new Error('A tabela de múltiplas linhas perdeu campos ou não passou na validação Markdown: ' + JSON.stringify(multirowTableMetrics));
+        await destroyPdf(multirowTablePdf);
+
+        var overLimitPdf = await loadPdf(corpus.overLimit);
+        if (overLimitPdf.numPages !== 501) throw new Error('PDF sintético do limite não contém 501 páginas.');
+        App.PdfIntelligenceCore.assertPageCountLimit(500, 500);
+        try {
+            App.PdfIntelligenceCore.assertPageCountLimit(overLimitPdf.numPages, 500);
+            throw new Error('O limite de 500 páginas não rejeitou o PDF de 501 páginas.');
+        } catch (limitError) {
+            if (limitError.code !== 'PDF_PAGE_LIMIT') throw limitError;
+        }
+        await destroyPdf(overLimitPdf);
+
+        // Documento inteiramente fictício; mede o caminho nativo com 100 páginas.
+        var longFixture = PdfIntelligenceFixtures.createTextPdf(Array.from({ length: 100 }, function (_value, index) {
+            return { lines: [
+                { text: 'PAGINA FICTICIA ' + (index + 1), x: 72, y: 730 },
+                { text: 'PROCESSO FICTICIO 0000000-00.2026.8.05.0001', x: 72, y: 700 }
+            ] };
+        }));
+        var longInputBytes = longFixture.byteLength;
+        var longHeapBefore = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        var longStarted = performance.now();
+        var longPdf = await loadPdf(longFixture);
+        if (longPdf.numPages !== 100) throw new Error('A fixture extensa não contém 100 páginas.');
+        var longPages = [];
+        for (var longIndex = 1; longIndex <= longPdf.numPages; longIndex += 1) {
+            var longPage = await longPdf.getPage(longIndex);
+            var longResult = await App.PdfIntelligencePdfJs.extractNativePage(longPage, longIndex, pdfjsLib);
+            if (!longResult.blocks.some(function (block) { return block.text === 'PAGINA FICTICIA ' + longIndex; })) throw new Error('Página fictícia ausente ou fora de ordem: ' + longIndex);
+            if (!longResult.blocks.some(function (block) { return block.text.includes('0000000-00.2026.8.05.0001'); })) throw new Error('Identificador fictício ausente na página ' + longIndex);
+            longPages.push(longResult);
+            longPage.cleanup();
+        }
+        var longMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Documento extenso fictício', pages: longPages });
+        var longValid = App.PdfIntelligenceCore.validateMarkdown(longMarkdown).valid;
+        if (!longValid || !longMarkdown.includes('Página 100') || !longMarkdown.includes('PAGINA FICTICIA 100')) throw new Error('Markdown do documento extenso incompleto.');
+        var previousReference = -1;
+        for (var referencePage = 1; referencePage <= 100; referencePage += 1) {
+            var referencePosition = longMarkdown.indexOf('## Página ' + referencePage + '\n');
+            if (referencePosition <= previousReference) throw new Error('Referência ausente ou fora de ordem: ' + referencePage);
+            previousReference = referencePosition;
+        }
+        var longDuration = performance.now() - longStarted;
+        var longHeapAfter = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        var longMetrics = { pages: longPages.length, inputBytes: longInputBytes, durationMs: longDuration, jsHeapDeltaBytes: longHeapBefore !== null && longHeapAfter !== null ? longHeapAfter - longHeapBefore : null, markdownValid: longValid };
+        await destroyPdf(longPdf);
+
+        var corruptRejected = false;
+        try { await loadPdf(corpus.corrupt); } catch (_error) { corruptRejected = true; }
+        if (!corruptRejected) throw new Error('O PDF deliberadamente corrompido foi aceito.');
+
+        var truncatedRejected = false;
+        try { await loadPdf(corpus.truncated); } catch (_truncationError) { truncatedRejected = true; }
+        if (!truncatedRejected) throw new Error('O PDF válido truncado deveria ser rejeitado pelo smoke.');
+
+        var scanCanvas = document.createElement('canvas');
+        scanCanvas.width = 560;
+        scanCanvas.height = 110;
+        var scanContext = scanCanvas.getContext('2d');
+        scanContext.fillStyle = '#ffffff';
+        scanContext.fillRect(0, 0, scanCanvas.width, scanCanvas.height);
+        scanContext.fillStyle = '#111111';
+        scanContext.font = 'bold 32px Arial';
+        scanContext.textBaseline = 'top';
+        scanContext.fillText('FICHA FICTICIA 2026', 12, 10);
+        scanContext.fillText('Ação pública', 12, 58);
+        var encodedJpeg = scanCanvas.toDataURL('image/jpeg', 0.96).split(',')[1];
+        var jpegBytes = Uint8Array.from(atob(encodedJpeg), function (character) { return character.charCodeAt(0); });
+        var scannedPdf = await loadPdf(PdfIntelligenceFixtures.createJpegImagePdf(jpegBytes, scanCanvas.width, scanCanvas.height));
+        var scannedPage = await scannedPdf.getPage(1);
+        var scannedNative = await App.PdfIntelligencePdfJs.extractNativePage(scannedPage, 1, pdfjsLib);
+        if (scannedNative.blocks.length) throw new Error('O PDF escaneado sintético deveria não ter texto nativo.');
+        var ocr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var scannedResult = await ocr.recognizePage(scannedPage, 1, { scale: 2 });
+        var scannedText = scannedResult.blocks.map(function (block) { return block.text; }).join(' ');
+        if (!/FICHA\s+FICTICIA\s+2026/i.test(scannedText) || !/Ação\s+pública/i.test(scannedText)) throw new Error('O fluxo PDF.js render → Tesseract não reconheceu o texto escaneado em português: ' + scannedText);
+        var ocrMetrics = {
+            cer: PdfIntelligenceMetrics.cer(corpus.groundTruth.scannedJpeg, scannedText),
+            wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.scannedJpeg, scannedText)
+        };
+        var lowResolutionCanvas = document.createElement('canvas');
+        lowResolutionCanvas.width = 180;
+        lowResolutionCanvas.height = 52;
+        var lowResolutionContext = lowResolutionCanvas.getContext('2d');
+        lowResolutionContext.fillStyle = '#fff';
+        lowResolutionContext.fillRect(0, 0, lowResolutionCanvas.width, lowResolutionCanvas.height);
+        lowResolutionContext.fillStyle = '#111';
+        lowResolutionContext.font = '10px Arial';
+        lowResolutionContext.textBaseline = 'top';
+        lowResolutionContext.fillText('FICHA FICTICIA 2026', 3, 4);
+        lowResolutionContext.fillText('Ação pública', 3, 25);
+        var lowResolutionBytes = Uint8Array.from(atob(lowResolutionCanvas.toDataURL('image/jpeg', 0.42).split(',')[1]), function (character) { return character.charCodeAt(0); });
+        var lowResolutionPdf = await loadPdf(PdfIntelligenceFixtures.createJpegImagePdf(lowResolutionBytes, 180, 52));
+        var lowResolutionPage = await lowResolutionPdf.getPage(1);
+        var lowResolutionOcr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var lowResolutionResult = await lowResolutionOcr.recognizePage(lowResolutionPage, 1, { scale: 2 });
+        var lowResolutionText = lowResolutionResult.blocks.map(function (block) { return block.text; }).join(' ');
+        var lowResolutionMetrics = {
+            cer: PdfIntelligenceMetrics.cer(corpus.groundTruth.scannedJpeg, lowResolutionText),
+            wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.scannedJpeg, lowResolutionText),
+            meanConfidence: lowResolutionResult.blocks.filter(function (block) { return Number.isFinite(block.confidence); }).reduce(function (total, block, _index, confidenceBlocks) { return total + block.confidence / confidenceBlocks.length; }, 0)
+        };
+        if (!Number.isFinite(lowResolutionMetrics.cer) || !Number.isFinite(lowResolutionMetrics.wer) || lowResolutionMetrics.cer > 0.15 || lowResolutionMetrics.wer > 0.25) throw new Error('O OCR da fixture de baixa resolução excedeu os limites de regressão CER 0,15 / WER 0,25.');
+        var legalBenchmark = await PdfIntelligenceLegalBenchmark.run({ pdfjsLib: pdfjsLib, ocr: ocr, fixtures: PdfIntelligenceFixtures, metrics: PdfIntelligenceMetrics });
+        if (legalBenchmark.length !== 9 || legalBenchmark.some(function (sample) { return !Number.isFinite(sample.cer) || !Number.isFinite(sample.wer) || !sample.labeledFields || Object.keys(sample.labeledFields).length !== 5; })) throw new Error('Benchmark jurídico fictício incompleto.');
+        var rotatedScanExpected = ['PROCESSO 0000000-00.2026.8.05.0001', 'RÉU JOÃO FICTÍCIO', 'VALOR R$ 1.200,50'];
+        var rotatedSource = document.createElement('canvas'); rotatedSource.width = 1500; rotatedSource.height = 320;
+        var rotatedContext = rotatedSource.getContext('2d');
+        rotatedContext.fillStyle = '#fff'; rotatedContext.fillRect(0, 0, rotatedSource.width, rotatedSource.height);
+        rotatedContext.fillStyle = '#111'; rotatedContext.font = 'bold 48px Arial'; rotatedContext.textBaseline = 'top';
+        rotatedScanExpected.forEach(function (line, index) { rotatedContext.fillText(line, 30, 35 + index * 92); });
+        var rotatedScanMetrics = [];
+        for (var scanAngle of [90, 180, 270]) {
+            var turned = document.createElement('canvas'); turned.width = scanAngle % 180 ? rotatedSource.height : rotatedSource.width; turned.height = scanAngle % 180 ? rotatedSource.width : rotatedSource.height;
+            var turnContext = turned.getContext('2d'); turnContext.fillStyle = '#fff'; turnContext.fillRect(0, 0, turned.width, turned.height);
+            turnContext.translate(turned.width / 2, turned.height / 2); turnContext.rotate(scanAngle * Math.PI / 180); turnContext.drawImage(rotatedSource, -rotatedSource.width / 2, -rotatedSource.height / 2);
+            var turnBytes = Uint8Array.from(atob(turned.toDataURL('image/jpeg', 0.95).split(',')[1]), function (character) { return character.charCodeAt(0); });
+            var turnPdf = await loadPdf(PdfIntelligenceFixtures.createJpegImagePdf(turnBytes, turned.width, turned.height));
+            var turnResult = await ocr.recognizePage(await turnPdf.getPage(1), 1, { scale: 2, rotationDegrees: (360 - scanAngle) % 360 });
+            var turnText = turnResult.blocks.map(function (block) { return block.text; }).join(' ');
+            var turnCritical = PdfIntelligenceMetrics.criticalFieldRecall(rotatedScanExpected, turnText);
+            rotatedScanMetrics.push({ scanAngle: scanAngle, correction: (360 - scanAngle) % 360, criticalFields: turnCritical, cer: PdfIntelligenceMetrics.cer(rotatedScanExpected.join(' '), turnText), wer: PdfIntelligenceMetrics.wer(rotatedScanExpected.join(' '), turnText) });
+            if (turnCritical.recall !== 1 || !turnResult.occurrences.some(function (item) { return item.code === 'ocr-manual-rotation'; })) throw new Error('A correção manual de orientação não preservou os campos ou seu registro no scan girado em ' + scanAngle + ' graus.');
+            await destroyPdf(turnPdf);
+        }
+        var scannedTableCanvas = document.createElement('canvas');
+        scannedTableCanvas.width = 1700;
+        scannedTableCanvas.height = 500;
+        var scannedTableContext = scannedTableCanvas.getContext('2d');
+        scannedTableContext.fillStyle = '#fff';
+        scannedTableContext.fillRect(0, 0, scannedTableCanvas.width, scannedTableCanvas.height);
+        scannedTableContext.fillStyle = '#111';
+        scannedTableContext.font = 'bold 60px Arial';
+        scannedTableContext.textBaseline = 'middle';
+        scannedTableContext.fillText('ITEM', 65, 108);
+        scannedTableContext.fillText('QTD', 850, 108);
+        scannedTableContext.fillText('VALOR', 1250, 108);
+        scannedTableContext.font = 'bold 60px Arial';
+        scannedTableContext.fillText('SERVICO A', 65, 243);
+        scannedTableContext.fillText('2', 850, 243);
+        scannedTableContext.fillText('R$ 100,00', 1250, 243);
+        scannedTableContext.fillText('SERVICO B', 65, 378);
+        scannedTableContext.fillText('3', 850, 378);
+        scannedTableContext.fillText('R$ 200,00', 1250, 378);
+        var scannedTableBytes = Uint8Array.from(atob(scannedTableCanvas.toDataURL('image/jpeg', 0.96).split(',')[1]), function (character) { return character.charCodeAt(0); });
+        var scannedTablePdf = await loadPdf(PdfIntelligenceFixtures.createJpegImagePdf(scannedTableBytes, scannedTableCanvas.width, scannedTableCanvas.height));
+        var scannedTablePage = await scannedTablePdf.getPage(1);
+        var scannedTableOcr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var scannedTableStarted = performance.now();
+        var scannedTableResult = await scannedTableOcr.recognizePage(scannedTablePage, 1, { scale: 2 });
+        var scannedTableText = scannedTableResult.blocks.map(function (block) { return block.text; }).join(' ');
+        var scannedTableMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Tabela rasterizada fictícia', pages: [scannedTableResult] });
+        var scannedTableBlocks = scannedTableResult.blocks.filter(function (block) { return block.type === 'table'; });
+        var scannedTableBlock = scannedTableBlocks[0];
+        var tableLines = scannedTableBlock ? scannedTableBlock.text.split('\n') : [];
+        var parseTableRow = function (line) { return line.replace(/^\|\s*/, '').replace(/\s*\|$/, '').split(/\s*\|\s*/); };
+        var fullTableMatrix = tableLines.length >= 2 ? [parseTableRow(tableLines[0])].concat(tableLines.slice(2).map(parseTableRow)) : [];
+        var scannedTableMetrics = {
+            cer: PdfIntelligenceMetrics.cer(corpus.groundTruth.scannedTable, scannedTableText),
+            wer: PdfIntelligenceMetrics.wer(corpus.groundTruth.scannedTable, scannedTableText),
+            criticalFields: PdfIntelligenceMetrics.criticalFieldRecall(corpus.groundTruth.scannedTableFields, scannedTableText),
+            markdownValid: App.PdfIntelligenceCore.validateMarkdown(scannedTableMarkdown).valid,
+            reviewMarker: scannedTableMarkdown.includes('[Esta página contém ocorrências de extração que exigem revisão no original.]'),
+            durationMs: performance.now() - scannedTableStarted,
+            meanConfidence: scannedTableResult.blocks.filter(function (block) { return Number.isFinite(block.confidence); }).reduce(function (total, block, _index, confidenceBlocks) { return total + block.confidence / confidenceBlocks.length; }, 0),
+            reviewWarning: scannedTableResult.occurrences.some(function (item) { return item.code === 'ocr-table-reconstructed-review' && item.pageNumber === 1; }),
+            emittedStructuredTable: scannedTableBlocks.length === 1,
+            tableCount: scannedTableBlocks.length,
+            fullMatrix: fullTableMatrix,
+            separatorValid: tableLines.length >= 2 && /^\|\s*---\s*\|\s*---\s*\|\s*---\s*\|$/.test(tableLines[1]),
+            reconstructedRows: scannedTableBlock ? (scannedTableBlock.text.match(/^\| .+ \|$/gm) || []).length - 2 : 0,
+            cellMatrix: scannedTableBlock ? scannedTableBlock.text.split('\n').slice(2).map(function (line) { return line.replace(/^\|\s*/, '').replace(/\s*\|$/, '').split(/\s*\|\s*/); }) : []
+        };
+        if (scannedTableMetrics.criticalFields.recall !== 1 || !scannedTableMetrics.reviewWarning || !scannedTableMetrics.reviewMarker || !scannedTableMetrics.markdownValid || !scannedTableMetrics.emittedStructuredTable || !scannedTableMetrics.separatorValid || scannedTableMetrics.reconstructedRows !== 2 || JSON.stringify(scannedTableMetrics.fullMatrix) !== JSON.stringify(corpus.groundTruth.scannedTableMatrix)) {
+            throw new Error('Tabela rasterizada deve reconstruir somente as células alinhadas, preservar o gabarito e pedir revisão: ' + JSON.stringify({ metrics: scannedTableMetrics, text: scannedTableText, occurrences: scannedTableResult.occurrences }));
+        }
+        await scannedTableOcr.terminate();
+        await destroyPdf(scannedTablePdf);
+        await lowResolutionOcr.terminate();
+        await destroyPdf(lowResolutionPdf);
+        if (nativeMetrics.some(function (metric) { return !Number.isFinite(metric.cer) || !Number.isFinite(metric.wer); })) throw new Error('Métricas do extrator nativo inválidas.');
+        if (!Number.isFinite(ocrMetrics.cer) || !Number.isFinite(ocrMetrics.wer)) throw new Error('Métricas OCR sintéticas inválidas.');
+        await ocr.terminate();
+        await destroyPdf(scannedPdf);
+
+        var hybridCanvas = document.createElement('canvas');
+        hybridCanvas.width = 1100;
+        hybridCanvas.height = 240;
+        var hybridContext = hybridCanvas.getContext('2d');
+        hybridContext.fillStyle = '#fff';
+        hybridContext.fillRect(0, 0, hybridCanvas.width, hybridCanvas.height);
+        hybridContext.fillStyle = '#111';
+        hybridContext.font = 'bold 48px Arial';
+        hybridContext.textBaseline = 'top';
+        hybridContext.fillText('CERTIDAO FICTICIA 2026', 24, 24);
+        hybridContext.fillText('VALOR R$ 200,00', 24, 112);
+        var hybridJpeg = Uint8Array.from(atob(hybridCanvas.toDataURL('image/jpeg', 0.96).split(',')[1]), function (character) { return character.charCodeAt(0); });
+        var hybridPdf = await loadPdf(PdfIntelligenceFixtures.createHybridPdf([
+            { text: 'DESPACHO FICTICIO 2026', x: 72, y: 730 },
+            { text: 'PROCESSO FICTICIO 1111111-11.2026.8.05.0001', x: 72, y: 700 },
+            { text: 'DATA 10/11/2026', x: 72, y: 670 }
+        ], hybridJpeg, hybridCanvas.width, hybridCanvas.height));
+        if (hybridPdf.numPages !== 2) throw new Error('A fixture híbrida deve conter uma página nativa e uma digitalizada.');
+        var hybridAdapter = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var hybridPages = [];
+        var hybridStarted = performance.now();
+        var heapBefore = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        for (var hybridPageNumber = 1; hybridPageNumber <= hybridPdf.numPages; hybridPageNumber += 1) {
+            var hybridPage = await hybridPdf.getPage(hybridPageNumber);
+            var hybridPageStarted = performance.now();
+            var routed = await App.PdfIntelligencePipeline.extractPage(hybridPage, hybridPageNumber, 'hybrid', {
+                core: App.PdfIntelligenceCore,
+                pdfjs: App.PdfIntelligencePdfJs,
+                library: pdfjsLib,
+                ocr: hybridAdapter
+            });
+            hybridPages.push(App.PdfIntelligenceCore.createPageResult(Object.assign({}, routed, { durationMs: performance.now() - hybridPageStarted })));
+            hybridPage.cleanup();
+        }
+        var hybridDurationMs = performance.now() - hybridStarted;
+        var heapAfter = performance.memory && Number.isFinite(performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null;
+        await hybridAdapter.terminate();
+        await destroyPdf(hybridPdf);
+        if (hybridPages[0].engine !== 'pdf.js' || hybridPages[0].alternatives.length) throw new Error('A seleção híbrida deve manter a página nativa sem executar OCR.');
+        if (hybridPages[1].engine !== 'tesseract.js' || !hybridPages[1].alternatives.some(function (alternative) { return alternative.engine === 'pdf.js'; })) throw new Error('A seleção híbrida deve aplicar OCR à página digitalizada e preservar a alternativa nativa.');
+        var hybridText = hybridPages.map(function (page) { return page.blocks.map(function (block) { return block.text; }).join(' '); });
+        if (!/PROCESSO FICTICIO 1111111-11\.2026\.8\.05\.0001/.test(hybridText[0]) || !/CERTIDAO\s+FICTICIA\s+2026/i.test(hybridText[1]) || !/VALOR\s+R\$\s*200,00/i.test(hybridText[1])) throw new Error('A fixture híbrida perdeu texto esperado por página: ' + JSON.stringify(hybridText));
+        var hybridCritical = PdfIntelligenceMetrics.criticalFieldRecall({
+            processo: '1111111-11.2026.8.05.0001',
+            data: '10/11/2026',
+            valor: 'R$ 200,00'
+        }, hybridText.join('\n'));
+        if (hybridCritical.recall !== 1) throw new Error('A fixture híbrida perdeu campo crítico: ' + JSON.stringify(hybridCritical));
+        var hybridMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Documento Híbrido Fictício', pages: hybridPages });
+        var hybridMarkdownValidation = App.PdfIntelligenceCore.validateMarkdown(hybridMarkdown);
+        if (!hybridMarkdownValidation.valid) throw new Error('Markdown híbrido não passou no canônico: ' + JSON.stringify(hybridMarkdownValidation.violations));
+        if (!(hybridMarkdown.indexOf('## Página 1') < hybridMarkdown.indexOf('## Página 2')) || !hybridMarkdown.includes('CERTIDAO FICTICIA 2026')) throw new Error('A normalização Markdown não preservou ordem e conteúdo das páginas híbridas.');
+        var hybridMetrics = {
+            durationMs: hybridDurationMs,
+            pageDurationsMs: hybridPages.map(function (page) { return { page: page.pageNumber, engine: page.engine, durationMs: page.durationMs }; }),
+            jsHeapDeltaBytes: heapBefore !== null && heapAfter !== null ? heapAfter - heapBefore : null,
+            pages: hybridPages.map(function (page, index) {
+                var expected = index === 0
+                    ? 'DESPACHO FICTICIO 2026 PROCESSO FICTICIO 1111111-11.2026.8.05.0001 DATA 10/11/2026'
+                    : 'CERTIDAO FICTICIA 2026 VALOR R$ 200,00';
+                return { page: index + 1, engine: page.engine, cer: PdfIntelligenceMetrics.cer(expected, hybridText[index]), wer: PdfIntelligenceMetrics.wer(expected, hybridText[index]) };
+            }),
+            criticalFields: hybridCritical,
+            markdownValidation: hybridMarkdownValidation
+        };
+
+        var mixedCanvas = document.createElement('canvas');
+        mixedCanvas.width = 1100;
+        mixedCanvas.height = 260;
+        var mixedContext = mixedCanvas.getContext('2d');
+        mixedContext.fillStyle = '#fff';
+        mixedContext.fillRect(0, 0, mixedCanvas.width, mixedCanvas.height);
+        mixedContext.fillStyle = '#111';
+        mixedContext.font = 'bold 48px Arial';
+        mixedContext.textBaseline = 'top';
+        mixedContext.fillText('AUDIENCIA FICTICIA 2026', 24, 20);
+        mixedContext.fillText('DATA 18/12/2026', 24, 82);
+        mixedContext.fillText('HORARIO 14h30', 24, 144);
+        var mixedJpeg = Uint8Array.from(atob(mixedCanvas.toDataURL('image/jpeg', 0.97).split(',')[1]), function (character) { return character.charCodeAt(0); });
+        var mixedPdf = await loadPdf(PdfIntelligenceFixtures.createRasterOverlayPdf(mixedJpeg, mixedCanvas.width, mixedCanvas.height, [
+            { text: 'RODAPE FICTICIO - PAGINA 1', x: 50, y: 14, size: 18 }
+        ]));
+        var mixedOcr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var mixedPage = await mixedPdf.getPage(1);
+        var mixedFast = await App.PdfIntelligencePipeline.extractPage(mixedPage, 1, 'fast', { core: App.PdfIntelligenceCore, pdfjs: App.PdfIntelligencePdfJs, library: pdfjsLib });
+        var mixedFastMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Página mista fictícia', pages: [mixedFast] });
+        if (!mixedFast.occurrences.some(function (item) { return item.code === 'native-raster-not-extracted'; }) || !mixedFastMarkdown.includes('Imagem não lida no modo rápido') || !mixedFastMarkdown.includes('RODAPE FICTICIO')) throw new Error('Modo rápido deve preservar o texto e avisar sobre a imagem não lida.');
+        var mixedStarted = performance.now();
+        var mixedResult = await App.PdfIntelligencePipeline.extractPage(mixedPage, 1, 'hybrid', {
+            core: App.PdfIntelligenceCore,
+            pdfjs: App.PdfIntelligencePdfJs,
+            library: pdfjsLib,
+            ocr: mixedOcr
+        });
+        var mixedDurationMs = performance.now() - mixedStarted;
+        var mixedText = mixedResult.blocks.map(function (block) { return block.text; }).join(' ');
+        if (mixedResult.engine !== 'tesseract.js' || !/AUDIENCIA FICTICIA 2026/i.test(mixedText) || !/18\/12\/2026/.test(mixedText) || !/14h30/i.test(mixedText)) throw new Error('O PDF híbrido com rodapé nativo não roteou o corpo digitalizado ao OCR ou perdeu data/hora: ' + mixedText);
+        var mixedMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Audiência Fictícia', pages: [mixedResult] });
+        var footerCount = (mixedMarkdown.match(/RODAPE FICTICIO/gi) || []).length;
+        if (footerCount !== 1 || !mixedMarkdown.includes('Página 1')) throw new Error('O rodapé da página mista foi duplicado ou perdeu sua referência: ' + mixedMarkdown);
+        await mixedOcr.terminate();
+        await destroyPdf(mixedPdf);
+
+        var conflictPdf = await loadPdf(PdfIntelligenceFixtures.createRasterOverlayPdf(mixedJpeg, mixedCanvas.width, mixedCanvas.height, [
+            { text: 'AUDIENCIA FICTICIA 2026 DATA 18/12/2026 HORARIO 14h00', x: 24, y: 220, size: 18, invisible: true }
+        ]));
+        var conflictOcr = App.PdfIntelligenceTesseract.createAdapter({ basePath: '/assets/ocr/tesseract/7.0.0/' });
+        var conflictPage = await conflictPdf.getPage(1);
+        var conflictStarted = performance.now();
+        var conflictResult = await App.PdfIntelligencePipeline.extractPage(conflictPage, 1, 'hybrid', {
+            core: App.PdfIntelligenceCore,
+            pdfjs: App.PdfIntelligencePdfJs,
+            library: pdfjsLib,
+            ocr: conflictOcr
+        });
+        var conflictDurationMs = performance.now() - conflictStarted;
+        var conflictNativeText = conflictResult.alternatives.filter(function (alternative) { return alternative.engine === 'pdf.js'; }).map(function (alternative) { return alternative.blocks.map(function (block) { return block.text; }).join(' '); }).join(' ');
+        var timeConflict = conflictResult.occurrences.find(function (occurrence) { return occurrence.code === 'critical-field-divergence:time'; });
+        if (!/14h00/i.test(conflictNativeText) || !/14h30/i.test(conflictResult.blocks.map(function (block) { return block.text; }).join(' ')) || !timeConflict || timeConflict.pageNumber !== 1) throw new Error('A camada OCR antiga não manteve as duas leituras de horário com origem/página: ' + JSON.stringify(conflictResult));
+        if (!timeConflict.message.includes('pdf.js [14h00]') || !timeConflict.message.includes('tesseract.js [14h30]') || !timeConflict.message.includes('Nenhuma leitura foi confirmada')) throw new Error('O aviso de divergência não expôs origem, valor e estado não confirmado.');
+        var conflictMarkdown = App.PdfIntelligenceCore.normalizeMarkdown({ title: 'Conflito Fictício', pages: [conflictResult] });
+        var conflictValidation = App.PdfIntelligenceCore.validateMarkdown(conflictMarkdown);
+        if (!conflictMarkdown.includes('14h00') || !conflictMarkdown.includes('14h30') || !conflictMarkdown.includes('Não confirmado') || !conflictValidation.valid) throw new Error('O Markdown/validador não preservou e sinalizou as leituras conflitantes: ' + JSON.stringify(conflictValidation));
+        var conflictJson = JSON.parse(JSON.stringify({ pages: [conflictResult], occurrences: conflictResult.occurrences }));
+        if (!conflictJson.occurrences.some(function (occurrence) { return occurrence.code === 'critical-field-divergence:time' && occurrence.candidates.some(function (candidate) { return candidate.engine === 'pdf.js' && candidate.values.indexOf('14h00') >= 0; }) && occurrence.pageNumber === 1; })) throw new Error('O JSON não preservou candidatos rastreáveis do conflito de horário.');
+        await conflictOcr.terminate();
+        await destroyPdf(conflictPdf);
+        var mixedContentMetrics = {
+            durationMs: mixedDurationMs,
+            selectedEngine: mixedResult.engine,
+            footerOccurrences: footerCount,
+            pageReferencesPreserved: mixedMarkdown.includes('Página 1'),
+            conflictDurationMs: conflictDurationMs,
+            conflictCandidates: timeConflict.candidates,
+            markdownValid: conflictValidation.valid
+        };
+
+        var zip = await new JSZip().file('fixture.md', extracted.join('\n')).generateAsync({ type: 'uint8array' });
+        if (!zip.length) throw new Error('O ZIP local não gerou bytes.');
+        output.textContent = 'PASS · PDF.js ' + pdfjsLib.version + ' · JSZip ' + JSZip.version + ' · CER/WER nativo por página ' + nativeMetrics.map(function (metric) { return metric.cer.toFixed(4) + '/' + metric.wer.toFixed(4); }).join(', ') + ' · campos críticos ' + nativeCriticalMetrics.preserved + '/' + nativeCriticalMetrics.total + ' · tabela multilinha CER/WER ' + multirowTableMetrics.cer.toFixed(4) + '/' + multirowTableMetrics.wer.toFixed(4) + ' · OCR comum CER/WER ' + ocrMetrics.cer.toFixed(4) + '/' + ocrMetrics.wer.toFixed(4) + ' · baixa resolução CER/WER ' + lowResolutionMetrics.cer.toFixed(4) + '/' + lowResolutionMetrics.wer.toFixed(4) + ' · tabela OCR campos ' + scannedTableMetrics.criticalFields.preserved + '/' + scannedTableMetrics.criticalFields.total + ' com alerta estrutural · WinAnsi, OCR pt-BR, multipágina, rotação, tabela, colunas e truncamento';
+        output.dataset.metrics = JSON.stringify({ native: nativeMetrics, nativeCriticalFields: nativeCriticalMetrics, rotationGeometry: rotationGeometry, multirowTable: multirowTableMetrics, escapedTableMarkdown: escapedMarkdown, ocr: ocrMetrics, lowResolution: lowResolutionMetrics, legalBenchmark: legalBenchmark, rotatedScans: rotatedScanMetrics, scannedTable: scannedTableMetrics, hybrid: hybridMetrics, mixedContent: mixedContentMetrics, longNative: longMetrics });
+        output.dataset.status = 'pass';
+    } catch (error) {
+        output.textContent = 'FAIL · ' + (error && error.message ? error.message : String(error));
+        output.dataset.status = 'fail';
+        throw error;
+    }
+}());
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+name: PDF Intelligence checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-gateway-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: curl, pdo_mysql
+      - name: Exercise authenticated OXR routes with synthetic MySQL and fake upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          network="pdfi-oxr-auth-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          container="${network}-mysql"
+          volume=""
+          cleanup() {
+            status=$?
+            trap - EXIT
+            cleanup_failed=false
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            if docker inspect "$container" >/dev/null 2>&1; then
+              echo "MySQL test container remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            if [ -n "$volume" ]; then docker volume rm "$volume" >/dev/null 2>&1 || true; fi
+            if [ -n "$volume" ] && docker volume inspect "$volume" >/dev/null 2>&1; then
+              echo "MySQL anonymous test volume remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            docker network rm "$network" >/dev/null 2>&1 || true
+            if docker network inspect "$network" >/dev/null 2>&1; then
+              echo "MySQL test network remains after cleanup" >&2
+              cleanup_failed=true
+            fi
+            if [ "$cleanup_failed" = true ]; then exit 1; fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          docker network create --internal "$network" >/dev/null
+          image='mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903'
+          docker run --rm --detach --name "$container" --network "$network" \
+            --env MYSQL_ROOT_PASSWORD=pdfi-root-test-only \
+            --env MYSQL_ROOT_HOST=% \
+            --env MYSQL_DATABASE=pdfi_test_bootstrap \
+            "$image" >/dev/null
+
+          container_id="$(docker inspect --format '{{.Id}}' "$container")"
+          image_name="$image"
+          image_id="$(docker inspect --format '{{.Image}}' "$container")"
+          database_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container")"
+          volume="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' "$container")"
+          if [ -z "$database_host" ] || [ -z "$volume" ]; then
+            echo "Could not attest the disposable MySQL IP or anonymous volume" >&2
+            exit 1
+          fi
+          port=3306
+          ready=false
+          for _ in $(seq 1 90); do
+            if docker exec "$container" mysqladmin ping -h 127.0.0.1 -uroot -ppdfi-root-test-only --silent >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker logs --tail 30 "$container"
+            exit 1
+          fi
+
+          export PDFI_TEST_DB_HOST="$database_host"
+          export PDFI_TEST_DB_PORT=3306
+          export PDFI_TEST_DB_NAME=pdfi_oxr_test
+          export PDFI_TEST_DB_USER=root
+          export PDFI_TEST_DB_PASS=pdfi-root-test-only
+          export PDFI_TEST_DB_CONTAINER_ID="$container_id"
+          export PDFI_TEST_DB_NETWORK="$network"
+          export PDFI_TEST_DB_IMAGE_NAME="$image_name"
+          export PDFI_TEST_DB_IMAGE_ID="$image_id"
+          export PDFI_TEST_DB_VOLUME="$volume"
+          php tests/skills/pdf-intelligence-oxr-http.test.php
+
+  synthetic-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - name: Install pinned test dependencies
+        run: npm ci --prefix tests/skills --ignore-scripts
+      - name: Run synthetic core and Markdown rendering tests
+        run: node --test tests/skills/pdf-intelligence-core.test.js tests/skills/pdf-intelligence-markdown-canon.test.js tests/skills/pdf-intelligence-markdown-render.test.js tests/skills/pdf-intelligence-memory.test.cjs tests/skills/pdf-intelligence-unicode-reconciliation.test.js tests/skills/pdf-intelligence-word-confidence.test.js tests/skills/pdf-intelligence-native-limits.test.js tests/skills/pdf-intelligence-page-cancel.test.js tests/skills/pdf-intelligence-ocr-rotation.test.js tests/skills/pdf-intelligence-page-rotation.test.js tests/skills/pdf-intelligence-fast-images.test.js tests/skills/pdf-intelligence-vector-graphics.test.js tests/skills/pdf-intelligence-annotations.test.js tests/skills/pdf-intelligence-legal-benchmark.test.js tests/skills/pdf-intelligence-oxr-reconciliation.test.js tests/skills/pdf-intelligence-model-comparison.test.cjs tests/skills/pdf-intelligence-table-columns.test.js tests/skills/pdf-intelligence-model-cache.test.js tests/skills/pdf-intelligence-cgroup.test.cjs tests/skills/pdf-intelligence-wasm-integrity.test.cjs tests/skills/pdf-intelligence-alternative-core.test.cjs
+      - name: Check route and access contract
+        run: |
+          php tests/skills/pdf-intelligence-access.test.php
+          php tests/skills/pdf-intelligence-frame.test.php
+          php tests/skills/pdf-intelligence-oxr-gateway.test.php
+
+  browser-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser and test libraries
+        run: |
+          npm ci --prefix tests/ata --ignore-scripts
+          npm ci --prefix tests/skills --ignore-scripts
+      - name: Fetch pinned browser image
+        run: docker pull mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
+      - name: Run local-only synthetic browser smoke
+        run: |
+          docker run --rm --network none --label fokus.pdfi-smoke=synthetic \
+            --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+            --workdir /workspace \
+            --env PDFI_PLAYWRIGHT_MODULE=/workspace/tests/ata/node_modules/playwright-core \
+            --env PDFI_BROWSER_EXECUTABLE=/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell \
+            --env PDFI_BROWSER_PROFILE_ROOT=/tmp/pdfi-browser-profiles \
+            --env PDFI_MEASURE_PROCESS_MEMORY=1 \
+            mcr.microsoft.com/playwright@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 \
+            sh -c 'node tests/skills/pdf-intelligence-browser-smoke.cjs && node tests/skills/pdf-intelligence-model-cache.cjs && node tests/skills/pdf-intelligence-action-smoke.cjs'

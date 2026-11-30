@@ -23,6 +23,7 @@ if (!bootstrapRequireTrustedPostRequest()) {
 $connection = Conection::getInstance()->getConnection();
 
 $userId = $_SESSION['id_usuario'] ?? null;
+$actorId = trim((string) ($userId ?? ''));
 $podeExcluir = DeleteAuthorization::usuarioPodeExcluir(
     $userId !== null ? trim((string) $userId) : null
 );
@@ -48,7 +49,7 @@ if ($id === '') {
 
 try {
     $service = new OficiosCartorioService($connection);
-    $resultado = $service->delete($id);
+    $resultado = $service->delete($id, $actorId);
     echo json_encode(is_array($resultado) ? $resultado : ['deleted' => (bool) $resultado], JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {
     http_response_code(400);

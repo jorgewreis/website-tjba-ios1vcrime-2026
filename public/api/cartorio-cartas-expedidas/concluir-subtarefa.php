@@ -16,6 +16,12 @@ require_once $basePath . '/app/services/CartasExpedidasService.php';
 
 
 $connection = Conection::getInstance()->getConnection();
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $rawPayload = file_get_contents('php://input') ?: '';
 $parsed = json_decode($rawPayload, true);
@@ -37,7 +43,7 @@ try {
     if (is_array($dadosEspecificos)) $dadosEspecificos = json_encode($dadosEspecificos, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     if ($dadosEspecificos !== null && !is_string($dadosEspecificos)) throw new InvalidArgumentException('Dados da subtarefa inválidos.');
     $service = new CartasExpedidasService($connection);
-    $resultado = $service->concluirSubtarefa($subtarefaId, $dadosEspecificos);
+    $resultado = $service->concluirSubtarefa($subtarefaId, $dadosEspecificos, $actorId);
     echo json_encode(array_merge(['success' => true], is_array($resultado) ? $resultado : []), JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

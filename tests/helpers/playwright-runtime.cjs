@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function loadPlaywright({ moduleEnv, baseDir = process.cwd() } = {}) {
+function loadPlaywright({ moduleEnv, baseDir = process.cwd(), repoRoot = path.resolve(__dirname, '../..') } = {}) {
   const configured = [moduleEnv ? process.env[moduleEnv] : null, process.env.PLAYWRIGHT_MODULE].filter(Boolean);
   const candidates = [];
   for (const value of configured) {
@@ -14,7 +14,14 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd() } = {}) {
       candidates.push(path.resolve(base, value));
     }
   }
-  candidates.push('playwright');
+  // Some isolated suites install playwright-core under tests/ata instead of
+  // adding Playwright to the repository root. Prefer these approved local
+  // installations over a package that happens to be visible through the
+  // caller's NODE_PATH or another ancestor checkout.
+  for (const packageName of ['playwright', 'playwright-core']) {
+    candidates.push(path.join(repoRoot, 'node_modules', packageName));
+    candidates.push(path.join(repoRoot, 'tests', 'ata', 'node_modules', packageName));
+  }
 
   // Codex desktop may provide Playwright next to its managed Node runtime,
   // outside this checkout. This keeps it out of the product dependencies.
@@ -22,7 +29,12 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd() } = {}) {
     const runtimePath = process.env.CODEX_MCP_NODE_PATH;
     const runtimeDir = fs.statSync(runtimePath).isDirectory() ? runtimePath : path.dirname(runtimePath);
     candidates.push(path.join(runtimeDir, 'node_modules', 'playwright'));
+    candidates.push(path.join(runtimeDir, 'node_modules', 'playwright-core'));
   }
+
+  // Keep the normal Node resolution as a final fallback for environments
+  // that intentionally provide Playwright globally.
+  candidates.push('playwright', 'playwright-core');
 
   let lastError;
   let playwright;
@@ -61,6 +73,15 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd() } = {}) {
     chromium.launch = options => originalLaunch({ ...options, executablePath: options?.executablePath || executable });
     Object.defineProperty(chromium, '__repoExecutableFallback', { value: true });
   }
+  Object.defineProperty(playwright, '__repoRuntimeStatus', {
+    value: Object.freeze({
+      package: 'installed',
+      packagePath: resolvedPath,
+      browser: 'installed',
+      browserPath: executable
+    }),
+    configurable: true
+  });
   return playwright;
 }
 

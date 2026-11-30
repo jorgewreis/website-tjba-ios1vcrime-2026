@@ -99,9 +99,14 @@ $guideCount = static function (array $result, string $type): ?int {
     }
     return 0;
 };
-$guideQueue = static function (array $result): array {
+$guideQueue = static function (array $result, ?string $type = null): array {
     $queues = array_values(array_filter($result['geral']['filas'], static fn (array $queue): bool => ($queue['key'] ?? '') === 'guias'));
-    if (count($queues) !== 1) throw new RuntimeException('Expected a single guide queue row.');
+    if ($type !== null) $queues = array_values(array_filter($queues, static fn (array $queue): bool => ($queue['type'] ?? null) === $type));
+    if ($type === null) {
+        $errors = array_values(array_filter($queues, static fn (array $queue): bool => !empty($queue['error'])));
+        if (count($errors) === 1) return $errors[0];
+    }
+    if (count($queues) !== 1) throw new RuntimeException('Expected a single guide queue row: '.json_encode($queues, JSON_THROW_ON_ERROR));
     return $queues[0];
 };
 $emitGuidePayload = static function (string $scenario, array $result): void {
@@ -130,7 +135,7 @@ foreach ($types as $index => $type) {
     if (count($listStep) !== 1 || ($listStep[0]['tipo'] ?? null) !== $type) {
         throw new RuntimeException('List repository and dashboard disagree on the executable guide step: '.$type);
     }
-    $queue = $guideQueue($result);
+    $queue = $guideQueue($result, $type);
     if (($queue['type'] ?? null) !== $type || ($queue['count'] ?? null) !== 1
         || $result['geral']['tarefas_abertas'] !== 1 || $result['fila_parcial']) {
         throw new RuntimeException('MySQL dashboard queue mismatch at guide step '.$type.': '.json_encode($queue, JSON_THROW_ON_ERROR));
@@ -150,8 +155,8 @@ foreach ($types as $index => $type) {
             || $gabinete['setor']['filas'] !== [] || $guideCount($gabinete, 'expedicao_guia') !== 0) {
             throw new RuntimeException('Explicit Gabinete selection must not expose Cartório guide queues.');
         }
-        $generalGuide = array_values(array_filter($gabinete['geral']['filas'], static fn (array $row): bool => ($row['key'] ?? null) === 'guias'));
-        if (count($generalGuide) !== 1 || ($generalGuide[0]['count'] ?? null) !== 1) {
+        $generalGuide = $guideQueue($gabinete, 'expedicao_guia');
+        if (($generalGuide['count'] ?? null) !== 1) {
             throw new RuntimeException('The synthetic guide remains present in the general summary fixture.');
         }
         $emitGuidePayload('gabinete', $gabinete);
@@ -159,6 +164,7 @@ foreach ($types as $index => $type) {
     }
 }
 $pdo->exec("UPDATE guias_subtarefas SET status='concluida' WHERE guia_id='guide-open'");
+$pdo->exec("UPDATE guias SET status='concluída' WHERE id='guide-open'");
 $result = $summary();
 if ($result['geral']['tarefas_abertas'] !== 0 || $result['fila_parcial']
     || $guideCount($result, 'expedicao_guia') !== 0 || $guideCount($result, 'envio_guia') !== 0) {

@@ -3,12 +3,20 @@ declare(strict_types=1);
 
 $fixtureStage = 'setup';
 set_exception_handler(static function (Throwable $exception) use (&$fixtureStage): void {
-    $allowed = ['setup', 'setup_env', 'setup_connect', 'setup_database', 'setup_sentinel', 'setup_require', 'setup_mode', 'setup_ddl', 'setup_seed_classes', 'setup_seed_sectors', 'setup_seed_domain', 'setup_seed_links', 'setup_seed_part', 'setup_service', 'positive_update', 'positive_add', 'sector_denial', 'cross_link', 'defender', 'witness', 'pauta_transition_lock', 'pauta_allocation_lock', 'reu_principal_lock', 'pauta_atomic_derived', 'dashboard_strict_series', 'atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'];
+    $allowed = ['setup', 'setup_env', 'setup_connect', 'setup_database', 'setup_sentinel', 'setup_require', 'setup_mode', 'setup_ddl', 'setup_seed_classes', 'setup_seed_sectors', 'setup_seed_domain', 'setup_seed_links', 'setup_seed_part', 'setup_service', 'positive_update', 'positive_add', 'sector_denial', 'cross_link', 'defender', 'witness', 'pauta_transition_lock', 'pauta_allocation_lock', 'reu_principal_lock', 'pauta_atomic_derived', 'dashboard_strict_query', 'dashboard_strict_monthly', 'dashboard_strict_global_weekly', 'dashboard_strict_user_weekly', 'dashboard_strict_user_module', 'atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'];
     $code = in_array($fixtureStage, $allowed, true) ? $fixtureStage : 'unknown';
     fwrite(STDERR, "REI69_FIXTURE_FAILURE code=$code\n");
     if (in_array($code, ['atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'], true)) {
         $mysqlCode = $exception instanceof PDOException ? (int) ($exception->errorInfo[1] ?? 0) : 0;
         fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=' . $code . ' line=' . $exception->getLine() . ' mysql=' . $mysqlCode . "\n");
+        if ($code === 'edital_replay') {
+            $message = preg_replace('/\s+/', ' ', trim($exception->getMessage()));
+            fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=edital_replay message=' . substr((string) $message, 0, 180) . "\n");
+        }
+        if ($code === 'alocacao_autorizada') {
+            $message = preg_replace('/\s+/', ' ', trim($exception->getMessage()));
+            fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=alocacao_autorizada message=' . substr((string) $message, 0, 180) . "\n");
+        }
     }
     exit(1);
 });
@@ -47,6 +55,9 @@ $ddl = [
     'processos_partes' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),parte_id VARCHAR(40),tipo_parte VARCHAR(40),polo VARCHAR(40),prioridade_mulher INT DEFAULT 0,prioridade_crianca_adolescente INT DEFAULT 0,prioridade_idoso INT DEFAULT 0,prioridade_pessoa_deficiencia INT DEFAULT 0,created_at DATETIME,updated_at DATETIME',
     'sala_audiencias_pauta' => 'id_pauta VARCHAR(40) PRIMARY KEY,ativo INT,processo VARCHAR(40),numero_sequencial INT,ano INT,tipo_audiencia VARCHAR(80),data_audiencia DATE,hora_audiencia TIME,status VARCHAR(40),data_hora_designacao DATETIME,hora_inicio TIME,hora_fim TIME,duracao_estimada_minutos INT',
     'sala_audiencias_pauta_parte' => 'id_parte VARCHAR(40) PRIMARY KEY,pauta VARCHAR(40),parte_id_global VARCHAR(40),processo_parte_id VARCHAR(40),nome_parte VARCHAR(100),tipo_parte VARCHAR(40),tipo_defensor VARCHAR(40),defensor_publico_id VARCHAR(40),defensor_publico_outro VARCHAR(100),defensor_privado_id VARCHAR(40),defensor_privado_outro VARCHAR(100),maioridade VARCHAR(40),expedicao VARCHAR(40),cumprimento VARCHAR(40),id_documento_expedido VARCHAR(40),id_documento_cumprido VARCHAR(40),contatos TEXT,criado_por VARCHAR(40),atualizado_por VARCHAR(40),ativo INT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP',
+    'sala_audiencias_pauta_alocados' => 'id VARCHAR(40) PRIMARY KEY,pauta_id VARCHAR(40),usuario_id VARCHAR(40),tipo VARCHAR(16),created_at DATETIME,UNIQUE KEY uq_pauta_usuario (pauta_id,usuario_id)',
+    'usuarios' => 'id_usuario VARCHAR(40) PRIMARY KEY,nome VARCHAR(80),sobrenome VARCHAR(80)',
+    'tarefa_movimentacoes' => 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE',
     'processo_prioridades' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),codigo VARCHAR(80),origem VARCHAR(80),regra_detalhe TEXT,created_at DATETIME',
     'gabinete_reu_preso' => 'id VARCHAR(40) PRIMARY KEY,status VARCHAR(40)',
     'gabinete_reu_preso_processo' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),reu_preso_id VARCHAR(40),situacao VARCHAR(40)',
@@ -57,6 +68,7 @@ $fixtureStage = 'setup_seed_classes';
 $pdo->exec("INSERT INTO classes VALUES ('C','Classe sintetica')");
 $fixtureStage = 'setup_seed_sectors';
 $pdo->exec("INSERT INTO setores VALUES ('SA',1),('SB',1),('SI',0); INSERT INTO usuario_setor VALUES ('synthetic','SA'),('synthetic-other','SB'),('synthetic-inactive','SI')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES ('synthetic','Usuário','Sintético'),('synthetic-no-sector','Usuário','Sem Setor'),('U1','Usuário','1'),('U2','Usuário','2'),('U3','Usuário','3'),('U4','Usuário','4'),('U5','Usuário','5'),('U6','Usuário','6'),('U7','Usuário','7')");
 $fixtureStage = 'setup_seed_domain';
 foreach (['A', 'B'] as $key) {
     $pdo->prepare("INSERT INTO processos VALUES (?,?,'C',NULL,0,NOW(),NOW(),?)")->execute([$key, 'CNJ-SINTETICO-' . $key, 'S' . $key]);
@@ -168,7 +180,7 @@ $agenda = new SalaAudienciasPautaSequenceLock($pdo);
 $agenda->acquire((int) date('Y'), 5, true);
 try {
     try {
-        $peerPauta->setStatusPainel('PA', 'iniciar', null);
+        $peerPauta->setStatusPainel('PA', 'iniciar', 'synthetic');
         throw new RuntimeException('Uma segunda conexão ignorou o lock compartilhado da pauta.');
     } catch (SalaAudienciasPautaSequenceLockException) {
         // Expected: no change until the active schedule operation releases the lock.
@@ -179,24 +191,20 @@ try {
 } finally {
     $agenda->release();
 }
-$peerPauta->setStatusPainel('PA', 'iniciar', null);
+$peerPauta->setStatusPainel('PA', 'iniciar', 'synthetic');
 if ($pdo->query("SELECT status FROM sala_audiencias_pauta WHERE id_pauta='PA'")->fetchColumn() !== 'em_andamento') {
     throw new RuntimeException('A pauta não progrediu depois de liberar o lock.');
 }
 
 $fixtureStage = 'pauta_allocation_lock';
-$pdo->exec('CREATE TABLE sala_audiencias_pauta_alocados (
-    id VARCHAR(40) PRIMARY KEY, pauta_id VARCHAR(40), usuario_id VARCHAR(40), tipo VARCHAR(16),
-    created_at DATETIME, UNIQUE (pauta_id, usuario_id)
-) ENGINE=InnoDB');
 $pautaAloc = new SalaAudienciasPautaAlocadosRepository($pdo);
 $first = $pautaAloc->addAlocado('PA', 'U1', SalaAudienciasPautaAlocadosRepository::TIPO_ALL);
-foreach (['U2', 'U3', 'U4'] as $uid) $service->addAlocadoUsuario('PA', $uid);
+foreach (['U2', 'U3', 'U4'] as $uid) $service->addAlocadoUsuario('PA', $uid, 'synthetic');
 $pdo->beginTransaction();
 try {
     $pautaAloc->addAlocado('PA', 'U5');
     try {
-        $peerPauta->addAlocadoUsuario('PA', 'U6');
+        $peerPauta->addAlocadoUsuario('PA', 'U6', 'synthetic');
         throw new RuntimeException('A escrita não esperou a transação da alocação anterior.');
     } catch (PDOException $exception) {
         if ((int) ($exception->errorInfo[1] ?? 0) !== 1205 || $peer->inTransaction()) {
@@ -208,7 +216,7 @@ try {
     if ($pdo->inTransaction()) $pdo->rollBack();
 }
 try {
-    $peerPauta->addAlocadoUsuario('PA', 'U6');
+    $peerPauta->addAlocadoUsuario('PA', 'U6', 'synthetic');
     throw new RuntimeException('A sexta alocação foi aceita após a primeira transação.');
 } catch (InvalidArgumentException $exception) {
     if (!str_contains($exception->getMessage(), 'Limite de 5')) throw $exception;
@@ -268,29 +276,38 @@ foreach (['add', 'update'] as $operation) {
 }
 $pdo->exec('DROP TRIGGER fixture_pauta_timing');
 
-$fixtureStage = 'dashboard_strict_series';
+$fixtureStage = 'dashboard_strict_query';
 require_once '/repo/app/services/DashboardResumoService.php';
 $pdo->exec("SET SESSION sql_mode=CONCAT(@@sql_mode,',ONLY_FULL_GROUP_BY')");
 $pdo->exec('CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, status VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
-$pdo->exec('CREATE TABLE guias_subtarefas (guia_id VARCHAR(40), ordem INT, tipo VARCHAR(40), status VARCHAR(40), updated_at DATETIME) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40), ordem INT, tipo VARCHAR(40), status VARCHAR(40), updated_at DATETIME) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE dashboard_conclusoes (usuario_id VARCHAR(40), modulo VARCHAR(40), concluido_em DATETIME) ENGINE=InnoDB');
 $pdo->exec("INSERT INTO guias VALUES ('G1','concluída',CURDATE()),('G2','concluída',CURDATE()),('G3','concluída',DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'),INTERVAL 1 DAY))");
+$pdo->exec("INSERT INTO guias_subtarefas (id,guia_id,ordem,tipo,status,updated_at) VALUES
+    ('G1-EXP','G1',3,'expedicao_guia','concluida',NOW()),('G1-SEND','G1',7,'envio_guia','concluida',NOW()),
+    ('G2-EXP','G2',3,'expedicao_guia','concluida',NOW()),('G2-SEND','G2',7,'envio_guia','concluida',NOW()),
+    ('G3-EXP','G3',3,'expedicao_guia','concluida',NOW()),('G3-SEND','G3',7,'envio_guia','concluida',NOW())");
 $pdo->exec("INSERT INTO dashboard_conclusoes VALUES
     ('U','oficios',CURDATE()),('U','oficios',CURDATE()),('U','cartas_recebidas',DATE_SUB(CURDATE(),INTERVAL 1 DAY)),
     ('outro','oficios',CURDATE())");
 $d = (new DashboardResumoService($pdo))->resumo('U',['CARTORIO'],'CARTORIO');
-if ($d['geral']['cadastros_mensais']['values'][4] !== 1 || $d['geral']['cadastros_mensais']['values'][5] !== 2
-    || $d['geral']['conclusoes_semanais'][5] !== 1 || $d['geral']['conclusoes_semanais'][6] !== 3
-    || $d['usuario']['weekly'][5] !== 1 || $d['usuario']['weekly'][6] !== 2
-    || $d['usuario']['weekly_by_module']['oficios'][6] !== 2) {
-    throw new RuntimeException('As séries não preservaram agrupamentos mensais, globais e por usuário.');
+$fixtureStage = 'dashboard_strict_monthly';
+$monthlyValues = array_map(static fn($value): string => is_int($value) ? (string)$value : 'null', $d['geral']['cadastros_mensais']['values'] ?? []);
+if (($monthlyValues[4] ?? null) !== '1' || ($monthlyValues[5] ?? null) !== '2') {
+    fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=dashboard_monthly values=' . implode(',', $monthlyValues) . "\n");
+    throw new RuntimeException('Agrupamento mensal incorreto.');
 }
+$fixtureStage = 'dashboard_strict_global_weekly';
+if ($d['geral']['conclusoes_semanais'][5] !== 1 || $d['geral']['conclusoes_semanais'][6] !== 3) throw new RuntimeException('Agrupamento semanal global incorreto.');
+$fixtureStage = 'dashboard_strict_user_weekly';
+if ($d['usuario']['weekly'][5] !== 1 || $d['usuario']['weekly'][6] !== 2) throw new RuntimeException('Agrupamento semanal por usuário incorreto.');
+$fixtureStage = 'dashboard_strict_user_module';
+if ($d['usuario']['weekly_by_module']['oficios'][6] !== 2) throw new RuntimeException('Agrupamento semanal por módulo incorreto.');
 
 $fixtureStage = 'atas_csv';
 require_once '/repo/app/helpers/InternalListExportHandlers.php';
 require_once '/repo/app/helpers/ListExportHelper.php';
 $pdo->exec("ALTER TABLE sala_audiencias_pauta ADD localizacao VARCHAR(120), ADD created_at DATETIME, ADD updated_at DATETIME, ADD criado_por VARCHAR(40)");
-$pdo->exec('CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(80), sobrenome VARCHAR(80)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE sala_audiencias_ata (id_ata VARCHAR(40) PRIMARY KEY, pauta VARCHAR(40), expires_at DATETIME,
     nome_original VARCHAR(80), uploaded_at DATETIME, arquivo_relativo VARCHAR(120), uploaded_by VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("UPDATE sala_audiencias_pauta SET status='finalizada',data_audiencia=CURDATE() WHERE id_pauta IN ('PA','PB')");
@@ -345,14 +362,14 @@ $old->execute([$ano - 1]);
 $issuer = new OficiosGabineteService($pdo);
 $anotherIssuer = new OficiosGabineteService($peer);
 $oficio = ['tipo_oficio' => 'Outros'];
-$first = $issuer->create($oficio);
+$first = $issuer->create($oficio, 'synthetic');
 $lockName = 'fokus_ofg_' . substr(hash('sha256', 'rei69_pauta_test:' . $ano), 0, 48);
 $controlLock = $pdo->prepare('SELECT GET_LOCK(?,0)');
 $controlLock->execute([$lockName]);
 if ((int) $controlLock->fetchColumn() !== 1) throw new RuntimeException('Lock de controle indisponível.');
 $controlLock->closeCursor();
 try {
-    foreach ([fn () => $anotherIssuer->create($oficio), fn () => $anotherIssuer->delete($first)] as $op) {
+    foreach ([fn () => $anotherIssuer->create($oficio, 'synthetic'), fn () => $anotherIssuer->delete($first, 'synthetic')] as $op) {
         try {
             $op();
             throw new LogicException('Mutação não esperou a reserva anual.');
@@ -365,16 +382,16 @@ try {
     $unlock->execute([$lockName]);
     $unlock->closeCursor();
 }
-$second = $anotherIssuer->create($oficio);
+$second = $anotherIssuer->create($oficio, 'synthetic');
 try {
-    $issuer->delete($first);
+    $issuer->delete($first, 'synthetic');
     throw new RuntimeException('O penúltimo ofício foi removido.');
 } catch (InvalidArgumentException) {
 }
-if (!$issuer->delete($second)['deleted'] || !$issuer->delete($first)['deleted']) {
+if (!$issuer->delete($second, 'synthetic')['deleted'] || !$issuer->delete($first, 'synthetic')['deleted']) {
     throw new RuntimeException('Exclusão em ordem inversa ao cadastro não foi confirmada.');
 }
-$replacement = $anotherIssuer->create($oficio);
+$replacement = $anotherIssuer->create($oficio, 'synthetic');
 if ((int) $peer->query("SELECT numero_sequencial FROM oficios_gabinete WHERE ano=$ano")->fetchColumn() !== 1
     || $peer->query("SELECT id FROM oficios_gabinete WHERE ano< $ano")->fetchAll(PDO::FETCH_COLUMN) !== ['OFG-OUTRO-ANO']
     || $replacement === $first) {
@@ -428,10 +445,23 @@ $pdo->exec('ALTER TABLE guias DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ADD numero_processo VARCHAR(40), ADD processo_id VARCHAR(40), ADD parte_id VARCHAR(40), ADD denunciado VARCHAR(120),
     ADD tipo VARCHAR(40), ADD etapa VARCHAR(40), ADD data_fato DATE, ADD dias_multa INT, ADD valor_multa DECIMAL(10,2),
     ADD updated_at DATETIME, ADD criado_por VARCHAR(40), ADD atualizado_por VARCHAR(40)');
-$pdo->exec('ALTER TABLE guias_subtarefas ADD id VARCHAR(40) PRIMARY KEY, ADD dados_especificos TEXT, ADD created_at DATETIME');
+$pdo->exec('ALTER TABLE guias_subtarefas ADD dados_especificos TEXT, ADD created_at DATETIME');
 $pdo->exec('CREATE TABLE guias_alocados (id VARCHAR(40), guia_id VARCHAR(40), usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME)
     ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE salario_minimo (vigencia_inicio DATE, valor DECIMAL(10,2)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE alocacoes_regras (
+    id CHAR(30) NOT NULL PRIMARY KEY,
+    regra VARCHAR(120) NOT NULL,
+    descricao VARCHAR(255) NOT NULL,
+    usuario_id CHAR(30) NOT NULL,
+    usuario_atualiza_id CHAR(30) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_alocacoes_regras_regra (regra),
+    KEY idx_alocacoes_regras_usuario (usuario_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci');
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES
+    ('RULE-GUIAS','ALLOCATE-GUIAS','Regra sintética de guias','synthetic')");
 $pdo->exec("INSERT INTO salario_minimo VALUES ('2020-01-01',1500)");
 $pdo->exec("INSERT INTO guias (id,status,numero_processo,denunciado,tipo,data_fato,dias_multa,valor_multa,updated_at) VALUES
     ('LEG-NULL','pendente','fixture-focus','Pessoa; Sintética','definitiva','2020-06-01',60,NULL,'2026-11-01'),
@@ -458,7 +488,7 @@ foreach ([0, 1] as $round) {
         throw new RuntimeException('CSV, filtros ou invariância dos registros não confirmados.');
     }
 }
-$guides->criarPrimeiraSubtarefa('LEG-NULL');
+$guides->criarPrimeiraSubtarefa('LEG-NULL', 'synthetic');
 if ((int) $peer->query("SELECT COUNT(*) FROM guias_subtarefas WHERE guia_id='LEG-NULL'")->fetchColumn() !== 8
     || (float) $peer->query("SELECT valor_multa FROM guias WHERE id='LEG-NULL'")->fetchColumn() !== 3000.0
     || $peer->query("SELECT valor_multa FROM guias WHERE id='FORA'")->fetchColumn() !== null) {
@@ -522,6 +552,8 @@ $pdo->exec('CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, processo_id VARCHA
     status VARCHAR(40), observacoes TEXT, updated_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40), tipo VARCHAR(50),
     ordem INT, status VARCHAR(40), dados_especificos TEXT, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE editais_alocados (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40), usuario_id VARCHAR(40),
+    tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("INSERT INTO editais (id,tipo_edital,prazo_dias,status) VALUES ('ED-SINT','edital',5,'aguardando publicação')");
 $pdo->exec("INSERT INTO editais_subtarefas (id,edital_id,tipo,ordem,status) VALUES
     ('PUB','ED-SINT','certificacao_publicacao',1,'em_andamento'),('DEC','ED-SINT','certificacao_decurso_prazo',2,'pendente')");
@@ -532,25 +564,25 @@ $pdo->beginTransaction();
 try {
     $pdo->query("SELECT id FROM editais WHERE id='ED-SINT' FOR UPDATE")->closeCursor();
     try {
-        $otherEdition->concluirSubtarefa('PUB', $payload);
+        $otherEdition->concluirSubtarefa('PUB', $payload, 'synthetic');
         throw new LogicException('Certificação ignorou lock do edital.');
     } catch (PDOException $error) {
         if ((int) ($error->errorInfo[1] ?? 0) !== 1205 || $peer->inTransaction()) throw $error;
     }
-    $edition->concluirSubtarefa('PUB', $payload);
+    $edition->concluirSubtarefa('PUB', $payload, 'synthetic');
     $pdo->commit();
 } finally {
     if ($pdo->inTransaction()) $pdo->rollBack();
 }
 $editalTables = ['editais','editais_subtarefas'];
 $initial = snapshot69p($peer, $editalTables);
-if (($otherEdition->concluirSubtarefa('PUB', $payload)['replayed'] ?? false) !== true
+if (($otherEdition->concluirSubtarefa('PUB', $payload, 'synthetic')['replayed'] ?? false) !== true
     || snapshot69p($peer, $editalTables) !== $initial) throw new RuntimeException('Replay idêntico não foi sem efeito.');
 foreach (['aguardando decurso', 'concluída', 'cancelada'] as $status) {
     $pdo->prepare("UPDATE editais SET status=? WHERE id='ED-SINT'")->execute([$status]);
     $snapshot = snapshot69p($peer, $editalTables);
     try {
-        $otherEdition->concluirSubtarefa('PUB', '{"data_publicacao":"2099-12-01"}');
+        $otherEdition->concluirSubtarefa('PUB', '{"data_publicacao":"2099-12-01"}', 'synthetic');
         throw new LogicException('Replay com divergência aceito.');
     } catch (InvalidArgumentException) {}
     if (snapshot69p($peer, $editalTables) !== $snapshot || $peer->inTransaction()) {
@@ -559,11 +591,10 @@ foreach (['aguardando decurso', 'concluída', 'cancelada'] as $status) {
 }
 
 $fixtureStage = 'dashboard_responsaveis';
-$pdo->exec('CREATE TABLE alocacoes_regras (regra VARCHAR(45) PRIMARY KEY, usuario_id VARCHAR(40))
-    ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci');
 $pdo->exec("INSERT INTO usuarios VALUES ('OWNER-318','Lia','Teste'),('OTHER-318','Davi','Exemplo')");
-$pdo->exec("INSERT INTO alocacoes_regras VALUES
-    ('ALLOCATE-GUIAS','OWNER-318'),('ALLOCATE-CARTORIOOFICIOS','OTHER-318')");
+$pdo->exec("UPDATE alocacoes_regras SET usuario_id='OWNER-318' WHERE id='RULE-GUIAS';
+    INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id)
+    VALUES ('RULE-OFICIOS','ALLOCATE-CARTORIOOFICIOS','Regra sintética de ofícios','OTHER-318')");
 $dash318 = new DashboardResumoService($peer);
 $owner318 = $dash318->resumo('OWNER-318',['CARTORIO'],'CARTORIO')['setor'];
 if ($owner318['responsaveis_regras'] !== ['guias'=>'Lia Teste','oficios'=>'Davi Exemplo']
@@ -584,9 +615,12 @@ try {
 } catch (InvalidArgumentException) {}
 $fixtureStage = 'alocacao_autorizada';
 require_once '/repo/app/services/OficiosCartorioService.php';
+$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartorio_oficios_alocados (id VARCHAR(40) PRIMARY KEY, oficio_id VARCHAR(40),
     usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
 $pdo->exec("ALTER TABLE guias_alocados ADD PRIMARY KEY (id)");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES
+    ('owner','Fixture','Owner'),('peer','Fixture','Peer'),('gestor','Fixture','Gestor')");
 $allocationModules = [
     [new GuiasService($peer), 'guias_alocados', 'guia_id'],
     [new OficiosCartorioService($peer), 'cartorio_oficios_alocados', 'oficio_id'],
@@ -596,7 +630,18 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
     $ins = $pdo->prepare("INSERT INTO `$table` (id,`$parent`,usuario_id,tipo,created_at) VALUES (?,?,?,?,NOW())");
     foreach ([['Own321','owner','specific'],['Other321','peer','specific'],['Rule321','owner','rule'],
               ['All321','owner','all'],['Unknown321','owner','legacy']] as [$id,$who,$kind]) {
-        $ins->execute([$id,'FIXTURE-321-'.$id,$who,$kind]);
+        $parentId = 'FIXTURE-321-' . $id;
+        if ($table === 'guias_alocados') {
+            $parentInsert = $pdo->prepare("INSERT INTO guias (id,status,processo_id,created_at) VALUES (?, 'ativa', 'A', NOW())");
+            $parentInsert->execute([$parentId]);
+        } elseif ($table === 'cartorio_oficios_alocados') {
+            $parentInsert = $pdo->prepare("INSERT INTO oficios_cartorio (id,processo_id) VALUES (?, 'A')");
+            $parentInsert->execute([$parentId]);
+        } else {
+            $parentInsert = $pdo->prepare("INSERT INTO sala_audiencias_pauta (id_pauta,ativo,processo,status) VALUES (?,1,'A','designada')");
+            $parentInsert->execute([$parentId]);
+        }
+        $ins->execute([$id,$parentId,$who,$kind]);
     }
     foreach (['Other321','Rule321','All321','Unknown321','Missing321'] as $nonOwned) {
         if ($domain->removeAlocado($nonOwned,'owner',false)) throw new RuntimeException('Alocação fora do escopo foi removida.');
@@ -605,6 +650,13 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
         || !$domain->removeAlocado('Other321','gestor',true) || !$domain->removeAlocado('Rule321','gestor',true)
         || !$domain->removeAlocado('All321','gestor',true) || $domain->removeAlocado('Unknown321','gestor',true)) {
         throw new RuntimeException('Remoções permitidas ou tratamento de tipo desconhecido incorretos.');
+    }
+    if ($table === 'guias_alocados') {
+        $pdo->exec("INSERT INTO guias (id,status,processo_id,created_at) VALUES ('FIXTURE-321','ativa','A',NOW())");
+    } elseif ($table === 'cartorio_oficios_alocados') {
+        $pdo->exec("INSERT INTO oficios_cartorio (id,processo_id) VALUES ('FIXTURE-321','A')");
+    } else {
+        $pdo->exec("INSERT INTO sala_audiencias_pauta (id_pauta,ativo,processo,status) VALUES ('FIXTURE-321',1,'A','designada')");
     }
     $ins->execute(['Concurrent321','FIXTURE-321','owner','specific']);
     $pdo->beginTransaction();

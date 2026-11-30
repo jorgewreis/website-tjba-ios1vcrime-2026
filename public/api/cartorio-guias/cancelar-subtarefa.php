@@ -29,8 +29,10 @@ if ($subtarefaId === '') {
 
 try {
     $connection = Conection::getInstance()->getConnection();
+    $actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+    if ($actorId === '') throw new RuntimeException('Usuário não autenticado.');
     $service = new GuiasService($connection);
-    $service->cancelarSubtarefa($subtarefaId);
+    $service->cancelarSubtarefa($subtarefaId, $actorId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

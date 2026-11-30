@@ -14,7 +14,11 @@ if (getenv('REI105_TEST_DISPOSABLE') !== '1'
 }
 
 require_once '/repo/app/services/GuiasService.php';
-$connect = static fn (): PDO => new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 120]);
+$connect = static function () use ($dsn): PDO {
+    $pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 120]);
+    $pdo->exec("SET time_zone = '-03:00'"); // Produção grava os horários em America/Bahia (UTC-3).
+    return $pdo;
+};
 $db = $connect();
 $guard = $db->prepare('SELECT COUNT(*) FROM rei105_disposable_guard WHERE run_id=:run_id AND marker=:marker');
 $guard->execute([':run_id' => $runId, ':marker' => $marker]);
@@ -27,8 +31,19 @@ if ((string) $db->query('SELECT DATABASE()')->fetchColumn() !== 'rei105_test'
 }
 
 foreach ([
+    'CREATE TABLE usuarios (id_usuario VARCHAR(128) PRIMARY KEY, nome VARCHAR(100) NULL, sobrenome VARCHAR(100) NULL, cadastro_ativo TINYINT NULL) ENGINE=InnoDB',
+    "INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('USR-TESTE','Usuário','Sintético',1)",
+    'CREATE TABLE usuario_perfil (usuario VARCHAR(128) NOT NULL, perfil VARCHAR(40) NOT NULL, KEY (usuario)) ENGINE=InnoDB',
+    "INSERT INTO usuario_perfil (usuario,perfil) VALUES ('USR-TESTE','ADMIN')",
+    'CREATE TABLE processos (id VARCHAR(128) PRIMARY KEY) ENGINE=InnoDB',
+    'CREATE TABLE alocacoes_regras (id VARCHAR(30) PRIMARY KEY, regra VARCHAR(100), descricao VARCHAR(255), usuario_id VARCHAR(128), usuario_atualiza_id VARCHAR(128), created_at DATETIME NULL, updated_at DATETIME NULL, KEY (regra)) ENGINE=InnoDB',
+    'CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32), entidade_id VARCHAR(64), subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24), etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128), responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, ocorrido_em_utc DATETIME(6), expires_at_utc DATETIME(6), chave_idempotencia CHAR(64) UNIQUE) ENGINE=InnoDB',
     'CREATE TABLE guias (id VARCHAR(64) PRIMARY KEY, numero_processo VARCHAR(64), processo_id VARCHAR(64) NULL, parte_id VARCHAR(64) NULL, denunciado VARCHAR(100), tipo VARCHAR(100), status VARCHAR(32), data_fato DATE NULL, dias_multa INT NULL, valor_multa DECIMAL(10,2) NULL, updated_at DATETIME NULL) ENGINE=InnoDB',
-    'CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, tipo VARCHAR(64) NOT NULL, ordem INT NOT NULL, status VARCHAR(32) NOT NULL, dados_especificos JSON NULL, created_at DATETIME NULL, updated_at DATETIME NULL, KEY (guia_id, ordem)) ENGINE=InnoDB',
+    'CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, tipo VARCHAR(64) NOT NULL, ordem INT NOT NULL, status VARCHAR(32) NOT NULL, dados_especificos JSON NULL, created_at DATETIME(6) NULL, updated_at DATETIME(6) NULL, KEY (guia_id, ordem)) ENGINE=InnoDB',
+    'CREATE TABLE cartas_expedidas (id VARCHAR(64) PRIMARY KEY, status VARCHAR(32), prazo_dias INT NULL, created_at DATETIME NULL, updated_at DATETIME NULL, processo_origem_id VARCHAR(64) NULL) ENGINE=InnoDB',
+    'CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY, carta_expedida_id VARCHAR(64), tipo VARCHAR(64), ordem INT NULL, status VARCHAR(32), created_at DATETIME NULL, updated_at DATETIME NULL, KEY (carta_expedida_id)) ENGINE=InnoDB',
+    'CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY, status VARCHAR(32), prazo_dias INT NULL, data_recebimento DATE NULL, created_at DATETIME NULL, updated_at DATETIME NULL, processo_origem_id VARCHAR(64) NULL) ENGINE=InnoDB',
+    'CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY, carta_recebida_id VARCHAR(64), tipo VARCHAR(64), status VARCHAR(32), created_at DATETIME NULL, updated_at DATETIME NULL, KEY (carta_recebida_id)) ENGINE=InnoDB',
     'CREATE TABLE dashboard_conclusoes (id CHAR(36) PRIMARY KEY, usuario_id VARCHAR(64), modulo VARCHAR(64), area VARCHAR(32), referencia_interna VARCHAR(64), concluido_em DATETIME) ENGINE=InnoDB',
     'CREATE TABLE guias_alocados (id VARCHAR(30) PRIMARY KEY, guia_id VARCHAR(64), usuario_id VARCHAR(64), tipo VARCHAR(32), created_at DATETIME, UNIQUE KEY (guia_id, usuario_id)) ENGINE=InnoDB',
 ] as $sql) $db->exec($sql);
@@ -39,21 +54,27 @@ $db->exec($migrationSql);
 if ((int) $db->query("SELECT COUNT(*) FROM dashboard2_metric_coverage WHERE metric_key='guias_expedidas'")->fetchColumn() !== 0) {
     throw new RuntimeException('Schema preparation must not begin coverage before the event writer is active.');
 }
+$coverageStartUtc = (new DateTimeImmutable('today', new DateTimeZone('America/Bahia')))
+    ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+$coverage = $db->prepare('INSERT INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) VALUES (?, ?)');
+$coverage->execute(['tarefa_movimentacoes', $coverageStartUtc]);
 
 $names = ['detalhamento_informacoes', 'calculo_pena_multa', 'expedicao_guia', 'aguardando_assinatura', 'juntada_automatica', 'gerar_pdf', 'envio_guia', 'juntada_termo_envio'];
-$seed = static function (PDO $pdo, int $current) use ($names): void {
+$seedVersion = 0;
+$seed = static function (PDO $pdo, int $current) use ($names, &$seedVersion): void {
+    $seedVersion++;
+    $timestamp = (new DateTimeImmutable('2000-01-01 00:00:00.000000', new DateTimeZone('UTC')))->modify('+' . $seedVersion . ' microseconds')->format('Y-m-d H:i:s.u');
     $pdo->exec('DELETE FROM dashboard_conclusoes');
     $pdo->exec('DELETE FROM guias_alocados');
     $pdo->exec('DELETE FROM guias_expedicao_historico');
     $pdo->exec('DELETE FROM guias_subtarefas');
     $pdo->exec('DELETE FROM guias');
     $pdo->exec("INSERT INTO guias (id,numero_processo,denunciado,tipo,status) VALUES ('G1','synthetic','fixture','Guia','em_andamento')");
-    $st = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status) VALUES (:id,\'G1\',:tipo,:ordem,:status)');
+    $st = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status,updated_at) VALUES (:id,\'G1\',:tipo,:ordem,:status,:updated_at)');
     foreach ($names as $i => $name) {
         $order = $i + 1;
         $status = $order < $current ? 'concluida' : ($order === $current ? 'em_andamento' : 'pendente');
-        if ($current === 1 && $order === 2) $status = 'em_andamento';
-        $st->execute([':id' => 'ST' . $order, ':tipo' => $name, ':ordem' => $order, ':status' => $status]);
+        $st->execute([':id' => 'ST' . $order, ':tipo' => $name, ':ordem' => $order, ':status' => $status, ':updated_at' => $timestamp]);
     }
 };
 $snapshot = static fn (PDO $pdo): string => json_encode([
@@ -63,6 +84,7 @@ $snapshot = static fn (PDO $pdo): string => json_encode([
     $pdo->query('SELECT * FROM guias_alocados ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
     $pdo->query('SELECT * FROM guias_expedicao_historico ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
     $pdo->query('SELECT * FROM dashboard2_metric_coverage ORDER BY metric_key')->fetchAll(PDO::FETCH_ASSOC),
+    $pdo->query('SELECT * FROM tarefa_movimentacoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
 ], JSON_THROW_ON_ERROR);
 $reject = static function (PDO $pdo, string $id, ?string $payload) use ($snapshot): void {
     $before = $snapshot($pdo);
@@ -85,7 +107,7 @@ try {
     (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}');
     throw new RuntimeException('Expedition completion without an authenticated actor should fail.');
 } catch (RuntimeException $exception) {
-    if (!str_contains($exception->getMessage(), 'Usuário autenticado obrigatório') || $db->inTransaction() || $snapshot($db) !== $beforeMissingActor) {
+    if (!str_contains($exception->getMessage(), 'Usuário autenticado obrigatório para registrar a movimentação da guia.') || $db->inTransaction() || $snapshot($db) !== $beforeMissingActor) {
         throw new RuntimeException('Missing expedition actor did not fail closed.', 0, $exception);
     }
 }
@@ -97,12 +119,28 @@ $seed($db, 7); $reject($db, 'ST7', '{}');
 $seed($db, 7); $reject($db, 'ST7', '{"tipo_envio":"invalid","destinatario":"invalid"}');
 $seed($db, 1); $reject($db, 'ST8', '{}');
 
+$seed($db, 1);
+$db->exec("UPDATE guias_subtarefas SET status='pendente' WHERE id='ST1'");
+$eventStartCursor = (int) $db->query('SELECT COALESCE(MAX(id),0) FROM tarefa_movimentacoes')->fetchColumn();
+$service = new GuiasService($db);
+$service->criarPrimeiraSubtarefa('G1', 'USR-TESTE');
+$service->concluirSubtarefa('ST1', '{}', 'USR-TESTE');
+$stageLifecycle = $db->query('SELECT evento,subtarefa_id,etapa,status_anterior,status_novo FROM tarefa_movimentacoes WHERE id > ' . $eventStartCursor . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+if (count($stageLifecycle) !== 4
+    || $stageLifecycle[0]['evento'] !== 'stage_started' || $stageLifecycle[0]['subtarefa_id'] !== 'ST1'
+    || $stageLifecycle[1]['evento'] !== 'stage_completed' || $stageLifecycle[1]['subtarefa_id'] !== 'ST1'
+    || $stageLifecycle[2]['evento'] !== 'stage_started' || $stageLifecycle[2]['subtarefa_id'] !== 'ST3'
+    || $stageLifecycle[2]['etapa'] !== 'expedicao_guia'
+    || $stageLifecycle[3]['evento'] !== 'status_changed') {
+    throw new RuntimeException('Guide stage lifecycle must record start, completion and the newly unlocked next stage in order: ' . json_encode($stageLifecycle, JSON_UNESCAPED_SLASHES));
+}
+
 $seed($db, 6);
-(new GuiasService($db))->concluirSubtarefa('ST6', '{"qtd_docs":4}');
+(new GuiasService($db))->concluirSubtarefa('ST6', '{"qtd_docs":4}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST6'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST7'")->fetchColumn() !== 'em_andamento') throw new RuntimeException('Valid document count did not advance the guide.');
 $seed($db, 7);
-(new GuiasService($db))->concluirSubtarefa('ST7', '{"tipo_envio":"PJe","destinatario":"VEP"}');
+(new GuiasService($db))->concluirSubtarefa('ST7', '{"tipo_envio":"PJe","destinatario":"VEP"}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST7'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST8'")->fetchColumn() !== 'em_andamento') throw new RuntimeException('Valid dispatch details did not advance the guide.');
 
@@ -120,43 +158,53 @@ try {
 $db->exec('DROP TRIGGER fail_allocation');
 
 $seed($db, 3);
-$beforeHistoryFailure = $snapshot($db);
-$db->exec("CREATE TRIGGER fail_expedition_history BEFORE INSERT ON guias_expedicao_historico FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='history failure fixture'");
-try {
-    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
-    throw new RuntimeException('Expected the synthetic expedition history insert failure.');
-} catch (PDOException $exception) {
-    if (!str_contains($exception->getMessage(), 'history failure fixture') || $db->inTransaction() || $snapshot($db) !== $beforeHistoryFailure) {
-        throw new RuntimeException('History write failure did not roll back the guide transition.', 0, $exception);
-    }
-}
-$db->exec('DROP TRIGGER fail_expedition_history');
-
-$seed($db, 3);
 (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST4'")->fetchColumn() !== 'em_andamento'
     || $db->query("SELECT tipo FROM guias WHERE id='G1'")->fetchColumn() !== 'Guia de Execução Definitiva') throw new RuntimeException('Valid transition did not advance stage/type.');
-$event = $db->query("SELECT guia_id,subtarefa_id,usuario_id,ocorrido_em_utc FROM guias_expedicao_historico")->fetch(PDO::FETCH_ASSOC);
-$coverageStart = $db->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='guias_expedidas'")->fetchColumn();
+$taskEvent = $db->query("SELECT entidade_tipo,entidade_id,subtarefa_id,evento,etapa,status_anterior,status_novo,usuario_id,processo_id FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id='G1' AND subtarefa_id='ST3' AND evento='stage_completed'")->fetch(PDO::FETCH_ASSOC);
+if (!$taskEvent || $taskEvent['etapa'] !== 'expedicao_guia' || $taskEvent['status_anterior'] !== 'em_andamento'
+    || $taskEvent['status_novo'] !== 'concluida' || $taskEvent['usuario_id'] !== 'USR-TESTE' || $taskEvent['processo_id'] !== null) {
+    throw new RuntimeException('Task movement event was not recorded with the canonical guide stage/actor/process fields.');
+}
+$event = $db->query("SELECT entidade_id AS guia_id,subtarefa_id,usuario_id,ocorrido_em_utc FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND evento='stage_completed' AND etapa='expedicao_guia'")->fetch(PDO::FETCH_ASSOC);
+$coverageStart = $db->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='tarefa_movimentacoes'")->fetchColumn();
 if (!$event || $event['guia_id'] !== 'G1' || $event['subtarefa_id'] !== 'ST3' || $event['usuario_id'] !== 'USR-TESTE'
     || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', (string) $event['ocorrido_em_utc'])
-    || $coverageStart !== $event['ocorrido_em_utc']
-    || (int) $db->query('SELECT COUNT(*) FROM guias_expedicao_historico')->fetchColumn() !== 1) {
-    throw new RuntimeException('Expedition history and its coverage start were not committed with the same synthetic UTC event.');
+    || !is_string($coverageStart) || $coverageStart > $event['ocorrido_em_utc']
+    || (int) $db->query('SELECT COUNT(*) FROM guias_expedicao_historico')->fetchColumn() !== 0) {
+    throw new RuntimeException('Guide movement and prospective coverage marker were not available in the synthetic UTC window.');
 }
+
 $summary = (new DashboardResumoService($db, true))->resumo('USR-TESTE', ['CARTORIO']);
 $guideSeries = $summary['geral']['guias_expedidas']['ultimos_30_dias'] ?? null;
 if (!is_array($guideSeries) || $guideSeries['total'] !== 1 || $guideSeries['coverage_started_at'] === null
     || count($guideSeries['values']) !== 30 || $guideSeries['values'][0] !== null
     || array_sum(array_filter($guideSeries['values'], 'is_int')) !== 1) {
-    throw new RuntimeException('Dashboard 2 did not expose the real guide expedition event and coverage window.');
+    throw new RuntimeException('Dashboard 2 did not expose the real guide expedition event and coverage window: ' . json_encode($guideSeries, JSON_UNESCAPED_SLASHES));
+}
+
+$seed($db, 3);
+$beforeMovementFailure = $snapshot($db);
+$db->exec("CREATE TRIGGER fail_task_movement BEFORE INSERT ON tarefa_movimentacoes FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='movement failure fixture'");
+try {
+    (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
+    throw new RuntimeException('Expected the synthetic task movement insert failure.');
+} catch (PDOException $exception) {
+    if (!str_contains($exception->getMessage(), 'movement failure fixture') || $db->inTransaction() || $snapshot($db) !== $beforeMovementFailure) {
+        throw new RuntimeException('Task movement failure did not roll back the guide transition.', 0, $exception);
+    }
+}
+$db->exec('DROP TRIGGER fail_task_movement');
+$completedAfterRollback = (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Execução Definitiva"}', 'USR-TESTE');
+if (($completedAfterRollback['repeticao'] ?? false) !== false) {
+    throw new RuntimeException('Successful completion after rollback was incorrectly reported as a retry.');
 }
 $beforeRetry = $snapshot($db);
 (new GuiasService($db))->concluirSubtarefa('ST3', '{"tipo_guia":"Guia de Recolhimento Definitiva"}', 'USR-TESTE');
 if ($snapshot($db) !== $beforeRetry) throw new RuntimeException('Retry changed an already completed stage.');
 
 $seed($db, 1);
-(new GuiasService($db))->concluirSubtarefa('ST1', '{}');
+(new GuiasService($db))->concluirSubtarefa('ST1', '{}', 'USR-TESTE');
 if ($db->query("SELECT status FROM guias_subtarefas WHERE id='ST2'")->fetchColumn() !== 'pulada'
     || $db->query("SELECT status FROM guias_subtarefas WHERE id='ST3'")->fetchColumn() !== 'em_andamento') throw new RuntimeException('Optional detail stage did not advance safely.');
 

@@ -7,9 +7,11 @@ if (function_exists('mb_internal_encoding')) {
 }
 
 require_once __DIR__ . '/../../helpers/Conection.php';
+require_once __DIR__ . '/../../helpers/DashboardConsultaSearchTokenHelper.php';
 require_once __DIR__ . '/../../services/ConsultaProcessosService.php';
 
 $connection = Conection::getInstance()->getConnection();
+$dashboardSearchNonce = DashboardConsultaSearchTokenHelper::issue('processo');
 
 $routePage = trim((string) ($_GET['page'] ?? 'consultaprocessos'));
 $numeroFilter = trim($_GET['numero'] ?? '');
@@ -123,6 +125,7 @@ $itemsLabel = $itemsPerPage === 1 ? 'item' : 'itens';
 
         <form method="get" id="form-filters" class="display-flex col col-full" style="width:100%" data-auto-submit-filters>
             <input type="hidden" name="page" value="<?php echo htmlspecialchars($routePage); ?>">
+            <input type="hidden" name="dashboard_search_nonce" value="<?php echo htmlspecialchars($dashboardSearchNonce, ENT_QUOTES, 'UTF-8'); ?>">
             <div class="display-flex row row-full justify-between padding-x-lg padding-y-md border-bottom">
                 <div class="display-flex row row-fit justify-start gap-y-md">
                     <div class="col">
@@ -201,5 +204,12 @@ $itemsLabel = $itemsPerPage === 1 ? 'item' : 'itens';
             <span class="all">- Copyright 2018 a 2026 - Todos os direitos reservados.</span>
         </div>
     </div>
+<?php if ($filtrou && !array_key_exists('page_number', $_GET)
+    && is_string($_GET['dashboard_search_nonce'] ?? null)
+    && preg_match('/^[a-f0-9]{48}$/D', $_GET['dashboard_search_nonce'])):
+    $dashboardConsultaTipo = 'processo';
+    $dashboardConsultaOrigem = 'busca_listagem';
+    include __DIR__ . '/_dashboard-consulta-evento.php';
+endif; ?>
 </body>
 </html>

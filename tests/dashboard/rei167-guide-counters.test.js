@@ -102,7 +102,7 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
 
 (async () => {
   const runnerPayloads = readRunnerPayloads();
-  await refresh([{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1},{key:'oficios',type:'enviar_oficio',count:1}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',oficios:'Bruno Lima'}});
+  await refresh([{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1},{key:'oficios',type:'enviar_oficio',count:1}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza',guias_envio:'Bruno Lima',oficios:'Bruno Lima'}});
   assert.equal(value('dash-registered-expedidas'), '12');
   assert.equal(value('dash-registered-recebidas'), '7');
   assert.equal(value('dash-offices-year-cartorio'), '24');
@@ -117,25 +117,25 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   assert.deepEqual(officesChart.config.data.datasets[0].data, Array.from({length:30},(_,i)=>i+2));
   assert.deepEqual(officesChart.config.data.datasets[1].data, Array.from({length:30},(_,i)=>i+3));
   for (const id of ['dash-queue-guias-expedicao-responsaveis','dash-queue-guias-envio-responsaveis']) {
-    assert.equal(value(id), 'Responsável: Ana');
+    assert.equal(value(id), id.includes('expedicao')?'Responsável: Ana':'Responsável: Bruno');
     assert.equal(elements.get(id).children[0].tagName, 'IMG');
     assert.equal(elements.get(id).children[2].tagName, 'B');
     assert.equal(elements.get(id).hidden, false);
   }
   assert.equal(value('dash-queue-oficios-responsaveis'), 'Responsável: Bruno');
   for (const [count,tier] of [[1,'mint'],[4,'purple'],[10,'warning'],[11,'danger']]) {
-    await refresh([{key:'guias',type:'expedicao_guia',count}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza'},responsaveis_proprios:{guias:true}});
+    await refresh([{key:'guias',type:'expedicao_guia',count}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza'},responsaveis_proprios:{guias:true,guias_expedicao:true}});
     assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: você');
     assert.equal(elements.get('dash-queue-guias-expedicao-row').classList.contains('dash-own-'+tier), true);
     for (const other of ['mint','purple','warning','danger'].filter(x=>x!==tier)) assert.equal(elements.get('dash-queue-guias-expedicao-row').classList.contains('dash-own-'+other), false);
   }
-  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza'},responsaveis_proprios:{guias:false}});
+  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza'},responsaveis_proprios:{guias:false,guias_expedicao:false}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Ana');
   assert.equal(elements.get('dash-queue-guias-expedicao-row').classList.contains('dash-own-mint'), false);
   for (const id of ['dash-queue-expedidas-responsaveis','dash-queue-recebidas-responsaveis','dash-queue-editais-responsaveis','dash-overdue-expedidas-responsaveis','dash-overdue-recebidas-responsaveis']) assert.equal(elements.get(id).hidden, true);
-  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'  Érica   da Silva  '}});
+  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Lia legado',guias_expedicao:'  Érica   da Silva  '}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Érica');
-  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Carla Dias'}});
+  await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Lia legado',guias_expedicao:'Carla Dias'}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Carla');
   assert.equal(elements.get('dash-queue-oficios-responsaveis').hidden, true);
   await refresh([{key:'guias',type:'expedicao_guia',count:2}]);
@@ -208,13 +208,13 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   const assigned = await permitted([]).json();
   assigned.setor.prazos_vencidos = {expedidas:2,recebidas:1};
   assigned.setor.prazos_vencidos_dias = {expedidas:9,recebidas:3};
-  assigned.setor.responsaveis_regras = {cartas_expedidas_envio:'Lia Teste'};
+  assigned.setor.responsaveis_regras = {cartas_expedidas_envio:'Lia Teste',cartas_expedidas_vencidas:'Lia Teste',cartas_expedidas_devolucao:'Nina Etapa Seguinte'};
   const overdueExpedidasRow = elements.get('dash-overdue-expedidas-row');
   const overdueRecebidasRow = elements.get('dash-overdue-recebidas-row');
   const ownColors = row => [...row.classes].filter(cls => cls.startsWith('dash-own-'));
 
   for (const [ownAssignment,label] of [[false,'Lia'],[true,'você']]) {
-    assigned.setor.responsaveis_proprios = {cartas_expedidas_envio:ownAssignment};
+    assigned.setor.responsaveis_proprios = {cartas_expedidas_envio:ownAssignment,cartas_expedidas_vencidas:ownAssignment};
     await refresh({ok:true,json:async()=>assigned});
     assert.equal(value('dash-overdue-expedidas'), '2');
     assert.equal(elements.get('dash-overdue-expedidas-row').dataset.urgencyDays, '9');
@@ -251,16 +251,17 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   await refresh([]);
   assert.equal(elements.get('dash-sector-column').hidden, true, 'empty refresh hides outer sector again');
 
-  const respScope = {conectado:true, areas:['CARTORIO'], responsaveis_regras:{guias:'Lia Teste',oficios:'Davi Exemplo'}, responsaveis_proprios:{guias:true,oficios:false}};
+  const respScope = {conectado:true, areas:['CARTORIO'], responsaveis_regras:{guias:'Lia Teste',guias_expedicao:'Lia Expedição',guias_envio:'Pedro Envio',oficios:'Davi Exemplo'}, responsaveis_proprios:{guias:true,guias_expedicao:true,guias_envio:false,oficios:false}};
   const respRows = [{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1},{key:'oficios',type:'enviar_oficio',count:1}];
   await refresh(respRows, respScope);
   for (const key of ['guias-expedicao','guias-envio','oficios']) {
     const field = elements.get('dash-queue-'+key+'-responsaveis');
     assert.equal(field.hidden,false);
-    assert.equal(field.children.at(-1).textContent,key==='oficios'?'Davi':'você');
+    assert.equal(field.children.at(-1).textContent,key==='oficios'?'Davi':(key==='guias-expedicao'?'você':'Pedro'));
   }
-  await refresh(respRows, {...respScope, responsaveis_regras:{guias:'Eva Atualizada'},responsaveis_proprios:{}});
+  await refresh(respRows, {...respScope, responsaveis_regras:{guias:'Eva Legado',guias_expedicao:'Eva Atualizada'},responsaveis_proprios:{}});
   assert.equal(elements.get('dash-queue-guias-expedicao-responsaveis').children.at(-1).textContent, 'Eva');
+  assert.equal(elements.get('dash-queue-guias-envio-responsaveis').hidden,true, 'Envio must not inherit the expedition or legacy rule.');
   assert.equal(elements.get('dash-queue-oficios-responsaveis').hidden,true);
   await refresh(respRows,{...respScope,areas:['GABINETE']});
   assert.equal(elements.get('dash-queue-guias-expedicao-responsaveis').hidden,true);

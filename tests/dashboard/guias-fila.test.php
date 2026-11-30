@@ -24,7 +24,7 @@ $db->sqliteCreateCollation('utf8mb4_unicode_ci', static fn($a, $b) => strcmp($a,
 $db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
 $db->exec('CREATE TABLE alocacoes_regras (regra TEXT PRIMARY KEY, usuario_id TEXT)');
 $db->exec("INSERT INTO usuarios VALUES ('u1','Ana','Souza'),('u2','Bruno','Lima')");
-$db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-GUIAS','u1'),('ALLOCATE-CARTORIOOFICIOS','u2')");
+$db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-GUIAS','u1'),('ALLOCATE-GUIAS-EXPEDICAO','u1'),('ALLOCATE-GUIAS-ENVIO','u2'),('ALLOCATE-CARTORIOOFICIOS','u2')");
 $db->exec('ALTER TABLE usuarios ADD COLUMN cadastro_ativo INTEGER DEFAULT 1');
 $db->exec('CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT)');
 $db->exec("INSERT INTO usuario_perfil VALUES ('u1','SERVIDOR')");
@@ -50,14 +50,15 @@ $steps = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','agua
 foreach ($steps as $i => $type) {
     $insert->execute(['a'.$i,'aberta',$type,$i+1,$i === 0 ? 'em_andamento' : 'pendente','2026-01-01']);
     $insert->execute(['c'.$i,'concluida',$type,$i+1,'concluida','2026-01-01']);
+    $insert->execute(['n'.$i,'pendente',$type,$i+1,$i === 0 ? 'em_andamento' : 'pendente','2026-01-01']);
 }
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','guias'=>'Ana Souza','oficios'=>'Bruno Lima'], 'Responsáveis devem refletir as regras específicas.');
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'guias'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima','oficios'=>'Bruno Lima'], 'Responsáveis devem refletir as regras específicas por etapa.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'cartas_expedidas_vencidas'=>false,'guias'=>false,'guias_expedicao'=>false,'guias_envio'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
 $result = $service->resumo('u1', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'guias'=>true,'oficios'=>false], 'Somente a regra do usuário da sessão deve ser marcada como própria.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>false,'oficios'=>false], 'Somente a regra da etapa pertencente à sessão deve ser marcada como própria.');
 $strict = new DashboardResumoService($db, true);
 $mine = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null;
 verificar($mine === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_envio']], 'Responsável deve indicar vínculo da regra e usuário ativo.');
@@ -66,9 +67,10 @@ verificar($other === [['nome'=>'Ana Souza','proprio'=>false,'vinculo'=>'regra_en
 $hidden = $strict->resumo('u1', ['GABINETE'])['pendencias_cartorio']['detalhes'] ?? null;
 verificar($hidden === [], 'Não expor responsáveis do cartório a outro setor.');
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u2' WHERE regra='ALLOCATE-GUIAS'");
+$db->exec("UPDATE alocacoes_regras SET usuario_id='u1' WHERE regra='ALLOCATE-GUIAS-EXPEDICAO'");
 $db->exec("DELETE FROM alocacoes_regras WHERE regra='ALLOCATE-CARTORIOOFICIOS'");
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','guias'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo seguinte.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo seguinte.');
 $result = $service->resumo('usuario', ['GABINETE']);
 verificar(($result['setor']['responsaveis_regras'] ?? null) === [], 'Gabinete não deve receber responsáveis do Cartório.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === [], 'Gabinete não deve receber identidade da regra do Cartório.');
@@ -93,14 +95,18 @@ foreach ($steps as $i => $type) {
     if ($i > 0) $db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE id='a" . ($i-1) . "'");
     $result = $service->resumo('usuario', ['CARTORIO']);
     $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === $type));
-    verificar(count($queue) === 1 && $queue[0]['count'] === ($type === 'expedicao_guia' ? 2 : 1), 'Etapa executável incorreta: '.$type);
+    $expectedExecutable = in_array($type, ['detalhamento_informacoes','expedicao_guia'], true) ? 2 : 1;
+    verificar(count($queue) === 1 && $queue[0]['count'] === $expectedExecutable, 'Etapa executável incorreta: '.$type);
     $expedicao = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'expedicao_guia'));
-    verificar(count($expedicao) === 1 && $expedicao[0]['count'] === 2, 'O card de expedição deve contar guias pendentes/em andamento independentemente da etapa ativa.');
-    verificar($result['geral']['tarefas_abertas'] === 1 && !$result['fila_parcial'], 'Total não reflete a etapa aberta');
+    $expectedExpeditionPending = $i >= 3 ? 1 : 2;
+    verificar(count($expedicao) === 1 && $expedicao[0]['count'] === $expectedExpeditionPending, 'O card de expedição deve acompanhar o marco operacional das guias.');
+    verificar($result['geral']['tarefas_abertas'] === 2 && !$result['fila_parcial'], 'Total não reflete as etapas abertas');
 }
 $result = $service->resumo('usuario', ['CARTORIO']);
 $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'expedicao_guia'));
-verificar(count($queue) === 1 && $queue[0]['count'] === 2, 'O card de expedição deve contar todas as guias pendentes/em andamento, mesmo sem etapa de expedição ativa.');
+verificar(count($queue) === 1 && $queue[0]['count'] === 1, 'O card de expedição deve contar a guia ainda aguardando esse marco, mesmo sem etapa ativa.');
+$db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE guia_id='pendente'");
+$db->exec("UPDATE guias SET status='concluída' WHERE id='pendente'");
 $db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE guia_id='aberta'");
 $db->exec("UPDATE guias SET status='concluída' WHERE id='aberta'");
 $result = $service->resumo('usuario', ['CARTORIO']);
@@ -108,6 +114,12 @@ verificar($result['geral']['tarefas_abertas'] === 0 && !$result['fila_parcial'],
 $db->exec("INSERT INTO guias VALUES ('pulada','em_andamento','2026-01-01')");
 $insert->execute(['p1','pulada','detalhamento_informacoes',1,'pulada','2026-01-01']);
 $insert->execute(['p2','pulada','calculo_pena_multa',2,'pendente','2026-01-01']);
+$insert->execute(['pul-exp','pulada','expedicao_guia',3,'pendente','2026-01-01']);
+$insert->execute(['pul4','pulada','aguardando_assinatura',4,'pendente','2026-01-01']);
+$insert->execute(['pul5','pulada','juntada_automatica',5,'pendente','2026-01-01']);
+$insert->execute(['pul6','pulada','gerar_pdf',6,'pendente','2026-01-01']);
+$insert->execute(['pul-env','pulada','envio_guia',7,'pendente','2026-01-01']);
+$insert->execute(['pul8','pulada','juntada_termo_envio',8,'pendente','2026-01-01']);
 $result = $service->resumo('usuario', ['CARTORIO']);
 $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'calculo_pena_multa'));
 verificar(count($queue) === 1 && $queue[0]['type'] === 'calculo_pena_multa' && $queue[0]['count'] === 1, 'Etapas puladas não bloqueiam a próxima');

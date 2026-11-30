@@ -39,7 +39,7 @@ for ($i = 0; $i < 3; $i++) {
     $monthValue = $monthDate->format('Y-m');
     $exportMonths[] = ['value' => $monthValue, 'label' => ($monthNames[(int) $monthDate->format('n')] ?? $monthDate->format('m')) . '/' . $monthDate->format('Y'), 'href' => '/api/internal-list-export/pdf.php?' . http_build_query(['page' => 'cejusc', 'mes_envio' => $monthValue])];
 }
-function cejusc_url(array $extra = []): string { return '/frame.php?' . http_build_query(array_merge(['page' => 'cejusc'], $extra)); }
+function cejusc_url(array $extra = []): string { return '/frame.php?' . http_build_query(array_merge(['page' => 'medidasprotetivas'], $extra)); }
 function cejusc_date(string $value): string { $t = strtotime($value); return $t === false ? $value : date('d/m/Y', $t); }
 function cejusc_resumo_nomes(array $nomes, string $singularOutro = 'outro', string $pluralOutros = 'outros'): string
 {
@@ -61,7 +61,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Cejusc - Primeira Vara Crime de Ilhéus</title>
+    <title>Medidas Protetivas - Primeira Vara Crime de Ilhéus</title>
     <link rel="stylesheet" href="/assets/css/shared/v2-colors.css?v=<?php echo (int) $v2ColorsCssV; ?>">
     <link rel="stylesheet" href="/assets/css/shared/v2-page-list.css?v=<?php echo (int) $v2PageListCssV; ?>">
     <?php include __DIR__ . '/_internal_head_styles.php'; ?>
@@ -74,30 +74,30 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
 </head>
 <body class="page-internal cejusc-v2-page cejusc-list-page">
     <div class="spacing-top-page"></div>
-    <div class="header-page"><div class="location"><span class="all">Interno - Cartório - Cejusc -</span><span class="specific">Lista</span></div></div>
+    <div class="header-page"><div class="location"><span class="all">Interno - Cartório - Medidas Protetivas -</span><span class="specific">Lista</span></div></div>
     <main class="container-full card-page">
         <div class="card-title">
-            <h1 class="title-page">Cejusc</h1>
+            <h1 class="title-page">Medidas Protetivas</h1>
             <div class="display-flex row row-fit justify-end align-center gap-x-md gap-y-md flex-wrap cejusc-header-actions">
                 <input type="search" class="height-md list-search-input" id="cejusc-search" value="<?php echo htmlspecialchars($queryFilter, ENT_QUOTES); ?>" placeholder="Pesquisar processo ou parte" aria-label="Pesquisar processo ou parte">
-                <select id="cejusc-export-pdf" class="list-export-select width-300 height-md white" aria-label="Gerar relatório CEJUSC em PDF">
+                <select id="cejusc-export-pdf" class="list-export-select width-300 height-md white" aria-label="Gerar relatório de Medidas Protetivas em PDF">
                     <option value="" selected disabled>Gerar relatório PDF</option>
                     <?php foreach ($exportMonths as $exportMonth): ?><option value="pdf-<?php echo htmlspecialchars($exportMonth['value'], ENT_QUOTES); ?>" data-export-href="<?php echo htmlspecialchars($exportMonth['href'], ENT_QUOTES); ?>">PDF - <?php echo htmlspecialchars($exportMonth['label'], ENT_QUOTES); ?></option><?php endforeach; ?>
                 </select>
-                <button class="btn btn-primary width-300" type="button" onclick="location.href='/frame.php?page=cejusccreate'">Novo cadastro</button>
+                <button class="btn btn-primary width-300" type="button" onclick="location.href='/frame.php?page=medidasprotetivascreate'">Nova Medida Protetiva</button>
             </div>
         </div>
         <div class="cejusc-filters">
             <span class="cejusc-filters-title">Filtros</span>
             <form class="cejusc-filter-controls" method="get" action="/frame.php">
-                <input type="hidden" name="page" value="cejusc"><input type="hidden" name="q" value="<?php echo htmlspecialchars($queryFilter, ENT_QUOTES); ?>">
-                <label for="cejusc-month">Mês da data de envio</label><input type="month" id="cejusc-month" name="mes_envio" value="<?php echo htmlspecialchars($monthFilter, ENT_QUOTES); ?>">
+                <input type="hidden" name="page" value="medidasprotetivas"><input type="hidden" name="q" value="<?php echo htmlspecialchars($queryFilter, ENT_QUOTES); ?>">
+                <label for="cejusc-month">Mês do encaminhamento</label><input type="month" id="cejusc-month" name="mes_envio" value="<?php echo htmlspecialchars($monthFilter, ENT_QUOTES); ?>">
                 <button class="btn btn-primary-outline" type="submit">Filtrar</button>
-                <?php if ($monthFilter !== '' || $queryFilter !== ''): ?><a class="btn btn-primary-outline" href="/frame.php?page=cejusc">Limpar</a><?php endif; ?>
+                <?php if ($monthFilter !== '' || $queryFilter !== ''): ?><a class="btn btn-primary-outline" href="/frame.php?page=medidasprotetivas">Limpar</a><?php endif; ?>
             </form>
         </div>
         <div class="cejusc-list-count" role="status"><?php echo $total === 0 ? 'Nenhum registro encontrado' : htmlspecialchars((string) $total . ($total === 1 ? ' registro encontrado' : ' registros encontrados'), ENT_QUOTES); ?></div>
-        <div class="cejusc-list-results" role="list" aria-label="Resultados do Cejusc">
+        <div class="cejusc-list-results" role="list" aria-label="Medidas Protetivas">
             <?php foreach ($rows as $row): ?>
                 <?php
                 $registroMetadata = RegistroMetadataHelper::fromListRow($row, 'cejusc', $registroListViewerContext, $connection);
@@ -106,7 +106,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                 $vitimaResumoCejusc = cejusc_resumo_nomes($cejuscVitimasPorProcesso[$processoIdBlocoCejusc] ?? [], 'outra', 'outras');
                 $dataEnvioRaw = trim((string) ($row['data_envio_cejusc'] ?? ''));
                 $dataEnvioTexto = $dataEnvioRaw !== '' ? cejusc_date($dataEnvioRaw) : 'Data não informada';
-                $cejuscStatusLabel = $dataEnvioRaw !== '' ? 'Enviado ao Cejusc' : 'Aguardando envio';
+                $cejuscStatusLabel = $dataEnvioRaw !== '' ? 'Encaminhada' : 'Aguardando encaminhamento';
                 $cejuscStatusClass = $dataEnvioRaw !== '' ? 'status-pending' : 'status-current';
                 $historicoRecente = $historicoLinhasCejusc !== [] ? $historicoLinhasCejusc[count($historicoLinhasCejusc) - 1] : null;
                 $historicoTexto = is_array($historicoRecente) ? trim((string) ($historicoRecente['data_hora'] ?? '')) : '';
@@ -119,7 +119,9 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                         <?php include __DIR__ . '/partials/processo-v2.php'; ?>
                         <div class="register-block carta-info-column cejusc-party-column">
                             <div class="register-block-content"><strong class="register-block-content-item-value"><?php echo htmlspecialchars((string) $row['nome_parte'], ENT_QUOTES); ?></strong></div>
-                            <div class="register-block-content cejusc-date-line"><?php echo htmlspecialchars($dataEnvioTexto . ' - Enviado ao Cejusc', ENT_QUOTES); ?></div>
+                            <div class="register-block-content cejusc-date-line"><?php echo htmlspecialchars($dataEnvioTexto . ' - Encaminhamento', ENT_QUOTES); ?></div>
+                            <?php $responsaveisMedida = is_array($row['responsaveis_alocados'] ?? null) ? $row['responsaveis_alocados'] : []; ?>
+                            <?php if ($responsaveisMedida !== []): ?><div class="register-block-content cejusc-date-line">Responsável: <?php echo htmlspecialchars(implode(', ', $responsaveisMedida), ENT_QUOTES); ?></div><?php endif; ?>
                             <?php if ($vitimaResumoCejusc !== ''): ?><div class="register-block-content cejusc-victim">Vítima: <?php echo htmlspecialchars($vitimaResumoCejusc, ENT_QUOTES); ?></div><?php endif; ?>
                         </div>
                     </div>
@@ -140,7 +142,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                     </div>
                 </article>
             <?php endforeach; ?>
-            <?php if ($rows === []): ?><div class="cejusc-list-empty"><strong>Nenhum registro CEJUSC encontrado</strong><span>Ajuste os filtros ou a pesquisa para ver outros resultados.</span></div><?php endif; ?>
+            <?php if ($rows === []): ?><div class="cejusc-list-empty"><strong>Nenhuma Medida Protetiva encontrada</strong><span>Ajuste os filtros ou a pesquisa para ver outros resultados.</span></div><?php endif; ?>
         </div>
         <div class="display-flex row row-full justify-between padding-x-md padding-y-md cejusc-list-pagination">
             <span class="pagination-info">Mostrando <?php echo (int) $startItem; ?>-<?php echo (int) $endItem; ?> de <?php echo (int) $total; ?> registros (<?php echo (int) $totalPages; ?> <?php echo $totalPages === 1 ? 'página' : 'páginas'; ?>, <?php echo (int) $itemsPerPage; ?> itens por página)</span>
@@ -157,7 +159,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
     <script>
     (function () {
         if (window.App && App.WhatsappCopy) App.WhatsappCopy.bind();
-        if (window.App && App.RegistroMetadataList && typeof App.RegistroMetadataList.bind === 'function') App.RegistroMetadataList.bind({deleteEndpoint:'/api/cartorio-cejusc/delete.php',deleteFallback:{type:'success',title:'Sucesso',message:'Registro CEJUSC removido.'}});
+        if (window.App && App.RegistroMetadataList && typeof App.RegistroMetadataList.bind === 'function') App.RegistroMetadataList.bind({deleteEndpoint:'/api/cartorio-cejusc/delete.php',deleteFallback:{type:'success',title:'Sucesso',message:'Medida Protetiva removida.'}});
         if(window.App&&App.ListSearch&&typeof App.ListSearch.initializeProcessSearch==='function')App.ListSearch.initializeProcessSearch({inputId:'cejusc-search',searchParamKey:'q',initialProcessFilter:<?php echo json_encode($queryFilter, JSON_UNESCAPED_UNICODE); ?>,minSearchDigits:1,debounceDelay:750,filters:[{id:'cejusc-month',param:'mes_envio'}]});
         var exportSelect=document.getElementById('cejusc-export-pdf');
         if(exportSelect)exportSelect.addEventListener('change',function(){var option=exportSelect.options[exportSelect.selectedIndex],href=option&&option.getAttribute('data-export-href');if(href)window.location.href=href;});

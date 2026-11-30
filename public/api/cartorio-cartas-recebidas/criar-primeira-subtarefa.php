@@ -22,16 +22,22 @@ if (!is_array($parsed)) {
 }
 
 $cartaId = trim((string) ($parsed['carta_id'] ?? $parsed['cartaId'] ?? $_GET['carta_id'] ?? ''));
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 
 if ($cartaId === '') {
     http_response_code(400);
     echo json_encode(['error' => 'Identificador da carta é obrigatório.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário autenticado necessário.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $service = new CartasRecebidasService($connection);
-    $service->criarPrimeiraSubtarefa($cartaId);
+    $service->criarPrimeiraSubtarefa($cartaId, $actorId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

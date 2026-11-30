@@ -6,10 +6,11 @@ final class DashboardConsultaEventService
 {
     public function __construct(private PDO $pdo) {}
 
-    public function registrar(string $usuarioId, string $tipo, string $nonce): void
+    public function registrar(string $usuarioId, string $tipo, string $origem, string $nonce): void
     {
         if ($usuarioId === '' || strlen($usuarioId) > 64
             || !in_array($tipo, ['processo', 'parte', 'instituicao'], true)
+            || !in_array($origem, ['visualizacao_ficha', 'busca_listagem'], true)
             || !preg_match('/^[a-f0-9]{48}$/D', $nonce)) {
             throw new InvalidArgumentException('Evento de consulta inválido.');
         }
@@ -23,18 +24,18 @@ final class DashboardConsultaEventService
             $clock = $this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
             if (!is_string($clock) || $clock === '') throw new RuntimeException('Relógio do banco indisponível.');
             $key = hash('sha256', $nonce);
-            $event = $this->pdo->prepare('INSERT INTO dashboard2_consultas_eventos (evento_chave, usuario_id, tipo, ocorrido_em_utc) VALUES (?, ?, ?, ?)');
+            $event = $this->pdo->prepare('INSERT INTO dashboard2_consultas_eventos (evento_chave, usuario_id, tipo, evento_origem, ocorrido_em_utc) VALUES (?, ?, ?, ?, ?)');
             try {
-                $event->execute([$key, $usuarioId, $tipo, $clock]);
+                $event->execute([$key, $usuarioId, $tipo, $origem, $clock]);
             } catch (PDOException $e) {
                 if (($e->errorInfo[0] ?? null) !== '23000' || (int) ($e->errorInfo[1] ?? 0) !== 1062) throw $e;
-                $existing = $this->pdo->prepare('SELECT usuario_id, tipo, ocorrido_em_utc FROM dashboard2_consultas_eventos WHERE evento_chave = ? FOR UPDATE');
+                $existing = $this->pdo->prepare('SELECT usuario_id, tipo, evento_origem, ocorrido_em_utc FROM dashboard2_consultas_eventos WHERE evento_chave = ? FOR UPDATE');
                 $existing->execute([$key]);
                 $record = $existing->fetch(PDO::FETCH_ASSOC);
                 $coverageQuery = $this->pdo->prepare('SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = ? FOR UPDATE');
                 $coverageQuery->execute(['consultas_realizadas']);
                 $existingCoverage = $coverageQuery->fetchColumn();
-                if (!is_array($record) || $record['usuario_id'] !== $usuarioId || $record['tipo'] !== $tipo
+                if (!is_array($record) || $record['usuario_id'] !== $usuarioId || $record['tipo'] !== $tipo || $record['evento_origem'] !== $origem
                     || !is_string($existingCoverage) || $existingCoverage > $record['ocorrido_em_utc']) {
                     throw new RuntimeException('Chave de evento ou cobertura incompatível.');
                 }

@@ -142,4 +142,16 @@ final class OficiosCartorioAlocadosRepository
         $stmt->bindValue(':oficio_id', $oficioId);
         $stmt->execute();
     }
+    public function deleteRuleAlocadosByParentId(string $parentId): void
+    {
+        $parentId = trim($parentId);
+        if ($parentId === '') {
+            return;
+        }
+        $stmt = $this->connection->prepare(sprintf(
+            'DELETE FROM `%s` WHERE `oficio_id` = :parent_id AND `tipo` = :tipo',
+            $this->table
+        ));
+        $stmt->execute([':parent_id' => $parentId, ':tipo' => self::TIPO_RULE]);
+    }
 }

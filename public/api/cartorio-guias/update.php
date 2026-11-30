@@ -37,7 +37,7 @@ $tinhaDataFatoOuDiasMulta = isset($parsed['data_fato']) || isset($parsed['dias_m
 try {
     $connection = Conection::getInstance()->getConnection();
     $service = new GuiasService($connection);
-    $updated = $service->update($id, $parsed);
+    $updated = $service->update($id, $parsed, $usuarioId !== '' ? $usuarioId : null);
     $body = ['success' => $updated, 'id' => $id];
     if ($tinhaDataFatoOuDiasMulta) {
         $guia = $service->find($id);

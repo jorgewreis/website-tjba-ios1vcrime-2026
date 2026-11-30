@@ -35,6 +35,12 @@ de idempotência para que retries antigos continuem deduplicados. A instalação
 cron de usuários externos inativos é chamada pelo workflow; a limpeza do cron e
 dos artefatos legados de Cartório/Tarefas é condicionada às ferramentas e arquivos existentes.
 
+A trilha `tarefa_movimentacoes` é criada de forma aditiva antes da sincronização
+do código, usando script e migration enviados para diretório temporário privado.
+Depois do sync, o workflow verifica a estrutura e instala o cron de expurgo anual.
+O rollback de código não remove a tabela nem apaga eventos; interrompa apenas o
+cron se precisar parar o expurgo, preservando a trilha para eventual retorno.
+
 Esses predicados não formam um executor geral de `database/migrations/`: outras
 migrações continuam fora do fluxo automático. Além disso, a presença de uma
 etapa no YAML não prova sua execução em um deploy específico; confirme o log do
@@ -60,8 +66,8 @@ Reverter o código não desfaz alterações no banco.
    outras chaves, não enfraqueça o SSH e não use senha como tentativa repetida.
    Um deploy verde no Actions não confirma o acesso pelo Gateway.
 2. **Backup privado.** Rode o workflow manual na main com **Somente backup**.
-   Esse modo não publica código nem aplica migrações. Guarde somente o ID e o
-   SHA-256 de `BACKUP OK` para referência; o arquivo fica no diretório privado
+   Esse modo não publica código nem aplica migrações. Guarde somente o ID, o
+   SHA-256, a versão do banco e o inventário de `BACKUP OK` para referência; o arquivo fica no diretório privado
    do usuário de deploy no próprio VPS. Se falhar, use a categoria/errno do log
    para direcionar diagnóstico local com acesso autorizado. Não copie dump,
    stderr bruto ou configuração de banco para o GitHub. Falha sem classificação
@@ -75,8 +81,8 @@ Reverter o código não desfaz alterações no banco.
    registrar conteúdo de registros. O checksum confirma integridade, não
    restaurabilidade; só confirme a recuperação depois do teste. Em sessão
    privada no VPS, como usuário dono da cópia (não root), o script
-   `bash scripts/verify-vara-db-restore.sh ID SHA256 SCHEMA INVENTARIO`
-   usa o nome do schema local e a sequência `objetos=` do `BACKUP OK` (tabelas,
+   `bash scripts/verify-vara-db-restore.sh ID SHA256 SCHEMA INVENTARIO VERSAO VALIDAR_DJEN`
+   usa o nome do schema local, a sequência `objetos=` e `database_version` do `BACKUP OK` (tabelas,
    views, gatilhos, rotinas e eventos). Ele restaura em MySQL 8.4 descartável sem
    rede, sem agendador, e exige importação completa, inventário equivalente e
    leitura de tabelas-chave e views. O dump não é enviado ao runner. Se a cópia
@@ -85,6 +91,12 @@ Reverter o código não desfaz alterações no banco.
    Se a conta SSH de deploy for `root`, o workflow faz uma cópia temporária do
    arquivo apenas no VPS, com acesso para `nobody`, executa o verificador e
    remove a área temporária ao finalizar.
+   A versão `database_version` de `BACKUP OK` precisa coincidir exatamente com
+   `SELECT VERSION()` do servidor isolado. Com `VALIDAR_DJEN=true`, o verificador
+   executa duas vezes o mesmo script PHP de migração usado em produção e emite
+   `MIGRACAO DJEN ISOLADA OK` separado de `RESTORE ISOLADO OK`. Para migração
+   DJEN, exija os dois marcadores na mesma execução; divergência de versão recusa
+   a prova.
    No servidor descartável, contas definidoras do dump são recriadas com senhas
    aleatórias e permissões limitadas ao schema validado; esses usuários e grants
    desaparecem com a instância e não são aplicados à produção.
@@ -93,7 +105,9 @@ Reverter o código não desfaz alterações no banco.
    O workflow `Deploy PROD` também oferece a validação manual desse backup. Para
    somente testar, deixe **Continuar publicação após restauração** desativado. Para
    publicar na mesma execução, ative-o: migrations e sincronização só começam após
-   `RESTORE ISOLADO OK`. Informe exatamente o ID, SHA-256 e inventário
+   `RESTORE ISOLADO OK`. Para DJEN, marque também a homologação DJEN; o deploy só
+   aplica a migração depois do sucesso do restore e das duas execuções isoladas.
+   Informe exatamente o ID, SHA-256, versão do banco e inventário
    `tabelas:views:gatilhos:rotinas:eventos` de `BACKUP OK`; o schema temporário é
    criado apenas na instância isolada e o dump não é copiado para o runner. O modo
    recusa a execução quando a carga de 1 minuto alcança o número de CPUs ou

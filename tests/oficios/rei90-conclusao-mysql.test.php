@@ -27,6 +27,20 @@ if ((int) $guard->fetchColumn() !== 1) {
 foreach ([
     'CREATE TABLE processos (id VARCHAR(30) PRIMARY KEY, classe_id VARCHAR(30) NULL) ENGINE=InnoDB',
     'CREATE TABLE classes (id VARCHAR(30) PRIMARY KEY, nome VARCHAR(200) NULL) ENGINE=InnoDB',
+    'CREATE TABLE usuarios (id_usuario VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PRIMARY KEY, nome VARCHAR(100) NULL, sobrenome VARCHAR(100) NULL) ENGINE=InnoDB',
+    'CREATE TABLE cartorio_oficios_alocados (
+        id VARCHAR(30) PRIMARY KEY, oficio_id VARCHAR(30) NOT NULL, usuario_id VARCHAR(30) NOT NULL,
+        tipo VARCHAR(20) NOT NULL, created_at DATETIME NOT NULL, KEY idx_rei90_oficio (oficio_id)
+    ) ENGINE=InnoDB',
+    'CREATE TABLE tarefa_movimentacoes (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL,
+        evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL,
+        status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128) NOT NULL,
+        responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL,
+        ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL,
+        chave_idempotencia CHAR(64) NOT NULL UNIQUE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
     'CREATE TABLE oficios_cartorio (
         id VARCHAR(30) PRIMARY KEY, processo_id VARCHAR(30) NULL, numero_processo VARCHAR(64) NOT NULL,
         ano SMALLINT NOT NULL, numero_sequencial INT NOT NULL, tipo_oficio VARCHAR(255) NOT NULL,
@@ -44,6 +58,7 @@ foreach ([
  ] as $sql) {
     $pdo->exec($sql);
 }
+$pdo->exec("INSERT INTO usuarios (id_usuario, nome, sobrenome) VALUES ('USR-REI90', 'Usuário', 'Sintético')");
 
 $assert = static function (bool $condition, string $message): void {
     if (!$condition) {

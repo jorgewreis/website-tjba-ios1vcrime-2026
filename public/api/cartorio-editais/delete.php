@@ -34,6 +34,11 @@ if (!$podeExcluir) {
 $parsed = ApiJsonResponse::readJsonPayload();
 
 $id = trim((string) ($parsed['id'] ?? $_GET['id'] ?? ''));
+$actorId = trim((string) ($userId ?? ''));
+if ($actorId === '') {
+    ApiJsonResponse::send(['error' => 'Usuário não autenticado.'], 401);
+    exit;
+}
 if ($id === '') {
     ApiJsonResponse::send(['error' => 'Identificador obrigatório para exclusão.'], 400);
     exit;
@@ -41,7 +46,7 @@ if ($id === '') {
 
 try {
     $service = new EditaisService($connection);
-    $resultado = $service->delete($id);
+    $resultado = $service->delete($id, $actorId);
     ApiJsonResponse::send(is_array($resultado) ? $resultado : ['deleted' => (bool) $resultado], 200);
 } catch (\InvalidArgumentException $exception) {
     ApiJsonResponse::send(['error' => $exception->getMessage()], 400);

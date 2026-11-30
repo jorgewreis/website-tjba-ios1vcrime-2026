@@ -317,7 +317,6 @@ function cartorio_oficios_label_cumprimento(array $row): string
 <button type="button" class="btn btn-secondary-outline" id="btn-oficio-limpar">Limpar</button>
             </div>
             <div class="display-flex row row-fit justify-start gap-y-md">
-                <button type="button" class="btn btn-primary-outline" id="alterar-regra-btn">Alterar regra de alocação</button>
                 <button type="button" class="btn btn-primary" id="btn-oficio-registrar">Cadastrar</button>
             </div>
         </div>
@@ -795,15 +794,6 @@ function cartorio_oficios_label_cumprimento(array $row): string
             });
         })();
 
-        (function() {
-            window.addEventListener('DOMContentLoaded', function() {
-                if (!window.App || !App.User || typeof App.User.setupRuleButton !== 'function') return;
-                App.User.setupRuleButton({
-                    buttonId: 'alterar-regra-btn',
-                    targetPage: 'oficiosrules'
-                });
-            });
-        })();
     </script>
 </body>
 

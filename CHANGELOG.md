@@ -1,5 +1,307 @@
 # Changelog
 
+## V. 1.90.0026
+
+**Data:** 2026-11-30 12:38:49 | **Commit:** `22a47b2b` | **Tipo:** `patch`
+
+- fix(pdf): distinguir títulos Setext de separadores
+
+## V. 1.90.0027
+
+**Data:** 2026-11-30 12:47:00 | **Commit:** `2d6b7bdd` | **Tipo:** `patch`
+
+- fix(dashboard): replace personal trend with peer comparison
+
+## V. 1.90.0025
+
+**Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`
+
+- fix(dashboard): restrict productivity comparison cohort
+
+## V. 1.90.0024
+
+**Data:** 2026-11-30 | **Commits:** `3cbd7dd5`, `8f9b914f` | **Tipo:** `patch`
+
+- feat(dashboard): compare personal productivity with peers
+- fix(dashboard): restore allocation responsibility labels
+
+## V. 1.90.0023
+
+**Data:** 2026-11-30 11:52:14 | **Commit:** `bdd7d021` | **Tipo:** `patch`
+
+- fix(pdf): classify safe processing failures
+
+## V. 1.90.0022
+
+**Data:** 2026-11-30 11:10:55 | **Commit:** `92df3711` | **Tipo:** `patch`
+
+- fix(dashboard): clarify overdue letter scope
+
+## V. 1.90.0021
+
+**Data:** 2026-11-30 10:54:14 | **Commit:** `3b96119d` | **Tipo:** `patch`
+
+- fix(dashboard): use trusted dates for combined radar
+
+## V. 1.90.0020
+
+**Data:** 2026-11-30 10:29:03 | **Commit:** `8eb0694d` | **Tipo:** `patch`
+
+- fix(dashboard2): usar fontes confiáveis nos prazos e responsáveis
+
+## V. 1.90.0019
+
+**Data:** 2026-11-30 10:02:44 | **Commit:** `71f0fbf3` | **Tipo:** `patch`
+
+- fix(dashboard): ignore stale return allocation
+
+## V. 1.90.0018
+
+**Data:** 2026-11-30 09:48:12 | **Commit:** `dcc983f7` | **Tipo:** `patch`
+
+- fix(dashboard2): persistir consultas no servidor
+
+## V. 1.90.0017
+
+**Data:** 2026-11-30 09:39:47 | **Commit:** `024f0391` | **Tipo:** `patch`
+
+- fix(dashboard): recalcular destaque apos total de atrasos
+
+## V. 1.90.0016
+
+**Data:** 2026-11-30 09:34:44 | **Commit:** `cca5b148` | **Tipo:** `patch`
+
+- fix(dashboard): limitar responsavel do prazo vencido
+
+## V. 1.90.0015
+
+**Data:** 2026-11-30 09:28:11 | **Commit:** `4aaddf34` | **Tipo:** `patch`
+
+- fix(dashboard): preservar fallback de regras sem cartas abertas
+- fix(cartas-expedidas): alinhar alocacao por etapa (`f6edb5ab`)
+
+## V. 1.90.0014
+
+**Data:** 2026-11-30 09:23:37 | **Commit:** `fb731d7e` | **Tipo:** `patch`
+
+- feat(dashboard2): gerenciar widgets do painel
+
+## V. 1.90.0013
+
+**Data:** 2026-11-30 09:17:01 | **Commit:** `a998fbbd` | **Tipo:** `patch`
+
+- test(pdf): validate canonical markdown output
+
+## V. 1.90.0012
+
+**Data:** 2026-11-30 08:50:46 | **Commit:** `e39d626c` | **Tipo:** `patch`
+
+- fix(pdf): contornar MIME incorreto dos módulos PDF.js
+
+## V. 1.90.0011
+
+**Data:** 2026-11-30 08:08:21 | **Commit:** `4f6ffba4` | **Tipo:** `patch`
+
+- fix(dashboard2): retain valid totals and monthly trend
+
+## V. 1.90.0010
+
+**Data:** 2026-11-30 07:58:36 | **Commit:** `d79c0688` | **Tipo:** `patch`
+
+- docs(pdf): record host capacity and deployed verification
+## V. 1.90.0009
+
+**Data:** 2026-11-30 07:48:04 | **Commit:** `086c9444` | **Tipo:** `patch`
+
+- fix(test): prefer repository Playwright packages
+- merge: synchronize main before Playwright fix
+
+## V. 1.90.0008
+
+**Data:** 2026-11-30 07:38:15 | **Commit:** `11b4f499` | **Tipo:** `patch`
+
+- feat(dashboard2): show responsible and queue age
+- fix(dashboard2): scope pending age by task and stage
+
+## V. 1.90.0007
+
+**Data:** 2026-11-30 07:27:07 | **Commit:** `40e2b1ef` | **Tipo:** `patch`
+
+- test(ui): detect installed playwright-core runtime
+
+## V. 1.90.0006
+
+**Data:** 2026-11-30 07:07:14 | **Commit:** `1f3e8039` | **Tipo:** `patch`
+
+- test(dashboard2): cover automatic guide and aging transitions
+
+## V. 1.90.0005
+
+**Data:** 2026-11-30 06:57:05 | **Commit:** `c30b9e4c` | **Tipo:** `patch`
+
+- test(REI-69): report allocation fixture failure
+
+## V. 1.90.0004
+
+**Data:** 2026-11-30 06:53:53 | **Commit:** `3cff9183` | **Tipo:** `patch`
+
+- test(pauta): seed concurrent allocation parents
+
+## V. 1.90.0003
+
+**Data:** 2026-11-30 06:52:21 | **Commit:** `b913dae5` | **Tipo:** `patch`
+
+- test(pauta): seed allocation parent fixtures
+
+## V. 1.90.0002
+
+**Data:** 2026-11-30 06:47:03 | **Commit:** `4742a48b` | **Tipo:** `patch`
+
+- test: fix synthetic guia and edital fixtures
+
+## V. 1.90.0001
+
+**Data:** 2026-11-30 06:45:18 | **Commit:** `46e984e0` | **Tipo:** `patch`
+
+- fix(dashboard2): link responsible guide IDs without user joins
+
+## V. 1.89.0019
+
+**Data:** 2026-11-29 19:06:23 | **Commit:** `088b380c` | **Tipo:** `patch`
+
+- test(pauta): reuse guide subtask identifier fixture
+
+## V. 1.89.0018
+
+**Data:** 2026-11-29 19:02:53 | **Commit:** `82baf859` | **Tipo:** `patch`
+
+- test(pauta): pass synthetic actor through office sequence
+
+## V. 1.89.0017
+
+**Data:** 2026-11-29 18:59:59 | **Commit:** `485c2014` | **Tipo:** `patch`
+
+- test(pauta): authenticate cabinet letter sequence fixture
+
+## V. 1.89.0016
+
+**Data:** 2026-11-29 18:56:54 | **Commit:** `981a3900` | **Tipo:** `patch`
+
+- test(pauta): model complete guide markers in dashboard series
+
+## V. 1.89.0015
+
+**Data:** 2026-11-29 18:53:51 | **Commit:** `0b1f7509` | **Tipo:** `patch`
+
+- test(pauta): report dashboard fixture series values
+
+## V. 1.89.0014
+
+**Data:** 2026-11-29 18:49:18 | **Commit:** `627d1221` | **Tipo:** `patch`
+
+- test(pauta): isolate dashboard series failure stage
+
+## V. 1.89.0013
+
+**Data:** 2026-11-29 18:40:55 | **Commit:** `55478990` | **Tipo:** `patch`
+
+- test(pauta): seed actor for unassigned witness case
+
+## V. 1.89.0012
+
+**Data:** 2026-11-29 18:39:21 | **Commit:** `644cd906` | **Tipo:** `patch`
+
+- test(dashboard2): model complete guide queue fixtures
+
+## V. 1.89.0011
+
+**Data:** 2026-11-29 18:32:47 | **Commit:** `09126ac6` | **Tipo:** `patch`
+
+- test(dashboard2): align task movement fixtures
+
+## V. 1.89.0010
+
+**Data:** 2026-11-29 18:22:13 | **Commit:** `6212c06c` | **Tipo:** `patch`
+
+- fix(dashboard2): balance instant completion and test ledger hooks
+
+## V. 1.89.0009
+
+**Data:** 2026-11-29 18:11:15 | **Commit:** `a22eb02c` | **Tipo:** `patch`
+
+- fix(dashboard2): support PHP 8.2 date chaining
+
+## V. 1.89.0008
+
+**Data:** 2026-11-29 18:08:16 | **Commit:** `44c8def2` | **Tipo:** `patch`
+
+- fix(dashboard2): clarify movement metrics and completion events
+
+## V. 1.89.0007
+
+**Data:** 2026-11-29 17:22:13 | **Commit:** `8dc33ded` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar métricas operacionais e trilha de tarefas
+
+## V. 1.89.0006
+
+**Data:** 2026-11-29 18:37:53 | **Commit:** `8dc611bd` | **Tipo:** `patch`
+
+- test: allow isolated session directory
+
+## V. 1.89.0005
+
+**Data:** 2026-11-29 18:36:01 | **Commit:** `c32dddb5` | **Tipo:** `patch`
+
+- fix(test): isolate PDF gateway cleanup
+
+## V. 1.89.0004
+
+**Data:** 2026-11-29 18:31:03 | **Commit:** `1cf37e7e` | **Tipo:** `patch`
+
+- test(pdf): exercise authenticated OXR routes
+## V. 1.89.0003
+
+**Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
+
+- fix(pdf): call OXR PHP routes directly
+
+## V. 1.89.0002
+
+**Data:** 2026-11-29 17:27:40 | **Commit:** `a057340b` | **Tipo:** `patch`
+
+- feat(pdf): add private OXR gateway
+
+## V. 1.89.0001
+
+**Data:** 2026-11-29 16:41:42 | **Commit:** `55f01155` | **Tipo:** `patch`
+
+- fix(pdf): preserve quotas and reading order
+
+## V. 1.88.0105
+
+**Data:** 2026-11-29 11:05:43 | **Commit:** `bad8c665` | **Tipo:** `patch`
+
+- fix(pdf): preserve focus during queue updates
+- fix(pdf): show zero counts in quality report
+- fix(pdf): preserve text across extraction fragments
+- fix(pdf): flag low-confidence OCR words
+- fix(pdf): bound native fragments and cancel page waits
+- test(pdf): make OCR model comparison reproducible
+- feat(pdf): support manual rotation for scanned OCR
+- feat(pdf): reprocess individual OCR pages with selected rotation
+- fix(pdf): require OCR review and protect ZIP snapshots
+- fix(pdf): flag unread images in fast extraction
+- fix(pdf): alert for vector graphics requiring review
+- fix(pdf): surface annotations and document release gates
+- fix(pdf): clarify OXR privacy and document OCR attribution
+- fix(pdf): detect critical format differences and strengthen OCR metrics
+- fix(pdf): preserve native alternatives in OXR reconciliation
+- fix(pdf): preserve table order and isolate OCR model cache
+- feat(pdf): use traceable official Portuguese OCR model
+- test(pdf): verify recognized document actions remain inactive
+- docs(pdf): assess bundled OCR risks and verify embedded WASM
+
 ## V. 1.88.0104
 
 **Data:** 2026-11-29 14:47:34 | **Commit:** `df2a25ec` | **Tipo:** `patch`
@@ -8164,36 +8466,3 @@
 
 
 \n
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -38,7 +38,7 @@ $marker = $pdo->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColum
 if (!is_string($marker) || !hash_equals($expectedMarker, $marker)) {
     throw new RuntimeException('Recusado: sentinela do runner não corresponde à execução corrente.');
 }
-$fixtureTables = ['processo_datajud_sync_queue', 'cartas_expedidas_subtarefas', 'cartas_expedidas', 'varas', 'comarcas', 'tribunais', 'processos', 'classes'];
+$fixtureTables = ['tarefa_movimentacoes', 'cartas_expedidas_alocados', 'usuarios', 'processo_datajud_sync_queue', 'cartas_expedidas_subtarefas', 'cartas_expedidas', 'varas', 'comarcas', 'tribunais', 'processos', 'classes'];
 register_shutdown_function(static function () use ($pdo, $fixtureTables, $expectedMarker): void {
     try {
         $guard = $pdo->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColumn();
@@ -58,17 +58,22 @@ $pdo->exec("SET SESSION sql_mode = 'STRICT_ALL_TABLES'");
 
 $ddl = [
     "CREATE TABLE classes (id VARCHAR(30) PRIMARY KEY, codigo VARCHAR(80) NOT NULL UNIQUE, nome VARCHAR(200) NOT NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE usuarios (id_usuario VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PRIMARY KEY, nome VARCHAR(100) NULL, sobrenome VARCHAR(100) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processos (id VARCHAR(30) PRIMARY KEY, numero_processo VARCHAR(32) NOT NULL UNIQUE, classe_id VARCHAR(30) NULL, classe_origem VARCHAR(10) NULL, data_fato DATE NULL, sigiloso TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_processo_classe FOREIGN KEY (classe_id) REFERENCES classes(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processo_datajud_sync_queue (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, processo_id VARCHAR(30) NOT NULL UNIQUE, requested_by CHAR(30) NULL, status VARCHAR(16) NOT NULL DEFAULT 'pendente', tentativas SMALLINT UNSIGNED NOT NULL DEFAULT 0, proxima_tentativa_em DATETIME NOT NULL, solicitado_em DATETIME(6) NOT NULL, processando_em DATETIME(6) NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, atualizado_em DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE tribunais (id VARCHAR(30) PRIMARY KEY, sigla VARCHAR(16) NOT NULL UNIQUE, nome VARCHAR(200) NOT NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE comarcas (id VARCHAR(30) PRIMARY KEY, tribunal_id VARCHAR(30) NOT NULL, uf CHAR(2) NOT NULL, nome VARCHAR(200) NOT NULL, cidade VARCHAR(200) NULL, status_cidade VARCHAR(32) NOT NULL, created_at DATETIME NULL, updated_at DATETIME NULL, UNIQUE KEY uq_test_comarca (tribunal_id, uf, nome), CONSTRAINT fk_test_comarca_tribunal FOREIGN KEY (tribunal_id) REFERENCES tribunais(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE varas (id VARCHAR(30) PRIMARY KEY, comarca_id VARCHAR(30) NOT NULL, codigo VARCHAR(80) NOT NULL DEFAULT '', nome VARCHAR(200) NOT NULL, email VARCHAR(200) NOT NULL DEFAULT '', telefone VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_vara_comarca FOREIGN KEY (comarca_id) REFERENCES comarcas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE cartas_expedidas (id VARCHAR(30) PRIMARY KEY, processo_origem_id VARCHAR(30) NOT NULL, numero_processo_origem VARCHAR(32) NOT NULL, finalidade VARCHAR(255) NOT NULL, prazo_dias INT NOT NULL, comarca_destino_id VARCHAR(30) NOT NULL, cidade_destino VARCHAR(200) NOT NULL, uf_destino CHAR(2) NOT NULL, numero_processo_destino VARCHAR(32) NULL, vara_destino_id VARCHAR(30) NULL, vara_destino_nome VARCHAR(200) NULL, status VARCHAR(40) NOT NULL, observacoes TEXT NULL, criado_por VARCHAR(30) NULL, atualizado_por VARCHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_carta_processo FOREIGN KEY (processo_origem_id) REFERENCES processos(id), CONSTRAINT fk_test_carta_comarca FOREIGN KEY (comarca_destino_id) REFERENCES comarcas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE cartas_expedidas_alocados (id VARCHAR(30) PRIMARY KEY, carta_expedida_id VARCHAR(30) NOT NULL, usuario_id VARCHAR(30) NOT NULL, tipo VARCHAR(24) NOT NULL, created_at DATETIME NOT NULL, KEY idx_test_carta_alocado (carta_expedida_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(30) PRIMARY KEY, carta_expedida_id VARCHAR(30) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NOT NULL, status VARCHAR(32) NOT NULL, dados_especificos JSON NULL, created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_carta_subtarefa FOREIGN KEY (carta_expedida_id) REFERENCES cartas_expedidas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL, chave_idempotencia CHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 ];
 foreach ($ddl as $sql) {
     $pdo->exec($sql);
 }
+$pdo->exec("INSERT INTO usuarios (id_usuario, nome, sobrenome) VALUES ('USER-REI88', 'Usuário', 'Sintético')");
+$_SESSION['id_usuario'] = 'USER-REI88';
 $migrationSql = file_get_contents($repoRoot . '/database/migrations/20261116_add_cartas_expedidas_idempotency.sql');
 if (!is_string($migrationSql) || trim($migrationSql) === '') {
     throw new RuntimeException('Migração sintética de idempotência ausente ou vazia.');
@@ -136,7 +141,9 @@ foreach ($inputs as $case => $extra) {
 }
 $letterCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn();
 $subtaskCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
-if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 2) {
+if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 2
+    || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='created'")->fetchColumn() !== count($inputs)
+    || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='stage_started'")->fetchColumn() !== count($inputs)) {
     throw new RuntimeException('Criação completa de cartas/subtarefas não persistiu as quantidades esperadas.');
 }
 
@@ -178,6 +185,7 @@ require getenv('REI88_TEST_REPO_ROOT') . '/app/services/CartasExpedidasService.p
 $db = new PDO(getenv('REI88_MYSQL_DSN'), getenv('REI88_MYSQL_USER'), getenv('REI88_MYSQL_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
 $guard = $db->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColumn();
 if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'rei88_test' || !is_string($guard) || !hash_equals((string) getenv('REI88_TEST_DISPOSABLE_MARKER'), $guard)) { throw new RuntimeException('Worker recusado: banco ou sentinela não conferem.'); }
+$_SESSION['id_usuario'] = 'USER-REI88';
 $payload = json_decode(base64_decode(getenv('REI78_RACE_PAYLOAD'), true), true, 512, JSON_THROW_ON_ERROR);
 echo (new CartasExpedidasService($db))->create($payload);
 PHP;
@@ -321,6 +329,7 @@ $matrix(false);
 $beforeFailureProcess = (new ProcessosRepository($pdo))->findByNumero($existingCnj);
 $beforeFailureLetters = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn();
 $beforeFailureSubtasks = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
+$beforeFailureMovements = (int) $pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn();
 $beforeFailureClasses = (int) $pdo->query('SELECT COUNT(*) FROM classes')->fetchColumn();
 $pdo->exec("CREATE TRIGGER rei88_fail_subtask BEFORE INSERT ON cartas_expedidas_subtarefas FOR EACH ROW BEGIN IF NEW.tipo = 'aguardando_devolucao' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'rei88 falha induzida na segunda subtarefa'; END IF; END");
 $matrix(true);
@@ -344,6 +353,7 @@ if ($beforeFailureProcess === null || $afterFailureProcess === null
     || (int) $afterFailureProcess['sigiloso'] !== (int) $beforeFailureProcess['sigiloso']
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeFailureLetters
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeFailureSubtasks
+    || (int) $pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn() !== $beforeFailureMovements
     || (int) $pdo->query('SELECT COUNT(*) FROM classes')->fetchColumn() !== $beforeFailureClasses
     || (int) $pdo->query("SELECT COUNT(*) FROM cartas_expedidas WHERE idempotency_key = '" . str_repeat('b', 64) . "'")->fetchColumn() !== 0
     || $pdo->inTransaction()) {
@@ -364,6 +374,7 @@ require getenv('REI88_TEST_REPO_ROOT') . '/app/services/CartasExpedidasService.p
 $db = new PDO(getenv('REI88_MYSQL_DSN'), getenv('REI88_MYSQL_USER'), getenv('REI88_MYSQL_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
 $guard = $db->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColumn();
 if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'rei88_test' || !is_string($guard) || !hash_equals((string) getenv('REI88_TEST_DISPOSABLE_MARKER'), $guard)) { throw new RuntimeException('Worker recusado: sentinela ou banco divergentes.'); }
+$_SESSION['id_usuario'] = 'USER-REI88';
 $id = (int) $db->query('SELECT CONNECTION_ID()')->fetchColumn();
 echo "READY $id\n"; flush();
 if (trim((string) fgets(STDIN)) !== 'GO') { throw new RuntimeException('Barreira inicial inválida.'); }

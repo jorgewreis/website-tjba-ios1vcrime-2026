@@ -15,12 +15,16 @@ $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
 $pdo->sqliteCreateFunction('UUID', static fn (): string => 'test-uuid');
+$pdo->sqliteCreateCollation('utf8mb4_unicode_ci', static fn (string $left, string $right): int => strcmp($left, $right));
 $pdo->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, classe_id TEXT, numero_processo TEXT)');
 $pdo->exec('CREATE TABLE classes (id TEXT PRIMARY KEY, nome TEXT, codigo TEXT)');
 $pdo->exec('CREATE TABLE feriados (id TEXT PRIMARY KEY, ativo INTEGER, data_inicio TEXT, data_fim TEXT)');
 $pdo->exec('CREATE TABLE editais (id TEXT PRIMARY KEY, processo_id TEXT, tipo_edital TEXT, prazo_dias INTEGER, data_publicacao TEXT, data_inicio_contagem TEXT, data_decurso_prazo TEXT, status TEXT, observacoes TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE editais_subtarefas (id TEXT PRIMARY KEY, edital_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
+$pdo->exec("INSERT INTO usuarios VALUES ('user-1','Teste','Usuário','')");
+$pdo->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$pdo->exec('CREATE TABLE editais_alocados (id TEXT PRIMARY KEY, edital_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
 $pdo->exec('CREATE TABLE dashboard_conclusoes (id TEXT, usuario_id TEXT, modulo TEXT, area TEXT, referencia_interna TEXT, concluido_em TEXT)');
 $pdo->exec("INSERT INTO editais VALUES ('e1', NULL, 'edital', 5, NULL, NULL, NULL, 'aguardando publicação', NULL, NULL)");
 $pdo->exec("INSERT INTO editais_subtarefas VALUES ('s1', 'e1', 'certificacao_publicacao', 1, 'em_andamento', '{\"antigo\":true}', NULL, NULL)");
@@ -28,7 +32,7 @@ $pdo->exec("INSERT INTO editais_subtarefas VALUES ('s2', 'e1', 'certificacao_dec
 
 // Invalid publication must not persist submitted metadata (this failed before the fix).
 try {
-    (new EditaisService($pdo))->concluirSubtarefa('s1', '{"outro":"valor"}');
+    (new EditaisService($pdo))->concluirSubtarefa('s1', '{"outro":"valor"}', 'user-1');
     throw new RuntimeException('Publicação sem data foi aceita.');
 } catch (InvalidArgumentException $exception) {
     rei115Check(str_contains($exception->getMessage(), 'data da publicação'), 'rejeição inesperada');
@@ -45,7 +49,7 @@ $beforeNextTask = $pdo->query("SELECT * FROM editais_subtarefas WHERE id='s2'")-
 $pdo->beginTransaction();
 try {
     $before = DashboardResumoService::statusAnterior($pdo, 'editais_subtarefas', 's1');
-    (new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]));
+    (new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]), 'user-1');
     DashboardResumoService::registrarConclusao($pdo, $before, 'editais', 'CARTORIO', 'user-1');
     $pdo->commit();
     throw new RuntimeException('Falha sintética do dashboard não ocorreu.');
@@ -67,7 +71,7 @@ rei115Check((int)$pdo->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetch
 $pdo->exec('DROP TRIGGER fail_dashboard');
 $pdo->beginTransaction();
 $before = DashboardResumoService::statusAnterior($pdo, 'editais_subtarefas', 's1');
-$result = (new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]));
+$result = (new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]), 'user-1');
 DashboardResumoService::registrarConclusao($pdo, $before, 'editais', 'CARTORIO', 'user-1');
 $pdo->commit();
 rei115Check(($result['tarefa_principal_concluida'] ?? true) === false, 'conclusão válida não avançou à etapa de decurso');
@@ -76,7 +80,7 @@ rei115Check((int)$pdo->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetch
 
 $pdo->beginTransaction();
 $before = DashboardResumoService::statusAnterior($pdo, 'editais_subtarefas', 's1');
-(new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]));
+(new EditaisService($pdo))->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => true]), 'user-1');
 DashboardResumoService::registrarConclusao($pdo, $before, 'editais', 'CARTORIO', 'user-1');
 $pdo->commit();
 rei115Check((int)$pdo->query('SELECT COUNT(*) FROM dashboard_conclusoes')->fetchColumn() === 1, 'repetição duplicou o registro de dashboard');
@@ -90,11 +94,11 @@ foreach (['aguardando decurso', 'concluída', 'cancelada'] as $status) {
     $pdo->prepare("UPDATE editais SET status=? WHERE id='e1'")->execute([$status]);
     $before = $snapshot();
     if ($status !== 'cancelada') {
-        $replay = $editaisService->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => 'alterado']));
+        $replay = $editaisService->concluirSubtarefa('s1', json_encode(['data_publicacao' => date('Y-m-d'), 'novo' => 'alterado']), 'user-1');
         rei115Check(($replay['replayed'] ?? false) === true, 'repetição de publicação não reconhecida');
     }
     try {
-        $editaisService->concluirSubtarefa('s1', '{"data_publicacao":"2090-01-01"}');
+        $editaisService->concluirSubtarefa('s1', '{"data_publicacao":"2090-01-01"}', 'user-1');
         throw new LogicException('Data divergente aceitou reprocessamento.');
     } catch (InvalidArgumentException) {}
     rei115Check($before === $snapshot() && !$pdo->inTransaction(), 'repetição alterou estado ou metadados');

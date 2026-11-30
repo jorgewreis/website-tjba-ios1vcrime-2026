@@ -99,6 +99,23 @@ final class GuiasAlocadosRepository
         return $rows;
     }
 
+    /** @return list<array{usuario_id:string,tipo:string}> */
+    public function findResponsibilityAssignments(string $guiaId): array
+    {
+        $guiaId = trim($guiaId);
+        if ($guiaId === '') {
+            return [];
+        }
+
+        $statement = $this->connection->prepare(sprintf(
+            'SELECT `usuario_id`, `tipo` FROM `%s` WHERE `guia_id` = :guia_id ORDER BY `created_at` ASC',
+            $this->table
+        ));
+        $statement->execute([':guia_id' => $guiaId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        return $rows === false ? [] : $rows;
+    }
+
     public function deleteByIdForActor(string $id, string $actorId, bool $isManager): bool
     {
         $id = trim($id);
@@ -132,5 +149,17 @@ final class GuiasAlocadosRepository
         );
         $stmt->bindValue(':guia_id', $guiaId);
         $stmt->execute();
+    }
+    public function deleteRuleAlocadosByParentId(string $parentId): void
+    {
+        $parentId = trim($parentId);
+        if ($parentId === '') {
+            return;
+        }
+        $stmt = $this->connection->prepare(sprintf(
+            'DELETE FROM `%s` WHERE `guia_id` = :parent_id AND `tipo` = :tipo',
+            $this->table
+        ));
+        $stmt->execute([':parent_id' => $parentId, ':tipo' => self::TIPO_RULE]);
     }
 }
