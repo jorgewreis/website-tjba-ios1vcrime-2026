@@ -4,5 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **test(pdf): validate canonical markdown output** `[a998fbbd]`
+- **feat(dashboard2): gerenciar widgets do painel** `[fb731d7e]`
 
