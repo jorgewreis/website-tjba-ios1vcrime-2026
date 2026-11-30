@@ -4,7 +4,7 @@
 
 **Data:** 2026-11-30 08:24:49 | **Commit:** `7deba712` | **Tipo:** `patch`
 
-- fix(pdf): limit private OXR concurrency [patch]
+- fix(pdf): limit private OXR concurrency
 
 ## V. 1.90.0011
 

@@ -29,4 +29,4 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): scope pending age by task and stage** `[8dae15dd]`
 - **feat(dashboard2): show responsible and queue age** `[11b4f499]`
 - **fix(dashboard2): retain valid totals and monthly trend** `[4f6ffba4]`
-- **fix(pdf): limit private OXR concurrency [patch]** `[7deba712]`
+- **fix(pdf): limit private OXR concurrency** `[7deba712]`
