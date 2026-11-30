@@ -20,14 +20,36 @@ $prazo = (int) ($row['Prazo'] ?? 0);
 $dataRecebimentoRaw = trim((string) ($row['DataRecebimento'] ?? ''));
 $dataRecebimento = '';
 if ($dataRecebimentoRaw !== '') {
-    $dataRecebimentoDate = DateTimeImmutable::createFromFormat('!Y-m-d', substr($dataRecebimentoRaw, 0, 10));
+    $dataRecebimentoDate = DateTimeImmutable::createFromFormat('!Y-m-d', substr($dataRecebimentoRaw, 0, 10), new DateTimeZone('America/Bahia'));
     if ($dataRecebimentoDate !== false) $dataRecebimento = $dataRecebimentoDate->format('d/m/Y');
+}
+$prazoVencidoTexto = '';
+if ($prazo > 0 && !$isTerminal && $dataRecebimentoRaw !== '') {
+    try {
+        $timezoneBahia = new DateTimeZone('America/Bahia');
+        $dataBasePrazo = DateTimeImmutable::createFromFormat('!Y-m-d', substr($dataRecebimentoRaw, 0, 10), $timezoneBahia);
+        $parseErrors = DateTimeImmutable::getLastErrors();
+        if ($dataBasePrazo !== false && ($parseErrors === false || ($parseErrors['warning_count'] === 0 && $parseErrors['error_count'] === 0))) {
+            $dataLimitePrazo = $dataBasePrazo->modify('+' . $prazo . ' days');
+            $dataHojeBahia = new DateTimeImmutable('today', $timezoneBahia);
+            if ($dataHojeBahia > $dataLimitePrazo) {
+                $diasVencidos = (int) $dataLimitePrazo->diff($dataHojeBahia)->days;
+                $unidadeVencido = $diasVencidos === 1 ? 'dia' : 'dias';
+                $prazoVencidoTexto = 'Vencido há ' . $diasVencidos . ' ' . $unidadeVencido;
+            }
+        }
+    } catch (Throwable $exception) {
+        $prazoVencidoTexto = '';
+    }
 }
 $inicioEtapa = is_int($flow['inicio'] ?? null) ? $flow['inicio'] : null;
 if ($inicioEtapa !== null && $inicioEtapa > $agora) $inicioEtapa = null;
 $tempoEtapa = $inicioEtapa !== null ? CartasRecebidasFilaHelper::formatarTempo($inicioEtapa, $agora) : '';
 $classe = trim((string) ($row['bloco_processo_classe_texto'] ?? ''));
 $classeSemDados = !empty($row['bloco_processo_classe_not']);
+$classeLinha = $classeSemDados ? 'Classe não informada' : trim((string) (preg_replace('/^\s*\d+\s*-\s*/u', '', $classe) ?: ''));
+if ($classeLinha === '') $classeLinha = 'Classe não informada';
+$classeInformada = mb_strtolower($classeLinha, 'UTF-8') !== mb_strtolower('Classe não informada', 'UTF-8');
 $assunto = trim((string) ($row['bloco_processo_assunto_texto'] ?? ''));
 $assuntoSemDados = !empty($row['bloco_processo_assunto_not']);
 $prioridades = is_array($row['bloco_processo_prioridades'] ?? null) ? $row['bloco_processo_prioridades'] : [];
@@ -60,13 +82,12 @@ $detailId = 'cr-detail-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $idCarta);
             <?php if ($groupKey === 'conferir'): ?><span class="ce-tag">Etapa a conferir</span><?php endif; ?>
         </div>
         <div class="cr-process-meta">
-            <span class="ce-visually-hidden">Classe processual: </span><?= $e($classeSemDados ? 'Classe não informada' : (preg_replace('/^\s*\d+\s*-\s*/u', '', $classe) ?: 'Classe não informada')) ?>
-            <span class="ce-visually-hidden">Assuntos: </span><?= $e($assuntoSemDados ? 'Assunto não informado' : (preg_replace('/^\s*\d+\s*-\s*/u', '', $assunto) ?: '')) ?>
+            <span class="ce-visually-hidden">Classe processual: </span><span class="ce-process-class<?= $classeInformada ? ' is-informed' : '' ?>"><?= $e($classeLinha) ?></span>
         </div>
     </div>
     <div class="cr-origin"><span class="ce-visually-hidden">Origem: </span><?= $e($origem !== '' ? $origem : '—') ?></div>
     <div class="cr-purpose" title="<?= $e($finalidade) ?>"><span class="ce-visually-hidden">Finalidade: </span><?= $e($finalidade !== '' ? $finalidade : '—') ?></div>
-    <div class="cr-deadline"><span class="ce-visually-hidden">Prazo: </span><?= $prazo > 0 ? $prazo . ' dias' : '—' ?></div>
+    <div class="cr-deadline"><span class="ce-visually-hidden">Prazo: </span><?= $prazo > 0 ? $prazo . ' dias' : '—' ?><?php if ($prazoVencidoTexto !== ''): ?><small class="danger"><?= $e($prazoVencidoTexto) ?></small><?php endif; ?></div>
     <div class="cr-received"><span class="ce-visually-hidden">Recebida em: </span><?= $e($dataRecebimento !== '' ? $dataRecebimento : '—') ?></div>
     <div class="ce-stage-time cr-stage-time">
         <?php if ($tempoEtapa !== ''): ?><span class="ce-stage-badge" title="Etapa iniciada em <?= $e(date('d/m/Y H:i', $inicioEtapa)) ?>"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l2.9 1.7"/></svg><span class="ce-visually-hidden">Tempo na etapa: </span><span data-cr-stage-seconds="<?= $e((string) max(0, $agora - $inicioEtapa)) ?>"><?= $e($tempoEtapa) ?></span></span>

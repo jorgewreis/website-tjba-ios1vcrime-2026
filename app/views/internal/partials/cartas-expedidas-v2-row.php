@@ -126,7 +126,7 @@ if ($prazoDiasInt > 0 && $modeloDevolucao && !$isTerminal && !$fluxoInconsistent
                 } else {
                     $vencidoHa = abs($diasRestantes);
                     $unidade = $vencidoHa === 1 ? 'dia' : 'dias';
-                    $prazoRestanteTexto = '(vencido há ' . $vencidoHa . ' ' . $unidade . ')';
+                    $prazoRestanteTexto = 'Vencido há ' . $vencidoHa . ' ' . $unidade;
                     $prazoRestanteAlerta = true;
                 }
             } catch (\Exception $e) {
