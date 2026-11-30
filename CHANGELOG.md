@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0030
+
+**Data:** 2026-11-30 14:28:21 | **Commit:** `446ddc7f` | **Tipo:** `patch`
+
+- fix(dashboard2): use Bahia calendar date for letter deadlines
+
 ## V. 1.90.0029
 
 **Data:** 2026-11-30 14:16:00 | **Commit:** `7124d757` | **Tipo:** `patch`
@@ -8478,5 +8484,6 @@
 
 
 \n
+
 
 
