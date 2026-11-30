@@ -2,7 +2,7 @@
 
 ## V. 1.90.0012
 
-**Data:** 2026-11-30 08:50:46 | **Commit:** `3ce80f70` | **Tipo:** `patch`
+**Data:** 2026-11-30 08:50:46 | **Commit:** `e39d626c` | **Tipo:** `patch`
 
 - fix(pdf): contornar MIME incorreto dos módulos PDF.js
 
@@ -8374,4 +8374,3 @@
 
 
 \n
-

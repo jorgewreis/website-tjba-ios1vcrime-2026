@@ -29,3 +29,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): scope pending age by task and stage** `[8dae15dd]`
 - **feat(dashboard2): show responsible and queue age** `[11b4f499]`
 - **fix(dashboard2): retain valid totals and monthly trend** `[4f6ffba4]`
+
+- **fix(pdf): contornar MIME incorreto dos módulos PDF.js** `[e39d626c]`
