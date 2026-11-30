@@ -103,11 +103,7 @@ final class Dashboard2OperationalMetricsService
         }
     }
 
-    /**
-     * Deadline buckets for dispatched outgoing letters, based only on the
-     * transactional movement log. Legacy subtask updated_at is not proof of
-     * dispatch because older migrations could rewrite it.
-     */
+    /** Uses the same completed-send timestamp as the outgoing-letters queue. */
     public function outgoingLetterDeadlineBuckets(bool $authorized): array
     {
         $empty = [
@@ -117,15 +113,11 @@ final class Dashboard2OperationalMetricsService
             'total_monitorado'=>null, 'maior_atraso_dias'=>null, 'proximo_vencimento'=>null,
         ];
         if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
-            || !$this->tableExists('cartas_expedidas') || !$this->tableExists('cartas_expedidas_subtarefas')
-            || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
+            || !$this->tableExists('cartas_expedidas') || !$this->tableExists('cartas_expedidas_subtarefas')) return $empty;
 
         try {
             $offsetMinutes = (int) $this->pdo->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())')->fetchColumn();
             if ($offsetMinutes !== -180) return $empty;
-            $coverage = $this->coverageStart('tarefa_movimentacoes');
-            if ($coverage === null || $coverage > new DateTimeImmutable('now', new DateTimeZone('UTC'))) return $empty;
-
             $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(true))->fetchAll(PDO::FETCH_ASSOC);
             $pending = [];
             foreach ($states as $state) {
@@ -136,7 +128,13 @@ final class Dashboard2OperationalMetricsService
                 $days = $state['prazo_dias'] ?? null;
                 if ($id === '' || !(is_int($days) || (is_string($days) && ctype_digit($days)))) return $empty;
                 $days = (int) $days;
-                if ($days > 0) $pending[$id] = $days;
+                if ($days > 0) {
+                    $sentAt = trim((string) ($state['envio_em'] ?? ''));
+                    $sentDate = substr($sentAt, 0, 10);
+                    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $sentDate, $this->timezone);
+                    if ($parsed === false || $parsed->format('Y-m-d') !== $sentDate) return $empty;
+                    $pending[$id] = ['days'=>$days,'sent'=>$parsed];
+                }
             }
 
             $today = new DateTimeImmutable('today', $this->timezone);
@@ -144,27 +142,8 @@ final class Dashboard2OperationalMetricsService
             $largestOverdue = null;
             $nearest = null;
             if ($pending !== []) {
-                $marks = implode(',', array_fill(0, count($pending), '?'));
-                $query = $this->pdo->prepare(
-                    "SELECT entidade_id,"
-                    . "MAX(CASE WHEN evento='stage_completed' THEN ocorrido_em_utc END) envio_concluido_em,"
-                    . "MAX(CASE WHEN evento='stage_started' THEN ocorrido_em_utc END) envio_reaberto_em "
-                    . "FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND etapa='aguardando_envio' "
-                    . "AND evento IN ('stage_started','stage_completed') AND entidade_id IN ({$marks}) GROUP BY entidade_id"
-                );
-                $query->execute(array_keys($pending));
-                $events = [];
-                foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $event) $events[(string) $event['entidade_id']] = $event;
-
-                foreach ($pending as $id => $days) {
-                    $event = $events[$id] ?? null;
-                    $sent = is_array($event) && is_string($event['envio_concluido_em'] ?? null)
-                        ? $this->parseUtc($event['envio_concluido_em']) : null;
-                    $reopened = is_array($event) && $event['envio_reaberto_em'] !== null
-                        ? (is_string($event['envio_reaberto_em']) ? $this->parseUtc($event['envio_reaberto_em']) : null) : null;
-                    if ($sent === null || $sent < $coverage || ($reopened !== null && $reopened > $sent)) return $empty;
-
-                    $due = $sent->setTimezone($this->timezone)->setTime(0, 0)->modify('+' . $days . ' days');
+                foreach ($pending as $item) {
+                    $due = $item['sent']->modify('+' . $item['days'] . ' days');
                     if ($due < $today) {
                         $counts['vencidos']++;
                         $largestOverdue = max($largestOverdue ?? 0, (int) $due->diff($today)->days);
@@ -305,20 +284,20 @@ final class Dashboard2OperationalMetricsService
         $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
         $unavailableDetails = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'indisponivel']);
         $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false,'detalhes'=>$unavailableDetails];
-        if (!$authorized || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
+        if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || !$this->tableExists('cartas_expedidas_subtarefas') || !$this->tableExists('cartas_recebidas_subtarefas')
+            || !$this->tableExists('oficios_cartorio_subtarefas') || !$this->tableExists('guias_subtarefas')
+            || !$this->tableExists('editais_subtarefas')) return $empty;
         foreach (['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'] as $key) {
             if (!isset($expectedCounts[$key]) || !is_int($expectedCounts[$key]) || $expectedCounts[$key] < 0) return $empty;
         }
-        // Dates from legacy queue rows are not substituted for real stage-entry events.
-        // If a pending row predates instrumentation, its age stays in sem_data.
+        // Stage age follows the timestamp the operational module uses when a stage becomes active.
         $expectedTotal = array_sum(array_map('intval', $expectedCounts));
         if ($expectedTotal === 0) {
             $details = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'completa']);
             return ['faixas'=>array_map(static fn($item)=>$item+['count'=>0],$labels),'rastreadas'=>0,'total_pendencias'=>0,'sem_data'=>0,'completa'=>true,'detalhes'=>$details];
         }
         try {
-            $coverage = $this->coverageStart('tarefa_movimentacoes');
-            if ($coverage === null) return $empty;
             $tasks = $this->pendingStageRows($expectedCounts);
             if (count($tasks) !== $expectedTotal) throw new RuntimeException('Snapshot de pendências divergiu: esperado '.$expectedTotal.', recebido '.count($tasks).'.');
             $counts = array_fill_keys(array_column($labels,'key'),0); $tracked = 0;
@@ -339,9 +318,14 @@ final class Dashboard2OperationalMetricsService
             foreach ($tasks as $task) {
                 $detailKey = $keyForTask($task);
                 if ($detailKey === null) throw new RuntimeException('Tipo de pendência fora do catálogo.');
-                if (!is_string($task['occurred_at_utc'] ?? null)) continue;
-                $occurred = $this->parseUtc($task['occurred_at_utc']);
-                if ($occurred === null || $occurred > new DateTimeImmutable('now',new DateTimeZone('UTC'))) continue;
+                if (!is_string($task['occurred_at_local'] ?? null)) continue;
+                $value = trim($task['occurred_at_local']);
+                $occurred = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $value, $this->timezone);
+                if ($occurred === false) $occurred = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, $this->timezone);
+                if ($occurred === false) {
+                    $occurred = DateTimeImmutable::createFromFormat('!Y-m-d', substr($value, 0, 10), $this->timezone);
+                }
+                if ($occurred === false || $occurred > new DateTimeImmutable('now',$this->timezone)) continue;
                 // Aging buckets represent calendar days in Bahia, not elapsed
                 // 24-hour periods. Normalize both instants to local midnight
                 // so a task entered late yesterday is one day old today.
@@ -383,21 +367,21 @@ final class Dashboard2OperationalMetricsService
         // in Bahia, so derive today's date explicitly from UTC.
         $bahiaToday = "DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','-03:00'))";
         if ($expected['cartas_prazos_vencidos'] > 0) {
-            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_devolucao' stage FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_devolucao' AND s.status='em_andamento' JOIN (SELECT entidade_id,MAX(CASE WHEN evento='stage_completed' THEN ocorrido_em_utc END) envio_concluido_em,MAX(CASE WHEN evento='stage_started' THEN ocorrido_em_utc END) envio_reaberto_em FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND etapa='aguardando_envio' AND evento IN ('stage_started','stage_completed') GROUP BY entidade_id) envio ON envio.entidade_id=p.id JOIN dashboard2_metric_coverage cobertura ON cobertura.metric_key='tarefa_movimentacoes' WHERE envio.envio_concluido_em>=cobertura.coverage_started_at_utc AND (envio.envio_reaberto_em IS NULL OR envio.envio_reaberto_em<=envio.envio_concluido_em) AND p.prazo_dias>0 AND DATE_ADD(DATE(CONVERT_TZ(envio.envio_concluido_em,'+00:00','-03:00')),INTERVAL p.prazo_dias DAY)<{$bahiaToday} AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
-            $sql[] = "SELECT 'carta_recebida' entity_type,p.id entity_id,s.id subtask_id,'cumprimento' stage FROM cartas_recebidas p JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=p.id AND s.tipo='cumprimento' AND s.status='em_andamento' WHERE p.prazo_dias>0 AND p.data_recebimento IS NOT NULL AND DATE_ADD(DATE(p.data_recebimento),INTERVAL p.prazo_dias DAY)<{$bahiaToday} AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_devolucao' stage,s.created_at occurred_at_local FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_devolucao' AND s.status='em_andamento' JOIN cartas_expedidas_subtarefas envio ON envio.carta_expedida_id=p.id AND envio.tipo='aguardando_envio' AND envio.status='concluida' WHERE p.prazo_dias>0 AND DATE_ADD(DATE(envio.updated_at),INTERVAL p.prazo_dias DAY)<{$bahiaToday} AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $sql[] = "SELECT 'carta_recebida' entity_type,p.id entity_id,s.id subtask_id,'cumprimento' stage,CONCAT(p.data_recebimento,' 00:00:00') occurred_at_local FROM cartas_recebidas p JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=p.id AND s.tipo='cumprimento' AND s.status='em_andamento' WHERE p.prazo_dias>0 AND p.data_recebimento IS NOT NULL AND DATE_ADD(DATE(p.data_recebimento),INTERVAL p.prazo_dias DAY)<{$bahiaToday} AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['cartas_prazos_vencidos'] = $expected['cartas_prazos_vencidos'];
         }
         if ($expected['cartas_expedidas_envio'] > 0) {
-            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_envio' stage FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_envio' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_envio' stage,s.created_at occurred_at_local FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_envio' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['cartas_expedidas_envio'] = $expected['cartas_expedidas_envio'];
         }
         if ($expected['oficios_envio'] > 0 || $expected['oficios_juntada'] > 0) {
-            $sql[] = "SELECT 'oficio_cartorio' entity_type,p.id entity_id,s.id subtask_id,s.tipo stage FROM oficios_cartorio p JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id AND s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $sql[] = "SELECT 'oficio_cartorio' entity_type,p.id entity_id,s.id subtask_id,s.tipo stage,s.updated_at occurred_at_local FROM oficios_cartorio p JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id AND s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['oficios_envio'] = $expected['oficios_envio'];
             $bindings['oficios_juntada'] = $expected['oficios_juntada'];
         }
         if ($expected['guias_expedicao'] > 0 || $expected['guias_envio'] > 0) {
-            $query = $this->pdo->query("SELECT g.id entity_id,g.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status FROM guias g JOIN guias_subtarefas s ON s.guia_id=g.id WHERE LOWER(REPLACE(TRIM(COALESCE(g.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada') AND ((s.ordem=3 AND s.tipo='expedicao_guia') OR (s.ordem=7 AND s.tipo='envio_guia')) ORDER BY g.id,s.ordem");
+            $query = $this->pdo->query("SELECT g.id entity_id,g.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status,s.updated_at occurred_at_local FROM guias g JOIN guias_subtarefas s ON s.guia_id=g.id WHERE LOWER(REPLACE(TRIM(COALESCE(g.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada') AND ((s.ordem=3 AND s.tipo='expedicao_guia') OR (s.ordem=7 AND s.tipo='envio_guia')) ORDER BY g.id,s.ordem");
             $guideRows = [];
             foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $guideRows[(string)$row['entity_id']][] = $row;
             $found = ['expedicao'=>0,'envio'=>0];
@@ -412,21 +396,24 @@ final class Dashboard2OperationalMetricsService
                     $matches = array_values(array_filter($rows,static fn($r)=>(int)$r['ordem']===3));
                     if (count($matches)!==1) throw new RuntimeException('Etapa de expedição da guia ambígua.');
                     $stage = $matches[0];
-                    $guideTasks[] = ['entity_type'=>'guia','entity_id'=>$guideId,'subtask_id'=>(string)$stage['subtask_id'],'stage'=>'expedicao_guia'];
+                    $guideTasks[] = ['entity_type'=>'guia','entity_id'=>$guideId,'subtask_id'=>(string)$stage['subtask_id'],'stage'=>'expedicao_guia','occurred_at_local'=>$stage['occurred_at_local']??null];
                 }
                 if ($state === 'aguardando_envio') {
                     $found['envio']++;
                     $matches = array_values(array_filter($rows,static fn($r)=>(int)$r['ordem']===7));
                     if (count($matches)!==1) throw new RuntimeException('Etapa de envio da guia ambígua.');
                     $stage = $matches[0];
-                    $guideTasks[] = ['entity_type'=>'guia','entity_id'=>$guideId,'subtask_id'=>(string)$stage['subtask_id'],'stage'=>'envio_guia'];
+                    $guideTasks[] = ['entity_type'=>'guia','entity_id'=>$guideId,'subtask_id'=>(string)$stage['subtask_id'],'stage'=>'envio_guia','occurred_at_local'=>$stage['occurred_at_local']??null];
                 }
             }
             if ($expected['guias_expedicao'] !== $found['expedicao'] || $expected['guias_envio'] !== $found['envio']) throw new RuntimeException('Cobertura das filas de guias divergiu.');
             $bindings['guias_expedicao'] = $expected['guias_expedicao']; $bindings['guias_envio'] = $expected['guias_envio'];
         }
         if ($expected['editais_publicacao'] > 0) {
-            $sql[] = "SELECT 'edital' entity_type,p.id entity_id,s.id subtask_id,'certificacao_publicacao' stage FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id AND s.tipo='certificacao_publicacao' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $entryColumn = $this->columnExists('editais_subtarefas', 'dashboard2_fila_entrada_utc')
+                ? "CONVERT_TZ(s.dashboard2_fila_entrada_utc,'+00:00','-03:00')"
+                : 's.created_at';
+            $sql[] = "SELECT 'edital' entity_type,p.id entity_id,s.id subtask_id,'certificacao_publicacao' stage,{$entryColumn} occurred_at_local FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id AND s.tipo='certificacao_publicacao' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['editais_publicacao'] = $expected['editais_publicacao'];
         }
         if ($sql === [] && !isset($guideTasks)) return [];
@@ -447,27 +434,6 @@ final class Dashboard2OperationalMetricsService
             };
             if ($actual !== $expectedCount) throw new RuntimeException('Contagem de pendências divergiu da lista do dashboard.');
         }
-        if ($tasks === []) return [];
-        $byGroup = [];
-        foreach ($tasks as $task) $byGroup[$task['entity_type'] . ':' . $task['stage']][] = (string)$task['subtask_id'];
-        $times = [];
-        foreach ($byGroup as $key=>$ids) {
-            [$entityType,$stage] = explode(':',$key,2);
-            $marks = implode(',',array_fill(0,count($ids),'?'));
-            $query = $this->pdo->prepare("SELECT subtarefa_id,MAX(ocorrido_em_utc) occurred_at_utc FROM tarefa_movimentacoes WHERE entidade_tipo=? AND evento='stage_started' AND etapa=? AND subtarefa_id IN ({$marks}) GROUP BY subtarefa_id");
-            $query->execute([$entityType,$stage,...$ids]);
-            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                // Subtask IDs are local to each module table and can collide.
-                // Keep the same entity/stage scope used by the query grouping.
-                $timeKey = $entityType . ':' . $stage . ':' . (string) $row['subtarefa_id'];
-                $times[$timeKey] = (string) $row['occurred_at_utc'];
-            }
-        }
-        foreach ($tasks as &$task) {
-            $timeKey = (string) $task['entity_type'] . ':' . (string) $task['stage'] . ':' . (string) $task['subtask_id'];
-            $task['occurred_at_utc'] = $times[$timeKey] ?? null;
-        }
-        unset($task);
         return $tasks;
     }
 
@@ -513,6 +479,12 @@ final class Dashboard2OperationalMetricsService
     private function tableExists(string $table): bool
     {
         try { $stmt=$this->pdo->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1'); $stmt->execute([$table]); return $stmt->fetchColumn()!==false; }
+        catch(Throwable $e) { return false; }
+    }
+
+    private function columnExists(string $table, string $column): bool
+    {
+        try { $stmt=$this->pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1'); $stmt->execute([$table,$column]); return $stmt->fetchColumn()!==false; }
         catch(Throwable $e) { return false; }
     }
 }
