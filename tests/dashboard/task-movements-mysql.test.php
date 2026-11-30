@@ -252,7 +252,7 @@ $boundaryDates = $pdo->query("SELECT CURDATE(), DATE(CONVERT_TZ(UTC_TIMESTAMP(),
 if (!is_array($boundaryDates) || $boundaryDates[0] !== $bahiaToday->modify('+1 day')->format('Y-m-d') || $boundaryDates[1] !== $bahiaToday->format('Y-m-d')) {
     throw new RuntimeException('A fixture não isolou a diferença entre o fuso da sessão MySQL e o dia Bahia.');
 }
-$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'cartas_expedidas_cadastro'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
 $pdo->exec('SET TIMESTAMP = 0');
 $pdo->exec("SET time_zone = '-03:00'");
 if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']
@@ -263,7 +263,7 @@ if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $agi
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
     $pdo->exec("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=UTC_TIMESTAMP(6)-INTERVAL {$days} DAY-INTERVAL 12 HOUR WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'");
     $pdo->exec("UPDATE guias_subtarefas SET updated_at=DATE_SUB(NOW(),INTERVAL {$days} DAY)-INTERVAL 12 HOUR WHERE guia_id='guide-flow-1' AND ordem=3");
-    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'cartas_expedidas_cadastro'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
     $counts = array_column($result['faixas'], 'count', 'key');
     if (!$result['completa'] || $result['rastreadas'] !== 1 || ($counts[$expectedKey] ?? null) !== 1
         || array_sum(array_filter($counts, static fn(int $count, string $key): bool => $key !== $expectedKey, ARRAY_FILTER_USE_BOTH)) !== 0) {

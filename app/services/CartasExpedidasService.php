@@ -252,9 +252,16 @@ final class CartasExpedidasService
 
         $this->subtarefasRepository->create(
             $idCarta,
+            CartasExpedidasSubtarefasRepository::TIPO_CADASTRO,
+            CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO,
+            'em_andamento',
+            null
+        );
+        $this->subtarefasRepository->create(
+            $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
             CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
-            'em_andamento',
+            'pendente',
             null
         );
         $this->subtarefasRepository->create(
@@ -272,12 +279,12 @@ final class CartasExpedidasService
             null
         );
 
+        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-CADASTRO', $idCarta, (string) $actorId, $processoOrigemId !== null ? (string) $processoOrigemId : null, CartasExpedidasSubtarefasRepository::TIPO_CADASTRO);
         $this->recordTaskMovement(
             'created', $idCarta, null, 'cadastro', null, 'em_andamento',
             trim((string) $actorId), $this->responsibleForOutgoingLetter($idCarta), (string) $processoOrigemId,
             'create:' . ($idempotencyKey !== '' ? $idempotencyKey : $idCarta)
         );
-        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', $idCarta, (string) $actorId, $processoOrigemId !== null ? (string) $processoOrigemId : null);
         $initialStage = $this->subtarefasRepository->findByCartaId($idCarta)[0] ?? null;
         if ($initialStage !== null) {
             $this->recordTaskMovement(
@@ -351,6 +358,7 @@ final class CartasExpedidasService
         }
 
         try {
+            CartasExpedidasConclusionTransaction::requireInnoDb($this->connection);
             $id = $operation();
             if ($ownsTransaction) {
                 $this->connection->commit();
@@ -422,7 +430,9 @@ final class CartasExpedidasService
                 return ['tarefa_principal_concluida' => $terminal, 'repeticao' => true];
             }
             if ($terminal || $carta['status'] === 'cancelada') throw new InvalidArgumentException('Carta indisponível para conclusão.');
+            if ($target['status'] !== 'em_andamento') throw new InvalidArgumentException('Somente a etapa em andamento pode ser concluída.');
             $order = (int) $target['ordem'];
+            if ($order > 0 && isset($byOrder[0]) && $byOrder[0]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o cadastro/expedição antes de avançar a carta.');
             if ($order > 1 && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes de avançar a carta.');
             if ($order === 3 && $hasNewTermStage && (!isset($byOrder[2]) || $byOrder[2]['status'] !== 'concluida')) throw new InvalidArgumentException('Conclua a juntada do termo de envio antes da juntada/devolução.');
             if ($order === 1 && isset($byOrder[3]) && $byOrder[3]['status'] === 'concluida') throw new InvalidArgumentException('Juntada/devolução concluída antes do envio; revise a carta.');
@@ -464,8 +474,11 @@ final class CartasExpedidasService
                     $byOrder[$nextOrder] = ['id' => $newStageId, 'tipo' => $nextType, 'ordem' => $nextOrder, 'status' => 'pendente'];
                 }
                 $next = $byOrder[$nextOrder];
+                if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_ENVIO) {
+                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, CartasExpedidasSubtarefasRepository::TIPO_ENVIO);
+                }
                 if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
-                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
+                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO);
                 }
                 if ($next['status'] !== 'em_andamento') {
                     $this->checkedStatement('UPDATE cartas_expedidas_subtarefas SET status=:status,updated_at=NOW() WHERE id=:id', [':status' => 'em_andamento', ':id' => $next['id']]);
@@ -473,6 +486,7 @@ final class CartasExpedidasService
                 }
             }
             $newParentStatus = match ($order) {
+                0 => 'em_andamento',
                 1 => 'aguardando juntada do termo de envio',
                 2 => 'aguardando cumprimento',
                 default => 'concluída',
@@ -517,14 +531,17 @@ final class CartasExpedidasService
 
     private function responsibleForOutgoingLetter(string $entityId): ?string
     {
+        $others = [];
         foreach ($this->alocadosRepository->findByCartaId($entityId) as $allocation) {
             $userId = trim((string) ($allocation['usuario_id'] ?? ''));
-            if ($userId !== '') return $userId;
+            if ($userId === '') continue;
+            if (($allocation['tipo'] ?? null) === CartasExpedidasAlocadosRepository::TIPO_RULE) return $userId;
+            $others[$userId] = true;
         }
-        return null;
+        return count($others) === 1 ? (string) array_key_first($others) : null;
     }
 
-    private function applyRuleAllocation(string $ruleCode, string $cartaId, string $actorId, ?string $processId): void
+    private function applyRuleAllocation(string $ruleCode, string $cartaId, string $actorId, ?string $processId, string $stage): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
         // A alocação por regra pertence à etapa que acabou de iniciar. Não deixe
@@ -540,10 +557,10 @@ final class CartasExpedidasService
             $nextRuleOwner = $userId;
             $this->alocadosRepository->addAlocado($cartaId, $userId, CartasExpedidasAlocadosRepository::TIPO_RULE);
         });
-        if ($assigned && $nextRuleOwner !== null && $nextRuleOwner !== $previousRuleOwner) {
-            $this->recordTaskMovement('assigned', $cartaId, null, 'alocacao', $previousRuleOwner !== null ? 'assigned' : null, 'assigned', $actorId, $nextRuleOwner, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
+        if ($assigned && $nextRuleOwner !== null) {
+            $this->recordTaskMovement('assigned', $cartaId, null, $stage, $previousRuleOwner !== null ? 'assigned' : null, 'assigned', $actorId, $nextRuleOwner, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
         } elseif (!$assigned && $previousRuleOwner !== null) {
-            $this->recordTaskMovement('assigned', $cartaId, null, 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
+            $this->recordTaskMovement('assigned', $cartaId, null, $stage, 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
         }
     }
 

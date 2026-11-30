@@ -105,6 +105,13 @@ foreach ([7, 30, 90] as $periodDays) {
     $assert(array_sum($officePeriod['cartorio']) === $expectedBoundaryCount && $officePeriod['totais']['cartorio'] === $expectedBoundaryCount, 'Office selected-window total must reconcile at ' . $periodDays . ' days.');
     $assert(array_sum($officePeriod['gabinete']) === 1 && $officePeriod['totais']['gabinete'] === 1, 'Gabinete selected-window total must reconcile at ' . $periodDays . ' days.');
 }
+$beforeComparisonWindow = $periodSummary($pdo, 7)['geral']['oficios_cadastrados']['periodo'];
+$pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,?,?)')
+    ->execute(['previous-window-office', 'synthetic-user', $day->modify('-7 days')->format('Y-m-d') . ' 12:00:00']);
+$afterComparisonWindow = $periodSummary($pdo, 7)['geral']['oficios_cadastrados']['periodo'];
+$assert($afterComparisonWindow['totais']['cartorio'] === $beforeComparisonWindow['totais']['cartorio']
+    && $afterComparisonWindow['previous_total'] === $beforeComparisonWindow['previous_total'] + 1,
+    'Unit KPI variation must compare the selected period with the immediately preceding window of equal duration.');
 $pdo->exec("CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, usuario_id VARCHAR(128) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_event_stage_time (evento,etapa,ocorrido_em_utc)) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
 $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['legacy-attribution-unknown', 'Pessoa legada', 'synthetic-user', $day->modify('-3 days')->format('Y-m-d') . ' 12:00:00']);
@@ -122,7 +129,10 @@ foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
     $series = $periodSummary($pdo, $periodDays)['geral']['guias_expedidas']['periodo'];
     $assert(count($series['labels']) === $periodDays && count($series['values']) === $periodDays, 'Guide series length must match selected period.');
     $assert($series['complete'] === true && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Guide selected-window total must reconcile at ' . $periodDays . ' days.');
+    $assert($series['previous_complete'] === true && is_int($series['previous_total']), 'Guide comparison window must be available only when the event ledger covers it.');
 }
+$guide30 = $periodSummary($pdo, 30)['geral']['guias_expedidas']['periodo'];
+$assert($guide30['previous_total'] === 1, 'Guide variation must use the complete immediately preceding 30-day event window.');
 
 $editais = static function (PDO $db): array {
     return (new DashboardResumoService($db, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['editais_cadastrados']['ultimos_30_dias'];
@@ -441,11 +451,20 @@ $flowForPeriod = static fn(int $days): array => (new DashboardResumoService($pdo
 $flow7 = $flowForPeriod(7);
 $flow30 = $flowForPeriod(30);
 $assert($flow7['periodo_dias'] === 7 && $flow30['periodo_dias'] === 30, 'Operational flow must carry the selected period.');
-$assert($flow7['fontes'] === ['guias', 'cartas expedidas', 'ofícios'] && $flow30['fontes'] === $flow7['fontes'], 'Operational flow must aggregate guides, outgoing letters and offices.');
-$assert($flow7['fontes_etapas']['ofícios']['enviadas'] === 0 && $flow30['fontes_etapas']['ofícios']['enviadas'] === 1, 'Operational flow must scope office phases to each selected registration window.');
-$assert($flow7['fontes_etapas']['cartas expedidas']['expedidas'] >= 1 && $flow7['fontes_etapas']['cartas expedidas']['enviadas'] >= 1, 'Operational flow must place outgoing letters in their verified issued/sent phases.');
-$assert($flow30['fontes_etapas']['cartas expedidas']['enviadas'] === $flow7['fontes_etapas']['cartas expedidas']['enviadas'] + 1, 'Operational flow must add older outgoing-letter phases only when the selected period includes them.');
-$assert($flow7['etapas']['enviadas'] !== $flow30['etapas']['enviadas'], 'Aggregated operational stages must change with the selected period.');
+$flowKeys7 = array_column($flow7['fluxos'] ?? [], 'chave');
+$flowKeys30 = array_column($flow30['fluxos'] ?? [], 'chave');
+$assert(in_array('guias', $flowKeys7, true) && in_array('cartas_expedidas', $flowKeys7, true)
+    && in_array('oficios', $flowKeys7, true) && in_array('editais', $flowKeys7, true)
+    && $flowKeys30 === $flowKeys7, 'Operational flow must expose independently mapped modules rather than a synthetic shared pipeline.');
+$officeFlow = static function (array $flow): array {
+    foreach ($flow['fluxos'] ?? [] as $module) if (($module['chave'] ?? null) === 'oficios') return $module;
+    return [];
+};
+$office7 = $officeFlow($flow7);
+$office30 = $officeFlow($flow30);
+$assert(($office7['periodo_dias'] ?? null) === 7 && ($office30['periodo_dias'] ?? null) === 30
+    && ($office7['escopo'] ?? null) === 'cadastros_no_periodo_estado_atual'
+    && is_array($office7['etapas'] ?? null), 'Each flow must state its selected period and current-state scope.');
 $recordPendingStart = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,subtarefa_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,?,\'stage_started\',?,\'synthetic-user\',?)');
 foreach ([
     ['carta_expedida','out-overdue','out-overdue-return','aguardando_devolucao',-2],
@@ -602,22 +621,22 @@ $pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?
 $pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-cross-sector-letter', 'peer-cross-sector', $personalDate]);
 $personalEventUtc = (new DateTimeImmutable($personalDate, new DateTimeZone('America/Bahia')))
     ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
-$recordWorkEvent = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,\'stage_completed\',?,?,?)');
-$recordWorkEvent->execute(['carta_expedida', 'personal-letter', 'aguardando_envio', 'synthetic-user', $personalEventUtc]);
-$recordWorkEvent->execute(['oficio_cartorio', 'personal-office-cartorio', 'enviar_oficio', 'synthetic-user', $personalEventUtc]);
-$recordWorkEvent->execute(['oficio_gabinete', 'personal-office-gabinete', 'emissao', 'synthetic-user', $personalEventUtc]);
-$recordWorkEvent->execute(['edital', 'personal-edict', 'certificacao_publicacao', 'synthetic-user', $personalEventUtc]);
+$recordWorkEvent = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,\'created\',\'cadastro\',?,?)');
+$recordWorkEvent->execute(['carta_expedida', 'personal-letter', 'synthetic-user', $personalEventUtc]);
+$recordWorkEvent->execute(['oficio_cartorio', 'personal-office-cartorio', 'synthetic-user', $personalEventUtc]);
+$recordWorkEvent->execute(['oficio_gabinete', 'personal-office-gabinete', 'synthetic-user', $personalEventUtc]);
+$recordWorkEvent->execute(['edital', 'personal-edict', 'synthetic-user', $personalEventUtc]);
 foreach ([['peer-one', 1], ['peer-two', 2], ['peer-three', 3]] as [$peerId, $count]) {
     for ($index = 1; $index <= $count; $index++) {
-        $recordWorkEvent->execute(['carta_expedida', $peerId . '-letter-event-' . $index, 'aguardando_envio', $peerId, $personalEventUtc]);
+        $recordWorkEvent->execute(['carta_expedida', $peerId . '-letter-event-' . $index, $peerId, $personalEventUtc]);
     }
 }
 $personal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
-$assert(($personal['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>true,'percentual'=>250], 'Personal letter task events should compare only with three other users in the same institution, sector and profile without returning peer counts.');
+$assert(($personal['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>true,'percentual'=>-50], 'Personal letter registrations should compare the user against all three eligible peers, including a verified zero if present, without returning peer counts.');
 $assert(($personal['comparativo_unidade']['medidas_cejusc_cadastradas'] ?? null) === ['disponivel'=>false], 'A zero peer mean must suppress the comparison.');
 $assert(($personal['comparativo_unidade']['pessoas_cadastradas'] ?? null) === ['disponivel'=>false], 'Partial person history must suppress a peer comparison.');
 $futurePeerEventUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+5 minutes')->format('Y-m-d H:i:s.u');
-$recordWorkEvent->execute(['carta_expedida', 'peer-future-event', 'aguardando_envio', 'peer-one', $futurePeerEventUtc]);
+$recordWorkEvent->execute(['carta_expedida', 'peer-future-event', 'peer-one', $futurePeerEventUtc]);
 $undatedPeer = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
 $assert(($undatedPeer['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>false], 'Peer task events with a future timestamp must invalidate the comparison.');
 $pdo->exec("DELETE FROM tarefa_movimentacoes WHERE entidade_id='peer-future-event'");
@@ -626,7 +645,7 @@ $belowPeerThreshold = (new DashboardResumoService($pdo, true))->resumo('syntheti
 $assert(($belowPeerThreshold['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>false], 'Fewer than three comparable peers must suppress the comparison.');
 $pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('peer-three','SERVIDOR-CARTORIO')");
 $personalMetrics = $personal['metricas'] ?? [];
-foreach (['cartas_expedidas' => 7, 'oficios_expedidos' => 2, 'editais_expedidos' => 1, 'medidas_cejusc_cadastradas' => 1, 'guias_expedidas' => 2, 'audiencias_cadastradas' => 1] as $metric => $expected) {
+foreach (['cartas_expedidas' => 1, 'oficios_expedidos' => 2, 'editais_expedidos' => 1, 'medidas_cejusc_cadastradas' => 1, 'guias_expedidas' => 2, 'audiencias_cadastradas' => 1] as $metric => $expected) {
     $series = $personalMetrics[$metric] ?? null;
     $assert(is_array($series) && count($series['values'] ?? []) === 30 && $series['total'] === $expected && array_sum($series['values']) === $expected, 'Personal attribution does not reconcile for ' . $metric . ': ' . json_encode($series, JSON_UNESCAPED_UNICODE));
 }
@@ -634,7 +653,7 @@ $pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?
 $unattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2']['metricas']['oficios_expedidos'];
 $assert(is_array($unattributedPersonal) && $unattributedPersonal['total'] === 2
     && array_sum($unattributedPersonal['values']) === 2,
-    'An office without a completed-task event must not change event-based productivity.');
+    'An unattributed office must not change event-based productivity.');
 $pdo->prepare('INSERT INTO oficios_cartorio (id,criado_por,created_at) VALUES (?,NULL,NULL)')->execute(['undated-unattributed-office']);
 $undatedUnattributedPersonal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2']['metricas']['oficios_expedidos'];
 $assert(is_array($undatedUnattributedPersonal) && $undatedUnattributedPersonal['total'] === 2

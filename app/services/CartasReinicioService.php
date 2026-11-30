@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/../repositories/CartasExpedidasSubtarefasRepository.php';
 require_once __DIR__.'/../repositories/CartasRecebidasSubtarefasRepository.php';
 require_once __DIR__.'/../helpers/TaskMovementEventRecorder.php';
+require_once __DIR__.'/../helpers/CartasExpedidasConclusionTransaction.php';
 
 final class CartasReinicioService
 {
@@ -22,6 +23,7 @@ final class CartasReinicioService
         try {
             if ($ownsTransaction && !$pdo->beginTransaction()) throw new RuntimeException('Não foi possível iniciar o reinício da carta.');
             if (!$ownsTransaction) $pdo->exec('SAVEPOINT ' . $savepoint);
+            if ($module === 'expedidas') CartasExpedidasConclusionTransaction::requireInnoDb($pdo);
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $st = $pdo->prepare("SELECT id,status,`{$meta['process_field']}` AS process_id FROM `{$meta['parent']}` WHERE id=?" . $lock);
             $st->execute([$cartaId]);
@@ -29,7 +31,7 @@ final class CartasReinicioService
             if (!$carta) throw new InvalidArgumentException('Carta não encontrada.');
 
             $status = mb_strtolower(trim((string) $carta['status']), 'UTF-8');
-            if ($status === $meta['status'] || ($module === 'expedidas' && $status === 'aguardando envio')) {
+            if ($module !== 'expedidas' && $status === $meta['status']) {
                 throw new InvalidArgumentException('A carta já está na etapa inicial.');
             }
 
@@ -46,9 +48,23 @@ final class CartasReinicioService
             $existing = $repo->findByCartaId($cartaId);
             $beforeByType = [];
             foreach ($existing as $stage) $beforeByType[(string) ($stage['tipo'] ?? '')] = $stage;
+            $hasCadastro = $module === 'expedidas' && isset($beforeByType[CartasExpedidasSubtarefasRepository::TIPO_CADASTRO]);
+            if ($module === 'expedidas') {
+                $initialType = $hasCadastro ? CartasExpedidasSubtarefasRepository::TIPO_CADASTRO : CartasExpedidasSubtarefasRepository::TIPO_ENVIO;
+                if (strtolower(trim((string) ($beforeByType[$initialType]['status'] ?? ''))) === 'em_andamento') throw new InvalidArgumentException('A carta já está na etapa inicial.');
+                if ($hasCadastro) {
+                    array_unshift($meta['stages'], CartasExpedidasSubtarefasRepository::TIPO_CADASTRO);
+                    $meta['initial_rule'] = 'ALLOCATE-CARTAS-EXPEDIDAS-CADASTRO';
+                } else {
+                    // Compatibilidade de legado: reiniciar uma carta sem o marco
+                    // de cadastro não inventa histórico nem cria uma nova etapa.
+                    $meta['initial_rule'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
+                }
+            }
             foreach ($meta['stages'] as $i => $type) {
-                $matches = array_filter($existing, static fn(array $row): bool => ($row['tipo'] ?? '') === $type && (int) ($row['ordem'] ?? 0) === $i + 1);
-                if (!$matches) $repo->create($cartaId, $type, $i + 1, $i === 0 ? 'em_andamento' : 'pendente', null);
+                $order = $hasCadastro ? $i : $i + 1;
+                $matches = array_filter($existing, static fn(array $row): bool => ($row['tipo'] ?? '') === $type && (int) ($row['ordem'] ?? -1) === $order);
+                if (!$matches) $repo->create($cartaId, $type, $order, $i === 0 ? 'em_andamento' : 'pendente', null);
             }
 
             $placeholders = implode(',', array_fill(0, count($meta['stages']), '?'));
@@ -79,8 +95,10 @@ final class CartasReinicioService
             $processId = trim((string) ($carta['process_id'] ?? ''));
             $processId = $processId !== '' ? $processId : null;
             self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'updated', 'reinicio', null, 'reiniciado', $userId, $newRuleOwnerId ?? self::responsibleUserId($pdo, $meta, $cartaId), $processId);
-            if ($newRuleOwnerId !== null && $newRuleOwnerId !== $previousRuleOwnerId) {
-                self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'assigned', 'alocacao', $previousRuleOwnerId !== null ? 'assigned' : null, 'assigned', $userId, $newRuleOwnerId, $processId, 'rule', (string) $meta['initial_rule'], $previousRuleOwnerId);
+            if ($newRuleOwnerId !== null && ($module === 'expedidas' || $newRuleOwnerId !== $previousRuleOwnerId)) {
+                self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'assigned', $module === 'expedidas' ? $meta['stages'][0] : 'alocacao', $previousRuleOwnerId !== null ? 'assigned' : null, 'assigned', $userId, $newRuleOwnerId, $processId, 'rule', (string) $meta['initial_rule'], $previousRuleOwnerId);
+            } elseif ($module === 'expedidas' && $previousRuleOwnerId !== null && $newRuleOwnerId === null) {
+                self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'assigned', $meta['stages'][0], 'assigned', 'unassigned', $userId, null, $processId, 'rule', (string) $meta['initial_rule'], $previousRuleOwnerId);
             }
             foreach ($subtasks as $index => $stage) {
                 $type = (string) ($stage['tipo'] ?? '');
@@ -134,6 +152,7 @@ final class CartasReinicioService
         $repository = $meta['entity'] === 'carta_expedida'
             ? new CartasExpedidasAlocadosRepository($pdo)
             : new CartasRecebidasAlocadosRepository($pdo);
+        if ($meta['entity'] === 'carta_expedida') $repository->deleteRuleAlocadosByParentId($cartaId);
         $assignedUserId = null;
         (new CartorioAlocacaoRegrasService($pdo))->assignToTask($meta['initial_rule'], static function (string $userId) use ($repository, $cartaId, &$assignedUserId): void {
             $repository->deleteRuleAlocadosByParentId($cartaId);

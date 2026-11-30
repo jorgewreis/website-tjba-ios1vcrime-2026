@@ -8,7 +8,8 @@ final class CartorioAlocacaoRegrasCatalogo
     public static function all(): array
     {
         return [
-            self::rule('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', 'cartas_expedidas', 'Cartas Expedidas', 'envio', 'Envio', 'Aplicada às novas cartas ao concluir o cadastro; o cadastro permanece livre para qualquer usuário autorizado.'),
+            self::rule('ALLOCATE-CARTAS-EXPEDIDAS-CADASTRO', 'cartas_expedidas', 'Cartas Expedidas', 'cadastro_expedicao', 'Cadastro/Expedição', 'Aplicada ao iniciar o cadastro/expedição da carta.'),
+            self::rule('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', 'cartas_expedidas', 'Cartas Expedidas', 'envio', 'Envio', 'Aplicada ao iniciar a etapa de envio.'),
             self::rule('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', 'cartas_expedidas', 'Cartas Expedidas', 'devolucao', 'Juntada/devolução', 'Aplicada quando a carta avança do envio para a etapa de juntada/devolução.'),
             self::rule('ALLOCATE-CARTASRECEBIDAS', 'cartas_recebidas', 'Cartas Recebidas', 'cumprimento', 'Cumprimento', 'Responsável pelo cumprimento de novas cartas recebidas.'),
             self::rule('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', 'cartas_recebidas', 'Cartas Recebidas', 'devolucao', 'Devolução', 'Responsável aplicado ao iniciar a etapa de devolução.'),
