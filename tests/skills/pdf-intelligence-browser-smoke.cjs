@@ -257,7 +257,7 @@ async function main() {
         if (result.metrics && (!result.metrics.mixedContent || result.metrics.mixedContent.selectedEngine !== 'tesseract.js' || result.metrics.mixedContent.footerOccurrences !== 1 || !result.metrics.mixedContent.pageReferencesPreserved || !result.metrics.mixedContent.markdownValid || result.metrics.mixedContent.conflictCandidates.length !== 2 || !Number.isFinite(result.metrics.mixedContent.durationMs) || !Number.isFinite(result.metrics.mixedContent.conflictDurationMs))) {
             errors.push('As fixtures de conteúdo raster + camada textual não comprovaram rodapé único, rastreabilidade ou conflito não confirmado.');
         }
-        if (!served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs')) {
+        if (!served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js')) {
             errors.push('O bootstrap, build ESM e worker local PDF.js 6.5.438 não foram carregados.');
         }
         if (!served.includes('/assets/ocr/tesseract/7.0.0/worker.min.js')) {
@@ -972,9 +972,9 @@ async function main() {
             errors.push('Medição solicitada não obteve RSS de processos descendentes do runner.');
         }
         for (const required of [
-            '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs',
-            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs',
-            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js',
             '/assets/ocr/tesseract/7.0.0/tesseract.min.js',
             '/assets/js/modules/skills/pdf-intelligence.js',
             '/assets/js/modules/skills/pdf-intelligence-pipeline.js'

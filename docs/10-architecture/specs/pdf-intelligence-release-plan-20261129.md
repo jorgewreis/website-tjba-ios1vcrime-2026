@@ -2,6 +2,12 @@
 
 Data: 29/11/2026. Escopo: WebApp da 1ª Vara Crime de Ilhéus, candidato [PR #612](https://github.com/jorgewreis/website-tjba-ios1vcrime-2026/pull/612). Este documento organiza a entrega; não é homologação nem autorização para publicar.
 
+## Incidente de produção — módulos ESM do PDF.js bloqueados por MIME — 30/11/2026
+
+Após relato de que o modo experimental não iniciava o processamento, a inspeção HTTP dos assets públicos confirmou que `pdfjs-bootstrap.mjs`, `build/pdf.min.mjs` e `build/pdf.worker.min.mjs` respondiam `200` com `Content-Type: application/octet-stream`. O navegador bloqueava a importação ESM; o bootstrap não definia `window.pdfjsLib`, e a tela mostrava “Não foi possível processar o PDF. Confira os assets e tente novamente.” O `.htaccess` já continha `AddType text/javascript .mjs`, mas a hospedagem não aplicava essa regra.
+
+A correção proposta mantém a mesma versão e API do PDF.js e publica cópias byte a byte do build e do worker com extensão `.js`, servidas pelo MIME JavaScript que o mesmo host já usa para PDF.js 3.11.174. O bootstrap ESM importa a cópia `.js`, e processamento e prévia apontam ao worker `.js`. A versão original continua preservada. A regressão autenticada verifica o MIME recebido pelo navegador, a rota PHP, o processamento de um PDF fictício e a prévia. Até a PR correspondente passar no runner confiável e o deploy ser verificado, produção continua afetada; esta alteração isolada não comprova a correção em produção.
+
 ## Atualização de estado — 30/11/2026
 
 O `main` consultado está no SHA `988f6f66ec82eb76821d0decdb75da486d687656`; o deploy PROD [#46404324602](https://github.com/jorgewreis/website-tjba-ios1vcrime-2026/actions/runs/46404324602) concluiu com sucesso para esse SHA, incluindo migrações, sincronização e pós-deploy. A consulta HTTP pública exibiu `V. 1.90.0009`; o módulo PDF Intelligence e o modelo pt-BR responderam 200, e as rotas OXR responderam 401 sem sessão. Isso confirma publicação dos recursos e o bloqueio anônimo das rotas, não o acesso autenticado nem a homologação formal da ferramenta. A PR #657 corrigiu a resolução inconsistente de Playwright e seu deploy está incluído neste SHA.

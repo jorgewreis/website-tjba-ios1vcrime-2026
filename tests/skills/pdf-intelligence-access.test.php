@@ -87,14 +87,14 @@ if (!is_file($oxrHealthApi) || !is_file($oxrParseApi)
 if (!is_string($oxrAdapter) || !str_contains($oxrAdapter, "var GATEWAY = '/api/internal/pdf-intelligence/oxr'")) {
     throw new RuntimeException('OXR só pode apontar para o gateway privado da aplicação.');
 }
-if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_contains($view, 'type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"') || !str_contains($view, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
-    throw new RuntimeException('A ferramenta experimental deve carregar PDF.js ESM e JSZip localmente, sem CDN público.');
+if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_contains($view, 'type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"') || !str_contains($view, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
+    throw new RuntimeException('A ferramenta experimental deve carregar PDF.js com MIME compatível e JSZip localmente, sem CDN público.');
 }
-if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
+if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
     throw new RuntimeException('Worker, CMaps e fontes do PDF.js experimental devem permanecer locais e versionados com a API.');
 }
-if (!is_string($htaccess) || !str_contains($htaccess, 'AddType text/javascript .mjs') || !str_contains($htaccess, 'AddType application/wasm .wasm')) {
-    throw new RuntimeException('O servidor Apache deve declarar MIME para módulos ESM e decodificadores WASM do PDF.js.');
+if (!is_string($htaccess) || !str_contains($htaccess, 'AddType application/wasm .wasm')) {
+    throw new RuntimeException('O servidor Apache deve declarar MIME para os decodificadores WASM do PDF.js.');
 }
 if (!is_string($processor) || !str_contains($processor, 'isEvalSupported: false') || str_contains($processor, 'enableScripting: false')) {
     throw new RuntimeException('O PDF.js experimental deve desabilitar avaliação dinâmica sem depender de opção de scripting não suportada.');
@@ -102,8 +102,19 @@ if (!is_string($processor) || !str_contains($processor, 'isEvalSupported: false'
 if (!is_file($dependencyLicenses)) {
     throw new RuntimeException('Os assets locais de terceiros devem incluir inventário de licenças.');
 }
-if (!is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/wasm/LICENSE_PDFJS_QUICKJS')) {
-    throw new RuntimeException('O bundle PDF.js 6 e os avisos de licença do WASM devem estar instalados localmente.');
+if (!is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js') || !is_file($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/wasm/LICENSE_PDFJS_QUICKJS')) {
+    throw new RuntimeException('Os módulos PDF.js com MIME JavaScript compatível e os avisos do WASM devem estar instalados localmente.');
+}
+$pdfjsBuildModule = $root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs';
+$pdfjsBuildAlias = $root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js';
+$pdfjsWorkerModule = $root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+$pdfjsWorkerAlias = $root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
+$pdfjsBootstrap = file_get_contents($root . '/public/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js');
+if (hash_file('sha256', $pdfjsBuildModule) !== hash_file('sha256', $pdfjsBuildAlias)
+    || hash_file('sha256', $pdfjsWorkerModule) !== hash_file('sha256', $pdfjsWorkerAlias)
+    || !is_string($pdfjsBootstrap)
+    || !str_contains($pdfjsBootstrap, "from './build/pdf.min.js'")) {
+    throw new RuntimeException('Os aliases .js devem preservar os módulos PDF.js e apontar para o build com MIME JavaScript padrão.');
 }
 foreach ([
     '/public/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js',
@@ -117,7 +128,7 @@ foreach ([
 ] as $asset) {
     if (!is_file($root . $asset)) throw new RuntimeException('Asset local necessário ao PDF/OCR ausente: ' . $asset);
 }
-if (!is_string($integrationSmoke) || !str_contains($integrationSmoke, '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs') || !str_contains($integrationSmoke, '/assets/js/modules/skills/pdf-intelligence.js') || !str_contains($integrationSmoke, '/assets/ocr/tesseract/7.0.0/tesseract.min.js')) {
+if (!is_string($integrationSmoke) || !str_contains($integrationSmoke, '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js') || !str_contains($integrationSmoke, '/assets/js/modules/skills/pdf-intelligence.js') || !str_contains($integrationSmoke, '/assets/ocr/tesseract/7.0.0/tesseract.min.js')) {
     throw new RuntimeException('O smoke integrado deve exercitar o bootstrap ESM e os módulos reais da interface experimental.');
 }
 if (!is_string($authenticatedBrowserSmoke) || !str_contains($authenticatedBrowserSmoke, 'frame.php?page=skillspdfintelligence') || !str_contains($authenticatedBrowserSmoke, 'pdfFixtures.createTextPdf') || !str_contains($authenticatedBrowserSmoke, 'pdfi-markdown') || !str_contains($authenticatedBrowserSmoke, 'Network.clearBrowserCookies') || !str_contains($authenticatedBrowserSmoke, 'pdfRouteStatus === 401')) {

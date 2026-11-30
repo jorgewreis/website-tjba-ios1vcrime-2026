@@ -51,7 +51,7 @@ const pageUrl = 'http://pdfi.test/tests/skills/pdf-intelligence-integration-smok
             Function(expected)();
             if (window.__pdfiActionCanaries.join(',') !== 'PDFI_ACTION_CANARY') throw new Error('Instrumentação do canário inoperante');
             window.__pdfiActionCanaries.length = 0;
-            pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+            pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
             const task = pdfjsLib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false });
             try {
                 const pdf = await task.promise;
