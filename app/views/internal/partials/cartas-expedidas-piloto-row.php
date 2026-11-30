@@ -10,6 +10,9 @@ $prior = (string)($prioridadesPiloto[$idCarta] ?? '');
 $priorLabel = CartasExpedidasPrioridade::ROTULOS[$prior] ?? 'Sem prioridade definida';
 $priorIcon = CartasExpedidasPrioridade::ICONES[$prior] ?? '·';
 $numeroVisivel = $numero !== '' ? $numero : trim((string)($row['Processo'] ?? ''));
+$classeLinha = $classeValid ? trim((string) (preg_replace('/^\s*\d+\s*-\s*/u', '', $classeTexto) ?: '')) : '';
+if ($classeLinha === '') $classeLinha = 'Classe não informada';
+$classeInformada = mb_strtolower($classeLinha, 'UTF-8') !== mb_strtolower('Classe não informada', 'UTF-8');
 $canCancel = !empty($_SESSION['id_usuario']) && !$isTerminal;
 $detailId = 'ce-detail-' . $idCarta;
 $etapaPiloto = (string) ($row['EtapaEfetiva'] ?? '');
@@ -58,6 +61,7 @@ $nomeCurtoResponsavelPiloto = match (count($partesResponsavel ?: [])) {
         </details>
       <?php endif; ?>
     </div>
+    <div class="ce-process-meta"><span class="ce-visually-hidden">Classe processual: </span><span class="ce-process-class<?= $classeInformada ? ' is-informed' : '' ?>"><?= $e($classeLinha) ?></span></div>
     <?php if ($groupKey==='conferir'): ?><span class="ce-tag">Etapa a conferir</span><?php endif; ?>
   </div>
   <div class="ce-destino"><span class="ce-visually-hidden">Destino: </span><?= $e($destino ?: '—') ?></div>
@@ -97,7 +101,7 @@ $nomeCurtoResponsavelPiloto = match (count($partesResponsavel ?: [])) {
       <?php if ($assuntoTexto !== ''): ?><dt>Assuntos</dt><dd><?= $e($assuntoTexto) ?></dd><?php endif; ?>
       <?php if ($temPrioridadeVisual): ?><dt>Prioridade do processo</dt><dd><?= $e(implode(', ',$prioridadesTexto)) ?></dd><?php endif; ?>
     </dl>
-    <div class="ce-metrics"><div><small>Prazo total</small><strong><?= $e($prazo !== '' ? $prazo.' dias' : '—') ?></strong></div><div><small>Dias restantes</small><strong class="<?= $prazoRestanteAlerta?'danger':'' ?>"><?= $e($prazoRestanteTexto!==''?trim($prazoRestanteTexto,'()'):'—') ?></strong></div></div>
+    <div class="ce-metrics"><div><small>Prazo total</small><strong><?= $e($prazo !== '' ? $prazo.' dias' : '—') ?></strong></div><div><small>Situação do prazo</small><strong class="<?= $prazoRestanteAlerta?'danger':'' ?>"><?= $e($prazoRestanteTexto!==''?trim($prazoRestanteTexto,'()'):'—') ?></strong></div></div>
   </section>
   <section class="ce-tab-body" id="ce-historico" role="tabpanel" aria-labelledby="ce-tab-historico" hidden>
     <?php if ($historicoLinhas === []): ?><p>Nenhuma movimentação registrada.</p><?php else: ?>

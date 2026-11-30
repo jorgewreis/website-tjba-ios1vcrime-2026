@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0031
+
+**Data:** 2026-11-30 14:50:44 | **Commit:** `aa1e8a6a` | **Tipo:** `patch`
+
+- fix(cartorio): padronizar classe e prazo vencido
+
 ## V. 1.90.0030
 
 **Data:** 2026-11-30 14:28:21 | **Commit:** `446ddc7f` | **Tipo:** `patch`
@@ -8484,6 +8490,7 @@
 
 
 \n
+
 
 
 
