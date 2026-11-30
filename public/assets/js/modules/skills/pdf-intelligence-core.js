@@ -501,6 +501,9 @@
                 if (lineNumber > 1 && lines[index - 1].trim()) issue('heading-spacing-before', lineNumber, 'Títulos devem ser separados do parágrafo anterior por uma linha em branco.');
                 if (index + 1 < lines.length && lines[index + 1].trim()) issue('heading-spacing-after', lineNumber, 'Títulos devem ser separados do conteúdo seguinte por uma linha em branco.');
             }
+            if (index > 0 && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(line) && lines[index - 1].trim() && !/^\s*\|.*\|\s*$/.test(lines[index - 1])) {
+                issue('setext-heading', lineNumber, 'Títulos devem usar somente a sintaxe ATX com #.');
+            }
             if (index > 0 && !line.trim() && !lines[index - 1].trim() && index < lines.length - 1 && lines[index + 1].trim()) {
                 issue('multiple-blank-lines', lineNumber, 'Evite linhas em branco consecutivas.');
             }
