@@ -25,4 +25,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(REI-69): report allocation fixture failure** `[c30b9e4c]`
 - **test(dashboard2): cover automatic guide and aging transitions** `[1f3e8039]`
 - **fix(dashboard2): scope pending age by task and stage** `[8dae15dd]`
+- **feat(dashboard2): show responsible and queue age** `[11b4f499]`
 
