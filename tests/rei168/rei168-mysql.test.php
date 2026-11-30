@@ -280,7 +280,7 @@ $checkClasseMethods = static function (array $filters, array $expectedIds, array
     check168($ids===$expectedIds,'Class filtered list');
     check168($repo->count($filters)===count($expectedIds),'Class filtered count');
     $status=$repo->countByStatus($filters);
-    $expectedStatus += ['em_andamento'=>0,'aguardando envio'=>0,'aguardando cumprimento'=>0,'concluída'=>0,'cancelada'=>0];
+    $expectedStatus += ['em_andamento'=>0,'aguardando envio'=>0,'aguardando juntada do termo de envio'=>0,'aguardando cumprimento'=>0,'concluída'=>0,'cancelada'=>0];
     ksort($status); ksort($expectedStatus); check168($status===$expectedStatus,'Class filtered complete status map');
     $classes=$repo->countByClasse($filters); ksort($classes); ksort($expectedClasses);
     check168($classes===$expectedClasses,'Class filtered grouping');

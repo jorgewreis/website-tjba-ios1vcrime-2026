@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0041
+
+**Data:** 2026-11-30 17:43:24 | **Commit:** `41812581` | **Tipo:** `patch`
+
+- test: include outgoing term phase status
+
 ## V. 1.90.0040
 
 **Data:** 2026-11-30 17:40:59 | **Commit:** `5bbc62f5` | **Tipo:** `patch`
@@ -8545,6 +8551,7 @@
 
 
 \n
+
 
 
 
