@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
-if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
 $projectRoot = getenv('TASK_MOVEMENTS_PROJECT_ROOT') ?: dirname(__DIR__);
 require_once $projectRoot . '/app/helpers/Conection.php';
 
