@@ -132,7 +132,7 @@ final class AlocacoesRegrasRepository
         // A coluna usuario_id pode ser NOT NULL em alguns ambientes.
         // Para representar "sem alocação por regra", removemos o registro da regra.
         $statement = $this->connection->prepare(
-            sprintf('DELETE FROM `%s` WHERE `regra` = :regra LIMIT 1', $this->table)
+            sprintf('DELETE FROM `%s` WHERE `regra` = :regra', $this->table)
         );
         $statement->bindValue(':regra', $regra);
         $statement->execute();

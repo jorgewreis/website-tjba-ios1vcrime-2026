@@ -174,6 +174,7 @@ final class EditaisService
 
                 $attemptedNewEditalInsert = true;
                 $this->repository->insert($row);
+                $this->applyRuleAllocation('ALLOCATE-EDITAIS', $idEdital);
                 // The main record, both workflow stages and the derived status are
                 // committed together. The endpoint's later retry remains harmless.
                 $this->criarPrimeiraSubtarefa($idEdital);
@@ -391,6 +392,7 @@ final class EditaisService
 
         if ($proximaEncontrada !== null) {
             $this->subtarefasRepository->atualizarStatus((string) $proximaEncontrada['id'], 'em_andamento');
+            $this->applyRuleAllocation('ALLOCATE-EDITAIS-CERTIFICACAO-DECURSO', $editalId);
             $this->repository->update($editalId, ['status' => EditaisUiCopy::STATUS_AGUARDANDO_DECURSO]);
             $this->tentarFinalizacaoAutomaticaPorDecurso($editalId, $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql');
 
@@ -1092,5 +1094,13 @@ final class EditaisService
             if ($this->connection->inTransaction()) $this->connection->rollBack();
             throw $exception;
         }
+    }
+    private function applyRuleAllocation(string $ruleCode, string $editalId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($editalId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($editalId);
+            $this->alocadosRepository->addAlocado($editalId, $userId, EditaisAlocadosRepository::TIPO_RULE);
+        });
     }
 }

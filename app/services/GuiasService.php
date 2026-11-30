@@ -373,6 +373,7 @@ final class GuiasService
 
         // Se o cadastro já veio com data_fato e dias_multa, concluir a subtarefa 1 e ativar a 2
         $this->sincronizarDetalhamentoAposUpdate($idGuia, $usuarioCadastroId);
+        $this->applyRuleForCurrentStage($idGuia);
 
         return $idGuia;
     }
@@ -862,6 +863,7 @@ final class GuiasService
                 throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
             }
             $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
+            $this->applyRuleForCurrentStage($guiaId);
             if ($isExpedicaoGuia) {
                 $ocorridoEmUtc = $this->connection->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn();
                 if (!is_string($ocorridoEmUtc) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $ocorridoEmUtc)) {
@@ -1269,5 +1271,36 @@ final class GuiasService
     {
         $y = (int) substr($ymd, 0, 4);
         return $y >= 1900 && $y <= 2100;
+    }
+    private function applyRuleForCurrentStage(string $guiaId): void
+    {
+        $rules = [
+            GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'ALLOCATE-GUIAS-CALCULO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_3 => 'ALLOCATE-GUIAS-EXPEDICAO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'ALLOCATE-GUIAS-ASSINATURA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'ALLOCATE-GUIAS-JUNTADA-AUTOMATICA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'ALLOCATE-GUIAS-GERAR-PDF',
+            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'ALLOCATE-GUIAS-ENVIO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'ALLOCATE-GUIAS-JUNTADA-TERMO',
+        ];
+        foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stage) {
+            if (trim((string) ($stage['status'] ?? '')) !== 'em_andamento') {
+                continue;
+            }
+            $ruleCode = $rules[trim((string) ($stage['tipo'] ?? ''))] ?? null;
+            if ($ruleCode === null) {
+                return;
+            }
+            require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+            (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($guiaId): void {
+                $this->alocadosRepository->deleteRuleAlocadosByParentId($guiaId);
+                try {
+                    $this->alocadosRepository->addAlocado($guiaId, $userId, GuiasAlocadosRepository::TIPO_RULE);
+                } catch (LimiteAlocadosException) {
+                    // A regra automática nunca deve bloquear a operação da guia.
+                }
+            });
+            return;
+        }
     }
 }

@@ -1,11 +1,7 @@
 (() => {
-  document.querySelector('[data-ce-rule-remove]')?.addEventListener('click', event => {
-    if (!window.confirm('Remover o responsável da Regra de envio?')) event.preventDefault();
-  });
   if (parent === window) return;
   const cancel = document.getElementById('voltar-btn');
-  const ruleBack = document.querySelector('[data-ce-rule-back]');
-  for (const button of [cancel,ruleBack]) {
+  for (const button of [cancel]) {
     button?.addEventListener('click', event => {
       event.preventDefault();
       event.stopImmediatePropagation();

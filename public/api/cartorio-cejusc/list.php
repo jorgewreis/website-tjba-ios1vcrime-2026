@@ -22,4 +22,4 @@ try {
     $total = (int) $result['total'];
     echo json_encode(['data' => $result['rows'], 'pagination' => ['total' => $total, 'page' => $page, 'per_page' => $perPage, 'total_pages' => $total > 0 ? (int) ceil($total / $perPage) : 0], 'filters' => $filters], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
-    ApiErrorReporter::logUnexpected($e, 'public/api/cartorio-cejusc/list.php'); http_response_code(500); echo json_encode(['error' => 'Erro ao buscar registros CEJUSC.'], JSON_UNESCAPED_UNICODE); }
+    ApiErrorReporter::logUnexpected($e, 'public/api/cartorio-cejusc/list.php'); http_response_code(500); echo json_encode(['error' => 'Erro ao buscar Medidas Protetivas.'], JSON_UNESCAPED_UNICODE); }

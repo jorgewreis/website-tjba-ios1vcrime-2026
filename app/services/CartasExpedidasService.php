@@ -238,6 +238,8 @@ final class CartasExpedidasService
         if (array_key_exists('prioridade_tarefa', $payload)) $row['prioridade_tarefa'] = $payload['prioridade_tarefa'];
         $this->repository->insert($row);
 
+        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', $idCarta);
+
         $this->subtarefasRepository->create(
             $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
@@ -391,6 +393,7 @@ final class CartasExpedidasService
                     ':id' => 'CES-' . strtoupper(bin2hex(random_bytes(13))), ':carta' => $cartaId,
                     ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO, ':status' => 'pendente',
                 ]);
+                $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', $cartaId);
             }
             $this->checkedStatement('UPDATE cartas_expedidas SET status = :status, updated_at = NOW() WHERE id = :id', [':status' => $order === 1 ? 'aguardando cumprimento' : 'concluída', ':id' => $cartaId]);
             $userId = trim((string) ($_SESSION['id_usuario'] ?? ''));
@@ -637,6 +640,14 @@ final class CartasExpedidasService
             }
             $this->checkedStatement('UPDATE cartas_expedidas SET status = :status, updated_at = NOW() WHERE id = :id', [':status' => 'em_andamento', ':id' => $cartaId]);
             return [];
+        });
+    }
+    private function applyRuleAllocation(string $ruleCode, string $cartaId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
+            $this->alocadosRepository->addAlocado($cartaId, $userId, CartasExpedidasAlocadosRepository::TIPO_RULE);
         });
     }
 }
