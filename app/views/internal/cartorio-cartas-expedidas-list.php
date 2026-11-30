@@ -13,14 +13,7 @@ require_once __DIR__ . '/../../helpers/CartasExpedidasUiCopy.php';
 require_once __DIR__ . '/../../helpers/ProcessoBlocoListagemHelper.php';
 require_once __DIR__ . '/../../helpers/RegistroMetadataHelper.php';
 
-require_once __DIR__ . '/../../helpers/CartasExpedidasEnvioRegra.php';
 $connection = Conection::getInstance()->getConnection();
-$responsavelRegraEnvio = null;
-try {
-    $responsavelRegraEnvio = CartasExpedidasEnvioRegra::responsavel($connection);
-} catch (Throwable $e) {
-    error_log('cartas expedidas: não foi possível carregar a regra de envio');
-}
 
 $finalidadeFilter = trim((string) ($_GET['finalidade'] ?? ''));
 $statusFilter = trim((string) ($_GET['status'] ?? ''));

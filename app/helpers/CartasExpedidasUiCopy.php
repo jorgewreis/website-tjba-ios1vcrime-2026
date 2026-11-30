@@ -26,9 +26,9 @@ final class CartasExpedidasUiCopy
         CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO => [
             'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO,
             'label' => 'Devolução',
-            'task_title' => 'Aguardando cumprimento',
+            'task_title' => 'Aguardando juntada/devolução',
             'button_title' => 'Juntar',
-            'pending_text' => 'Aguardando cumprimento',
+            'pending_text' => 'Aguardando juntada/devolução',
         ],
     ];
 
@@ -149,7 +149,7 @@ final class CartasExpedidasUiCopy
             return 'Aguardando envio';
         }
         if ($st === 'aguardando cumprimento') {
-            return 'Aguardando cumprimento';
+            return 'Aguardando juntada/devolução';
         }
 
         return $st !== '' ? ucfirst($st) : 'Aguardando envio';
@@ -229,7 +229,7 @@ final class CartasExpedidasUiCopy
                 return 'Aguardando envio';
             }
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO) {
-                return 'Aguardando cumprimento';
+                return 'Aguardando juntada/devolução';
             }
         }
 
