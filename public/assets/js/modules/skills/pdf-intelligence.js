@@ -196,7 +196,7 @@
                 if (requestId !== previewRequestId || !item.file) return;
                 var data = new Uint8Array(await item.file.arrayBuffer());
                 if (requestId !== previewRequestId) { if (data.byteLength) data.fill(0); return; }
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1';
                 previewBuffer = data;
                 previewLoadingTask = window.pdfjsLib.getDocument({
                     data: data,
@@ -384,9 +384,21 @@
         });
     }
     async function processItem(item, selectedMode, ocrRotationDegrees, pageRotations) {
-        if (!window.pdfjsLib || !window.App || !window.App.PdfIntelligenceCore) throw new Error('Bibliotecas locais de processamento indisponíveis.');
-        if (selectedMode === 'oxr' && window.PDF_INTELLIGENCE_OXR_ENABLED !== true) throw new Error('A integração OXR está desabilitada.');
-        if (selectedMode !== 'fast' && selectedMode !== 'oxr' && (!window.Tesseract || !window.App.PdfIntelligenceTesseract)) throw new Error('Assets locais de OCR indisponíveis.');
+        if (!window.pdfjsLib || !window.App || !window.App.PdfIntelligenceCore) {
+            var pdfEngineError = new Error('Bibliotecas locais de processamento indisponíveis.');
+            pdfEngineError.code = 'PDF_ENGINE_UNAVAILABLE';
+            throw pdfEngineError;
+        }
+        if (selectedMode === 'oxr' && window.PDF_INTELLIGENCE_OXR_ENABLED !== true) {
+            var oxrDisabledError = new Error('A integração OXR está desabilitada.');
+            oxrDisabledError.code = 'OXR_DISABLED';
+            throw oxrDisabledError;
+        }
+        if (selectedMode !== 'fast' && selectedMode !== 'oxr' && (!window.Tesseract || !window.App.PdfIntelligenceTesseract)) {
+            var ocrAssetsError = new Error('Assets locais de OCR indisponíveis.');
+            ocrAssetsError.code = 'OCR_ASSETS_UNAVAILABLE';
+            throw ocrAssetsError;
+        }
         var started = Date.now();
         activeController = new AbortController();
         var buffer = null;
@@ -397,7 +409,7 @@
         try {
             buffer = new Uint8Array(await item.file.arrayBuffer());
             checkCancelled();
-            window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1';
             activeLoadingTask = window.pdfjsLib.getDocument({
                 data: buffer,
                 isEvalSupported: false,
@@ -563,8 +575,18 @@
                 var wasCancelled = cancelled || (activeController && activeController.signal.aborted) || (error && error.name === 'AbortError');
                 var limitError = error && ['PDF_PAGE_LIMIT', 'PDF_BATCH_PAGE_LIMIT', 'PDF_RESOURCE_LIMIT', 'PDF_PAGE_OCR_FAILED'].includes(error.code);
                 var loadTimeout = error && error.code === 'PDF_LOAD_TIMEOUT';
-                item.status = wasCancelled ? 'Processamento cancelado' : limitError ? error.message : loadTimeout ? 'Leitura interrompida após o prazo máximo local' : 'Falha · confira o PDF e os recursos locais';
-                if (!wasCancelled) say(limitError || loadTimeout ? error.message : 'Não foi possível processar o PDF. Confira os assets e tente novamente.');
+                var fallbackFailures = {
+                    PDF_ENGINE_UNAVAILABLE: { code: 'PDF_ENGINE_UNAVAILABLE', message: 'O motor PDF.js local não carregou. Recarregue a tela e tente novamente.' },
+                    OCR_ASSETS_UNAVAILABLE: { code: 'OCR_ASSETS_UNAVAILABLE', message: 'Os recursos locais de OCR não carregaram. Recarregue a tela e tente novamente.' },
+                    OXR_DISABLED: { code: 'OXR_DISABLED', message: 'O modo OXR avançado está desabilitado neste ambiente.' }
+                };
+                var safeFailure = window.App && window.App.PdfIntelligenceCore && typeof window.App.PdfIntelligenceCore.describeProcessingFailure === 'function'
+                    ? window.App.PdfIntelligenceCore.describeProcessingFailure(error)
+                    : error && Object.prototype.hasOwnProperty.call(fallbackFailures, error.code)
+                        ? fallbackFailures[error.code]
+                        : { code: 'PDF_PROCESSING_FAILED', message: 'Uma etapa local do processamento falhou. Tente o modo Rápido e informe este código se o problema persistir.' };
+                item.status = wasCancelled ? 'Processamento cancelado' : limitError ? error.message : loadTimeout ? 'Leitura interrompida após o prazo máximo local' : 'Falha · ' + safeFailure.code;
+                if (!wasCancelled) say(limitError || loadTimeout ? error.message : safeFailure.message + ' Código: ' + safeFailure.code + '.');
             }
             item.converting = false;
             item.progress = item.markdownBlob ? 100 : null;

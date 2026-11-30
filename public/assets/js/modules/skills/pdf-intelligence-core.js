@@ -465,6 +465,9 @@
         var referencesLevel = null;
         var orderedExpected = null;
         function issue(code, line, message) { violations.push({ code: code, line: line, message: message }); }
+        function isThematicBreak(line) {
+            return /^ {0,3}(?:\*([ \t]*\*){2,}|-([ \t]*-){2,}|_([ \t]*_){2,})[ \t]*$/.test(line);
+        }
 
         lines.forEach(function (line, index) {
             var lineNumber = index + 1;
@@ -483,7 +486,7 @@
                 return;
             }
             if (fence) return;
-            if (/^\s*[*+]\s+/.test(line)) issue('unordered-list-marker', lineNumber, 'Use exclusivamente o marcador - em listas não ordenadas.');
+            if (/^\s*[*+]\s+/.test(line) && !isThematicBreak(line)) issue('unordered-list-marker', lineNumber, 'Use exclusivamente o marcador - em listas não ordenadas.');
             var ordered = line.match(/^\s*(\d+)[.)]\s+/);
             if (ordered) {
                 var current = Number(ordered[1]);
@@ -500,6 +503,12 @@
                 inReferences = referencesLevel !== null;
                 if (lineNumber > 1 && lines[index - 1].trim()) issue('heading-spacing-before', lineNumber, 'Títulos devem ser separados do parágrafo anterior por uma linha em branco.');
                 if (index + 1 < lines.length && lines[index + 1].trim()) issue('heading-spacing-after', lineNumber, 'Títulos devem ser separados do conteúdo seguinte por uma linha em branco.');
+            }
+            var previousLine = index > 0 ? lines[index - 1] : '';
+            var previousIsThematicBreak = isThematicBreak(previousLine);
+            var previousIsBlock = previousIsThematicBreak || /^ {0,3}(?:#{1,6}(?:\s|$)|>|(?:[*+-]|\d+[.)])\s+|`{3,}|~{3,}|<|\|)/.test(previousLine);
+            if (index > 0 && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(line) && previousLine.trim() && !previousIsBlock) {
+                issue('setext-heading', lineNumber, 'Títulos devem usar somente a sintaxe ATX com #.');
             }
             if (index > 0 && !line.trim() && !lines[index - 1].trim() && index < lines.length - 1 && lines[index + 1].trim()) {
                 issue('multiple-blank-lines', lineNumber, 'Evite linhas em branco consecutivas.');
@@ -766,6 +775,43 @@
         });
     }
 
+    function describeProcessingFailure(error) {
+        var code = error && typeof error.code === 'string' ? error.code : '';
+        var name = error && typeof error.name === 'string' ? error.name : '';
+        var failures = {
+            PDF_ENGINE_UNAVAILABLE: {
+                code: 'PDF_ENGINE_UNAVAILABLE',
+                message: 'O motor PDF.js local não carregou. Recarregue a tela e tente novamente.'
+            },
+            OCR_ASSETS_UNAVAILABLE: {
+                code: 'OCR_ASSETS_UNAVAILABLE',
+                message: 'Os recursos locais de OCR não carregaram. Recarregue a tela e tente novamente.'
+            },
+            OXR_DISABLED: {
+                code: 'OXR_DISABLED',
+                message: 'O modo OXR avançado está desabilitado neste ambiente.'
+            },
+            PDF_PAGE_OCR_FAILED: {
+                code: 'PDF_PAGE_OCR_FAILED',
+                message: 'O OCR local falhou em uma página. Tente o modo Rápido e confira o PDF original.'
+            }
+        };
+        if (Object.prototype.hasOwnProperty.call(failures, code)) return failures[code];
+        if (name === 'InvalidPDFException') {
+            return { code: 'PDF_INVALID', message: 'O arquivo não pôde ser lido como um PDF válido. Confira se ele não está corrompido.' };
+        }
+        if (name === 'MissingPDFException') {
+            return { code: 'PDF_EMPTY', message: 'O arquivo PDF parece vazio ou incompleto.' };
+        }
+        if (name === 'PasswordException') {
+            return { code: 'PDF_PROTECTED', message: 'O PDF parece protegido por senha. Use uma cópia autorizada sem bloqueio de leitura.' };
+        }
+        return {
+            code: 'PDF_PROCESSING_FAILED',
+            message: 'Uma etapa local do processamento falhou. Tente o modo Rápido e informe este código se o problema persistir.'
+        };
+    }
+
     return {
         version: '0.1.0',
         createBlock: createBlock,
@@ -789,6 +835,7 @@
         estimateStructuredJsonBytes: estimateStructuredJsonBytes,
         RESOURCE_LIMITS: RESOURCE_LIMITS,
         evaluateFileAdmission: evaluateFileAdmission,
-        uniqueFilenames: uniqueFilenames
+        uniqueFilenames: uniqueFilenames,
+        describeProcessingFailure: describeProcessingFailure
     };
 }));

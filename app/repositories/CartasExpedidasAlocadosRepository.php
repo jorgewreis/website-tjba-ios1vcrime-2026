@@ -103,6 +103,78 @@ final class CartasExpedidasAlocadosRepository
     }
 
     /**
+     * Retorna os alocados de várias cartas sem consulta por linha.
+     * @param list<string> $cartaIds
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public function findByCartaIds(array $cartaIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn ($id): string => trim((string) $id),
+            $cartaIds
+        ), static fn (string $id): bool => $id !== '')));
+        if ($ids === []) return [];
+
+        $marks = [];
+        $params = [];
+        foreach ($ids as $index => $id) {
+            $mark = ':carta_' . $index;
+            $marks[] = $mark;
+            $params[$mark] = $id;
+        }
+        $stmt = $this->connection->prepare(sprintf(
+            'SELECT `id`, `carta_expedida_id`, `usuario_id`, `tipo`, `created_at` FROM `%s` WHERE `carta_expedida_id` IN (%s) ORDER BY `created_at` ASC, `id` ASC',
+            $this->table,
+            implode(', ', $marks)
+        ));
+        $stmt->execute($params);
+        $byCarta = [];
+        $userIds = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $cartaId = trim((string) ($row['carta_expedida_id'] ?? ''));
+            $userId = trim((string) ($row['usuario_id'] ?? ''));
+            if ($cartaId === '' || $userId === '') continue;
+            $row['usuario_id'] = $userId;
+            $byCarta[$cartaId][] = $row;
+            $userIds[$userId] = true;
+        }
+        if ($userIds === []) return $byCarta;
+
+        $userMarks = [];
+        $userParams = [];
+        foreach (array_keys($userIds) as $index => $userId) {
+            $mark = ':usuario_' . $index;
+            $userMarks[] = $mark;
+            $userParams[$mark] = $userId;
+        }
+        $users = $this->connection->prepare(
+            'SELECT `id_usuario`, `nome`, `sobrenome` FROM `usuarios` WHERE `id_usuario` IN (' . implode(', ', $userMarks) . ')'
+        );
+        $users->execute($userParams);
+        $names = [];
+        foreach ($users->fetchAll(PDO::FETCH_ASSOC) as $user) {
+            $id = trim((string) ($user['id_usuario'] ?? ''));
+            if ($id === '') continue;
+            $nome = trim((string) ($user['nome'] ?? ''));
+            $sobrenome = trim((string) ($user['sobrenome'] ?? ''));
+            $names[$id] = [
+                'nome' => $nome,
+                'sobrenome' => $sobrenome,
+                'nome_completo' => trim($nome . ' ' . $sobrenome),
+                'iniciais' => self::iniciais($nome, $sobrenome),
+            ];
+        }
+        foreach ($byCarta as $cartaId => $rows) {
+            foreach ($rows as $index => $row) {
+                $byCarta[$cartaId][$index] += $names[(string) $row['usuario_id']] ?? [
+                    'nome' => '', 'sobrenome' => '', 'nome_completo' => '', 'iniciais' => '',
+                ];
+            }
+        }
+        return $byCarta;
+    }
+
+    /**
      * Remove todos os alocados da carta (usado ao excluir a tarefa principal).
      */
     public function deleteById(string $id): bool

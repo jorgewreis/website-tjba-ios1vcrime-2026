@@ -19,23 +19,21 @@ $inicioEtapa = !$isTerminal && !$fluxoInconsistente
     : null;
 if ($inicioEtapa !== null && $inicioEtapa > $agoraPiloto) $inicioEtapa = null;
 $prioridadesDoProcesso = $temPrioridadeVisual ? implode(', ', array_unique($prioridadesTexto)) : '';
-$responsavelPilotoId = !$fluxoInconsistente ? match ($etapaPiloto) {
-    'envio' => trim((string) ($responsavelRegraEnvio['id'] ?? '')),
-    'devolucao' => trim((string) ($row['CriadoPor'] ?? '')),
-    default => '',
-} : '';
+$alocadosPiloto = is_array($row['Alocados'] ?? null) ? $row['Alocados'] : [];
+$responsavelAlocadoPiloto = $alocadosPiloto[0] ?? null;
+$responsavelPilotoId = !$fluxoInconsistente && is_array($responsavelAlocadoPiloto)
+    ? trim((string) ($responsavelAlocadoPiloto['usuario_id'] ?? ''))
+    : '';
 $podeGerenciarCarta = $canDelete || ($usuarioPiloto !== '' && $usuarioPiloto === $responsavelPilotoId);
 $restricaoGerenciarCarta = 'Disponível apenas para o responsável da etapa, Chefia ou Admin';
 $rotuloResponsavelPiloto = match ($etapaPiloto) {
     'envio' => 'Responsável pelo envio',
-    'devolucao' => 'Responsável pelo cumprimento',
+    'devolucao' => 'Responsável pela juntada/devolução',
     default => 'Responsável',
 };
-$nomeResponsavelPiloto = $responsavelPilotoId !== '' ? match ($etapaPiloto) {
-    'envio' => $nomeResponsavelEnvio,
-    'devolucao' => trim((string) ($row['CriadoPorNome'] ?? '')),
-    default => '',
-} : '';
+$nomeResponsavelPiloto = $responsavelPilotoId !== ''
+    ? trim((string) ($responsavelAlocadoPiloto['nome_completo'] ?? ''))
+    : '';
 $partesResponsavel = preg_split('/\s+/u', $nomeResponsavelPiloto, -1, PREG_SPLIT_NO_EMPTY);
 $nomeCurtoResponsavelPiloto = match (count($partesResponsavel ?: [])) {
     0 => '',

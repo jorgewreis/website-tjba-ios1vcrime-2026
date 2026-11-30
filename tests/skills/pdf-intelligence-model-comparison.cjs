@@ -12,7 +12,7 @@ const currentModelPath = path.join(root, 'public', modelUrl.slice(1));
 const order = process.env.PDFI_COMPARE_ORDER || 'atual-primeiro';
 const only = process.env.PDFI_COMPARE_ONLY || '';
 const models = loadModels({ only, order, currentPath: currentModelPath, alternativePath: process.env.PDFI_ALTERNATIVE_MODEL, alternativeSha256: process.env.PDFI_ALTERNATIVE_MODEL_SHA256 });
-const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Comparação OCR sintética</title><script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script><script src="/tests/skills/pdf-intelligence-fixtures.js"></script><script src="/tests/skills/pdf-intelligence-metrics.js"></script><script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script><script src="/tests/skills/pdf-intelligence-model-comparison.js"></script><script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script></html>`;
+const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Comparação OCR sintética</title><script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script><script src="/tests/skills/pdf-intelligence-fixtures.js"></script><script src="/tests/skills/pdf-intelligence-metrics.js"></script><script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script><script src="/tests/skills/pdf-intelligence-model-comparison.js"></script><script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"></script></html>`;
 
 async function measure(browser, model) {
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -39,7 +39,7 @@ async function measure(browser, model) {
         await page.goto('http://pdfi.test/', { waitUntil: 'load' });
         await page.waitForFunction(() => window.pdfjsLib && window.PdfIntelligenceModelComparison && window.PdfIntelligenceLegalBenchmark);
         const samples = await page.evaluate(async () => {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+            pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
             const ocr = App.PdfIntelligenceTesseract.createAdapter();
             try { return await PdfIntelligenceModelComparison.run({ pdfjsLib, ocr, fixtures: PdfIntelligenceFixtures, metrics: PdfIntelligenceMetrics, evaluator: PdfIntelligenceLegalBenchmark.evaluateLabeledFields }); }
             finally { await ocr.terminate(); }

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
-require_once __DIR__ . '/../helpers/CartasExpedidasEnvioRegra.php';
+require_once __DIR__ . '/../repositories/CartasExpedidasAlocadosRepository.php';
 require_once __DIR__ . '/Dashboard2GuiasPendencias.php';
 require_once __DIR__ . '/DashboardAgendaDetalhes.php';
 require_once __DIR__ . '/Dashboard2OperationalMetricsService.php';
@@ -14,7 +14,7 @@ final class DashboardResumoService
     private bool $strictDashboard2Metrics;
     private bool $agendaDetailsAuthorized;
     private const MODULES = [
-        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Cumprimento de carta expedida']],
+        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['aguardando_envio'=>'Envio de carta expedida','aguardando_devolucao'=>'Juntada/devolução de carta expedida']],
         'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida']],
         'guias' => ['label'=>'Guias','table' => 'guias_subtarefas', 'parent' => 'guias', 'fk' => 'guia_id', 'route' => 'guias', 'types'=>['detalhamento_informacoes'=>'Detalhamento de informações','calculo_pena_multa'=>'Cálculo da pena de multa','expedicao_guia'=>'Expedição de guia','aguardando_assinatura'=>'Assinatura de guia','juntada_automatica'=>'Juntada aos autos','gerar_pdf'=>'Geração de PDF','envio_guia'=>'Envio de guia','juntada_termo_envio'=>'Juntada do termo de envio'],'orders'=>['detalhamento_informacoes'=>1,'calculo_pena_multa'=>2,'expedicao_guia'=>3,'aguardando_assinatura'=>4,'juntada_automatica'=>5,'gerar_pdf'=>6,'envio_guia'=>7,'juntada_termo_envio'=>8]],
         'editais' => ['label'=>'Editais','table' => 'editais_subtarefas', 'parent' => 'editais', 'fk' => 'edital_id', 'route' => 'editais', 'types'=>['certificacao_publicacao'=>'Publicação de edital','certificacao_decurso_prazo'=>'Decurso de prazo']],
@@ -53,6 +53,7 @@ final class DashboardResumoService
         $includeCartorio = in_array('CARTORIO', $activeAreas, true);
         $queues = [];
         $expedidasResumo = null;
+        $estadosExpedidas = [];
         $total = 0;
         $hasQueueErrors = false;
         $oldest = null;
@@ -255,6 +256,7 @@ final class DashboardResumoService
         $cartasEmDevolucao=$this->queueCount($queues,'cartas_recebidas','devolucao');
         $deadlinesSoon=null;
         $nearestDeadline=null;
+        $nearestReceivedDeadline=null;
         $receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];
         try {
             if ($this->strictDashboard2Metrics && !$registrationTimezoneAligned) {
@@ -291,14 +293,41 @@ final class DashboardResumoService
                     $receivedUpcomingBuckets[$bucket]=(int)$deadline[$bucket];
                 }
                 $deadlinesSoon += $receivedUpcomingBuckets['proximos_7_dias'];
-                if(!empty($deadline['proximo'])&&($nearestDeadline===null||$deadline['proximo']<$nearestDeadline))$nearestDeadline=(string)$deadline['proximo'];
+                if (!empty($deadline['proximo'])) {
+                    $nearestReceivedDeadline = (string) $deadline['proximo'];
+                    if ($nearestDeadline === null || $nearestReceivedDeadline < $nearestDeadline) $nearestDeadline = $nearestReceivedDeadline;
+                }
             }
         } catch(Throwable $e) { $deadlinesSoon=null;$receivedUpcomingBuckets=['vence_hoje'=>null,'proximas_48_horas'=>null,'apos_48_horas_ate_7_dias'=>null,'proximos_7_dias'=>null];error_log('dashboard resumo [prazos]: '.$e->getMessage()); }
+        $trustedOutgoingDeadlines = null;
+        if ($this->strictDashboard2Metrics) {
+            $trustedOutgoingDeadlines = (new Dashboard2OperationalMetricsService($this->pdo))
+                ->outgoingLetterDeadlineBuckets($includeCartorio);
+            if (!$includeCartorio || ($trustedOutgoingDeadlines['disponivel'] ?? false) !== true
+                || !is_int($receivedUpcomingBuckets['proximos_7_dias'] ?? null)) {
+                // The legacy sent-subtask updated_at can be rewritten by old
+                // migrations. Keep all combined deadline indicators unavailable
+                // until every active dispatched letter has a verified movement.
+                $deadlinesSoon = null;
+                $nearestDeadline = null;
+            } else {
+                $deadlinesSoon = $trustedOutgoingDeadlines['proximos_7_dias'] + $receivedUpcomingBuckets['proximos_7_dias'];
+                $nearestDeadline = $trustedOutgoingDeadlines['proximo_vencimento'];
+                if ($nearestReceivedDeadline !== null && ($nearestDeadline === null || $nearestReceivedDeadline < $nearestDeadline)) {
+                    $nearestDeadline = $nearestReceivedDeadline;
+                }
+            }
+        }
         $overdueDeadlines=['expedidas'=>null,'recebidas'=>null];
         $mostOverdueExpedidaDays=null;
         $mostOverdueRecebidaDays=null;
         if($includeCartorio){
-            if ($expedidasResumo !== null) {
+            if ($this->strictDashboard2Metrics) {
+                if (($trustedOutgoingDeadlines['disponivel'] ?? false) === true) {
+                    $overdueDeadlines['expedidas'] = $trustedOutgoingDeadlines['vencidos'];
+                    $mostOverdueExpedidaDays = $trustedOutgoingDeadlines['maior_atraso_dias'];
+                }
+            } elseif ($expedidasResumo !== null) {
                 $overdueDeadlines['expedidas']=$expedidasResumo['vencidos'];
                 $mostOverdueExpedidaDays=$expedidasResumo['maior_atraso'];
             }
@@ -343,49 +372,176 @@ final class DashboardResumoService
         if ($guideCoverage !== null) $pendingCartorio['cobertura_guias'] = $guideCoverage;
         $responsaveisRegras = [];
         $responsaveisProprios = [];
+        $configuredRuleOwnerIds = [];
+        $alocacoesCartasExpedidas = [];
+        $activeLetters = [];
+        $responsaveisIds = [];
+        $cartasEnvioRuleOwner = null;
         if ($includeCartorio) {
             try {
-                $envio = CartasExpedidasEnvioRegra::responsavel($this->pdo);
-                if ($envio !== null) {
-                    $responsaveisRegras['cartas_expedidas_envio'] = $envio['nome'];
-                    $responsaveisProprios['cartas_expedidas_envio'] = trim($userId) === $envio['id'];
+                foreach ($estadosExpedidas as $state) {
+                    $stage = trim((string) ($state['etapa'] ?? ''));
+                    $letterId = trim((string) ($state['id'] ?? ''));
+                    if ($letterId !== '' && in_array($stage, ['envio', 'devolucao'], true)) {
+                        $activeLetters[$letterId] = $stage;
+                    }
                 }
-            } catch (Throwable $e) { error_log('dashboard resumo [responsável pelo envio de cartas]: falha interna.'); }
+                if ($activeLetters !== []) {
+                    $alocacoesCartasExpedidas = (new CartasExpedidasAlocadosRepository($this->pdo))->findByCartaIds(array_keys($activeLetters));
+                    $stmt = $this->pdo->prepare('SELECT u.id_usuario FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
+                    $stmt->execute(['ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO']);
+                    $configuredReturnOwner = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if ($configuredReturnOwner) {
+                        $configuredRuleOwnerIds['cartas_expedidas_devolucao'] = trim((string) ($configuredReturnOwner['id_usuario'] ?? ''));
+                    }
+                    $ownersByStage = ['envio' => [], 'devolucao' => []];
+                    foreach ($activeLetters as $letterId => $stage) {
+                        $allocation = null;
+                        foreach ($alocacoesCartasExpedidas[$letterId] ?? [] as $candidate) {
+                            $tipo = trim((string) ($candidate['tipo'] ?? ''));
+                            // The current schema does not retain which stage a RULE allocation
+                            // belongs to. If the Devolução rule is empty, a retained Envio
+                            // allocation cannot be treated as the current stage owner.
+                            if ($stage === 'devolucao'
+                                && $tipo === CartorioAlocacaoTipo::RULE
+                                && !isset($configuredRuleOwnerIds['cartas_expedidas_devolucao'])) {
+                                continue;
+                            }
+                            $allocation = $candidate;
+                            break;
+                        }
+                        if (!is_array($allocation)) continue;
+                        $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
+                        $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
+                        if ($ownerId !== '' && $ownerName !== '') {
+                            $ownersByStage[$stage][$ownerId] = $ownerName;
+                        }
+                    }
+                    foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
+                        if ($ownersByStage[$stage] === []) continue;
+                        $responsaveisRegras[$key] = implode(', ', array_values($ownersByStage[$stage]));
+                        $responsaveisProprios[$key] = trim($userId) !== '' && array_key_exists(trim($userId), $ownersByStage[$stage]);
+                    }
+                }
+            } catch (Throwable $e) { error_log('dashboard resumo [responsáveis pelas etapas das cartas expedidas]: falha interna.'); }
             try {
                 $stmt = $this->pdo->prepare('SELECT u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
-                foreach (['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'] as $key=>$regra) {
+                $ruleMappings = [
+                    'guias' => 'ALLOCATE-GUIAS',
+                    'guias_expedicao' => 'ALLOCATE-GUIAS-EXPEDICAO',
+                    'guias_envio' => 'ALLOCATE-GUIAS-ENVIO',
+                    'oficios' => 'ALLOCATE-CARTORIOOFICIOS',
+                ];
+                $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
+                $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
+                foreach ($ruleMappings as $key=>$regra) {
                     $stmt->execute([$regra]);
                     $usuario=$stmt->fetch(PDO::FETCH_ASSOC);
                     $nome=$usuario ? trim(trim((string)($usuario['nome']??'')) . ' ' . trim((string)($usuario['sobrenome']??''))) : '';
+                    if (str_starts_with($key, 'cartas_expedidas_') && $usuario) {
+                        $configuredRuleOwnerIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
+                    }
                     if ($nome !== '') {
-                        $responsaveisRegras[$key]=$nome;
-                        $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
+                        $responsaveisIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
+                        if ($key === 'cartas_expedidas_envio') {
+                            // A fila de vencidas não separa cartas por etapa. Use a
+                            // regra de Envio como referência, nunca a de Devolução.
+                            $responsaveisRegras['cartas_expedidas_vencidas'] = $nome;
+                            $responsaveisProprios['cartas_expedidas_vencidas'] = trim($userId) !== ''
+                                && (string) ($usuario['id_usuario'] ?? '') === trim($userId);
+                        }
+                        if ($activeLetters === [] || !str_starts_with($key, 'cartas_expedidas_')) {
+                            // With open letters, keep displaying their persisted owner so a
+                            // later rule edit does not silently rewrite assignment history.
+                            $responsaveisRegras[$key]=$nome;
+                            $responsaveisProprios[$key]=trim($userId)!=='' && (string)($usuario['id_usuario']??'')===trim($userId);
+                        }
                     }
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis por regra]: falha interna.'); }
         }
-        // This is the person designated by the dispatch rule, not proof of
-        // individual assignment for every letter in the aggregate.
-        $pendingCartorio['detalhes'] = [];
-        if (isset($responsaveisRegras['cartas_expedidas_envio'])) {
-            $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
-                'responsaveis' => [[
-                    'nome' => $responsaveisRegras['cartas_expedidas_envio'],
-                    'proprio' => $responsaveisProprios['cartas_expedidas_envio'] ?? false,
-                    'vinculo' => 'regra_envio',
-                ]],
-            ];
-            $pendingCartorio['detalhes']['cartas_prazos_vencidos'] = $pendingCartorio['detalhes']['cartas_expedidas_envio'];
+        if ($includeCartorio && $this->strictDashboard2Metrics) {
+            try {
+                $stmt = $this->pdo->prepare('SELECT r.usuario_id,u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r LEFT JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 2');
+                $stmt->execute(['ALLOCATE-CARTAS-EXPEDIDAS-ENVIO']);
+                $assignments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                $assigned = count($assignments) === 1 ? $assignments[0] : null;
+                $ownerId = trim((string) ($assigned['id_usuario'] ?? ''));
+                $ownerName = trim(trim((string) ($assigned['nome'] ?? '')) . ' ' . trim((string) ($assigned['sobrenome'] ?? '')));
+                if ($ownerId !== '' && $ownerId === trim((string) ($assigned['usuario_id'] ?? '')) && $ownerName !== '') {
+                    $cartasEnvioRuleOwner = [
+                        'nome'=>$ownerName,
+                        'proprio'=>trim($userId) !== '' && trim($userId) === $ownerId,
+                        'vinculo'=>'regra_envio',
+                    ];
+                }
+            } catch (Throwable $e) { error_log('dashboard resumo [responsável da regra de envio de cartas]: falha interna.'); }
         }
-        if (isset($responsaveisRegras['guias'])) {
-            $pendingCartorio['detalhes']['guias_expedicao'] = [
+        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'cartas_expedidas_vencidas' => 2, 'guias' => 3, 'guias_expedicao' => 4, 'guias_envio' => 5, 'oficios' => 6];
+        uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
+        uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
+        $pendingCartorio['detalhes'] = [];
+        foreach (['envio' => 'cartas_expedidas_envio', 'devolucao' => 'cartas_expedidas_devolucao'] as $stage => $key) {
+            $people = [];
+            foreach ($estadosExpedidas as $state) {
+                if (trim((string) ($state['etapa'] ?? '')) !== $stage) continue;
+                $letterId = trim((string) ($state['id'] ?? ''));
+                $allocation = null;
+                foreach ($letterId !== '' ? ($alocacoesCartasExpedidas[$letterId] ?? []) : [] as $candidate) {
+                    $tipo = trim((string) ($candidate['tipo'] ?? ''));
+                    if ($stage === 'devolucao'
+                        && $tipo === CartorioAlocacaoTipo::RULE
+                        && !isset($configuredRuleOwnerIds['cartas_expedidas_devolucao'])) {
+                        continue;
+                    }
+                    $allocation = $candidate;
+                    break;
+                }
+                if (!is_array($allocation)) continue;
+                $ownerId = trim((string) ($allocation['usuario_id'] ?? ''));
+                $ownerName = trim((string) ($allocation['nome_completo'] ?? ''));
+                if ($ownerId === '' || $ownerName === '') continue;
+                $people[$ownerId] = [
+                    'nome' => $ownerName,
+                    'proprio' => trim($userId) !== '' && trim($userId) === $ownerId,
+                    'vinculo' => $tipo === CartorioAlocacaoTipo::RULE
+                        ? ($stage === 'envio' ? 'regra_envio' : 'regra_devolucao')
+                        : 'alocacao_manual',
+                ];
+            }
+            if ($people !== []) {
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            } elseif ($activeLetters === [] && isset($responsaveisRegras[$key], $responsaveisIds[$key])) {
+                $people[$responsaveisIds[$key]] = [
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
+                    'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
+                ];
+                $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
+            }
+        }
+        if ($cartasEnvioRuleOwner !== null
+            && empty($pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'])) {
+            $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
+                'responsaveis' => [$cartasEnvioRuleOwner],
+            ];
+        }
+        if (isset($pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'])) {
+            // The overdue row combines outgoing and received letters. Per the
+            // Dashboard 2 rule, its owner is the same configured assignment as
+            // outgoing-letter dispatch; do not derive an owner from the mixed set.
+            $pendingCartorio['detalhes']['cartas_prazos_vencidos']['responsaveis'] =
+                $pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'];
+        }
+        foreach (['guias_expedicao', 'guias_envio'] as $key) {
+            if (!isset($responsaveisRegras[$key], $responsaveisIds[$key])) continue;
+            $pendingCartorio['detalhes'][$key] = [
                 'responsaveis' => [[
-                    'nome' => $responsaveisRegras['guias'],
-                    'proprio' => $responsaveisProprios['guias'] ?? false,
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
                     'vinculo' => 'regra_alocacao',
                 ]],
             ];
-            $pendingCartorio['detalhes']['guias_envio'] = $pendingCartorio['detalhes']['guias_expedicao'];
         }
         if ($includeCartorio && $this->strictDashboard2Metrics) {
             $pendingCartorio['detalhes']['editais_publicacao'] = $this->tempoFilaEditaisPublicacao($pendingCartorioItems['editais_publicacao']);
@@ -446,14 +602,20 @@ final class DashboardResumoService
             $overdueLetters = $overdueDeadlines['expedidas'] !== null && $overdueDeadlines['recebidas'] !== null
                 ? $overdueDeadlines['expedidas'] + $overdueDeadlines['recebidas']
                 : null;
-            $todayLetters = is_int($expedidasResumo['vence_hoje'] ?? null) && is_int($receivedUpcomingBuckets['vence_hoje'] ?? null)
-                ? $expedidasResumo['vence_hoje'] + $receivedUpcomingBuckets['vence_hoje']
+            $outgoingDeadlineSource = $this->strictDashboard2Metrics
+                ? (($trustedOutgoingDeadlines['disponivel'] ?? false) === true ? $trustedOutgoingDeadlines : [])
+                : ($expedidasResumo ?? []);
+            $todayOutgoing = $outgoingDeadlineSource['vence_hoje'] ?? null;
+            $next48HoursOutgoing = $outgoingDeadlineSource['proximas_48_horas'] ?? null;
+            $restOfWeekOutgoing = $outgoingDeadlineSource['apos_48_horas_ate_7_dias'] ?? null;
+            $todayLetters = is_int($todayOutgoing) && is_int($receivedUpcomingBuckets['vence_hoje'] ?? null)
+                ? $todayOutgoing + $receivedUpcomingBuckets['vence_hoje']
                 : null;
-            $next48HoursLetters = is_int($expedidasResumo['proximas_48_horas'] ?? null) && is_int($receivedUpcomingBuckets['proximas_48_horas'] ?? null)
-                ? $expedidasResumo['proximas_48_horas'] + $receivedUpcomingBuckets['proximas_48_horas']
+            $next48HoursLetters = is_int($next48HoursOutgoing) && is_int($receivedUpcomingBuckets['proximas_48_horas'] ?? null)
+                ? $next48HoursOutgoing + $receivedUpcomingBuckets['proximas_48_horas']
                 : null;
-            $restOfWeekLetters = is_int($expedidasResumo['apos_48_horas_ate_7_dias'] ?? null) && is_int($receivedUpcomingBuckets['apos_48_horas_ate_7_dias'] ?? null)
-                ? $expedidasResumo['apos_48_horas_ate_7_dias'] + $receivedUpcomingBuckets['apos_48_horas_ate_7_dias']
+            $restOfWeekLetters = is_int($restOfWeekOutgoing) && is_int($receivedUpcomingBuckets['apos_48_horas_ate_7_dias'] ?? null)
+                ? $restOfWeekOutgoing + $receivedUpcomingBuckets['apos_48_horas_ate_7_dias']
                 : null;
             $monitoredTotal = $overdueLetters !== null && $todayLetters !== null && $next48HoursLetters !== null && $restOfWeekLetters !== null
                 ? $overdueLetters + $todayLetters + $next48HoursLetters + $restOfWeekLetters
@@ -472,10 +634,16 @@ final class DashboardResumoService
             // apresentar somente expedidas, sem atribuir zero às recebidas.
             $outgoingBuckets = [];
             foreach (['vencidos', 'vence_hoje', 'proximas_48_horas', 'apos_48_horas_ate_7_dias', 'proximos'] as $key) {
-                $value = $expedidasResumo[$key] ?? null;
+                $value = $this->strictDashboard2Metrics
+                    ? ($trustedOutgoingDeadlines[
+                        $key === 'proximos' ? 'proximos_7_dias' : $key
+                    ] ?? null)
+                    : ($expedidasResumo[$key] ?? null);
                 $outgoingBuckets[$key] = is_int($value) && $value >= 0 ? $value : null;
             }
-            $outgoingComplete = $includeCartorio && $registrationTimezoneAligned && !in_array(null, $outgoingBuckets, true)
+            $outgoingComplete = $includeCartorio && $registrationTimezoneAligned
+                && (!$this->strictDashboard2Metrics || ($trustedOutgoingDeadlines['disponivel'] ?? false) === true)
+                && !in_array(null, $outgoingBuckets, true)
                 && $outgoingBuckets['proximos'] === $outgoingBuckets['vence_hoje'] + $outgoingBuckets['proximas_48_horas'] + $outgoingBuckets['apos_48_horas_ate_7_dias'];
             $result['geral']['radar_prazos_cartas_expedidas'] = [
                 'disponivel' => $outgoingComplete,
@@ -529,7 +697,7 @@ final class DashboardResumoService
             ],
             'consultas_realizadas' => [
                 'table' => 'dashboard2_consultas_eventos', 'coverage' => 'consultas_realizadas',
-                'conditions' => [], 'bindings' => [], 'description' => 'histórico de consultas',
+                'conditions' => ["(evento_origem IS NULL OR evento_origem IN ('visualizacao_ficha', 'busca_listagem'))"], 'bindings' => [], 'description' => 'histórico de consultas e buscas concluídas',
             ],
         ];
         if (!isset($sources[$metric])) throw new InvalidArgumentException('Métrica desconhecida.');
@@ -621,7 +789,7 @@ final class DashboardResumoService
             }
 
             $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
-            // Aberturas registradas pelo navegador podem sofrer falhas de rede.
+            // O registro assíncrono da busca no navegador pode falhar após a resposta da listagem.
             $complete = $metric !== 'consultas_realizadas' && $coverageLocal <= $fromLocal;
             return [
                 'labels' => $labels,
@@ -749,20 +917,231 @@ final class DashboardResumoService
             $letters = $offices = $edicts = $protection = $hearings = $unavailable;
         }
 
+        $metrics = [
+            'cartas_expedidas' => $letters,
+            'oficios_expedidos' => $offices,
+            'editais_cadastrados' => $edicts,
+            'medidas_cejusc_cadastradas' => $protection,
+            'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
+            'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
+            'audiencias_cadastradas' => $hearings,
+            'consultas_realizadas' => $userId === '' ? $unavailable : $this->strictRecordedEventSeries('consultas_realizadas', $periodDays, $userId),
+        ];
         return [
             'periodo_dias' => $periodDays,
-            'metricas' => [
-                'cartas_expedidas' => $letters,
-                'oficios_expedidos' => $offices,
-                'editais_cadastrados' => $edicts,
-                'medidas_cejusc_cadastradas' => $protection,
-                'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
-                'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
-                'audiencias_cadastradas' => $hearings,
-                'consultas_realizadas' => $userId === '' ? $unavailable : $this->strictRecordedEventSeries('consultas_realizadas', $periodDays, $userId),
-            ],
-            'comparativo_unidade' => null,
+            'metricas' => $metrics,
+            'comparativo_unidade' => $this->strictWorkComparisons($userId, $periodDays, $metrics),
         ];
+    }
+
+    /**
+     * Percentage against the mean of at least three other active users with
+     * the same effective profile set. Only the percentage leaves this service.
+     * Partial sources and zero peer means are intentionally suppressed.
+     *
+     * @param array<string, array<string, mixed>> $personalMetrics
+     * @return array<string, array{disponivel:bool, percentual?:int}>
+     */
+    private function strictWorkComparisons(string $userId, int $periodDays, array $personalMetrics): array
+    {
+        $keys = [
+            'cartas_expedidas', 'oficios_expedidos', 'editais_cadastrados',
+            'medidas_cejusc_cadastradas', 'guias_expedidas', 'pessoas_cadastradas',
+            'audiencias_cadastradas', 'consultas_realizadas',
+        ];
+        $unavailable = array_fill_keys($keys, ['disponivel' => false]);
+        if ($userId === '' || !$this->strictDashboard2Metrics) return $unavailable;
+        $peers = $this->strictComparisonPeers($userId);
+        if ($peers === null || count($peers) < 3) return $unavailable;
+
+        $out = $unavailable;
+        foreach ($keys as $key) {
+            $own = $personalMetrics[$key] ?? null;
+            if (!is_array($own) || !is_int($own['total'] ?? null) || $own['total'] < 0) continue;
+            if (in_array($key, ['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'], true)
+                && ($own['complete'] ?? false) !== true) continue;
+
+            $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers, $userId);
+            if ($peerTotals === null || count($peerTotals) < 3 || count($peerTotals) !== count($peers)) continue;
+            $mean = array_sum($peerTotals) / count($peerTotals);
+            if (!is_finite($mean) || $mean <= 0) continue;
+            $percentage = (int) round((($own['total'] - $mean) / $mean) * 100, 0, PHP_ROUND_HALF_UP);
+            $out[$key] = ['disponivel' => true, 'percentual' => $percentage];
+        }
+        return $out;
+    }
+
+    /** @return list<string>|null */
+    private function strictComparisonPeers(string $userId): ?array
+    {
+        if (!$this->tableExists('usuarios') || !$this->tableExists('usuario_perfil')
+            || !$this->tableExists('usuario_setor') || !$this->tableExists('setores')) return null;
+        try {
+            $query = $this->pdo->query(
+                'SELECT u.id_usuario, u.instituicao, up.perfil, us.setor FROM usuarios u '
+                . 'JOIN usuario_perfil up ON up.usuario = u.id_usuario '
+                . 'JOIN usuario_setor us ON us.usuario = u.id_usuario '
+                . 'JOIN setores s ON s.id_setor = us.setor AND COALESCE(s.ativo, 1) = 1 '
+                . 'WHERE COALESCE(u.cadastro_ativo, 1) = 1 AND TRIM(COALESCE(up.perfil, \'\')) <> \'\''
+            );
+            $profilesByUser = [];
+            $sectorsByUser = [];
+            $institutionsByUser = [];
+            while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+                $id = trim((string) ($row['id_usuario'] ?? ''));
+                $profile = strtoupper(trim((string) ($row['perfil'] ?? '')));
+                $sector = trim((string) ($row['setor'] ?? ''));
+                $institution = trim((string) ($row['instituicao'] ?? ''));
+                if ($id !== '' && $profile !== '' && $sector !== '' && $institution !== '') {
+                    $profilesByUser[$id][$profile] = true;
+                    $sectorsByUser[$id][$sector] = true;
+                    $institutionsByUser[$id] = mb_strtolower($institution, 'UTF-8');
+                }
+            }
+            $ownProfiles = array_keys($profilesByUser[$userId] ?? []);
+            $ownSectors = array_keys($sectorsByUser[$userId] ?? []);
+            $ownInstitution = $institutionsByUser[$userId] ?? '';
+            if ($ownProfiles === [] || $ownSectors === [] || $ownInstitution === '') return null;
+            sort($ownProfiles, SORT_STRING);
+            sort($ownSectors, SORT_STRING);
+            $peers = [];
+            foreach ($profilesByUser as $id => $profileSet) {
+                if (strcasecmp($id, $userId) === 0) continue;
+                $candidate = array_keys($profileSet);
+                $candidateSectors = array_keys($sectorsByUser[$id] ?? []);
+                sort($candidate, SORT_STRING);
+                sort($candidateSectors, SORT_STRING);
+                if ($candidate === $ownProfiles && $candidateSectors === $ownSectors
+                    && ($institutionsByUser[$id] ?? '') === $ownInstitution) $peers[] = $id;
+            }
+            return $peers;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo de produtividade]: falha interna.');
+            return null;
+        }
+    }
+
+    /** @param list<string> $peerIds @return list<int>|null */
+    private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds, string $userId): ?array
+    {
+        if ($metric === 'guias_expedidas') return $this->strictPeerGuideTotals($periodDays, $peerIds);
+        if (in_array($metric, ['pessoas_cadastradas', 'consultas_realizadas'], true)) return null;
+        $tables = match ($metric) {
+            'cartas_expedidas' => ['cartas_expedidas'],
+            'oficios_expedidos' => ['oficios_cartorio', 'oficios_gabinete'],
+            'editais_cadastrados' => ['editais'],
+            'medidas_cejusc_cadastradas' => ['cejusc_registros'],
+            'audiencias_cadastradas' => ['sala_audiencias_pauta'],
+            default => [],
+        };
+        if ($tables === []) return null;
+        $totals = array_fill_keys($peerIds, 0);
+        foreach ($tables as $table) {
+            $counts = $this->strictPeerCreatedRecordTotals($table, $periodDays, $peerIds, $userId);
+            if ($counts === null) return null;
+            foreach ($counts as $id => $count) $totals[$id] += $count;
+        }
+        return array_values($totals);
+    }
+
+    /** @param list<string> $peerIds @return array<string, int>|null */
+    private function strictPeerCreatedRecordTotals(string $table, int $periodDays, array $peerIds, string $userId): ?array
+    {
+        $allowed = ['cartas_expedidas', 'oficios_cartorio', 'oficios_gabinete', 'editais', 'cejusc_registros', 'sala_audiencias_pauta'];
+        if (!in_array($table, $allowed, true) || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return null;
+        $from = new DateTimeImmutable('today', new DateTimeZone('America/Bahia'));
+        $from = $from->modify('-' . ($periodDays - 1) . ' days');
+        $until = $from->modify('+' . $periodDays . ' days');
+        try {
+            $creator = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS '
+                . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = \'criado_por\''
+            );
+            $creator->execute([':table' => $table]);
+            if ((int) $creator->fetchColumn() !== 1) return null;
+            $unattributed = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= ? AND created_at < ? "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            $unattributed->execute([$from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
+            if ((int) $unattributed->fetchColumn() > 0) return null;
+            $coverageIds = array_values(array_unique([...$peerIds, $userId]));
+            $unknown = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE criado_por IN (" . implode(',', array_fill(0, count($coverageIds), '?')) . ') '
+                . "AND (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%')"
+            );
+            $unknown->execute($coverageIds);
+            if ((int) $unknown->fetchColumn() > 0) return null;
+            $unknownUnattributed = $this->pdo->query(
+                "SELECT COUNT(*) FROM `{$table}` WHERE (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%') "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            if ((int) $unknownUnattributed->fetchColumn() > 0) return null;
+
+            $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
+            $statement = $this->pdo->prepare(
+                "SELECT criado_por, COUNT(*) total FROM `{$table}` WHERE criado_por IN ({$placeholders}) "
+                . 'AND created_at >= ? AND created_at < ? GROUP BY criado_por'
+            );
+            $statement->execute([...$peerIds, $from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
+            $totals = array_fill_keys($peerIds, 0);
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (string) ($row['criado_por'] ?? '');
+                $count = $row['total'] ?? null;
+                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))) return null;
+                $totals[$id] = (int) $count;
+            }
+            return $totals;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo por cadastro]: falha interna.');
+            return null;
+        }
+    }
+
+    /** @param list<string> $peerIds @return list<int>|null */
+    private function strictPeerGuideTotals(int $periodDays, array $peerIds): ?array
+    {
+        if (!$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return null;
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $fromLocal = $today->modify('-' . ($periodDays - 1) . ' days');
+        try {
+            $coverage = $this->pdo->prepare('SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1');
+            $coverage->execute([':metric' => 'tarefa_movimentacoes']);
+            $coverageUtc = self::strictUtcTimestamp($coverage->fetchColumn());
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($coverageUtc === null || $databaseNow === null || $coverageUtc->setTimezone($timezone) > $fromLocal
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)) return null;
+            $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
+            $statement = $this->pdo->prepare(
+                "SELECT usuario_id, COUNT(*) total, MAX(ocorrido_em_utc) ultimo FROM tarefa_movimentacoes "
+                . "WHERE usuario_id IN ({$placeholders}) AND ocorrido_em_utc >= ? AND ocorrido_em_utc < ? "
+                . "AND entidade_tipo = 'guia' AND evento = 'stage_completed' AND etapa = 'expedicao_guia' "
+                . "GROUP BY usuario_id"
+            );
+            $statement->execute([
+                ...$peerIds,
+                $fromLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+                $today->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+            ]);
+            $totals = array_fill_keys($peerIds, 0);
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (string) ($row['usuario_id'] ?? '');
+                $count = $row['total'] ?? null;
+                $lastEvent = self::strictUtcTimestamp($row['ultimo'] ?? null);
+                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))
+                    || $lastEvent === null || $lastEvent > $databaseNow) return null;
+                $totals[$id] = (int) $count;
+            }
+            $afterQuery = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($afterQuery === null || $afterQuery < $databaseNow
+                || !self::clocksCompatible($afterQuery, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || $afterQuery->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return null;
+            return array_values($totals);
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo de guias]: falha interna.');
+            return null;
+        }
     }
 
     /** Strict personal attribution by creator and registration timestamp. */

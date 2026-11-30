@@ -34,7 +34,8 @@ async function main() {
     if (!page || !page.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:9222/')) throw new Error('Alvo CDP invalido');
     phase = 'websocket';
     const ws = new WebSocket(page.webSocketDebuggerUrl); await Promise.race([new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }), sleep(10000).then(() => { throw new Error('timeout'); })]);
-    let sequence = 0; let homeStatus = null; let loginStatus = null; let pdfRouteStatus = null; let exceptions = 0; let blockedExternalRequests = 0; let oxrRequests = 0; const pdfAssets = new Map(); const pending = new Map();
+    let sequence = 0; let homeStatus = null; let loginStatus = null; let pdfRouteStatus = null; let exceptions = 0; let blockedExternalRequests = 0; let oxrRequests = 0; const pdfAssets = new Map(); const pdfAssetMimeTypes = new Map(); const pending = new Map();
+    const assetPathname = asset => new URL(asset, 'http://auth-sandbox.test').pathname;
     ws.onmessage = event => {
       const message = JSON.parse(event.data);
       if (message.id && pending.has(message.id)) { const p = pending.get(message.id); pending.delete(message.id); message.error ? p.reject(new Error('CDP: ' + message.error.message)) : p.resolve(message.result); }
@@ -45,6 +46,7 @@ async function main() {
       if (message.method === 'Network.responseReceived' && message.params.response.url.startsWith('http://auth-sandbox.test:8080/assets/')) {
         const assetPath = new URL(message.params.response.url).pathname;
         pdfAssets.set(assetPath, message.params.response.status);
+        pdfAssetMimeTypes.set(assetPath, message.params.response.mimeType || '');
       }
       if (message.method === 'Runtime.exceptionThrown') exceptions++;
       if (message.method === 'Fetch.requestPaused') {
@@ -86,10 +88,20 @@ async function main() {
       '/assets/ocr/tesseract/7.0.0/tesseract.min.js',
       '/assets/js/modules/skills/pdf-intelligence-core.js',
       '/assets/js/modules/skills/pdf-intelligence.js',
-      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs'
+      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1'
     ];
-    const missingAssets = requiredAssets.filter(asset => pdfAssets.get(asset) !== 200);
+    const missingAssets = requiredAssets.filter(asset => pdfAssets.get(assetPathname(asset)) !== 200);
     if (missingAssets.length) throw new Error('assets locais da view autenticada não carregaram');
+    const pdfJsModuleAssets = [
+      '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1',
+      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js?v=6.5.438.1',
+      '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1'
+    ];
+    const invalidModuleMimeAssets = pdfJsModuleAssets.filter(asset => {
+      const mime = String(pdfAssetMimeTypes.get(assetPathname(asset)) || '').toLowerCase();
+      return !mime.includes('javascript');
+    });
+    if (invalidModuleMimeAssets.length) throw new Error('PDF.js ESM precisa ser servido com MIME JavaScript; ativos inválidos: ' + invalidModuleMimeAssets.join(', '));
 
     phase = 'pdf-intelligence-synthetic-processing';
     const pdfFixtureBase64 = Buffer.from(pdfFixtures.createTextPdf([{lines:[

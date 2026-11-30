@@ -13,7 +13,7 @@
 <script src="/tests/skills/pdf-intelligence-fixtures.js"></script>
 <script src="/tests/skills/pdf-intelligence-metrics.js"></script>
 <script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script>
-<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script>
+<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"></script>
 <script type="module">
 var pdfjsLib = window.pdfjsLib;
 document.addEventListener('DOMContentLoaded', function () {
@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (task) await task.destroy();
     }
     try {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
         var corpus = PdfIntelligenceFixtures.createCorpus();
         if (!window.PdfIntelligenceMetrics) throw new Error('Métricas CER/WER do corpus sintético indisponíveis.');
         var tableColumnsPdf = await loadPdf(PdfIntelligenceFixtures.createTextPdf([{ lines: [

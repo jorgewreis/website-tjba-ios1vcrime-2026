@@ -1,10 +1,102 @@
 # Changelog
 
+## V. 1.90.0026
+
+**Data:** 2026-11-30 12:38:49 | **Commit:** `22a47b2b` | **Tipo:** `patch`
+
+- fix(pdf): distinguir títulos Setext de separadores
+
+## V. 1.90.0027
+
+**Data:** 2026-11-30 12:47:00 | **Commit:** `2d6b7bdd` | **Tipo:** `patch`
+
+- fix(dashboard): replace personal trend with peer comparison
+
+## V. 1.90.0025
+
+**Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`
+
+- fix(dashboard): restrict productivity comparison cohort
+
+## V. 1.90.0024
+
+**Data:** 2026-11-30 | **Commits:** `3cbd7dd5`, `8f9b914f` | **Tipo:** `patch`
+
+- feat(dashboard): compare personal productivity with peers
+- fix(dashboard): restore allocation responsibility labels
+
+## V. 1.90.0023
+
+**Data:** 2026-11-30 11:52:14 | **Commit:** `bdd7d021` | **Tipo:** `patch`
+
+- fix(pdf): classify safe processing failures
+
+## V. 1.90.0022
+
+**Data:** 2026-11-30 11:10:55 | **Commit:** `92df3711` | **Tipo:** `patch`
+
+- fix(dashboard): clarify overdue letter scope
+
+## V. 1.90.0021
+
+**Data:** 2026-11-30 10:54:14 | **Commit:** `3b96119d` | **Tipo:** `patch`
+
+- fix(dashboard): use trusted dates for combined radar
+
+## V. 1.90.0020
+
+**Data:** 2026-11-30 10:29:03 | **Commit:** `8eb0694d` | **Tipo:** `patch`
+
+- fix(dashboard2): usar fontes confiáveis nos prazos e responsáveis
+
+## V. 1.90.0019
+
+**Data:** 2026-11-30 10:02:44 | **Commit:** `71f0fbf3` | **Tipo:** `patch`
+
+- fix(dashboard): ignore stale return allocation
+
+## V. 1.90.0018
+
+**Data:** 2026-11-30 09:48:12 | **Commit:** `dcc983f7` | **Tipo:** `patch`
+
+- fix(dashboard2): persistir consultas no servidor
+
+## V. 1.90.0017
+
+**Data:** 2026-11-30 09:39:47 | **Commit:** `024f0391` | **Tipo:** `patch`
+
+- fix(dashboard): recalcular destaque apos total de atrasos
+
+## V. 1.90.0016
+
+**Data:** 2026-11-30 09:34:44 | **Commit:** `cca5b148` | **Tipo:** `patch`
+
+- fix(dashboard): limitar responsavel do prazo vencido
+
+## V. 1.90.0015
+
+**Data:** 2026-11-30 09:28:11 | **Commit:** `4aaddf34` | **Tipo:** `patch`
+
+- fix(dashboard): preservar fallback de regras sem cartas abertas
+- fix(cartas-expedidas): alinhar alocacao por etapa (`f6edb5ab`)
+
+## V. 1.90.0014
+
+**Data:** 2026-11-30 09:23:37 | **Commit:** `fb731d7e` | **Tipo:** `patch`
+
+- feat(dashboard2): gerenciar widgets do painel
+
+## V. 1.90.0013
+
+**Data:** 2026-11-30 09:17:01 | **Commit:** `a998fbbd` | **Tipo:** `patch`
+
+- test(pdf): validate canonical markdown output
+
 ## V. 1.90.0012
 
-**Data:** 2026-11-30 08:24:49 | **Commit:** `7deba712` | **Tipo:** `patch`
+**Data:** 2026-11-30 08:50:46 | **Commit:** `e39d626c` | **Tipo:** `patch`
 
-- fix(pdf): limit private OXR concurrency
+- fix(pdf): contornar MIME incorreto dos módulos PDF.js
 
 ## V. 1.90.0011
 

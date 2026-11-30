@@ -1473,17 +1473,18 @@ final class GuiasService
             GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'ALLOCATE-GUIAS-ASSINATURA',
             GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'ALLOCATE-GUIAS-JUNTADA-AUTOMATICA',
             GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'ALLOCATE-GUIAS-GERAR-PDF',
-            // O envio reutiliza o responsável definido para a expedição da guia.
-            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'ALLOCATE-GUIAS-EXPEDICAO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'ALLOCATE-GUIAS-ENVIO',
             GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'ALLOCATE-GUIAS-JUNTADA-TERMO',
         ];
         foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stage) {
             if (trim((string) ($stage['status'] ?? '')) !== 'em_andamento') continue;
             $ruleCode = $rules[trim((string) ($stage['tipo'] ?? ''))] ?? null;
             if ($ruleCode === null) return;
+            // Remove somente a atribuição automática da etapa anterior. Vínculos
+            // manuais continuam preservados quando a nova etapa não tem regra.
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($guiaId);
             require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
             (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($guiaId): void {
-                $this->alocadosRepository->deleteRuleAlocadosByParentId($guiaId);
                 try {
                     $this->alocadosRepository->addAlocado($guiaId, $userId, GuiasAlocadosRepository::TIPO_RULE);
                 } catch (LimiteAlocadosException) {

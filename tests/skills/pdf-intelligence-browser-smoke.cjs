@@ -257,7 +257,7 @@ async function main() {
         if (result.metrics && (!result.metrics.mixedContent || result.metrics.mixedContent.selectedEngine !== 'tesseract.js' || result.metrics.mixedContent.footerOccurrences !== 1 || !result.metrics.mixedContent.pageReferencesPreserved || !result.metrics.mixedContent.markdownValid || result.metrics.mixedContent.conflictCandidates.length !== 2 || !Number.isFinite(result.metrics.mixedContent.durationMs) || !Number.isFinite(result.metrics.mixedContent.conflictDurationMs))) {
             errors.push('As fixtures de conteúdo raster + camada textual não comprovaram rodapé único, rastreabilidade ou conflito não confirmado.');
         }
-        if (!served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs')) {
+        if (!served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js') || !served.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js')) {
             errors.push('O bootstrap, build ESM e worker local PDF.js 6.5.438 não foram carregados.');
         }
         if (!served.includes('/assets/ocr/tesseract/7.0.0/worker.min.js')) {
@@ -591,6 +591,27 @@ async function main() {
         await integrationPage.goto(INTEGRATION_SMOKE_URL, { waitUntil: 'load', timeout: 30_000 });
         const integrationPdfJsVersion = await integrationPage.evaluate(() => window.pdfjsLib && window.pdfjsLib.version);
         if (integrationPdfJsVersion !== '6.5.438') errors.push('A integração do app não inicializou PDF.js 6.5.438 pelo bootstrap real: ' + integrationPdfJsVersion);
+        await integrationPage.evaluate(() => {
+            const bytes = window.PdfIntelligenceFixtures.createCorruptPdf();
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([bytes], 'PDF Corrompido Ficticio.pdf', { type: 'application/pdf', lastModified: 7 }));
+            const input = document.querySelector('#pdfi-input');
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await integrationPage.waitForFunction(() => {
+            const row = document.querySelector('.pdfi-file-info');
+            return row && row.textContent.includes('Falha · PDF_INVALID')
+                && document.querySelector('#pdfi-announcement').textContent.includes('PDF_INVALID');
+        }, null, { timeout: 15_000 });
+        const invalidPdfDiagnostic = await integrationPage.evaluate(() => ({
+            row: document.querySelector('.pdfi-file-info').textContent,
+            announcement: document.querySelector('#pdfi-announcement').textContent
+        }));
+        if (/FICHA FICTICIA|arquivo PDF deliberadamente corrompido/i.test(JSON.stringify(invalidPdfDiagnostic))) {
+            errors.push('O diagnóstico de PDF inválido expôs conteúdo da fixture.');
+        }
+        await integrationPage.locator('button[data-action="remove"][aria-label="Remover PDF Corrompido Ficticio.pdf"]').click();
         await integrationPage.evaluate(() => {
             const core = window.App.PdfIntelligenceCore;
             const original = core.assertDocumentAndBatchResourceUsage;
@@ -972,9 +993,9 @@ async function main() {
             errors.push('Medição solicitada não obteve RSS de processos descendentes do runner.');
         }
         for (const required of [
-            '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs',
-            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.mjs',
-            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.min.js',
+            '/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js',
             '/assets/ocr/tesseract/7.0.0/tesseract.min.js',
             '/assets/js/modules/skills/pdf-intelligence.js',
             '/assets/js/modules/skills/pdf-intelligence-pipeline.js'

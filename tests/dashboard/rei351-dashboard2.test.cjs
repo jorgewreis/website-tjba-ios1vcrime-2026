@@ -411,7 +411,7 @@ async function executeDashboard(payload, responseOk = true) {
   } }, setor: {}, alertas: [] });
   const workRows = partialWork.get('d2-work-real').children;
   assert.equal(workRows[8].children[1].textContent, '2');
-  assert.match(partialWork.get('d2-work-footnote').textContent, /Consultas: aberturas registradas desde/);
+  assert.match(partialWork.get('d2-work-footnote').textContent, /Consultas e buscas registradas desde/);
   assert.match(partialWork.get('d2-work-footnote').textContent, /pode haver falhas de registro/);
   const guideWorkRow = workRows[5];
   assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
@@ -423,6 +423,16 @@ async function executeDashboard(payload, responseOk = true) {
   assert.match(peopleWorkRow['aria-label'], /nos últimos 30 dias; registro parcial, cobertura iniciada em 28\/11\/2026/);
   assert.match(partialWork.get('d2-work-footnote')?.textContent ?? '', /Pessoas: autoria rastreável desde/);
 
+  const completeWorkSeries = { labels: Array.from({length: 7}, (_, index) => `D${index + 1}`), values: [0,0,0,0,0,0,4], total: 4 };
+  const { elements: comparedWork } = await executeDashboard({ periodo_dias: 7, usuario: { dashboard2: {
+    periodo_dias: 7,
+    metricas: { cartas_expedidas: completeWorkSeries },
+    comparativo_unidade: { cartas_expedidas: { disponivel: true, percentual: 25 } },
+  } }, setor: {}, alertas: [] });
+  assert.equal(comparedWork.get('d2-work-real').children[1].children[2].textContent, '+25%', 'exibe a diferença percentual ante a média, sem mostrar os totais dos colegas');
+  assert.match(comparedWork.get('d2-work-real').children[1]['aria-label'], /acima.*25 por cento/);
+  assert.equal(comparedWork.get('d2-work-real').children[2].children[2].textContent, 'Indisponível', 'comparativo não comprovado permanece oculto');
+
   const pastValues = Array(30).fill(0); pastValues[29] = 2;
   const { elements: earlierCoverage } = await executeDashboard({ periodo_dias: 30, usuario: { dashboard2: {
     periodo_dias: 30, metricas: { consultas_realizadas: { labels: personalLabels, values: pastValues, total: 2, complete: false, coverage_started_at: '2020-01-01T12:00:00Z' } },
@@ -430,7 +440,7 @@ async function executeDashboard(payload, responseOk = true) {
   const consultationRow = earlierCoverage.get('d2-work-real').children[8];
   assert.equal(consultationRow.children[1].children[0].textContent, 'no período · registro parcial');
   assert.match(consultationRow['aria-label'], /2 nos últimos 30 dias; registro parcial, cobertura iniciada em 01\/01\/2020/);
-  assert.match(earlierCoverage.get('d2-work-footnote').textContent, /Consultas: aberturas registradas desde 01\/01\/2020/);
+  assert.match(earlierCoverage.get('d2-work-footnote').textContent, /Consultas e buscas registradas desde 01\/01\/2020/);
 
   const { elements: failed } = await executeDashboard({ error: 'falha sintética' }, false);
   assert.equal(failed.get('dashboard2-error').hidden, false);

@@ -51,9 +51,16 @@ final class CartasExpedidasService
     public function listCartas(array $filters, ?int $limit, int $offset): array
     {
         $rows = $this->repository->fetchList($filters, $limit, $offset);
+        $alocadosPorCarta = [];
+        try {
+            $alocadosPorCarta = $this->alocadosRepository->findByCartaIds(array_column($rows, 'IdCarta'));
+        } catch (Throwable $error) {
+            error_log('CartasExpedidasService: alocados indisponíveis na listagem.');
+        }
         foreach ($rows as $i => $row) {
             $idCarta = (string) ($row['IdCarta'] ?? '');
             if ($idCarta !== '') {
+                $rows[$i]['Alocados'] = $alocadosPorCarta[$idCarta] ?? [];
                 $all = $this->subtarefasRepository->findByCartaId($idCarta);
                 $flow = CartasExpedidasEstadoFluxo::classificar($all, (string) ($row['Status'] ?? ''));
                 $rows[$i]['Subtarefas'] = $flow['subtarefa'] !== null ? [$flow['subtarefa']] : [];
@@ -481,8 +488,11 @@ final class CartasExpedidasService
     private function applyRuleAllocation(string $ruleCode, string $cartaId): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        // A alocação por regra pertence à etapa que acabou de iniciar. Não deixe
+        // o responsável da etapa anterior aparecer como responsável da próxima
+        // quando a nova etapa ainda não tiver regra configurada.
+        $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
         (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
-            $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
             $this->alocadosRepository->addAlocado($cartaId, $userId, CartasExpedidasAlocadosRepository::TIPO_RULE);
         });
     }
