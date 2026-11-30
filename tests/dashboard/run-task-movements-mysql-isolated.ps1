@@ -72,6 +72,7 @@ try {
     $repository = Join-Path $repoRoot 'app/repositories/TaskMovementEventRepository.php'
     $guideClassifier = Join-Path $repoRoot 'app/services/Dashboard2GuiasPendencias.php'
     $operationalService = Join-Path $repoRoot 'app/services/Dashboard2OperationalMetricsService.php'
+    $letterFlowHelper = Join-Path $repoRoot 'app/helpers/CartasExpedidasEstadoFluxo.php'
     $migration = Join-Path $repoRoot 'database/migrations/20261129_create_tarefa_movimentacoes.sql'
     $ids.php = ([string](Invoke-Docker @(
         'create', '--name', $phpName, '--label', "$label=$runId", '--network', 'none',
@@ -80,6 +81,7 @@ try {
         '--mount', "type=bind,source=$repository,target=/tmp/TaskMovementEventRepository.php,readonly",
         '--mount', "type=bind,source=$guideClassifier,target=/tmp/Dashboard2GuiasPendencias.php,readonly",
         '--mount', "type=bind,source=$operationalService,target=/tmp/Dashboard2OperationalMetricsService.php,readonly",
+        '--mount', "type=bind,source=$letterFlowHelper,target=/tmp/CartasExpedidasEstadoFluxo.php,readonly",
         '--mount', "type=bind,source=$migration,target=/tmp/20261129_create_tarefa_movimentacoes.sql,readonly",
         '--env', 'TASK_MOVEMENTS_TEST_DSN=mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=task_movements_test;charset=utf8mb4',
         '--env', 'TASK_MOVEMENTS_TEST_USER=root', '--env', 'TASK_MOVEMENTS_TEST_PASSWORD=',
@@ -87,6 +89,7 @@ try {
         '--env', 'TASK_MOVEMENTS_REPOSITORY_PATH=/tmp/TaskMovementEventRepository.php',
         '--env', 'DASHBOARD2_GUIDE_CLASSIFIER_PATH=/tmp/Dashboard2GuiasPendencias.php',
         '--env', 'DASHBOARD2_OPERATIONAL_SERVICE_PATH=/tmp/Dashboard2OperationalMetricsService.php',
+        '--env', 'CARTAS_EXPEDIDAS_ESTADO_FLUXO_PATH=/tmp/CartasExpedidasEstadoFluxo.php',
         '--entrypoint', 'php', $phpImage, '/tmp/task-movements-mysql.test.php'
     ) | Select-Object -Last 1)).Trim()
     $php = @((Invoke-Docker @('inspect', $ids.php)) | ConvertFrom-Json)[0]

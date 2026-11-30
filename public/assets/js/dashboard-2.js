@@ -1219,7 +1219,8 @@
       // O serviço agrega expedidas e recebidas em cumprimento e só envia
       // um número quando ambas as fontes de prazo estão íntegras.
       const count = partialCount ? minimum : safeCount(items?.[key]);
-      const age = safeCount(detail.tempo_fila_dias);
+      const ageCoverage = detail.tempo_fila_cobertura;
+      const age = ['completa', 'parcial'].includes(ageCoverage) ? safeCount(detail.tempo_fila_dias) : null;
       const lateDays = key === 'cartas_prazos_vencidos' ? safeCount(detail.atraso_maximo_dias) : null;
       const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
@@ -1280,7 +1281,7 @@
         ageIcon.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"></rect><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17"></path></svg>';
         const ageText = document.createElement('span');
         const ageParts = [];
-        if (age !== null) ageParts.push(`Mais antiga: ${format(age)} ${age === 1 ? 'dia' : 'dias'} na etapa${detail.tempo_fila_cobertura === 'completa' ? '' : ' · parcial'}`);
+        if (age !== null) ageParts.push(`${ageCoverage === 'parcial' ? 'Pelo menos: ' : 'Mais antiga: '}${format(age)} ${age === 1 ? 'dia' : 'dias'} na etapa${ageCoverage === 'parcial' ? ' · dados parciais' : ''}`);
         if (lateDays !== null && lateDays > 0) ageParts.push(`Atraso máximo: ${format(lateDays)} ${lateDays === 1 ? 'dia' : 'dias'}`);
         ageText.textContent = ageParts.join(' · ');
         ageCell.append(ageIcon, ageText);

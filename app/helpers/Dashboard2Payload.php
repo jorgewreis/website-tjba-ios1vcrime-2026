@@ -108,8 +108,7 @@ final class Dashboard2Payload
                 $ageCoverage = is_array($age) ? ($age['tempo_fila_cobertura'] ?? null) : null;
                 if (!in_array($ageCoverage, ['completa','parcial','indisponivel'], true)) continue;
                 $days = $age['tempo_fila_dias'] ?? null;
-                if ($ageCoverage !== 'completa') $days = null;
-                elseif ($values[$key] === 0) $days = null;
+                if ($ageCoverage === 'indisponivel' || $values[$key] === 0) $days = null;
                 elseif (!self::nonnegativeInt($days) || !self::nonnegativeInt($values[$key])) {
                     $days = null; $ageCoverage = 'indisponivel';
                 }
