@@ -409,6 +409,10 @@ $pdo->prepare('INSERT INTO editais_subtarefas (id,edital_id,tipo,status,updated_
 $pdo->exec("INSERT INTO editais_alocados (id,edital_id,usuario_id,tipo,created_at) VALUES ('pending-edict-owner','pending-edict','synthetic-user','rule',NOW())");
 $pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('synthetic-user','Pessoa','Sintética',1)");
 $pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('synthetic-user','SERVIDOR-CARTORIO')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('peer-one','Colega','Um',1),('peer-two','Colega','Dois',1),('peer-three','Colega','Três',1)");
+$pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('peer-one','SERVIDOR-CARTORIO'),('peer-two','SERVIDOR-CARTORIO'),('peer-three','SERVIDOR-CARTORIO')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('peer-other-function','Colega','Outra função',1)");
+$pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('peer-other-function','SERVIDOR-GABINETE')");
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra sintética','synthetic-user')");
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-rule','ALLOCATE-GUIAS','Regra sintética','synthetic-user')");
 $recordPendingStart = $pdo->prepare('INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,subtarefa_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES (?,?,?,\'stage_started\',?,\'synthetic-user\',?)');
@@ -547,7 +551,21 @@ $pdo->prepare('INSERT INTO oficios_gabinete (id,criado_por,created_at) VALUES (?
 $pdo->prepare('INSERT INTO editais (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-edict', 'synthetic-user', $personalDate]);
 $pdo->prepare('INSERT INTO cejusc_registros (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-cejusc', 'synthetic-user', $personalDate]);
 $pdo->prepare('INSERT INTO sala_audiencias_pauta (id,criado_por,created_at) VALUES (?,?,?)')->execute(['personal-hearing', 'synthetic-user', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-1', 'peer-one', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-2a', 'peer-two', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-2b', 'peer-two', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-3a', 'peer-three', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-3b', 'peer-three', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-letter-3c', 'peer-three', $personalDate]);
+$pdo->prepare('INSERT INTO cartas_expedidas (id,criado_por,created_at) VALUES (?,?,?)')->execute(['peer-other-function-letter', 'peer-other-function', $personalDate]);
 $personal = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
+$assert(($personal['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>true,'percentual'=>-50], 'Personal letters should compare with the mean of three other same-profile users without returning their counts.');
+$assert(($personal['comparativo_unidade']['medidas_cejusc_cadastradas'] ?? null) === ['disponivel'=>false], 'A zero peer mean must suppress the comparison.');
+$assert(($personal['comparativo_unidade']['pessoas_cadastradas'] ?? null) === ['disponivel'=>false], 'Partial person history must suppress a peer comparison.');
+$pdo->exec("DELETE FROM usuario_perfil WHERE usuario='peer-three'");
+$belowPeerThreshold = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
+$assert(($belowPeerThreshold['comparativo_unidade']['cartas_expedidas'] ?? null) === ['disponivel'=>false], 'Fewer than three comparable peers must suppress the comparison.');
+$pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('peer-three','SERVIDOR-CARTORIO')");
 $personalMetrics = $personal['metricas'] ?? [];
 foreach (['cartas_expedidas' => 1, 'oficios_expedidos' => 2, 'editais_cadastrados' => 1, 'medidas_cejusc_cadastradas' => 1, 'guias_expedidas' => 2, 'audiencias_cadastradas' => 1] as $metric => $expected) {
     $series = $personalMetrics[$metric] ?? null;
@@ -606,7 +624,7 @@ $assert($getPeople()['total'] === null, 'Fuso divergente deve manter a série in
 $pdo->exec("SET SESSION time_zone='-03:00'");
 $assert(is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
     'Unsupported consultation metric must remain explicitly unavailable.');
-$assert($personal['comparativo_unidade'] === null, 'Unit average must remain unavailable without a proven unit denominator.');
+$assert(($personal['comparativo_unidade']['editais_cadastrados'] ?? null) === ['disponivel'=>false], 'Metrics with no activity among the comparison cohort must suppress a zero denominator.');
 $pdo->exec('DROP TABLE cartas_expedidas_subtarefas');
 $assert((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] === null, 'Overdue count must fail closed when outgoing source is absent.');
 echo "PASS: Dashboard 2 office series on disposable MySQL/InnoDB\n";

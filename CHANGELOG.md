@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0024
+
+**Data:** 2026-11-30 12:04:49 | **Commit:** `3cbd7dd5` | **Tipo:** `patch`
+
+- feat(dashboard): compare personal productivity with peers
+
 ## V. 1.90.0023
 
 **Data:** 2026-11-30 11:52:14 | **Commit:** `bdd7d021` | **Tipo:** `patch`
@@ -8441,3 +8447,4 @@
 
 
 \n
+
