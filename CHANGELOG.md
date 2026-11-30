@@ -1,5 +1,12 @@
 # Changelog
 
+## V. 1.90.0009
+
+**Data:** 2026-11-30 07:48:04 | **Commit:** `086c9444` | **Tipo:** `patch`
+
+- fix(test): prefer repository Playwright packages
+- merge: synchronize main before Playwright fix
+
 ## V. 1.90.0008
 
 **Data:** 2026-11-30 07:38:15 | **Commit:** `11b4f499` | **Tipo:** `patch`

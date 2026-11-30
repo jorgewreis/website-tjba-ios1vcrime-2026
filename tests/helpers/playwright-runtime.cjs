@@ -14,11 +14,10 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd(), repoRoot = path.re
       candidates.push(path.resolve(base, value));
     }
   }
-  candidates.push('playwright', 'playwright-core');
-
   // Some isolated suites install playwright-core under tests/ata instead of
-  // adding Playwright to the repository root. Resolve that approved local
-  // installation even when the caller does not export PLAYWRIGHT_MODULE.
+  // adding Playwright to the repository root. Prefer these approved local
+  // installations over a package that happens to be visible through the
+  // caller's NODE_PATH or another ancestor checkout.
   for (const packageName of ['playwright', 'playwright-core']) {
     candidates.push(path.join(repoRoot, 'node_modules', packageName));
     candidates.push(path.join(repoRoot, 'tests', 'ata', 'node_modules', packageName));
@@ -32,6 +31,10 @@ function loadPlaywright({ moduleEnv, baseDir = process.cwd(), repoRoot = path.re
     candidates.push(path.join(runtimeDir, 'node_modules', 'playwright'));
     candidates.push(path.join(runtimeDir, 'node_modules', 'playwright-core'));
   }
+
+  // Keep the normal Node resolution as a final fallback for environments
+  // that intentionally provide Playwright globally.
+  candidates.push('playwright', 'playwright-core');
 
   let lastError;
   let playwright;
