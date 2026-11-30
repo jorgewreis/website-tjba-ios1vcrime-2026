@@ -224,7 +224,9 @@ $letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start')
 $pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
 $pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
 $aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
-if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']) {
+if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']
+    || $aging['detalhes']['guias_expedicao'] !== ['tempo_fila_dias'=>2,'tempo_fila_cobertura'=>'completa']
+    || $aging['detalhes']['cartas_prazos_vencidos'] !== ['tempo_fila_dias'=>20,'tempo_fila_cobertura'=>'completa']) {
     throw new RuntimeException('Envelhecimento não utilizou a data efetiva de entrada na etapa: '.var_export($aging,true));
 }
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
