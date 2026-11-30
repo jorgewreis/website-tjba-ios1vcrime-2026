@@ -538,6 +538,9 @@ jobs:
 
             if [ -f scripts/migrate-task-movements.php ]; then
               php scripts/migrate-task-movements.php
+              if [ -f scripts/migrate-task-movement-allocation.php ]; then
+                php scripts/migrate-task-movement-allocation.php
+              fi
               bash scripts/install-cron-task-movements.sh
             fi
 

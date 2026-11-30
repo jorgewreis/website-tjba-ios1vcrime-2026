@@ -374,8 +374,28 @@ final class GuiasService
 
         $this->repository->update($idGuia, ['status' => 'pendente']);
 
-        $responsibleId = trim((string) $usuarioIdRegra);
-        $this->recordTaskMovement('created', $idGuia, null, 'cadastro', null, 'pendente', trim((string) $actorId), $responsibleId !== '' ? $responsibleId : null, $processoId !== null ? (string) $processoId : null, 'create:' . $idGuia);
+        $initialRuleOwner = null;
+        $persistedAllocations = $this->alocadosRepository->findResponsibilityAssignments($idGuia);
+        foreach ($persistedAllocations as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) === GuiasAlocadosRepository::TIPO_RULE) {
+                $initialRuleOwner = trim((string) ($allocation['usuario_id'] ?? '')) ?: null;
+                if ($initialRuleOwner !== null) break;
+            }
+        }
+        $responsibleId = $initialRuleOwner;
+        $this->recordTaskMovement('created', $idGuia, null, 'cadastro', null, 'pendente', trim((string) $actorId), $responsibleId, $processoId !== null ? (string) $processoId : null, 'create:' . $idGuia);
+        foreach ($persistedAllocations as $allocation) {
+            $assignedUserId = trim((string) ($allocation['usuario_id'] ?? ''));
+            $allocationType = trim((string) ($allocation['tipo'] ?? ''));
+            if ($assignedUserId === '') continue;
+            $source = match ($allocationType) {
+                GuiasAlocadosRepository::TIPO_RULE => 'rule',
+                GuiasAlocadosRepository::TIPO_ALL => 'automatic',
+                default => 'manual',
+            };
+            $ruleCode = $source === 'rule' ? self::REGRA_ALOCAR_GUIAS : null;
+            $this->recordTaskMovement('assigned', $idGuia, null, 'alocacao', null, 'assigned', trim((string) $actorId), $assignedUserId, $processoId !== null ? (string) $processoId : null, 'create-allocation:' . $assignedUserId . ':' . $allocationType, $source, $ruleCode);
+        }
         $initialStage = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 1);
         if ($initialStage !== null) {
             $this->recordTaskMovement('stage_started', $idGuia, (string) $initialStage['id'], (string) $initialStage['tipo'], null, (string) $initialStage['status'], trim((string) $actorId), $responsibleId !== '' ? $responsibleId : null, $processoId !== null ? (string) $processoId : null, 'stage-start:create:' . (string) $initialStage['id']);
@@ -383,7 +403,7 @@ final class GuiasService
 
         // Se o cadastro já veio com data_fato e dias_multa, concluir a subtarefa 1 e ativar a 2
         $this->sincronizarDetalhamentoAposUpdate($idGuia, trim((string) $actorId));
-        $this->applyRuleForCurrentStage($idGuia);
+        $this->applyRuleForCurrentStage($idGuia, trim((string) $actorId), $processoId !== null ? (string) $processoId : null);
 
         return $idGuia;
     }
@@ -606,7 +626,7 @@ final class GuiasService
                     $this->recordTaskMovement(
                         'assigned', $id, null, 'alocacao', null, 'assigned',
                         $usuarioId, $usuarioId, isset($current['processo_id']) ? (string) $current['processo_id'] : null,
-                        'assign:' . $allocationId
+                        'assign:' . $allocationId, 'manual'
                     );
                 }
             } catch (LimiteAlocadosException $e) {
@@ -731,7 +751,7 @@ final class GuiasService
             $updatePayload['valor_multa'] = $valorMulta;
         }
         $this->repository->update($idGuia, $updatePayload);
-        $this->applyRuleForCurrentStage($idGuia);
+        $this->applyRuleForCurrentStage($idGuia, trim($usuarioId), isset($guiaAntes['processo_id']) ? (string) $guiaAntes['processo_id'] : null);
 
         $ordem1Depois = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 1);
         if ($ordem1Depois !== null && trim((string) ($ordem1Depois['status'] ?? '')) === 'concluida'
@@ -961,7 +981,7 @@ final class GuiasService
                 throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
             }
             $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
-            $this->applyRuleForCurrentStage($guiaId);
+            $this->applyRuleForCurrentStage($guiaId, $usuarioId, isset($guia['processo_id']) ? (string) $guia['processo_id'] : null);
             $this->recordTaskMovement(
                 'stage_completed', $guiaId, $subtarefaId, $tipoSubtarefa,
                 $status, 'concluida', $usuarioId,
@@ -1351,18 +1371,30 @@ final class GuiasService
         }
         return $this->executarTransacaoCadastroEdicao(function () use ($alocadoId, $requestUserId, $isGestao): bool {
             $read = $this->connection->prepare(
-                'SELECT a.guia_id,a.usuario_id,g.processo_id FROM guias_alocados a '
+                'SELECT a.guia_id,a.usuario_id,a.tipo,g.processo_id FROM guias_alocados a '
                 . 'JOIN guias g ON g.id=a.guia_id WHERE a.id=:id LIMIT 1 FOR UPDATE'
             );
             $read->execute([':id' => $alocadoId]);
             $row = $read->fetch(PDO::FETCH_ASSOC);
             if (!$row) return false;
+            $allocationType = trim((string) ($row['tipo'] ?? ''));
+            $allocationSource = match ($allocationType) {
+                GuiasAlocadosRepository::TIPO_RULE => 'rule',
+                GuiasAlocadosRepository::TIPO_ALL => 'automatic',
+                default => 'manual',
+            };
+            $allocationRule = $allocationSource === 'rule' ? $this->ruleCodeForCurrentStage((string) $row['guia_id']) : null;
             if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) return false;
+            $remaining = null;
+            foreach ($this->alocadosRepository->findResponsibilityAssignments((string) $row['guia_id']) as $allocation) {
+                $remaining = trim((string) ($allocation['usuario_id'] ?? '')) ?: null;
+                if ($remaining !== null) break;
+            }
             $this->recordTaskMovement(
-                'assigned', (string) $row['guia_id'], null, 'alocacao', 'assigned', 'unassigned',
-                $requestUserId, (string) ($row['usuario_id'] ?? '') ?: null,
+                'assigned', (string) $row['guia_id'], null, 'alocacao', 'assigned', $remaining !== null ? 'assigned' : 'unassigned',
+                $requestUserId, $remaining,
                 isset($row['processo_id']) ? (string) $row['processo_id'] : null,
-                'unassign:' . $alocadoId
+                'unassign:' . $alocadoId, $allocationSource, $allocationRule, (string) ($row['usuario_id'] ?? '') ?: null
             );
             return true;
         });
@@ -1403,7 +1435,7 @@ final class GuiasService
                 $this->recordTaskMovement(
                     'assigned', $guiaId, null, 'alocacao', null, 'assigned',
                     $actorId, $targetUsuarioId, isset($row['processo_id']) ? (string) $row['processo_id'] : null,
-                    'assign:' . $newAllocationId
+                    'assign:' . $newAllocationId, 'manual'
                 );
             }
             return true;
@@ -1465,7 +1497,25 @@ final class GuiasService
         return $userId !== '' ? $userId : null;
     }
 
-    private function applyRuleForCurrentStage(string $guiaId): void
+    private function ruleCodeForCurrentStage(string $guiaId): string
+    {
+        $rules = [
+            GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'ALLOCATE-GUIAS-CALCULO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_3 => 'ALLOCATE-GUIAS-EXPEDICAO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'ALLOCATE-GUIAS-ASSINATURA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'ALLOCATE-GUIAS-JUNTADA-AUTOMATICA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'ALLOCATE-GUIAS-GERAR-PDF',
+            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'ALLOCATE-GUIAS-ENVIO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'ALLOCATE-GUIAS-JUNTADA-TERMO',
+        ];
+        foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stage) {
+            if (trim((string) ($stage['status'] ?? '')) !== 'em_andamento') continue;
+            return $rules[trim((string) ($stage['tipo'] ?? ''))] ?? self::REGRA_ALOCAR_GUIAS;
+        }
+        return self::REGRA_ALOCAR_GUIAS;
+    }
+
+    private function applyRuleForCurrentStage(string $guiaId, string $actorId, ?string $processId): void
     {
         $rules = [
             GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'ALLOCATE-GUIAS-CALCULO',
@@ -1482,20 +1532,33 @@ final class GuiasService
             if ($ruleCode === null) return;
             // Remove somente a atribuição automática da etapa anterior. Vínculos
             // manuais continuam preservados quando a nova etapa não tem regra.
+            $previous = null;
+            foreach ($this->alocadosRepository->findResponsibilityAssignments($guiaId) as $allocation) {
+                if (trim((string) ($allocation['tipo'] ?? '')) === GuiasAlocadosRepository::TIPO_RULE) { $previous = trim((string) ($allocation['usuario_id'] ?? '')) ?: null; break; }
+            }
             $this->alocadosRepository->deleteRuleAlocadosByParentId($guiaId);
             require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-            (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($guiaId): void {
+            $next = null;
+            $persisted = false;
+            $assigned = (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($guiaId, &$next, &$persisted): void {
+                $next = $userId;
                 try {
                     $this->alocadosRepository->addAlocado($guiaId, $userId, GuiasAlocadosRepository::TIPO_RULE);
+                    $persisted = true;
                 } catch (LimiteAlocadosException) {
                     // A regra automática nunca deve bloquear a operação da guia.
                 }
             });
+            if ($assigned && $persisted && $next !== null && $next !== $previous) {
+                $this->recordTaskMovement('assigned', $guiaId, (string) ($stage['id'] ?? ''), 'alocacao', $previous !== null ? 'assigned' : null, 'assigned', $actorId, $next, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+            } elseif ($previous !== null && (!$assigned || !$persisted || $next === null)) {
+                $this->recordTaskMovement('assigned', $guiaId, (string) ($stage['id'] ?? ''), 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+            }
             return;
         }
     }
 
-    private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null): void
+    private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para registrar a movimentação da guia.');
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -1504,6 +1567,7 @@ final class GuiasService
             'entity_type' => 'guia', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => $actorId, 'responsible_user_id' => $responsibleId, 'process_id' => $processId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'occurred_at_utc' => $occurredAt,
             'idempotency_key' => hash('sha256', implode('|', ['guia', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $operationToken ?? $occurredAt])),
         ]);

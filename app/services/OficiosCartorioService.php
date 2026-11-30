@@ -69,13 +69,29 @@ final class OficiosCartorioService
         if ($this->connection->inTransaction()) throw new LogicException('Alteração de responsável exige transação própria.');
         $this->connection->beginTransaction();
         try {
-            $read = $this->connection->prepare('SELECT a.`oficio_id`,a.`usuario_id`,o.`processo_id` FROM `cartorio_oficios_alocados` a JOIN `oficios_cartorio` o ON o.`id`=a.`oficio_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
+            $read = $this->connection->prepare('SELECT a.`oficio_id`,a.`usuario_id`,a.`tipo`,o.`processo_id`,o.`criado_por` FROM `cartorio_oficios_alocados` a JOIN `oficios_cartorio` o ON o.`id`=a.`oficio_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
             $read->execute([':id' => $alocadoId]);
             $row = $read->fetch(PDO::FETCH_ASSOC);
             if (!$row) { $this->connection->commit(); return false; }
             $oficioId = trim((string) ($row['oficio_id'] ?? ''));
+            $allocationType = trim((string) ($row['tipo'] ?? ''));
+            $allocationSource = match ($allocationType) {
+                OficiosCartorioAlocadosRepository::TIPO_RULE => 'rule',
+                OficiosCartorioAlocadosRepository::TIPO_ALL => 'automatic',
+                default => trim((string) ($row['usuario_id'] ?? '')) !== ''
+                    && trim((string) ($row['usuario_id'] ?? '')) === trim((string) ($row['criado_por'] ?? '')) ? 'automatic' : 'manual',
+            };
+            $allocationRule = null;
+            if ($allocationSource === 'rule') {
+                $stages = $this->subtarefasRepository->findByOficioId($oficioId);
+                $activeType = '';
+                foreach ($stages as $stage) if (trim((string) ($stage['status'] ?? '')) === 'em_andamento') { $activeType = trim((string) ($stage['tipo'] ?? '')); break; }
+                $allocationRule = $activeType === OficiosCartorioSubtarefasRepository::TIPO_JUNTAR
+                    ? 'ALLOCATE-CARTORIOOFICIOS-JUNTADA' : self::REGRA_ALOCAR_OFICIOS;
+            }
             if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) { $this->connection->commit(); return false; }
-            $this->recordTaskMovement($oficioId, null, 'assigned', 'alocacao', 'assigned', 'unassigned', $requestUserId, $this->responsibleUserId($oficioId), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
+            $remaining = $this->responsibleUserId($oficioId);
+            $this->recordTaskMovement($oficioId, null, 'assigned', 'alocacao', 'assigned', $remaining !== null ? 'assigned' : 'unassigned', $requestUserId, $remaining, isset($row['processo_id']) ? (string) $row['processo_id'] : null, 'unassign:' . $alocadoId, $allocationSource, $allocationRule, trim((string) ($row['usuario_id'] ?? '')) ?: null);
             $this->connection->commit();
             return true;
         } catch (Throwable $exception) {
@@ -258,6 +274,7 @@ final class OficiosCartorioService
 
             // Ofícios: só alocação por regra (Cartório) e autoalocação do cadastrante quando aplicável; sem alocação direcionada por payload.
             // Perfis de chefia (CHEFIA, DIRETORA, MAGISTRADA) não são autoalocados (regra nem cadastro).
+            $regra = null;
             if ($forma === 'cartorio') {
                 $regra = $this->alocacoesRegrasRepository->findByRegra(self::REGRA_ALOCAR_OFICIOS);
                 if ($regra !== null) {
@@ -279,7 +296,17 @@ final class OficiosCartorioService
                 $this->recordTaskMovement($id, null, 'stage_completed', 'emissao', 'em_andamento', 'finalizada', $actorId, $this->responsibleUserId($id), $processoOrigemId);
             }
             $responsavelId = $this->responsibleUserId($id);
-            if ($responsavelId !== null) $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $responsavelId, $processoOrigemId);
+            foreach ($this->alocadosRepository->findByOficioId($id) as $allocation) {
+                $assignedUserId = trim((string) ($allocation['usuario_id'] ?? ''));
+                $allocationType = trim((string) ($allocation['tipo'] ?? ''));
+                if ($assignedUserId === '') continue;
+                $allocationSource = match ($allocationType) {
+                    OficiosCartorioAlocadosRepository::TIPO_RULE => 'rule',
+                    default => $assignedUserId === $actorId ? 'automatic' : 'manual',
+                };
+                $allocationRule = $allocationSource === 'rule' ? self::REGRA_ALOCAR_OFICIOS : null;
+                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $assignedUserId, $processoOrigemId, 'create-alloc:' . $assignedUserId . ':' . $allocationType, $allocationSource, $allocationRule);
+            }
             if ($forma === 'cartorio') {
                 $firstStage = $this->subtarefasRepository->findByOficioIdEOrdem($id, 1);
                 if ($firstStage !== null) $this->recordTaskMovement($id, (string) ($firstStage['id'] ?? ''), 'stage_started', (string) ($firstStage['tipo'] ?? 'envio'), null, (string) ($firstStage['status'] ?? 'em_andamento'), $actorId, $responsavelId, $processoOrigemId);
@@ -367,7 +394,7 @@ final class OficiosCartorioService
                 if ($s2 !== null) {
                     $statusAnteriorEtapa = strtolower(trim((string) ($s2['status'] ?? '')));
                     $this->subtarefasRepository->atualizarStatus((string) $s2['id'], 'em_andamento');
-                    $this->applyRuleAllocation('ALLOCATE-CARTORIOOFICIOS-JUNTADA', $oficioId);
+                    $this->applyRuleAllocation('ALLOCATE-CARTORIOOFICIOS-JUNTADA', $oficioId, $actorId, isset($oficio['processo_id']) ? (string) $oficio['processo_id'] : null);
                     if ($statusAnteriorEtapa !== 'em_andamento') $this->recordTaskMovement($oficioId, (string) $s2['id'], 'stage_started', (string) ($s2['tipo'] ?? 'juntada'), $statusAnteriorEtapa, 'em_andamento', $actorId, $this->responsibleUserId($oficioId), isset($oficio['processo_id']) ? (string) $oficio['processo_id'] : null);
                 }
                 $result = ['tarefa_principal_concluida' => false];
@@ -474,7 +501,7 @@ final class OficiosCartorioService
         return null;
     }
 
-    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
         $key = hash('sha256', implode('|', ['oficio_cartorio', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
@@ -482,17 +509,31 @@ final class OficiosCartorioService
             'entity_type' => 'oficio_cartorio', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
     }
 
-    private function applyRuleAllocation(string $ruleCode, string $oficioId): void
+    private function applyRuleAllocation(string $ruleCode, string $oficioId, ?string $actorId, ?string $processId): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId): void {
+        $previous = null;
+        foreach ($this->alocadosRepository->findByOficioId($oficioId) as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) === OficiosCartorioAlocadosRepository::TIPO_RULE) { $previous = trim((string) ($allocation['usuario_id'] ?? '')) ?: null; break; }
+        }
+        $next = null;
+        $assigned = (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId, &$next): void {
             $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
+            $next = $userId;
             $this->alocadosRepository->addAlocado($oficioId, $userId, OficiosCartorioAlocadosRepository::TIPO_RULE);
         });
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($assigned && $next !== null && $next !== $previous) {
+            $this->recordTaskMovement($oficioId, null, 'assigned', 'alocacao', $previous !== null ? 'assigned' : null, 'assigned', $actorId, $next, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        } elseif (!$assigned && $previous !== null) {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
+            $this->recordTaskMovement($oficioId, null, 'assigned', 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        }
     }
 
     /** Executa a alteração em transação própria ou em savepoint sem encerrar a externa. */

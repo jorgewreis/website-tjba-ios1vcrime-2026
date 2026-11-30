@@ -114,7 +114,7 @@ final class SalaAudienciasPautaService
             $this->alocadosRepository->addAlocado($idPauta, $usuarioAlvoId, SalaAudienciasPautaAlocadosRepository::TIPO_SPECIFIC);
             $pauta = $this->pautaRepository->findById($idPauta);
             if ($pauta === null) throw new InvalidArgumentException('Audiência não encontrada.');
-            $this->recordTaskMovement($idPauta, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $usuarioAlvoId, (string) ($pauta['processo'] ?? ''));
+            $this->recordTaskMovement($idPauta, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $usuarioAlvoId, (string) ($pauta['processo'] ?? ''), 'manual', null, null);
         });
     }
 
@@ -127,14 +127,21 @@ final class SalaAudienciasPautaService
         }
 
         return $this->withAtomicMovement(function () use ($alocadoId, $requestUserId, $isGestao): bool {
-            $read = $this->connection->prepare('SELECT a.`pauta_id`,a.`usuario_id`,p.`processo` FROM `sala_audiencias_pauta_alocados` a JOIN `sala_audiencias_pauta` p ON p.`id_pauta`=a.`pauta_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
+            $read = $this->connection->prepare('SELECT a.`pauta_id`,a.`usuario_id`,a.`tipo`,p.`processo` FROM `sala_audiencias_pauta_alocados` a JOIN `sala_audiencias_pauta` p ON p.`id_pauta`=a.`pauta_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
             $read->execute([':id' => $alocadoId]);
             $row = $read->fetch(PDO::FETCH_ASSOC);
             if (!$row) return false;
             $pautaId = trim((string) ($row['pauta_id'] ?? ''));
             $targetId = trim((string) ($row['usuario_id'] ?? ''));
+            $allocationType = trim((string) ($row['tipo'] ?? ''));
+            $allocationSource = match ($allocationType) {
+                SalaAudienciasPautaAlocadosRepository::TIPO_ALL => 'automatic',
+                SalaAudienciasPautaAlocadosRepository::TIPO_RULE => throw new LogicException('Audiência não possui regra de alocação configurada.'),
+                default => 'manual',
+            };
             if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) return false;
-            $this->recordTaskMovement($pautaId, null, 'assigned', 'alocacao', $targetId !== '' ? 'assigned' : null, 'unassigned', $requestUserId, $this->responsibleUserId($pautaId), (string) ($row['processo'] ?? ''));
+            $remaining = $this->responsibleUserId($pautaId);
+            $this->recordTaskMovement($pautaId, null, 'assigned', 'alocacao', $targetId !== '' ? 'assigned' : null, $remaining !== null ? 'assigned' : 'unassigned', $requestUserId, $remaining, (string) ($row['processo'] ?? ''), $allocationSource, null, $targetId !== '' ? $targetId : null);
             return true;
         });
     }
@@ -276,8 +283,19 @@ final class SalaAudienciasPautaService
             }
             $responsavel = $this->responsibleUserId($id);
             $this->recordTaskMovement($id, null, 'created', 'designacao', null, $status, $usuarioId, $responsavel, $processoId);
-            if ($responsavel !== null) {
-                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $usuarioId, $responsavel, $processoId);
+            foreach (($this->alocadosRepository->findByPautaIds([$id])[$id] ?? []) as $allocation) {
+                $assignedUserId = trim((string) ($allocation['usuario_id'] ?? ''));
+                $allocationType = trim((string) ($allocation['tipo'] ?? ''));
+                if ($assignedUserId === '') continue;
+                $allocationSource = match ($allocationType) {
+                    SalaAudienciasPautaAlocadosRepository::TIPO_RULE => 'rule',
+                    SalaAudienciasPautaAlocadosRepository::TIPO_ALL => 'automatic',
+                    default => 'manual',
+                };
+                // Audiências não usam regra global de alocação; o enum RULE é
+                // mantido por compatibilidade e precisa de código para o ledger.
+                if ($allocationSource === 'rule') throw new LogicException('Audiência não possui regra de alocação configurada.');
+                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $usuarioId, $assignedUserId, $processoId, 'create-alloc:' . $assignedUserId . ':' . $allocationType, $allocationSource);
             }
             $this->connection->commit();
             $transactionStarted = false;
@@ -1329,7 +1347,7 @@ final class SalaAudienciasPautaService
         return null;
     }
 
-    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
         $key = hash('sha256', implode('|', ['audiencia', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
@@ -1337,6 +1355,7 @@ final class SalaAudienciasPautaService
             'entity_type' => 'audiencia', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
     }

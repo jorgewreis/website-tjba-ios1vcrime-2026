@@ -11,7 +11,10 @@ CREATE TABLE IF NOT EXISTS tarefa_movimentacoes (
     status_novo VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NULL,
     usuario_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
     responsavel_usuario_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+    responsavel_anterior_usuario_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
     processo_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+    origem_alocacao VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    regra_alocacao VARCHAR(120) CHARACTER SET ascii COLLATE ascii_bin NULL,
     ocorrido_em_utc DATETIME(6) NOT NULL,
     expires_at_utc DATETIME(6) NOT NULL,
     chave_idempotencia CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -24,7 +27,7 @@ CREATE TABLE IF NOT EXISTS tarefa_movimentacoes (
     KEY idx_tarefa_movimentacoes_processo (processo_id, ocorrido_em_utc),
     KEY idx_tarefa_movimentacoes_expira (expires_at_utc, id),
     CONSTRAINT chk_tarefa_movimentacoes_entidade CHECK (entidade_tipo IN (
-        'carta_expedida','carta_recebida','guia','oficio_cartorio','oficio_gabinete','edital','audiencia','monitoramento_eletronico'
+        'carta_expedida','carta_recebida','guia','oficio_cartorio','oficio_gabinete','edital','audiencia','monitoramento_eletronico','cejusc_registro'
     )),
     CONSTRAINT chk_tarefa_movimentacoes_evento CHECK (evento IN (
         'created','status_changed','stage_started','stage_completed','assigned','updated','cancelled','deleted'

@@ -110,6 +110,7 @@ final class CartasRecebidasService
             $id=$this->createCarta($payload, $classe);
             $carta = $this->repository->find($id) ?? [];
             $this->recordTaskMovement($id, null, 'created', 'cadastro', null, (string) ($carta['status'] ?? 'aguardando_cumprimento'), $actorId, $this->responsibleUserId($id), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
+            $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS', $id, $actorId, isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
             $firstStage = $this->subtarefasRepository->findByCartaIdEOrdem($id, CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO);
             if ($firstStage !== null) $this->recordTaskMovement($id, (string) ($firstStage['id'] ?? ''), 'stage_started', (string) ($firstStage['tipo'] ?? 'cumprimento'), null, (string) ($firstStage['status'] ?? 'em_andamento'), $actorId, $this->responsibleUserId($id), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
             if($ownsTransaction)$this->connection->commit();
@@ -190,7 +191,6 @@ final class CartasRecebidasService
 
         $repo = $this->subtarefasRepository;
         $repo->create($idCarta, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
-        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS', $idCarta);
         $repo->create($idCarta, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
         $repo->create($idCarta, $repo::TIPO_JUNTADA_TERMO_DEVOLUCAO, $repo::ORDEM_JUNTADA_TERMO_DEVOLUCAO, 'pendente', null);
         $repo->create($idCarta, $repo::TIPO_BAIXA, $repo::ORDEM_BAIXA, 'pendente', null);
@@ -335,9 +335,9 @@ final class CartasRecebidasService
                         }
                     }
                     if ($proximaOrdem === CartasRecebidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
-                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId);
+                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId, $actorId, isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                     } elseif ($proximaOrdem === CartasRecebidasSubtarefasRepository::ORDEM_BAIXA) {
-                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-BAIXA', $cartaId);
+                        $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-BAIXA', $cartaId, $actorId, isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                     }
                     $this->repository->update($cartaId, ['status' => self::statusPorOrdem($proximaOrdem)]);
                     $result = ['tarefa_principal_concluida' => false];
@@ -603,7 +603,7 @@ final class CartasRecebidasService
         return null;
     }
 
-    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
         $key = hash('sha256', implode('|', ['carta_recebida', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
@@ -611,6 +611,7 @@ final class CartasRecebidasService
             'entity_type' => 'carta_recebida', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
     }
@@ -659,13 +660,25 @@ final class CartasRecebidasService
             throw $exception;
         }
     }
-    private function applyRuleAllocation(string $ruleCode, string $cartaId): void
+    private function applyRuleAllocation(string $ruleCode, string $cartaId, string $actorId, ?string $processId): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
+        $previous = null;
+        foreach ($this->alocadosRepository->findByCartaId($cartaId) as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) === CartasRecebidasAlocadosRepository::TIPO_RULE) { $previous = trim((string) ($allocation['usuario_id'] ?? '')) ?: null; break; }
+        }
+        $next = null;
+        $assigned = (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId, &$next): void {
             $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
+            $next = $userId;
             $this->alocadosRepository->addAlocado($cartaId, $userId, CartasRecebidasAlocadosRepository::TIPO_RULE);
         });
+        if ($assigned && $next !== null && $next !== $previous) {
+            $this->recordTaskMovement($cartaId, null, 'assigned', 'alocacao', $previous !== null ? 'assigned' : null, 'assigned', $actorId, $next, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        } elseif (!$assigned && $previous !== null) {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
+            $this->recordTaskMovement($cartaId, null, 'assigned', 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        }
     }
 
     private static function normalizarStatusSubtarefa(string $status): string

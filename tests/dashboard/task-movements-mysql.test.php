@@ -240,7 +240,7 @@ $pdo->beginTransaction(); $repository->record($pdo,$letterSentEvent); $pdo->comm
 $letterStartEvent = $guideStartEvent;
 $letterStartEvent['entity_type']='carta_expedida'; $letterStartEvent['entity_id']='letter-overdue-1';
 $letterStartEvent['subtask_id']='shared-stage-id'; $letterStartEvent['stage']='aguardando_devolucao';
-$letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-20 days')->format('Y-m-d\\TH:i:s.u\\Z');
+$letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-19 days')->format('Y-m-d\\TH:i:s.u\\Z');
 $letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start');
 $pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
 $pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
@@ -282,6 +282,35 @@ $unknownFlow = $operational->guideFlow(true);
 if ($unknownFlow['cobertura'] !== 'parcial' || $unknownFlow['desconhecidas'] !== 1
     || $unknownFlow['total'] !== 1 || $unknownFlow['etapas']['aguardando_expedicao'] !== 1) {
     throw new RuntimeException('Status principal desconhecido de guia foi contado como ativo: '.var_export($unknownFlow,true));
+}
+
+$allocationEvent = $event;
+$allocationEvent['entity_id'] = 'synthetic-rule-allocation';
+$allocationEvent['event'] = 'assigned';
+$allocationEvent['stage'] = 'alocacao';
+$allocationEvent['from'] = null;
+$allocationEvent['to'] = 'assigned';
+$allocationEvent['allocation_source'] = 'rule';
+$allocationEvent['allocation_rule'] = 'ALLOCATE-GUIAS-EXPEDICAO';
+$allocationEvent['previous_responsible_user_id'] = 'synthetic-actor';
+$allocationEvent['idempotency_key'] = hash('sha256', 'synthetic-rule-allocation-event');
+$pdo->beginTransaction(); $repository->record($pdo, $allocationEvent); $pdo->commit();
+$allocationRow = $pdo->query("SELECT usuario_id,responsavel_usuario_id,responsavel_anterior_usuario_id,processo_id,origem_alocacao,regra_alocacao,ocorrido_em_utc FROM tarefa_movimentacoes WHERE entidade_id='synthetic-rule-allocation'")->fetch(PDO::FETCH_ASSOC);
+if (!$allocationRow || $allocationRow['usuario_id'] !== 'synthetic-actor' || $allocationRow['responsavel_usuario_id'] !== 'synthetic-owner'
+    || $allocationRow['responsavel_anterior_usuario_id'] !== 'synthetic-actor' || $allocationRow['processo_id'] !== 'synthetic-process-id'
+    || $allocationRow['origem_alocacao'] !== 'rule' || $allocationRow['regra_alocacao'] !== 'ALLOCATE-GUIAS-EXPEDICAO'
+    || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/D', (string) $allocationRow['ocorrido_em_utc'])) {
+    throw new RuntimeException('Evento de alocação não preservou regra, responsável anterior/novo, ator, processo e horário UTC.');
+}
+$cejuscEvent = $event;
+$cejuscEvent['entity_type'] = 'cejusc_registro';
+$cejuscEvent['entity_id'] = 'synthetic-cejusc-record';
+$cejuscEvent['event'] = 'created';
+$cejuscEvent['stage'] = 'cadastro';
+$cejuscEvent['idempotency_key'] = hash('sha256', 'synthetic-cejusc-movement-event');
+$pdo->beginTransaction(); $repository->record($pdo, $cejuscEvent); $pdo->commit();
+if ((int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='cejusc_registro' AND entidade_id='synthetic-cejusc-record' AND processo_id='synthetic-process-id'")->fetchColumn() !== 1) {
+    throw new RuntimeException('A trilha não aceitou o vínculo do registro CEJUSC com o processo.');
 }
 
 echo "PASS task-movements-mysql: migration InnoDB, checks, índices, transação, UTC + 1 ano, idempotência e expurgo.\n";

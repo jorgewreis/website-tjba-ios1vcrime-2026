@@ -72,12 +72,16 @@ final class CartasReinicioService
             $params = array_merge($params, $meta['stages']);
             $st = $pdo->prepare("UPDATE `{$meta['table']}` SET status=CASE tipo " . implode(' ', $cases) . " ELSE status END,dados_especificos=NULL,updated_at=NOW() WHERE `{$meta['fk']}`=? AND tipo IN ({$placeholders})");
             $st->execute($params);
-            self::applyInitialAllocation($pdo, $meta, $cartaId);
+            $previousRuleOwnerId = self::ruleResponsibleUserId($pdo, $meta, $cartaId);
+            $newRuleOwnerId = self::applyInitialAllocation($pdo, $meta, $cartaId);
             $st = $pdo->prepare("UPDATE `{$meta['parent']}` SET status=?,atualizado_por=?,updated_at=NOW() WHERE id=?");
             $st->execute([$meta['status'], $userId, $cartaId]);
-            $responsibleId = self::responsibleUserId($pdo, $meta, $cartaId);
             $processId = trim((string) ($carta['process_id'] ?? ''));
             $processId = $processId !== '' ? $processId : null;
+            self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'updated', 'reinicio', null, 'reiniciado', $userId, $newRuleOwnerId ?? self::responsibleUserId($pdo, $meta, $cartaId), $processId);
+            if ($newRuleOwnerId !== null && $newRuleOwnerId !== $previousRuleOwnerId) {
+                self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'assigned', 'alocacao', $previousRuleOwnerId !== null ? 'assigned' : null, 'assigned', $userId, $newRuleOwnerId, $processId, 'rule', (string) $meta['initial_rule'], $previousRuleOwnerId);
+            }
             foreach ($subtasks as $index => $stage) {
                 $type = (string) ($stage['tipo'] ?? '');
                 $beforeStatus = (string) ($beforeByType[$type]['status'] ?? '');
@@ -114,7 +118,15 @@ final class CartasReinicioService
         return $id !== '' ? $id : null;
     }
 
-    private static function applyInitialAllocation(PDO $pdo, array $meta, string $cartaId): void
+    private static function ruleResponsibleUserId(PDO $pdo, array $meta, string $cartaId): ?string
+    {
+        $statement = $pdo->prepare("SELECT usuario_id FROM `{$meta['alocados']}` WHERE `{$meta['alocado_fk']}`=? AND tipo='rule' ORDER BY created_at,id LIMIT 1");
+        $statement->execute([$cartaId]);
+        $id = trim((string) ($statement->fetchColumn() ?: ''));
+        return $id !== '' ? $id : null;
+    }
+
+    private static function applyInitialAllocation(PDO $pdo, array $meta, string $cartaId): ?string
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
         require_once __DIR__ . '/../repositories/CartasExpedidasAlocadosRepository.php';
@@ -122,13 +134,16 @@ final class CartasReinicioService
         $repository = $meta['entity'] === 'carta_expedida'
             ? new CartasExpedidasAlocadosRepository($pdo)
             : new CartasRecebidasAlocadosRepository($pdo);
-        (new CartorioAlocacaoRegrasService($pdo))->assignToTask($meta['initial_rule'], static function (string $userId) use ($repository, $cartaId): void {
+        $assignedUserId = null;
+        (new CartorioAlocacaoRegrasService($pdo))->assignToTask($meta['initial_rule'], static function (string $userId) use ($repository, $cartaId, &$assignedUserId): void {
             $repository->deleteRuleAlocadosByParentId($cartaId);
             $repository->addAlocado($cartaId, $userId, 'rule');
+            $assignedUserId = $userId;
         });
+        return $assignedUserId;
     }
 
-    private static function recordMovement(PDO $pdo, array $meta, string $operationId, string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId): void
+    private static function recordMovement(PDO $pdo, array $meta, string $operationId, string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
         $key = hash('sha256', implode('|', [$operationId, $meta['entity'], $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId]));
@@ -136,6 +151,7 @@ final class CartasReinicioService
             'entity_type' => $meta['entity'], 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => $actorId, 'responsible_user_id' => $responsibleId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
     }
