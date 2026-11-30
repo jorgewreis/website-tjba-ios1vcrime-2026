@@ -34,4 +34,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 - **feat(dashboard2): somar buscas e visualizações de consultas** `[22b96b8f]`
 
+- **feat(dashboard2): gerenciar widgets do painel** `[fb731d7e]`
 - **test(pdf): validate canonical markdown output** `[a998fbbd]`

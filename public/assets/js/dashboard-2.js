@@ -697,6 +697,70 @@
     }));
   }
 
+  function initWidgetCatalog(shell) {
+    const dialog = document.getElementById('d2-widget-dialog');
+    const list = document.getElementById('d2-widget-list');
+    const status = document.getElementById('d2-customize-status');
+    if (!dialog || !list) return;
+
+    const widgets = [...shell.querySelectorAll('.dashboard2-unit-kpi, .dashboard2-card')];
+    const hiddenKeys = new Set();
+    const storageKey = shell.dataset.layoutKey ? `dashboard2-widgets-v1:${shell.dataset.layoutKey}` : null;
+    if (storageKey) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+        if (Array.isArray(saved.hidden)) saved.hidden.forEach(key => { if (typeof key === 'string') hiddenKeys.add(key); });
+      } catch (_) {}
+    }
+
+    const persist = () => {
+      if (!storageKey) return false;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ hidden: [...hiddenKeys] }));
+        return true;
+      } catch (_) { return false; }
+    };
+    const announce = message => { if (status) status.textContent = message; };
+    const options = widgets.map(widget => {
+      const heading = widget.querySelector('h2, h3');
+      const headingCopy = heading?.cloneNode(true);
+      headingCopy?.querySelectorAll('br').forEach(lineBreak => lineBreak.replaceWith(' '));
+      const title = (headingCopy?.textContent || '').replace(/\s+/g, ' ').trim() || 'Widget';
+      const headingId = widget.getAttribute('aria-labelledby') || heading?.id || widget.id || title;
+      const key = `${widget.matches('.dashboard2-unit-kpi') ? 'kpi' : 'card'}:${headingId}`;
+      widget.dataset.dashboard2WidgetKey = key;
+      widget.hidden = hiddenKeys.has(key);
+
+      const option = document.createElement('label');
+      option.className = 'dashboard2-widget-option';
+      option.dataset.widgetKey = key;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !widget.hidden;
+      checkbox.setAttribute('aria-label', `Exibir ${title}`);
+      const name = document.createElement('span');
+      name.textContent = title;
+      checkbox.addEventListener('change', () => {
+        widget.hidden = !checkbox.checked;
+        if (checkbox.checked) hiddenKeys.delete(key);
+        else hiddenKeys.add(key);
+        const saved = persist();
+        announce(`${title} ${checkbox.checked ? 'adicionado ao' : 'ocultado no'} painel.${saved ? '' : ' A preferência não foi salva neste navegador.'}`);
+      });
+      option.append(checkbox, name);
+      return option;
+    });
+    list.replaceChildren(...options);
+
+    document.getElementById('d2-widget-reset')?.addEventListener('click', () => {
+      hiddenKeys.clear();
+      widgets.forEach(widget => { widget.hidden = false; });
+      list.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = true; });
+      const saved = persist();
+      announce(`Todos os ${widgets.length} widgets foram restaurados.${saved ? '' : ' A preferência não foi salva neste navegador.'}`);
+    });
+  }
+
   function initDashboardControls() {
     const shell = document.getElementById('dashboard2');
     if (!shell || typeof shell.querySelectorAll !== 'function') return;
@@ -754,6 +818,7 @@
       event.currentTarget.setAttribute('aria-pressed', String(compact));
       event.currentTarget.setAttribute('aria-label', compact ? 'Usar espaçamento confortável' : 'Usar espaçamento compacto');
     });
+    initWidgetCatalog(shell);
     initLayoutEditor(shell);
     document.getElementById('d2-filter-toggle')?.addEventListener('click', event => {
       const panel = document.getElementById('d2-filter-notice');
@@ -784,7 +849,7 @@
     const table = document.getElementById('d2-work-demo');
     if (table) {
       window.Dashboard2Charts?.destroyAll(table);
-      const columns = ['Atividade', 'Resultado', 'Tendência', 'Evolução (30 dias)'];
+      const columns = ['Atividade', 'Resultado', 'Tendência', `Evolução (${selectedPeriod} dias)`];
       const head = document.createElement('div');
       head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
       columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -941,7 +1006,7 @@
     if (!usable) return;
 
     window.Dashboard2Charts?.destroyAll(container);
-    const columns = ['Atividade', 'No período', 'Média da unidade', 'Tendência'];
+    const columns = ['Atividade', 'Resultado', 'Tendência', `Evolução (${periodDays} dias)`];
     const head = document.createElement('div');
     head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
     columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -980,10 +1045,11 @@
       }
       row.append(value);
 
-      const average = document.createElement('span');
-      average.className = 'dashboard2-work-average-unavailable';
-      average.textContent = unavailable;
-      row.append(average);
+      const variation = document.createElement('span');
+      variation.className = 'dashboard2-work-trend-unavailable';
+      variation.textContent = unavailable;
+      variation.setAttribute('aria-label', 'Tendência indisponível: o comparativo com o período anterior não possui cobertura completa.');
+      row.append(variation);
 
       const trend = document.createElement('span');
       trend.className = 'dashboard2-work-sparkline';
@@ -1009,7 +1075,7 @@
         : partialCoverage
           ? (identifiedPartial ? `Pelo menos ${format(series.total)} nos últimos ${periodDays} dias; histórico incompleto${key === 'pessoas_cadastradas' ? '; cadastros sem autoria e registros excluídos não são contabilizados' : ''}${coverageLabel ? `; trilha nova desde ${coverageLabel}` : ''}` : `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`)
           : `${format(series.total)} nos últimos ${periodDays} dias`;
-      row.setAttribute('aria-label', `${label}: ${measureDescription}; média da unidade ${unavailable}`);
+      row.setAttribute('aria-label', `${label}: ${measureDescription}; tendência ${unavailable}`);
       container.append(row);
     });
     container.hidden = false;
@@ -1021,7 +1087,7 @@
         partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade permanece indisponível sem fonte completa.`;
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Tendência comparativa indisponível sem cobertura do período anterior.`;
       footnote.hidden = false;
     }
   }

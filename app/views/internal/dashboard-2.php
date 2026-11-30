@@ -111,8 +111,9 @@ $dashboard2LayoutKey = $dashboard2UserId === '' ? '' : hash('sha256', 'dashboard
     <p id="d2-customize-status" class="dashboard2-sr-only" aria-live="polite"></p>
     <dialog id="d2-widget-dialog" class="dashboard2-widget-dialog" aria-labelledby="d2-widget-title">
       <div class="dashboard2-widget-dialog-head"><div><p>PAINEL DA UNIDADE</p><h2 id="d2-widget-title">Widgets do dashboard</h2></div><button id="d2-widget-close" type="button" aria-label="Fechar catálogo de widgets">×</button></div>
-      <p>Todos os widgets aprovados para esta visão já estão exibidos. A inclusão de outros indicadores depende de uma fonte de dados validada.</p>
-      <button class="dashboard2-dialog-primary" type="button" id="d2-widget-dialog-done">Entendi</button>
+      <p id="d2-widget-help">Escolha quais cartões aparecem no painel. A seleção fica salva neste navegador.</p>
+      <div id="d2-widget-list" class="dashboard2-widget-list" role="group" aria-label="Cartões disponíveis"></div>
+      <div class="dashboard2-widget-dialog-actions"><button class="dashboard2-dialog-secondary" type="button" id="d2-widget-reset">Restaurar todos</button><button class="dashboard2-dialog-primary" type="button" id="d2-widget-dialog-done">Concluir</button></div>
     </dialog>
     <?php include __DIR__ . '/_profile_saved_reload_parent.php'; ?>
     <script src="/assets/js/vendor-chart.umd.js?v=<?php echo (int) @filemtime($chartJs); ?>" defer></script>

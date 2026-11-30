@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0014
+
+**Data:** 2026-11-30 09:23:37 | **Commit:** `fb731d7e` | **Tipo:** `patch`
+
+- feat(dashboard2): gerenciar widgets do painel
+
 ## V. 1.90.0013
 
 **Data:** 2026-11-30 09:17:01 | **Commit:** `a998fbbd` | **Tipo:** `patch`
@@ -8380,4 +8386,5 @@
 
 
 \n
+
 

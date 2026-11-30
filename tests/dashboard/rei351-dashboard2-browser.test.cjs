@@ -60,6 +60,12 @@ async function prepare(page) {
         });
         assert.ok(topbar.titleTop >= topbar.barBottom + 16, 'há espaço visível entre barra superior e título');
         assert.match(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).fontFamily), /Bebas Neue/i, 'título usa a fonte aprovada');
+        assert.equal(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).textTransform), 'none', 'título mantém a capitalização da referência');
+        const bebasFaces = await desktop.evaluate(async () => {
+          await document.fonts.load('400 42px "Bebas Neue"');
+          return [...document.fonts].filter(face => face.family.replaceAll('"', '') === 'Bebas Neue').map(face => face.status);
+        });
+        assert.ok(bebasFaces.includes('loaded'), 'arquivo Bebas Neue foi carregado pelo navegador');
       }
 
       if (name === 'dashboard2') {
@@ -184,8 +190,24 @@ async function prepare(page) {
         assert.equal(await desktop.locator('#dashboard2').evaluate(el => el.classList.contains('has-custom-layout')), false, 'restaura layout original');
         assert.equal(await desktop.locator('.dashboard2-row-primary > section').nth(1).getAttribute('class'), await desktop.locator('.dashboard2-flow').getAttribute('class'));
         await desktop.locator('#d2-add-widget').click();
-        await desktop.getByRole('dialog', { name: 'Widgets do dashboard' }).waitFor();
-        await desktop.locator('#d2-widget-dialog-done').click();
+        const widgetsDialog = desktop.getByRole('dialog', { name: 'Widgets do dashboard' });
+        await widgetsDialog.waitFor();
+        assert.equal(await desktop.locator('#d2-widget-list input[type="checkbox"]').count(), 15, 'catálogo lista os seis KPIs e nove painéis aprovados');
+        const widgetNames = await desktop.locator('#d2-widget-list label span').allTextContents();
+        assert.ok(widgetNames.includes('Ofícios Expedidos'), `nomes do catálogo mantêm espaços em títulos com quebra de linha: ${JSON.stringify(widgetNames)}`);
+        await widgetsDialog.screenshot({ path: path.join(evidence, 'dashboard2-widgets-dialog.png') });
+        await desktop.getByLabel('Exibir Radar de prazos').uncheck();
+        assert.equal(await desktop.locator('.dashboard2-radar').isHidden(), true, 'ocultar widget atualiza o painel');
+        await desktop.reload();
+        await desktop.locator('#dashboard2[aria-busy="false"]').waitFor();
+        assert.equal(await desktop.locator('.dashboard2-radar').isHidden(), true, 'preferência por usuário persiste após recarregar');
+        await desktop.locator('#d2-add-widget').click();
+        await desktop.getByLabel('Exibir Radar de prazos').check();
+        assert.equal(await desktop.locator('.dashboard2-radar').isVisible(), true, 'widget retorna ao painel pelo catálogo');
+        await desktop.locator('#d2-widget-reset').click();
+        await desktop.keyboard.press('Escape');
+        assert.equal(await desktop.locator('#d2-widget-dialog').evaluate(element => element.open), false, 'Escape fecha o catálogo acessível');
+        assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'd2-add-widget', 'foco retorna ao botão que abriu o catálogo');
         const expand = desktop.getByRole('button', { name: 'Expandir Radar de prazos' });
         await expand.click();
         assert.equal(await desktop.getByRole('dialog', { name: 'Radar de prazos' }).count(), 1, 'card expande em diálogo acessível');
@@ -306,6 +328,9 @@ async function prepare(page) {
     });
     await liveLike.goto(base + '/preview-dashboard2');
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
+    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Tendência', 'Evolução (30 dias)'], 'tabela real segue o período global e o modelo aprovado');
+    assert.equal(await liveLike.locator('#d2-work-real .dashboard2-work-average-unavailable').count(), 0, 'não mostra uma média de unidade sem fonte');
+    assert.equal(await liveLike.locator('#d2-work-real .dashboard2-work-trend-unavailable').count(), 8, 'comparativo não comprovado aparece como indisponível para as oito atividades');
     const checkKpiTypography = async () => {
       const results = await liveLike.locator('.dashboard2-unit-kpi').evaluateAll(cards => cards.map(card => {
         const title = card.querySelector('h2');
@@ -470,6 +495,8 @@ async function prepare(page) {
     });
     await liveLike.locator('#d2-period-toggle').click();
     await liveLike.getByRole('option', { name: 'Últimos 7 dias' }).click();
+    await liveLike.waitForFunction(() => document.querySelector('#d2-work-real .dashboard2-work-demo-head')?.textContent.includes('Evolução (7 dias)'));
+    assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Tendência', 'Evolução (7 dias)'], 'rótulo da evolução acompanha o período selecionado');
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
     assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '7', 'o valor de medidas acompanha o período global');
     assert.deepEqual(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.map(row => row.cells[0].textContent.trim())),
