@@ -16,19 +16,6 @@
         }, { capture: true });
     }
 
-    function setupRuleButton(options) {
-        const settings = options || {};
-        global.addEventListener('DOMContentLoaded', function () {
-            if (!global.App || !App.User || typeof App.User.setupRuleButton !== 'function') {
-                return;
-            }
-            App.User.setupRuleButton({
-                buttonId: settings.buttonId || 'alterar-regra-btn',
-                targetPage: settings.targetPage || ''
-            });
-        });
-    }
-
     function resetClasseFields(options) {
         const settings = options || {};
         const classeInput = global.document.getElementById(settings.classeFieldId || 'filter-classe');
@@ -68,7 +55,6 @@
 
     App.CartorioCreateBootstrap = {
         bindBackButton: bindBackButton,
-        setupRuleButton: setupRuleButton,
         resetClasseFields: resetClasseFields,
         bindClasseResetOnShortProcess: bindClasseResetOnShortProcess
     };

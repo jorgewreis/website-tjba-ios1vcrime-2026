@@ -232,7 +232,12 @@ final class Dashboard2OperationalMetricsService
                 if (!is_string($task['occurred_at_utc'] ?? null)) continue;
                 $occurred = $this->parseUtc($task['occurred_at_utc']);
                 if ($occurred === null || $occurred > new DateTimeImmutable('now',new DateTimeZone('UTC'))) continue;
-                $age = (int)$occurred->setTimezone($this->timezone)->diff(new DateTimeImmutable('today',$this->timezone))->format('%r%a');
+                // Aging buckets represent calendar days in Bahia, not elapsed
+                // 24-hour periods. Normalize both instants to local midnight
+                // so a task entered late yesterday is one day old today.
+                $occurredLocalDate = $occurred->setTimezone($this->timezone)->setTime(0, 0);
+                $todayLocalDate = new DateTimeImmutable('today', $this->timezone);
+                $age = (int)$occurredLocalDate->diff($todayLocalDate)->format('%r%a');
                 if ($age < 0) continue;
                 $key = $age <= 7 ? 'ate_7_dias' : ($age <= 15 ? '8_a_15_dias' : ($age <= 30 ? '16_a_30_dias' : 'mais_de_30_dias'));
                 $counts[$key]++; $tracked++;

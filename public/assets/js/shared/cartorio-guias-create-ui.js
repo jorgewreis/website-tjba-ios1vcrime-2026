@@ -13,7 +13,6 @@
 
         if (bootstrap) {
             bootstrap.bindBackButton({ href: settings.backHref || '/frame.php?page=guias' });
-            bootstrap.setupRuleButton({ targetPage: settings.ruleTargetPage || 'guiasrules' });
             bootstrap.bindClasseResetOnShortProcess({
                 onReset: function () {
                     showDenunciadoInput();

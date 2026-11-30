@@ -9,7 +9,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Novo cadastro Cejusc - Primeira Vara Crime de Ilhéus</title>
+    <title>Nova Medida Protetiva - Primeira Vara Crime de Ilhéus</title>
     <link rel="stylesheet" href="/assets/css/shared/v2-colors.css?v=<?php echo (int) $v2ColorsCssV; ?>">
     <link rel="stylesheet" href="/assets/css/shared/v2-page-list.css?v=<?php echo (int) $v2PageListCssV; ?>">
     <?php include __DIR__ . '/_internal_head_styles.php'; ?>
@@ -19,11 +19,11 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
 </head>
 <body class="page-internal cejusc-v2-page cejusc-form-page cejusc-create-page">
     <div class="spacing-top-page"></div>
-    <div class="header-page"><div class="location"><span class="all">Interno - Cartório - Cejusc -</span><span class="specific">Cadastro</span></div></div>
+    <div class="header-page"><div class="location"><span class="all">Interno - Cartório - Medidas Protetivas -</span><span class="specific">Cadastro</span></div></div>
     <main class="container-full card-page">
-        <div class="card-title"><h1 class="title-page">Novo cadastro Cejusc</h1></div>
+        <div class="card-title"><h1 class="title-page">Cadastrar Medida Protetiva</h1></div>
         <form id="cejusc-form">
-            <div class="cejusc-form-section-title"><h2>Informações do cadastro</h2></div>
+            <div class="cejusc-form-section-title"><h2>Dados da Medida Protetiva</h2></div>
             <div class="cejusc-form-grid">
                 <div class="col filter cejusc-form-field cejusc-field-process">
                     <label for="filter-processo">Número do processo <span class="label-hint-obrigatorio">*obrigatório</span></label>
@@ -40,12 +40,12 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                     <input type="text" id="filter-denunciado" name="nome_parte" placeholder="Digite o nome completo" maxlength="180" aria-label="Nome do réu quando não há réus ou opção Novo cadastro de réu">
                 </div>
                 <div class="col filter cejusc-form-field cejusc-field-date">
-                    <label for="data-envio">Data de envio ao CEJUSC <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                    <label for="data-envio">Data do encaminhamento <span class="label-hint-obrigatorio">*obrigatório</span></label>
                     <input type="date" id="data-envio" name="data_envio_cejusc" required value="<?php echo date('Y-m-d'); ?>">
                 </div>
             </div>
             <div class="card-buttons">
-                <button type="button" class="btn btn-primary-outline" onclick="location.href='/frame.php?page=cejusc'">Voltar</button>
+                <button type="button" class="btn btn-primary-outline" onclick="location.href='/frame.php?page=medidasprotetivas'">Voltar</button>
                 <button class="btn btn-primary" type="submit">Cadastrar</button>
             </div>
         </form>

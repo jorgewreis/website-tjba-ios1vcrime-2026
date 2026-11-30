@@ -34,13 +34,14 @@ async function main() {
     if (!page || !page.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:9222/')) throw new Error('Alvo CDP invalido');
     phase = 'websocket';
     const ws = new WebSocket(page.webSocketDebuggerUrl); await Promise.race([new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }), sleep(10000).then(() => { throw new Error('timeout'); })]);
-    let sequence = 0; let homeStatus = null; let loginStatus = null; let pdfRouteStatus = null; let exceptions = 0; const pdfAssets = new Map(); const pending = new Map();
+    let sequence = 0; let homeStatus = null; let loginStatus = null; let pdfRouteStatus = null; let exceptions = 0; let blockedExternalRequests = 0; let oxrRequests = 0; const pdfAssets = new Map(); const pending = new Map();
     ws.onmessage = event => {
       const message = JSON.parse(event.data);
       if (message.id && pending.has(message.id)) { const p = pending.get(message.id); pending.delete(message.id); message.error ? p.reject(new Error('CDP: ' + message.error.message)) : p.resolve(message.result); }
       if (message.method === 'Network.responseReceived' && message.params.type === 'Document' && message.params.response.url === 'http://auth-sandbox.test:8080/home.php') homeStatus = message.params.response.status;
       if (message.method === 'Network.responseReceived' && message.params.response.url === 'http://auth-sandbox.test:8080/login.php') loginStatus = message.params.response.status;
       if (message.method === 'Network.responseReceived' && message.params.type === 'Document' && message.params.response.url === 'http://auth-sandbox.test:8080/frame.php?page=skillspdfintelligence') pdfRouteStatus = message.params.response.status;
+      if (message.method === 'Network.requestWillBeSent' && new URL(message.params.request.url).pathname.includes('/api/internal/pdf-intelligence/oxr/')) oxrRequests++;
       if (message.method === 'Network.responseReceived' && message.params.response.url.startsWith('http://auth-sandbox.test:8080/assets/')) {
         const assetPath = new URL(message.params.response.url).pathname;
         pdfAssets.set(assetPath, message.params.response.status);
@@ -49,6 +50,7 @@ async function main() {
       if (message.method === 'Fetch.requestPaused') {
         const u = new URL(message.params.request.url);
         const allowed = u.protocol === 'http:' && u.hostname === 'auth-sandbox.test' && u.port === '8080';
+        if (!allowed) blockedExternalRequests++;
         if (!allowed) console.log('DIAG navegador: bloqueado ' + JSON.stringify({http:u.protocol === 'http:', app:u.hostname === 'auth-sandbox.test', port:u.port === '8080'}));
         send(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? {requestId: message.params.requestId} : {requestId: message.params.requestId, errorReason: 'BlockedByClient'}).catch(() => {});
       }
@@ -133,6 +135,67 @@ async function main() {
     })()`);
     await eventually(() => evaluate("document.getElementById('pdfi-result-file').textContent === 'Digitalizacao Ficticia.pdf' && document.getElementById('pdfi-markdown').textContent.includes('CERTIDAO FICTICIA 2026') && document.getElementById('pdfi-markdown').textContent.includes('VALOR R$ 200,00') && [...document.querySelectorAll('.pdfi-file-info')].some(el => el.textContent.includes('Digitalizacao Ficticia.pdf') && el.textContent.includes('tesseract.js'))"), 'OCR da digitalização fictícia não concluiu pela rota autenticada', 500);
     console.log('PASS navegador: OCR local de digitalização fictícia na rota autenticada');
+
+    phase = 'pdf-intelligence-authenticated-hybrid-critical-divergence';
+    blockedExternalRequests = 0;
+    oxrRequests = 0;
+    const hybridJpegBase64 = await evaluate(`(()=>{
+      const canvas = document.createElement('canvas'); canvas.width = 1400; canvas.height = 300;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#111'; ctx.font = 'bold 56px Arial'; ctx.textBaseline = 'top';
+      ctx.fillText('DESPACHO FICTICIO 2026', 28, 24);
+      ctx.fillText('AUDIENCIA FICTICIA 18/12/2026 AS 14h30', 28, 120);
+      return canvas.toDataURL('image/jpeg', 0.98).split(',')[1];
+    })()`);
+    const hybridPdf = Buffer.from(pdfFixtures.createRasterOverlayPdf(
+      Buffer.from(hybridJpegBase64, 'base64'), 1400, 300,
+      [
+        {text:'AUDIENCIA FICTICIA 18/12/2026 AS 14h00', x:24, y:170, size:20, invisible:true},
+        {text:'RODAPE NATIVO UNICO FICTICIO', x:24, y:32, size:12, invisible:true}
+      ]
+    )).toString('base64');
+    await evaluate(`(()=>{
+      document.querySelector('input[name=pdfi-mode][value=hybrid]').click();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob('${hybridPdf}'), c => c.charCodeAt(0))], 'Audiencia Hibrida Ficticia.pdf', {type:'application/pdf', lastModified:3}));
+      const input = document.getElementById('pdfi-input'); input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles:true})); return true;
+    })()`);
+    await eventually(() => evaluate("document.getElementById('pdfi-result-file').textContent === 'Audiencia Hibrida Ficticia.pdf' && document.getElementById('pdfi-markdown').textContent.includes('14h30') && document.getElementById('pdfi-markdown').textContent.includes('14h00') && document.getElementById('pdfi-report').textContent.includes('Alertas')"), 'PDF híbrido autenticado não preservou as leituras divergentes', 600);
+    const hybridPreview = JSON.parse(await evaluate(`(()=>{
+      const markdown = document.getElementById('pdfi-markdown').textContent;
+      const report = document.getElementById('pdfi-report').textContent;
+      const pageReport = document.getElementById('pdfi-page-report').textContent;
+      const fileInfo = [...document.querySelectorAll('.pdfi-file-info')].find(el => el.textContent.includes('Audiencia Hibrida Ficticia.pdf'))?.textContent || '';
+      const footerCount = (markdown.match(/RODAPE NATIVO UNICO FICTICIO/g) || []).length;
+      return JSON.stringify({markdown, report, pageReport, fileInfo, footerCount});
+    })()`));
+    if (!hybridPreview.markdown.includes('Leituras divergentes (time)') || !hybridPreview.markdown.includes('Não confirmado; confira a página 1')
+      || hybridPreview.footerCount !== 1 || !hybridPreview.pageReport.includes('pdf.js')
+      || !hybridPreview.pageReport.includes('tesseract.js') || /oxr/i.test(hybridPreview.fileInfo)
+      || !/Alertas\s*[1-9]/.test(hybridPreview.report) || blockedExternalRequests !== 0 || oxrRequests !== 0) {
+      throw new Error('prévia híbrida não alertou a divergência crítica ou perdeu proveniência/rodapé');
+    }
+    await evaluate(`(()=>{
+      const original = URL.createObjectURL.bind(URL); window.__pdfiCreatedBlobs = [];
+      URL.createObjectURL = blob => { window.__pdfiCreatedBlobs.push(blob); return original(blob); };
+      document.getElementById('pdfi-download-json').click(); return true;
+    })()`);
+    const hybridJson = JSON.parse(await evaluate(`(async()=>{
+      const blob = window.__pdfiCreatedBlobs.findLast(item => item.type.includes('application/json'));
+      return blob ? await blob.text() : '';
+    })()`));
+    const hybridPage = hybridJson.pages?.find(page => page.pageNumber === 1);
+    const timeOccurrence = hybridJson.occurrences?.find(item => item.code === 'critical-field-divergence:time' && item.pageNumber === 1);
+    const candidateTimes = new Set((timeOccurrence?.candidates || []).flatMap(candidate => candidate.values || []));
+    const candidateEngines = new Set((timeOccurrence?.candidates || []).map(candidate => candidate.engine));
+    const jsonFooterCount = (hybridPage?.blocks || []).filter(block => block.text === 'RODAPE NATIVO UNICO FICTICIO').length;
+    if (hybridJson.mode !== 'hybrid' || !hybridPage || !timeOccurrence || !candidateTimes.has('14h00') || !candidateTimes.has('14h30')
+      || !candidateEngines.has('pdf.js') || !candidateEngines.has('tesseract.js') || !hybridPage.engine || !(hybridPage.alternatives || []).length
+      || jsonFooterCount !== 1 || blockedExternalRequests !== 0 || oxrRequests !== 0) {
+      throw new Error('JSON híbrido não preservou página, motores e ambas as candidatas do campo crítico');
+    }
+    console.log('PASS navegador: reconciliação híbrida autenticada preserva divergência crítica, proveniência, página e exportação JSON');
 
     phase = 'pdf-intelligence-unauthenticated-denial';
     await send('Network.clearBrowserCookies');

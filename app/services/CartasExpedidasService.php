@@ -243,6 +243,8 @@ final class CartasExpedidasService
         if (array_key_exists('prioridade_tarefa', $payload)) $row['prioridade_tarefa'] = $payload['prioridade_tarefa'];
         $this->repository->insert($row);
 
+        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', $idCarta);
+
         $this->subtarefasRepository->create(
             $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
@@ -423,6 +425,7 @@ final class CartasExpedidasService
             }
             if ($order === 1 && isset($byOrder[2]) && $byOrder[2]['status'] !== 'concluida') {
                 $next = $byOrder[2];
+                $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId);
                 if ($next['status'] !== 'em_andamento') {
                     $this->checkedStatement('UPDATE cartas_expedidas_subtarefas SET status=:status,updated_at=NOW() WHERE id=:id', [':status' => 'em_andamento', ':id' => $next['id']]);
                     $this->recordTaskMovement('stage_started', (string) $cartaId, (string) $next['id'], (string) $next['tipo'], (string) $next['status'], 'em_andamento', trim((string) $actorId), $this->responsibleForOutgoingLetter((string) $cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, 'stage-start:' . (string) $next['id'] . ':' . (string) ($next['updated_at'] ?? $subtarefaId));
@@ -473,6 +476,15 @@ final class CartasExpedidasService
             if ($userId !== '') return $userId;
         }
         return null;
+    }
+
+    private function applyRuleAllocation(string $ruleCode, string $cartaId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
+            $this->alocadosRepository->addAlocado($cartaId, $userId, CartasExpedidasAlocadosRepository::TIPO_RULE);
+        });
     }
 
     private function withAtomicConclusion(callable $operation): array

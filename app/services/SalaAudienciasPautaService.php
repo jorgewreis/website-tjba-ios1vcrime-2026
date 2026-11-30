@@ -1475,11 +1475,10 @@ final class SalaAudienciasPautaService
 
         $usuarioAloc = trim((string) ($payload['usuario_id'] ?? ''));
         if ($usuarioAloc !== '') {
-            try {
-                $this->addAlocadoUsuario($id, $usuarioAloc);
-            } catch (Throwable $e) {
-                error_log('[SalaAudienciasPauta.update] addAlocadoUsuario: ' . $e->getMessage());
-            }
+            // A alocação faz parte da mesma operação de edição e precisa registrar o ator
+            // autenticado. Deixar a falha propagar permite que withAtomicMovement reverta
+            // a edição inteira, em vez de responder sucesso com o responsável desatualizado.
+            $this->addAlocadoUsuario($id, $usuarioAloc, $usuarioId);
         }
 
     }

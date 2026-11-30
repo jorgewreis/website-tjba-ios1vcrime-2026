@@ -441,6 +441,19 @@ $pdo->exec('ALTER TABLE guias_subtarefas ADD dados_especificos TEXT, ADD created
 $pdo->exec('CREATE TABLE guias_alocados (id VARCHAR(40), guia_id VARCHAR(40), usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME)
     ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec('CREATE TABLE salario_minimo (vigencia_inicio DATE, valor DECIMAL(10,2)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE alocacoes_regras (
+    id CHAR(30) NOT NULL PRIMARY KEY,
+    regra VARCHAR(120) NOT NULL,
+    descricao VARCHAR(255) NOT NULL,
+    usuario_id CHAR(30) NOT NULL,
+    usuario_atualiza_id CHAR(30) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_alocacoes_regras_regra (regra),
+    KEY idx_alocacoes_regras_usuario (usuario_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci');
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES
+    ('RULE-GUIAS','ALLOCATE-GUIAS','Regra sintética de guias','synthetic')");
 $pdo->exec("INSERT INTO salario_minimo VALUES ('2020-01-01',1500)");
 $pdo->exec("INSERT INTO guias (id,status,numero_processo,denunciado,tipo,data_fato,dias_multa,valor_multa,updated_at) VALUES
     ('LEG-NULL','pendente','fixture-focus','Pessoa; Sintética','definitiva','2020-06-01',60,NULL,'2026-11-01'),
@@ -467,7 +480,7 @@ foreach ([0, 1] as $round) {
         throw new RuntimeException('CSV, filtros ou invariância dos registros não confirmados.');
     }
 }
-$guides->criarPrimeiraSubtarefa('LEG-NULL');
+$guides->criarPrimeiraSubtarefa('LEG-NULL', 'synthetic');
 if ((int) $peer->query("SELECT COUNT(*) FROM guias_subtarefas WHERE guia_id='LEG-NULL'")->fetchColumn() !== 8
     || (float) $peer->query("SELECT valor_multa FROM guias WHERE id='LEG-NULL'")->fetchColumn() !== 3000.0
     || $peer->query("SELECT valor_multa FROM guias WHERE id='FORA'")->fetchColumn() !== null) {
@@ -568,11 +581,10 @@ foreach (['aguardando decurso', 'concluída', 'cancelada'] as $status) {
 }
 
 $fixtureStage = 'dashboard_responsaveis';
-$pdo->exec('CREATE TABLE alocacoes_regras (regra VARCHAR(45) PRIMARY KEY, usuario_id VARCHAR(40))
-    ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci');
 $pdo->exec("INSERT INTO usuarios VALUES ('OWNER-318','Lia','Teste'),('OTHER-318','Davi','Exemplo')");
-$pdo->exec("INSERT INTO alocacoes_regras VALUES
-    ('ALLOCATE-GUIAS','OWNER-318'),('ALLOCATE-CARTORIOOFICIOS','OTHER-318')");
+$pdo->exec("UPDATE alocacoes_regras SET usuario_id='OWNER-318' WHERE id='RULE-GUIAS';
+    INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id)
+    VALUES ('RULE-OFICIOS','ALLOCATE-CARTORIOOFICIOS','Regra sintética de ofícios','OTHER-318')");
 $dash318 = new DashboardResumoService($peer);
 $owner318 = $dash318->resumo('OWNER-318',['CARTORIO'],'CARTORIO')['setor'];
 if ($owner318['responsaveis_regras'] !== ['guias'=>'Lia Teste','oficios'=>'Davi Exemplo']

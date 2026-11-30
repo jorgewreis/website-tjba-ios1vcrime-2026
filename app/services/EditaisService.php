@@ -179,6 +179,7 @@ final class EditaisService
 
                 $attemptedNewEditalInsert = true;
                 $this->repository->insert($row);
+                $this->applyRuleAllocation('ALLOCATE-EDITAIS', $idEdital);
                 // The main record, both workflow stages and the derived status are
                 // committed together. The endpoint's later retry remains harmless.
                 $this->criarPrimeiraSubtarefa($idEdital, $actorId);
@@ -421,6 +422,7 @@ final class EditaisService
         if ($proximaEncontrada !== null) {
             $statusProximaAntes = strtolower(trim((string) ($proximaEncontrada['status'] ?? '')));
             $this->subtarefasRepository->atualizarStatus((string) $proximaEncontrada['id'], 'em_andamento');
+            $this->applyRuleAllocation('ALLOCATE-EDITAIS-CERTIFICACAO-DECURSO', $editalId);
             if (!in_array($statusProximaAntes, ['em_andamento','concluida','concluída'], true)) {
                 $editalParaEvento = $this->repository->findById($editalId) ?? [];
                 $this->recordTaskMovement($editalId, (string) ($proximaEncontrada['id'] ?? ''), 'stage_started', (string) ($proximaEncontrada['tipo'] ?? 'decurso'), $statusProximaAntes, 'em_andamento', $actorId, $this->responsibleUserId($editalId), isset($editalParaEvento['processo_id']) ? (string) $editalParaEvento['processo_id'] : null);
@@ -1175,5 +1177,14 @@ final class EditaisService
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
+    }
+
+    private function applyRuleAllocation(string $ruleCode, string $editalId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($editalId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($editalId);
+            $this->alocadosRepository->addAlocado($editalId, $userId, EditaisAlocadosRepository::TIPO_RULE);
+        });
     }
 }

@@ -1,10 +1,10 @@
 ![Badge](https://img.shields.io/badge/MINOR-blue?style=for-the-badge)
 
-**Data de Lançamento:** 15 de abril de 2026
+**Data de Lançamento:** 29 de novembro de 2026
 
 # V. 1.90
 
-> refactor: streamline productivity list view layout by consolidating task details into a single line and improving button styling for better user experience
+> feat(cartorio): centralize task allocation rules [minor]
 
 ## Nível de Impacto
 
@@ -12,7 +12,7 @@
 
 ## Alterações
 
-- **refactor: streamline productivity list view layout by consolidating task details into a single line and improving button styling for better user experience** `[f685100]`
+- **feat(cartorio): centralize task allocation rules [minor]** `[8a92ce6b]`
 
 ---
 

@@ -646,7 +646,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                     { iconImage: '/assets/icons/Email-Action-Send-2--Streamline-Ultimate.png', label: 'Cartas Expedidas', target: 'cartasexpedidas' },
                     { iconImage: '/assets/icons/Email-Action-Read-Document--Streamline-Ultimate.png', label: 'Cartas Recebidas', target: 'cartasrecebidas' },
                     { iconImage: '/assets/icons/Newspaper-Fold--Streamline-Ultimate.png', label: 'Editais', target: 'editais' },
-                    { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Cejusc', target: 'cejusc' },
+                    { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' },
                     { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' },
                     { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' }
                 ]
@@ -686,7 +686,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             {
                 section: 'Ferramentas',
                 items: [
-                    { icon: 'fi fi-rs-magic-wand', label: 'Skills', target: 'skills' }
+                    { icon: 'fi fi-rs-magic-wand', label: 'Skills', target: 'skills' },
+                    { icon: 'fi fi-rs-users-alt', label: 'Regras de alocação', target: 'regrasalocacao', allowedPerfis: ['ADMIN', 'CHEFIA'] }
                 ]
             },
             {
@@ -1199,6 +1200,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
         function normalizeMenuTarget(page) {
             const p = String(page || '').trim().toLowerCase();
             if (!p) return '';
+
+            if (['cejusc', 'cejusccreate', 'cejuscedit', 'medidasprotetivascreate', 'medidasprotetivasedit'].includes(p)) return 'medidasprotetivas';
 
             if (p === 'dashboard' || p === 'dashboardexterno') {
                 return String(DEFAULT_HOME_PAGE || 'dashboard').toLowerCase();

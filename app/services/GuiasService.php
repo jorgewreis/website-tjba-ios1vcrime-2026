@@ -382,7 +382,8 @@ final class GuiasService
         }
 
         // Se o cadastro já veio com data_fato e dias_multa, concluir a subtarefa 1 e ativar a 2
-        $this->sincronizarDetalhamentoAposUpdate($idGuia, $usuarioCadastroId);
+        $this->sincronizarDetalhamentoAposUpdate($idGuia, trim((string) $actorId));
+        $this->applyRuleForCurrentStage($idGuia);
 
         return $idGuia;
     }
@@ -589,9 +590,6 @@ final class GuiasService
         // while leaving processo-partes relations untouched.
         $current = $this->repository->lockForUpdate($id);
         if ($current === null) return false;
-        $stageSnapshot = (array_key_exists('data_fato', $filtered) || array_key_exists('dias_multa', $filtered) || array_key_exists('status', $filtered))
-            ? $this->subtarefasRepository->findByGuiaId($id)
-            : [];
         $this->assertGuideIdentityUnchanged($payload, $current);
         if ($filtered === []) return false;
         if ($usuarioId !== '') {
@@ -635,18 +633,6 @@ final class GuiasService
             }
             $this->repository->update($id, ['valor_multa' => $valorMulta]);
             $this->sincronizarDetalhamentoAposUpdate($id, $usuarioId);
-        }
-        if ($stageSnapshot !== []) {
-            $previousById = [];
-            foreach ($stageSnapshot as $stageRow) $previousById[(string) ($stageRow['id'] ?? '')] = $stageRow;
-            foreach ($this->subtarefasRepository->findByGuiaId($id) as $stageRow) {
-                $stageId = (string) ($stageRow['id'] ?? '');
-                $previous = $previousById[$stageId] ?? null;
-                $previousStatus = trim((string) ($previous['status'] ?? ''));
-                $currentStatus = trim((string) ($stageRow['status'] ?? ''));
-                if ($stageId === '' || $currentStatus !== 'em_andamento' || $previousStatus === 'em_andamento') continue;
-                $this->recordTaskMovement('stage_started', $id, $stageId, (string) ($stageRow['tipo'] ?? ''), $previous !== null ? $previousStatus : null, $currentStatus, $usuarioId, $this->responsibleForGuide($id), isset($current['processo_id']) ? (string) $current['processo_id'] : null, 'stage-start:update:' . $stageId . ':' . (string) ($previous['updated_at'] ?? $previous['created_at'] ?? 'new'));
-            }
         }
         return true;
     }
@@ -703,6 +689,11 @@ final class GuiasService
         if ($status1 !== 'pendente' && $status1 !== 'em_andamento') {
             return;
         }
+        if (trim($usuarioId) === '') {
+            throw new InvalidArgumentException('Usuário autenticado necessário para avançar automaticamente as etapas da guia.');
+        }
+        $ordem2Antes = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 2);
+        $guiaAntes = $guia;
 
         $nomeUsuario = '';
         if ($usuarioId !== '') {
@@ -740,6 +731,47 @@ final class GuiasService
             $updatePayload['valor_multa'] = $valorMulta;
         }
         $this->repository->update($idGuia, $updatePayload);
+        $this->applyRuleForCurrentStage($idGuia);
+
+        $ordem1Depois = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 1);
+        if ($ordem1Depois !== null && trim((string) ($ordem1Depois['status'] ?? '')) === 'concluida'
+            && $status1 !== 'concluida') {
+            $subtarefaId = (string) ($ordem1Depois['id'] ?? '');
+            if ($subtarefaId !== '') {
+                $this->recordTaskMovement(
+                    'stage_completed', $idGuia, $subtarefaId, (string) ($ordem1Depois['tipo'] ?? ''),
+                    $status1, 'concluida', trim($usuarioId), $this->responsibleForGuide($idGuia),
+                    isset($guiaAntes['processo_id']) ? (string) $guiaAntes['processo_id'] : null,
+                    'auto-detail:complete:' . $subtarefaId . ':' . (string) ($ordem1['updated_at'] ?? $ordem1['created_at'] ?? 'new')
+                );
+            }
+        }
+
+        $ordem2Depois = $this->subtarefasRepository->findByGuiaIdEOrdem($idGuia, 2);
+        if ($ordem2Antes !== null && $ordem2Depois !== null
+            && trim((string) ($ordem2Antes['status'] ?? '')) !== 'em_andamento'
+            && trim((string) ($ordem2Depois['status'] ?? '')) === 'em_andamento') {
+            $subtarefaId = (string) ($ordem2Depois['id'] ?? '');
+            if ($subtarefaId !== '') {
+                $this->recordTaskMovement(
+                    'stage_started', $idGuia, $subtarefaId, (string) ($ordem2Depois['tipo'] ?? ''),
+                    trim((string) ($ordem2Antes['status'] ?? '')), 'em_andamento', trim($usuarioId),
+                    $this->responsibleForGuide($idGuia), isset($guiaAntes['processo_id']) ? (string) $guiaAntes['processo_id'] : null,
+                    'auto-detail:start:' . $subtarefaId . ':' . (string) ($ordem2Antes['updated_at'] ?? $ordem2Antes['created_at'] ?? 'new')
+                );
+            }
+        }
+
+        $guiaDepois = $this->repository->findById($idGuia);
+        $statusAntes = trim((string) ($guiaAntes['status'] ?? ''));
+        $statusDepois = trim((string) ($guiaDepois['status'] ?? ''));
+        if ($statusAntes !== $statusDepois) {
+            $this->recordTaskMovement(
+                'status_changed', $idGuia, null, 'cadastro', $statusAntes, $statusDepois, trim($usuarioId),
+                $this->responsibleForGuide($idGuia), isset($guiaAntes['processo_id']) ? (string) $guiaAntes['processo_id'] : null,
+                'auto-detail:status:' . (string) ($guiaAntes['updated_at'] ?? $idGuia)
+            );
+        }
     }
 
     public function cancel(string $id, ?string $actorId = null): bool
@@ -929,6 +961,7 @@ final class GuiasService
                 throw new RuntimeException('Usuário autenticado obrigatório para registrar expedição da guia.');
             }
             $resultado = $this->concluirSubtarefaInterna($subtarefaId, $dadosJson);
+            $this->applyRuleForCurrentStage($guiaId);
             $this->recordTaskMovement(
                 'stage_completed', $guiaId, $subtarefaId, $tipoSubtarefa,
                 $status, 'concluida', $usuarioId,
@@ -1422,9 +1455,43 @@ final class GuiasService
 
     private function responsibleForGuide(string $guiaId): ?string
     {
+        foreach ($this->alocadosRepository->findByGuiaId($guiaId) as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) !== GuiasAlocadosRepository::TIPO_RULE) continue;
+            $userId = trim((string) ($allocation['usuario_id'] ?? ''));
+            if ($userId !== '') return $userId;
+        }
         $rule = $this->alocacoesRegrasRepository->findByRegra(self::REGRA_ALOCAR_GUIAS);
         $userId = trim((string) ($rule['usuario_id'] ?? ''));
         return $userId !== '' ? $userId : null;
+    }
+
+    private function applyRuleForCurrentStage(string $guiaId): void
+    {
+        $rules = [
+            GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'ALLOCATE-GUIAS-CALCULO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_3 => 'ALLOCATE-GUIAS-EXPEDICAO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'ALLOCATE-GUIAS-ASSINATURA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'ALLOCATE-GUIAS-JUNTADA-AUTOMATICA',
+            GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'ALLOCATE-GUIAS-GERAR-PDF',
+            // O envio reutiliza o responsável definido para a expedição da guia.
+            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'ALLOCATE-GUIAS-EXPEDICAO',
+            GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'ALLOCATE-GUIAS-JUNTADA-TERMO',
+        ];
+        foreach ($this->subtarefasRepository->findByGuiaId($guiaId) as $stage) {
+            if (trim((string) ($stage['status'] ?? '')) !== 'em_andamento') continue;
+            $ruleCode = $rules[trim((string) ($stage['tipo'] ?? ''))] ?? null;
+            if ($ruleCode === null) return;
+            require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+            (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($guiaId): void {
+                $this->alocadosRepository->deleteRuleAlocadosByParentId($guiaId);
+                try {
+                    $this->alocadosRepository->addAlocado($guiaId, $userId, GuiasAlocadosRepository::TIPO_RULE);
+                } catch (LimiteAlocadosException) {
+                    // A regra automática nunca deve bloquear a operação da guia.
+                }
+            });
+            return;
+        }
     }
 
     private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null): void

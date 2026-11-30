@@ -367,6 +367,7 @@ final class OficiosCartorioService
                 if ($s2 !== null) {
                     $statusAnteriorEtapa = strtolower(trim((string) ($s2['status'] ?? '')));
                     $this->subtarefasRepository->atualizarStatus((string) $s2['id'], 'em_andamento');
+                    $this->applyRuleAllocation('ALLOCATE-CARTORIOOFICIOS-JUNTADA', $oficioId);
                     if ($statusAnteriorEtapa !== 'em_andamento') $this->recordTaskMovement($oficioId, (string) $s2['id'], 'stage_started', (string) ($s2['tipo'] ?? 'juntada'), $statusAnteriorEtapa, 'em_andamento', $actorId, $this->responsibleUserId($oficioId), isset($oficio['processo_id']) ? (string) $oficio['processo_id'] : null);
                 }
                 $result = ['tarefa_principal_concluida' => false];
@@ -483,6 +484,15 @@ final class OficiosCartorioService
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
+    }
+
+    private function applyRuleAllocation(string $ruleCode, string $oficioId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
+            $this->alocadosRepository->addAlocado($oficioId, $userId, OficiosCartorioAlocadosRepository::TIPO_RULE);
+        });
     }
 
     /** Executa a alteração em transação própria ou em savepoint sem encerrar a externa. */
