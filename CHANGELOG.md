@@ -1,5 +1,10 @@
 # Changelog
 
+## V. 1.90.0010
+
+**Data:** 2026-11-30 07:58:36 | **Commit:** `d79c0688` | **Tipo:** `patch`
+
+- docs(pdf): record host capacity and deployed verification
 ## V. 1.90.0009
 
 **Data:** 2026-11-30 07:48:04 | **Commit:** `086c9444` | **Tipo:** `patch`
