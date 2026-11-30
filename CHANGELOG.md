@@ -2,9 +2,15 @@
 
 ## V. 1.90.0011
 
-**Data:** 2026-11-30 08:24:49 | **Commit:** `86bf68e7` | **Tipo:** `patch`
+**Data:** 2026-11-30 08:24:49 | **Commit:** `7deba712` | **Tipo:** `patch`
 
 - fix(pdf): limit private OXR concurrency [patch]
+
+## V. 1.90.0011
+
+**Data:** 2026-11-30 08:08:21 | **Commit:** `4f6ffba4` | **Tipo:** `patch`
+
+- fix(dashboard2): retain valid totals and monthly trend
 
 ## V. 1.90.0010
 
@@ -8368,5 +8374,3 @@
 
 
 \n
-
-
