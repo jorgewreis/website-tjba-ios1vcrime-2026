@@ -2,7 +2,7 @@
 
 ## V. 1.90.0017
 
-**Data:** 2026-11-30 09:39:47 | **Commit:** `84a4a38f` | **Tipo:** `patch`
+**Data:** 2026-11-30 09:39:47 | **Commit:** `024f0391` | **Tipo:** `patch`
 
 - fix(dashboard): recalcular destaque apos total de atrasos
 
