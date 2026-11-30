@@ -27,6 +27,15 @@ foreach ([
     check168($result['etapa']===$stage && $result['diagnostico']===$diagnostic,'Classificação '.$stage.' '.$diagnostic);
     check168(CartasExpedidasSubtarefasRepository::resolverSubtarefaAtivaPorLista($rows)===$result['subtarefa'],'Resolver deve reutilizar contrato');
 }
+$novoTermo=step168('juntada_termo_envio',2,'em_andamento');
+$novoRetorno=step168('aguardando_devolucao',3,'pendente');
+$envioConcluido=step168('aguardando_envio',1,'concluida');
+check168(CartasExpedidasEstadoFluxo::classificar([$envioConcluido,$novoTermo,$novoRetorno])['etapa']==='juntada_termo_envio','Etapa de juntada do termo de envio');
+$termoConcluido=step168('juntada_termo_envio',2,'concluida');
+$retornoAtivo=step168('aguardando_devolucao',3,'em_andamento');
+check168(CartasExpedidasEstadoFluxo::classificar([$envioConcluido,$termoConcluido,$retornoAtivo])['etapa']==='devolucao','Etapa de juntada/devolução depois do termo');
+check168(CartasExpedidasEstadoFluxo::classificar([$envioConcluido,$termoConcluido,step168('aguardando_devolucao',3,'concluida')])['etapa']==='encerrada','Três etapas concluídas');
+check168(CartasExpedidasEstadoFluxo::classificar([$envioConcluido,$novoTermo,step168('aguardando_devolucao',3,'concluida')])['etapa']==='indeterminada','Não permite devolução antes do termo');
 check168(CartasExpedidasEstadoFluxo::classificar([$envio,$envio],' Cancelada ')['etapa']==='encerrada','Pai terminal excluído');
 foreach ([[' AGUARDANDO_ENVIO ',1,' EM_ANDAMENTO ','aguardando_envio','em_andamento'],[' AGUARDANDO_DEVOLUCAO ',2,' PENDENTE ','aguardando_devolucao','pendente']] as [$rawType,$order,$rawStatus,$type,$status]) {
     $raw=step168($rawType,$order,$rawStatus)+['dados_especificos'=>'{"origem":"ficticia"}'];
@@ -63,7 +72,7 @@ check168(CartasExpedidasEstadoFluxo::resumir([],$today)['envios']===0,'Vazio con
 final class NoConnection168 extends PDO { public function __construct() {} }
 $repo=new CartasExpedidasRepository(new NoConnection168());
 $filter=new ReflectionMethod($repo,'buildFilterClause');
-foreach (['aguardando_envio'=>'em_andamento','aguardando_cumprimento'=>'aguardando cumprimento'] as $status=>$stage) {
+foreach (['aguardando_envio'=>'em_andamento','aguardando_termo_envio'=>'aguardando juntada do termo de envio','aguardando_cumprimento'=>'aguardando cumprimento'] as $status=>$stage) {
     [$sql,$params]=$filter->invoke($repo,['status'=>$status,'processo'=>'ficticio'],'ce',true);
     check168(str_contains($sql,':status_efetivo') && $params[':status_efetivo']===$stage,'Filtro por etapa efetiva');
     check168(($params[':processo']??null)==='%ficticio%','Preservar demais filtros');

@@ -17,6 +17,8 @@ final class CartasRecebidasUiCopy
     public const STATUS_AGUARDANDO_CUMPRIMENTO = 'aguardando cumprimento';
 
     public const STATUS_AGUARDANDO_DEVOLUCAO = 'aguardando devolução';
+    public const STATUS_AGUARDANDO_JUNTADA_TERMO = 'aguardando juntada do termo de devolução';
+    public const STATUS_AGUARDANDO_BAIXA = 'aguardando baixa';
 
     /** @var array<string, array{ordem: int, label: string, task_title: string, button_title: string, pending_text: string}> */
     private const ETAPAS = [
@@ -33,6 +35,20 @@ final class CartasRecebidasUiCopy
             'task_title' => 'Aguardando devolução',
             'button_title' => 'Devolver',
             'pending_text' => 'Aguardando devolução',
+        ],
+        CartasRecebidasSubtarefasRepository::TIPO_JUNTADA_TERMO_DEVOLUCAO => [
+            'ordem' => CartasRecebidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_DEVOLUCAO,
+            'label' => 'Juntada do termo de devolução',
+            'task_title' => 'Aguardando juntada do termo de devolução',
+            'button_title' => 'Juntar termo de devolução',
+            'pending_text' => 'Aguardando juntada do termo de devolução',
+        ],
+        CartasRecebidasSubtarefasRepository::TIPO_BAIXA => [
+            'ordem' => CartasRecebidasSubtarefasRepository::ORDEM_BAIXA,
+            'label' => 'Baixa',
+            'task_title' => 'Aguardando baixa',
+            'button_title' => 'Dar baixa',
+            'pending_text' => 'Aguardando baixa',
         ],
     ];
 
@@ -139,6 +155,12 @@ final class CartasRecebidasUiCopy
         if ($st === self::STATUS_AGUARDANDO_DEVOLUCAO) {
             return 'Aguardando devolução';
         }
+        if ($st === self::STATUS_AGUARDANDO_JUNTADA_TERMO) {
+            return 'Aguardando juntada do termo de devolução';
+        }
+        if ($st === self::STATUS_AGUARDANDO_BAIXA) {
+            return 'Aguardando baixa';
+        }
         if ($st === self::STATUS_AGUARDANDO_CUMPRIMENTO) {
             return 'Aguardando cumprimento';
         }
@@ -166,7 +188,7 @@ final class CartasRecebidasUiCopy
     {
         $st = trim($statusDb);
 
-        return in_array($st, [self::STATUS_AGUARDANDO_CUMPRIMENTO, self::STATUS_AGUARDANDO_DEVOLUCAO], true);
+        return in_array($st, [self::STATUS_AGUARDANDO_CUMPRIMENTO, self::STATUS_AGUARDANDO_DEVOLUCAO, self::STATUS_AGUARDANDO_JUNTADA_TERMO, self::STATUS_AGUARDANDO_BAIXA], true);
     }
 
     /**
@@ -200,6 +222,12 @@ final class CartasRecebidasUiCopy
         }
         if ($st === self::STATUS_AGUARDANDO_DEVOLUCAO) {
             return $mapa[CartasRecebidasSubtarefasRepository::TIPO_DEVOLUCAO] ?? 'Aguardando devolução';
+        }
+        if ($st === self::STATUS_AGUARDANDO_JUNTADA_TERMO) {
+            return $mapa[CartasRecebidasSubtarefasRepository::TIPO_JUNTADA_TERMO_DEVOLUCAO] ?? 'Aguardando juntada do termo de devolução';
+        }
+        if ($st === self::STATUS_AGUARDANDO_BAIXA) {
+            return $mapa[CartasRecebidasSubtarefasRepository::TIPO_BAIXA] ?? 'Aguardando baixa';
         }
         if ($st === self::STATUS_AGUARDANDO_CUMPRIMENTO) {
             return $mapa[CartasRecebidasSubtarefasRepository::TIPO_CUMPRIMENTO] ?? 'Aguardando cumprimento';

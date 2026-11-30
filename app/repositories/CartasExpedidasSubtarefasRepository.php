@@ -11,20 +11,24 @@ final class CartasExpedidasSubtarefasRepository
     private string $table;
 
     public const TIPO_ENVIO = 'aguardando_envio';
+    public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
     public const TIPO_DEVOLUCAO = 'aguardando_devolucao';
 
     public const ORDEM_ENVIO = 1;
-    public const ORDEM_DEVOLUCAO = 2;
+    public const ORDEM_JUNTADA_TERMO_ENVIO = 2;
+    public const ORDEM_DEVOLUCAO = 3;
 
-    public const ORDENS_ATIVAS = [self::ORDEM_ENVIO, self::ORDEM_DEVOLUCAO];
+    public const ORDENS_ATIVAS = [self::ORDEM_ENVIO, self::ORDEM_JUNTADA_TERMO_ENVIO, self::ORDEM_DEVOLUCAO];
 
     private const ORDEM_POR_TIPO = [
         self::TIPO_ENVIO => self::ORDEM_ENVIO,
+        self::TIPO_JUNTADA_TERMO_ENVIO => self::ORDEM_JUNTADA_TERMO_ENVIO,
         self::TIPO_DEVOLUCAO => self::ORDEM_DEVOLUCAO,
     ];
 
     private const PROXIMA_ORDEM = [
-        self::ORDEM_ENVIO => self::ORDEM_DEVOLUCAO,
+        self::ORDEM_ENVIO => self::ORDEM_JUNTADA_TERMO_ENVIO,
+        self::ORDEM_JUNTADA_TERMO_ENVIO => self::ORDEM_DEVOLUCAO,
     ];
 
     private const STATUS_EM_ANDAMENTO = 'em_andamento';
@@ -54,7 +58,7 @@ final class CartasExpedidasSubtarefasRepository
         $cartaId = trim($cartaId);
         $tipo = trim($tipo);
         if ($cartaId === '' || $tipo === '' || !self::isOrdemAtiva($ordem)) {
-            throw new InvalidArgumentException('carta_expedida_id, tipo e ordem ativa (1 ou 2) são obrigatórios.');
+            throw new InvalidArgumentException('carta_expedida_id, tipo e ordem ativa (1 a 3) são obrigatórios.');
         }
         if (!isset(self::ORDEM_POR_TIPO[$tipo]) || self::ORDEM_POR_TIPO[$tipo] !== $ordem) {
             throw new InvalidArgumentException('Tipo e ordem inválidos.');
@@ -176,6 +180,9 @@ final class CartasExpedidasSubtarefasRepository
         if ($tipo === self::TIPO_ENVIO) {
             return 'em_andamento';
         }
+        if ($tipo === self::TIPO_JUNTADA_TERMO_ENVIO) {
+            return 'aguardando juntada do termo de envio';
+        }
         if ($tipo === self::TIPO_DEVOLUCAO) {
             return 'aguardando cumprimento';
         }
@@ -184,7 +191,7 @@ final class CartasExpedidasSubtarefasRepository
     }
 
     /**
-     * Garante as duas subtarefas do fluxo (envio + devolução) em cartas abertas.
+     * Garante as três subtarefas do fluxo em cartas abertas.
      */
     public function garantirSubtarefasFluxo(string $cartaId, string $statusCarta): void
     {
@@ -206,6 +213,12 @@ final class CartasExpedidasSubtarefasRepository
             }
         }
 
+        // Reconhece o fluxo legado (envio 1, devolução 2). A conclusão do
+        // envio criará o novo termo, sem duplicar a ordem 2 antes disso.
+        $legacyReturnAtOrderTwo = isset($porTipo[self::TIPO_DEVOLUCAO])
+            && (int) ($porTipo[self::TIPO_DEVOLUCAO]['ordem'] ?? 0) === 2
+            && !isset($porTipo[self::TIPO_JUNTADA_TERMO_ENVIO]);
+
         if (!isset($porTipo[self::TIPO_ENVIO])) {
             $this->create(
                 $cartaId,
@@ -214,6 +227,10 @@ final class CartasExpedidasSubtarefasRepository
                 self::STATUS_EM_ANDAMENTO,
                 null
             );
+        }
+
+        if (!isset($porTipo[self::TIPO_JUNTADA_TERMO_ENVIO]) && !$legacyReturnAtOrderTwo) {
+            $this->create($cartaId, self::TIPO_JUNTADA_TERMO_ENVIO, self::ORDEM_JUNTADA_TERMO_ENVIO, self::STATUS_PENDENTE, null);
         }
 
         if (!isset($porTipo[self::TIPO_DEVOLUCAO])) {

@@ -68,19 +68,24 @@ foreach ([['expedidas','EXP-1'],['recebidas','REC-1']] as [$module,$id]) {
     $history = CartasReinicioService::historico($db,$module,$id);
     if (count($history) !== 1 || $history[0]['reiniciada_por_nome'] !== 'Pessoa Sintética' || array_key_exists('reiniciada_por', $history[0])) throw new RuntimeException('Autoria legível ou minimização de identificador não persistiu.');
     $snap = $history[0]['dados']['subtasks'] ?? [];
-    if (count($snap) !== 2 || ($snap[0]['status'] ?? null) !== 'concluida' || !str_contains((string) $snap[0]['dados_especificos'], 'dados preservados')) throw new RuntimeException('Snapshot não preservou status e dados da rodada anterior.');
+    $expectedStages = $module === 'expedidas' ? 3 : 4;
+    if (count($snap) !== $expectedStages || ($snap[0]['status'] ?? null) !== 'concluida' || !str_contains((string) $snap[0]['dados_especificos'], 'dados preservados')) throw new RuntimeException('Snapshot não preservou status e dados da rodada anterior.');
     $parent = $module === 'expedidas' ? 'cartas_expedidas' : 'cartas_recebidas';
     $table = $module === 'expedidas' ? 'cartas_expedidas_subtarefas' : 'cartas_recebidas_subtarefas';
     $fk = $module === 'expedidas' ? 'carta_expedida_id' : 'carta_recebida_id';
-    $first = $module === 'expedidas' ? 'aguardando_envio' : 'cumprimento';
-    $second = $module === 'expedidas' ? 'aguardando_devolucao' : 'devolucao';
+    $expectedTypes = $module === 'expedidas' ? ['aguardando_envio','juntada_termo_envio','aguardando_devolucao'] : ['cumprimento','devolucao','juntada_termo_devolucao','baixa'];
     $parentStatus = $db->prepare("SELECT status FROM `$parent` WHERE id=?"); $parentStatus->execute([$id]);
     if ($parentStatus->fetchColumn() !== ($module === 'expedidas' ? 'em_andamento' : 'aguardando cumprimento')) throw new RuntimeException('Carta não retornou ao estado inicial esperado.');
     $eventCount = $db->prepare('SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo=? AND entidade_id=? AND usuario_id=? AND processo_id=?');
     $eventCount->execute([$module === 'expedidas' ? 'carta_expedida' : 'carta_recebida',$id,'USER-RESTART','PROC-1']);
-    if ((int) $eventCount->fetchColumn() !== 3) throw new RuntimeException('Reinício não registrou etapa inicial, redefinição e mudança do parent com IDs opacos.');
+    $actualEventCount = (int) $eventCount->fetchColumn();
+    if ($actualEventCount !== 3) throw new RuntimeException('Reinício não registrou etapa inicial, redefinição e mudança do parent com IDs opacos: ' . $module . ' (' . $actualEventCount . ').');
     $current = $db->prepare("SELECT tipo,status,dados_especificos FROM `$table` WHERE `$fk`=? ORDER BY ordem"); $current->execute([$id]); $currentRows = $current->fetchAll();
-    if (count($currentRows) !== 2 || $currentRows[0]['tipo'] !== $first || $currentRows[0]['status'] !== 'em_andamento' || $currentRows[0]['dados_especificos'] !== null || $currentRows[1]['tipo'] !== $second || $currentRows[1]['status'] !== 'pendente' || $currentRows[1]['dados_especificos'] !== null) throw new RuntimeException('Nova rodada não ficou vazia e na ordem inicial.');
+    if (count($currentRows) !== count($expectedTypes)) throw new RuntimeException('Nova rodada não criou todas as etapas.');
+    foreach ($currentRows as $index => $currentRow) {
+        $expectedStatus = $index === 0 ? 'em_andamento' : 'pendente';
+        if (($currentRow['tipo'] ?? null) !== $expectedTypes[$index] || ($currentRow['status'] ?? null) !== $expectedStatus || ($currentRow['dados_especificos'] ?? null) !== null) throw new RuntimeException('Nova rodada não ficou vazia e na ordem inicial.');
+    }
     try { CartasReinicioService::reiniciar($db,$module,$id,'USER-RESTART'); throw new RuntimeException('Repetição indevida do reinício foi aceita.'); }
     catch (InvalidArgumentException $expected) {}
     if (count(CartasReinicioService::historico($db,$module,$id)) !== 1) throw new RuntimeException('Retry idempotente criou rodada histórica duplicada.');

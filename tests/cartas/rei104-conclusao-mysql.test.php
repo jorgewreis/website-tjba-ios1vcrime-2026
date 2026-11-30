@@ -38,6 +38,16 @@ $db->exec('CREATE TABLE cartas_recebidas_subtarefas (
     updated_at DATETIME NULL,
     KEY carta_ordem (carta_recebida_id, ordem)
 ) ENGINE=InnoDB');
+$db->exec('CREATE TABLE usuarios (id_usuario VARCHAR(128) PRIMARY KEY, nome VARCHAR(120) NOT NULL DEFAULT "", sobrenome VARCHAR(120) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+$db->exec("INSERT INTO usuarios (id_usuario, nome) VALUES ('qa-rei104', 'Usuário sintético')");
+$db->exec('CREATE TABLE cartas_recebidas_alocados (id VARCHAR(64) PRIMARY KEY, carta_recebida_id VARCHAR(64) NOT NULL, usuario_id VARCHAR(128) NOT NULL, tipo VARCHAR(16) NOT NULL, created_at DATETIME NULL) ENGINE=InnoDB');
+$db->exec('CREATE TABLE tarefa_movimentacoes (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL,
+    evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL,
+    usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL,
+    ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL, chave_idempotencia CHAR(64) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 
 $seed = static function (PDO $db, string $cartaId): void {
     $stmt = $db->prepare('INSERT INTO cartas_recebidas (id, numero_processo_origem, finalidade, cidade_origem, uf_origem, status) VALUES (?, ?, ?, ?, ?, ?)');
@@ -45,6 +55,8 @@ $seed = static function (PDO $db, string $cartaId): void {
     $task = $db->prepare('INSERT INTO cartas_recebidas_subtarefas (id, carta_recebida_id, tipo, ordem, status) VALUES (?, ?, ?, ?, ?)');
     $task->execute(['CUM-' . $cartaId, $cartaId, 'cumprimento', 1, 'em_andamento']);
     $task->execute(['DEV-' . $cartaId, $cartaId, 'devolucao', 2, 'pendente']);
+    $task->execute(['TERM-' . $cartaId, $cartaId, 'juntada_termo_devolucao', 3, 'pendente']);
+    $task->execute(['BAIXA-' . $cartaId, $cartaId, 'baixa', 4, 'pendente']);
 };
 $snapshot = static function (PDO $db, string $cartaId): string {
     $carta = $db->prepare('SELECT id, status FROM cartas_recebidas WHERE id = ?');
@@ -57,7 +69,7 @@ $snapshot = static function (PDO $db, string $cartaId): string {
 $seed($db, 'EARLY');
 $before = $snapshot($db, 'EARLY');
 try {
-    (new CartasRecebidasService($db))->concluirSubtarefa('DEV-EARLY', '{}');
+    (new CartasRecebidasService($db))->concluirSubtarefa('DEV-EARLY', '{}', 'qa-rei104');
     throw new RuntimeException('A devolução antecipada deveria ter sido recusada.');
 } catch (InvalidArgumentException $e) {
     if ($db->inTransaction() || $snapshot($db, 'EARLY') !== $before) {
@@ -66,7 +78,7 @@ try {
 }
 
 $service = new CartasRecebidasService($db);
-$first = $service->concluirSubtarefa('CUM-EARLY', '{"etapa":"cumprimento"}');
+$first = $service->concluirSubtarefa('CUM-EARLY', '{"etapa":"cumprimento"}', 'qa-rei104');
 if (($first['tarefa_principal_concluida'] ?? true) !== false
     || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='CUM-EARLY'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='DEV-EARLY'")->fetchColumn() !== 'em_andamento'
@@ -74,21 +86,32 @@ if (($first['tarefa_principal_concluida'] ?? true) !== false
     throw new RuntimeException('Cumprimento não avançou atomicamente para devolução.');
 }
 $afterFirst = $snapshot($db, 'EARLY');
-$service->concluirSubtarefa('CUM-EARLY', '{"etapa":"retentativa"}');
+$service->concluirSubtarefa('CUM-EARLY', '{"etapa":"retentativa"}', 'qa-rei104');
 if ($snapshot($db, 'EARLY') !== $afterFirst) {
     throw new RuntimeException('Retentativa do cumprimento não foi idempotente.');
 }
 
-$final = $service->concluirSubtarefa('DEV-EARLY', '{"etapa":"devolucao"}');
+$next = $service->concluirSubtarefa('DEV-EARLY', '{"etapa":"devolucao"}', 'qa-rei104');
+if (($next['tarefa_principal_concluida'] ?? true) !== false
+    || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='TERM-EARLY'")->fetchColumn() !== 'em_andamento'
+    || $db->query("SELECT status FROM cartas_recebidas WHERE id='EARLY'")->fetchColumn() !== CartasRecebidasUiCopy::STATUS_AGUARDANDO_JUNTADA_TERMO) {
+    throw new RuntimeException('Devolução não avançou para juntada do termo.');
+}
+$service->concluirSubtarefa('TERM-EARLY', '{}', 'qa-rei104');
+if ($db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='BAIXA-EARLY'")->fetchColumn() !== 'em_andamento'
+    || $db->query("SELECT status FROM cartas_recebidas WHERE id='EARLY'")->fetchColumn() !== CartasRecebidasUiCopy::STATUS_AGUARDANDO_BAIXA) {
+    throw new RuntimeException('Juntada do termo não avançou para baixa.');
+}
+$final = $service->concluirSubtarefa('BAIXA-EARLY', '{}', 'qa-rei104');
 if (($final['tarefa_principal_concluida'] ?? false) !== true
-    || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='DEV-EARLY'")->fetchColumn() !== 'concluida'
+    || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='BAIXA-EARLY'")->fetchColumn() !== 'concluida'
     || $db->query("SELECT status FROM cartas_recebidas WHERE id='EARLY'")->fetchColumn() !== 'concluída') {
-    throw new RuntimeException('Devolução válida não concluiu carta e etapa.');
+    throw new RuntimeException('Baixa válida não concluiu carta e etapa.');
 }
 $afterFinal = $snapshot($db, 'EARLY');
-$retry = $service->concluirSubtarefa('DEV-EARLY', '{"etapa":"duplicada"}');
+$retry = $service->concluirSubtarefa('BAIXA-EARLY', '{"etapa":"duplicada"}', 'qa-rei104');
 if (($retry['tarefa_principal_concluida'] ?? false) !== true || $snapshot($db, 'EARLY') !== $afterFinal) {
-    throw new RuntimeException('Retentativa da devolução não foi idempotente.');
+    throw new RuntimeException('Retentativa da baixa não foi idempotente.');
 }
 
 // Competing order-2 completion must wait for the in-flight order-1 commit and
@@ -132,7 +155,7 @@ try {
         throw new RuntimeException('A devolução concorrente terminou antes do commit do cumprimento: ' . trim($error));
     }
 
-    (new CartasRecebidasService($db))->concluirSubtarefa('CUM-CONCURRENT', '{"etapa":"cumprimento"}');
+    (new CartasRecebidasService($db))->concluirSubtarefa('CUM-CONCURRENT', '{"etapa":"cumprimento"}', 'qa-rei104');
     $db->commit();
     stream_set_blocking($pipes[1], true);
     $workerOutput = stream_get_contents($pipes[1]);
@@ -144,9 +167,10 @@ try {
     if ($workerExit !== 0 || !str_contains((string) $workerOutput, 'PASS|concurrent order-2')) {
         throw new RuntimeException('Worker concorrente falhou: ' . trim((string) $workerError . ' ' . (string) $workerOutput));
     }
-    if ($db->query("SELECT status FROM cartas_recebidas WHERE id='CONCURRENT'")->fetchColumn() !== 'concluída'
-        || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='DEV-CONCURRENT'")->fetchColumn() !== 'concluida') {
-        throw new RuntimeException('Concorrência válida não concluiu a carta e sua devolução.');
+    if ($db->query("SELECT status FROM cartas_recebidas WHERE id='CONCURRENT'")->fetchColumn() !== CartasRecebidasUiCopy::STATUS_AGUARDANDO_JUNTADA_TERMO
+        || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='DEV-CONCURRENT'")->fetchColumn() !== 'concluida'
+        || $db->query("SELECT status FROM cartas_recebidas_subtarefas WHERE id='TERM-CONCURRENT'")->fetchColumn() !== 'em_andamento') {
+        throw new RuntimeException('Concorrência válida não avançou a carta para a juntada do termo.');
     }
 } catch (Throwable $e) {
     if ($db->inTransaction()) {
@@ -168,7 +192,7 @@ $seed($db, 'ROLLBACK');
 $db->exec("CREATE TRIGGER rei104_fail_status BEFORE UPDATE ON cartas_recebidas FOR EACH ROW BEGIN IF NEW.id='ROLLBACK' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='falha induzida REI-104'; END IF; END");
 $beforeFailure = $snapshot($db, 'ROLLBACK');
 try {
-    (new CartasRecebidasService($db))->concluirSubtarefa('CUM-ROLLBACK', '{}');
+    (new CartasRecebidasService($db))->concluirSubtarefa('CUM-ROLLBACK', '{}', 'qa-rei104');
     throw new RuntimeException('Falha induzida deveria interromper a transação.');
 } catch (PDOException $e) {
     if (!str_contains($e->getMessage(), 'falha induzida REI-104')

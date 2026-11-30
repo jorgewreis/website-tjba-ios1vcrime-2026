@@ -103,6 +103,68 @@ final class Dashboard2OperationalMetricsService
         }
     }
 
+    /** Aggregates only phases with an explicit current-state mapping. */
+    public function operationalFlow(bool $authorized): array
+    {
+        $empty = ['disponivel'=>false,'escopo'=>'expedientes','etapas'=>['cadastradas'=>null,'aguardando_expedicao'=>null,'expedidas'=>null,'enviadas'=>null,'cumpridas'=>null],'cobertura'=>'indisponivel','desconhecidas'=>null,'total'=>null,'fontes'=>[],'fontes_nao_mapeadas'=>['editais']];
+        if (!$authorized) return $empty;
+        $base = array_fill_keys(array_keys($empty['etapas']), 0); $sources = []; $unknown = 0;
+        try {
+            $guides = $this->guideFlow(true);
+            if ($guides['disponivel']) {
+                foreach ($base as $key => $_) $base[$key] += (int) ($guides['etapas'][$key] ?? 0);
+                $sources[] = 'guias'; $unknown += (int) ($guides['desconhecidas'] ?? 0);
+            } else $unknown++;
+
+            if ($this->tableExists('cartas_expedidas') && $this->tableExists('cartas_expedidas_subtarefas')) {
+                $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($states as $state) {
+                    $stage = (string) ($state['etapa'] ?? 'indeterminada');
+                    $status = CartasExpedidasEstadoFluxo::normalizar((string) ($state['status'] ?? ''));
+                    if ($stage === 'indeterminada') { $unknown++; continue; }
+                    $key = match ($stage) {
+                        'envio' => 'aguardando_expedicao',
+                        'juntada_termo_envio' => 'expedidas',
+                        'devolucao' => 'enviadas',
+                        'encerrada' => in_array($status, ['cancelada','cancelado'], true) ? null : 'cumpridas',
+                        default => null,
+                    };
+                    if ($key !== null) $base[$key]++;
+                }
+                $sources[] = 'cartas expedidas';
+            } else $unknown++;
+
+            if ($this->tableExists('oficios_cartorio') && $this->tableExists('oficios_cartorio_subtarefas')) {
+                $rows = $this->pdo->query("SELECT p.id,p.status parent_status,s.tipo,s.status stage_status FROM oficios_cartorio p LEFT JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('cancelada','cancelado') ORDER BY p.id,s.ordem")->fetchAll(PDO::FETCH_ASSOC);
+                $current = null; $parentStatus = ''; $activeTypes = [];
+                $countOffice = static function () use (&$base,&$unknown,&$sources,&$activeTypes,&$parentStatus): void {
+                    $status = CartasExpedidasEstadoFluxo::normalizar($parentStatus);
+                    if (in_array($status,['concluida','finalizada'],true)) { $base['cumpridas']++; return; }
+                    $active = array_values(array_unique($activeTypes));
+                    if (count($active)!==1) { $unknown++; return; }
+                    if ($active[0]==='enviar_oficio') $base['aguardando_expedicao']++;
+                    elseif ($active[0]==='juntar_termo_envio') $base['enviadas']++;
+                    else $unknown++;
+                };
+                foreach ($rows as $row) {
+                    $id = (string) ($row['id'] ?? '');
+                    if ($current !== null && $current !== $id) { $countOffice(); $activeTypes=[]; }
+                    $current=$id; $parentStatus=(string) ($row['parent_status'] ?? '');
+                    if (CartasExpedidasEstadoFluxo::normalizar((string) ($row['stage_status'] ?? ''))==='em_andamento') $activeTypes[]=(string) ($row['tipo'] ?? '');
+                }
+                if ($current !== null) $countOffice();
+                $sources[]='ofícios';
+            } else $unknown++;
+
+            // Editais ficam explícitos como fonte ainda sem uma fase equivalente validada.
+            $complete = false;
+            return ['disponivel'=>$sources!==[],'escopo'=>'expedientes','etapas'=>$base,'cobertura'=>$complete?'completa':'parcial','desconhecidas'=>$unknown,'total'=>array_sum($base),'fontes'=>$sources,'fontes_nao_mapeadas'=>['editais: sem fase equivalente comprovada']];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [fluxo operacional de expedientes]: falha interna.');
+            return $empty;
+        }
+    }
+
     /**
      * Deadline buckets for dispatched outgoing letters, based only on the
      * transactional movement log. Legacy subtask updated_at is not proof of

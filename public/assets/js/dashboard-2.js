@@ -1101,7 +1101,7 @@
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) {
-      lettersTitle.textContent = 'Cartas expedidas / recebidas';
+      lettersTitle.textContent = 'Cartas exp. e rec.';
       lettersTitle.setAttribute('aria-label', 'Cartas expedidas e recebidas cadastradas');
       lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
     }
@@ -1545,25 +1545,25 @@
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
     if (note) { note.replaceChildren(); note.hidden = true; }
-    if (!stages || typeof stages !== 'object' || metric.escopo !== 'guias') return;
+    if (!stages || typeof stages !== 'object' || metric.escopo !== 'expedientes') return;
     const values = stageDefinitions.map(([key]) => safeCount(stages[key]));
     if (!values.some(value => value !== null)) return;
 
-    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : format(values[index])));
+    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : `${metric.cobertura === 'completa' ? '' : '≥'}${format(values[index])}`));
     region.hidden = false;
     if (fallback) fallback.hidden = true;
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
-    if (note) { note.hidden = false; note.textContent = 'Posição atual das guias por etapa; não representa conversão histórica.'; }
+    if (note) { note.hidden = false; note.textContent = 'Posição atual de guias, cartas expedidas e ofícios; editais não entram porque não há fase equivalente comprovada. Não representa conversão histórica.'; }
 
     const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
     const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
     if (complete && total === 0) {
-      if (note) note.textContent = 'Nenhuma guia no fluxo atual. Posição atual, não conversão histórica.';
+      if (note) note.textContent = 'Nenhum expediente nos fluxos mapeados. Posição atual, não conversão histórica.';
       return;
     }
     if (!complete || total === null || safeCount(total) === null) {
-      if (note) note.textContent = 'Posição atual das guias com cobertura parcial; etapas sem contagem comprovada não entram na distribuição.';
+      if (note) note.textContent = `Posição atual com cobertura parcial (${(metric.fontes || []).join(', ') || 'fontes indisponíveis'}); valores conhecidos são mínimos e não representam conversão histórica.`;
       return;
     }
     if (!progress || !legend) return;
