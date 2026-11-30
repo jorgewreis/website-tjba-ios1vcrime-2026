@@ -139,6 +139,16 @@
       const devolucaoResponsavel=responsible.cartas_expedidas_devolucao;
       const devolucaoPropria=own.cartas_expedidas_devolucao===true;
       setResponsible('dash-queue-expedidas-devolucao-responsaveis',devolucaoResponsavel,devolucaoPropria);
+      const overdueOwners=[envioResponsavel,devolucaoResponsavel]
+        .filter(name=>typeof name==='string'&&name.trim()!=='')
+        .flatMap(name=>name.split(',').map(person=>person.trim()).filter(Boolean));
+      const uniqueOverdueOwners=[...new Set(overdueOwners)];
+      const overdueOwner=uniqueOverdueOwners.length===1?uniqueOverdueOwners[0]:'';
+      const overdueOwnerIsOwn=Boolean(overdueOwner&&(
+        (envioResponsavel===overdueOwner&&envioProprio)
+        ||(devolucaoResponsavel===overdueOwner&&devolucaoPropria)
+      ));
+      setResponsible('dash-overdue-expedidas-responsaveis',overdueOwner,overdueOwnerIsOwn);
       setResponsible('dash-queue-oficios-responsaveis',responsible.oficios,own.oficios===true);
       setResponsible('dash-queue-guias-expedicao-responsaveis',responsible.guias,own.guias===true);
       setResponsible('dash-queue-guias-envio-responsaveis',responsible.guias,own.guias===true);
@@ -177,6 +187,7 @@
       applyCountBadge($('dash-queue-guias-envio'),queueGuiasEnvio);
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
       highlightResponsible('dash-queue-expedidas-devolucao-row','dash-queue-expedidas-devolucao',devolucaoPropria&&!!devolucaoResponsavel);
+      highlightResponsible('dash-overdue-expedidas-row','dash-overdue-expedidas',overdueOwnerIsOwn);
       highlightResponsible('dash-queue-oficios-row','dash-queue-oficios',own.oficios===true&&!!responsible.oficios);
       highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',own.guias===true&&!!responsible.guias);
       highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',own.guias===true&&!!responsible.guias);

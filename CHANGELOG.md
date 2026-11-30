@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0016
+
+**Data:** 2026-11-30 09:34:44 | **Commit:** `bd039f85` | **Tipo:** `patch`
+
+- fix(dashboard): limitar responsavel do prazo vencido
+
 ## V. 1.90.0015
 
 **Data:** 2026-11-30 09:28:11 | **Commit:** `7ba5d607` | **Tipo:** `patch`
@@ -8393,6 +8399,7 @@
 
 
 \n
+
 
 
 
