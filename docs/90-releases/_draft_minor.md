@@ -20,4 +20,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(pauta): reuse guide subtask identifier fixture** `[088b380c]`
 - **fix(dashboard2): link responsible guide IDs without user joins** `[46e984e0]`
 - **test: fix synthetic guia and edital fixtures** `[4742a48b]`
+- **test(pauta): seed allocation parent fixtures** `[b913dae5]`
 
