@@ -2,9 +2,10 @@
 
 ## V. 1.90.0015
 
-**Data:** 2026-11-30 09:28:11 | **Commit:** `0303f603` | **Tipo:** `patch`
+**Data:** 2026-11-30 09:28:11 | **Commit:** `7ba5d607` | **Tipo:** `patch`
 
 - fix(dashboard): preservar fallback de regras sem cartas abertas
+- fix(cartas-expedidas): alinhar alocacao por etapa (`79276fc9`)
 
 ## V. 1.90.0014
 
