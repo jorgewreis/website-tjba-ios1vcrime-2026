@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0017
+
+**Data:** 2026-11-30 09:39:47 | **Commit:** `84a4a38f` | **Tipo:** `patch`
+
+- fix(dashboard): recalcular destaque apos total de atrasos
+
 ## V. 1.90.0016
 
 **Data:** 2026-11-30 09:34:44 | **Commit:** `cca5b148` | **Tipo:** `patch`
@@ -8399,6 +8405,7 @@
 
 
 \n
+
 
 
 

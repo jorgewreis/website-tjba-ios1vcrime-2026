@@ -187,7 +187,6 @@
       applyCountBadge($('dash-queue-guias-envio'),queueGuiasEnvio);
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
       highlightResponsible('dash-queue-expedidas-devolucao-row','dash-queue-expedidas-devolucao',devolucaoPropria&&!!devolucaoResponsavel);
-      highlightResponsible('dash-overdue-expedidas-row','dash-overdue-expedidas',overdueOwnerIsOwn);
       highlightResponsible('dash-queue-oficios-row','dash-queue-oficios',own.oficios===true&&!!responsible.oficios);
       highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',own.guias===true&&!!responsible.guias);
       highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',own.guias===true&&!!responsible.guias);
@@ -201,6 +200,7 @@
         if(value!==null&&value!==undefined)set(valueId,count(value));
         applyCountBadge($(valueId),value);
       });
+      highlightResponsible('dash-overdue-expedidas-row','dash-overdue-expedidas',overdueOwnerIsOwn);
       sortSectorMetrics();
       if(queueCard)queueCard.hidden=!cartorioEnabled||!hasAnyMetric;
       if(sectorColumn)sectorColumn.hidden=!cartorioEnabled||!hasAnyMetric;
