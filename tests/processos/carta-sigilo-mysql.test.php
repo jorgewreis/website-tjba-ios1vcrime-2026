@@ -278,7 +278,7 @@ foreach ([[$existingCnj, 1], ['0000004-24.2020.8.05.0001', 0]] as [$cnj, $expect
     if ($process === null || (int) $process['sigiloso'] !== $expectedSigilo
         || $letter->fetchColumn() !== $process['id'] || $pdo->inTransaction()
         || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-        || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
+        || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 4) {
         throw new RuntimeException('Sucesso com classe ausente não preservou sigilo e gravações da carta.');
     }
 }
@@ -294,7 +294,7 @@ $letter->execute([$newRestrictedLetter]);
 if ($newRestricted === null || (int) $newRestricted['sigiloso'] !== 1
     || $newRestricted['classe_id'] !== $expectedClassId || $letter->fetchColumn() !== $newRestricted['id']
     || $pdo->inTransaction() || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 4) {
     throw new RuntimeException('Processo novo com sigilo solicitado ou carta não foi confirmado.');
 }
 
@@ -473,7 +473,7 @@ foreach ([0, 1] as $targetSigilo) foreach ([['editor', 'carta'], ['carta', 'edit
         $final = (new ProcessosRepository($pdo))->findByNumero('0000004-24.2020.8.05.0001');
         if ($final === null || (int) $final['sigiloso'] !== $targetSigilo
             || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $beforeLetters + 1
-            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 3) {
+            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $beforeSubtasks + 4) {
             throw new RuntimeException('Estado final da disputa sintética divergente.');
         }
     } finally {

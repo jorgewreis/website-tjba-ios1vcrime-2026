@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0005
+
+**Data:** 2026-11-30 20:53:13 | **Commit:** `3ccb4fd2` | **Tipo:** `patch`
+
+- test: expect four subtasks in carta creation cases
+
 ## V. 1.91.0004
 
 **Data:** 2026-11-30 20:50:28 | **Commit:** `1ed0c669` | **Tipo:** `patch`
@@ -8579,6 +8585,7 @@
 
 
 \n
+
 
 
 
