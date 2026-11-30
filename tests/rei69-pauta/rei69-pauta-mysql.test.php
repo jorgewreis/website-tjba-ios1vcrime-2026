@@ -57,7 +57,7 @@ $ddl = [
     'sala_audiencias_pauta_parte' => 'id_parte VARCHAR(40) PRIMARY KEY,pauta VARCHAR(40),parte_id_global VARCHAR(40),processo_parte_id VARCHAR(40),nome_parte VARCHAR(100),tipo_parte VARCHAR(40),tipo_defensor VARCHAR(40),defensor_publico_id VARCHAR(40),defensor_publico_outro VARCHAR(100),defensor_privado_id VARCHAR(40),defensor_privado_outro VARCHAR(100),maioridade VARCHAR(40),expedicao VARCHAR(40),cumprimento VARCHAR(40),id_documento_expedido VARCHAR(40),id_documento_cumprido VARCHAR(40),contatos TEXT,criado_por VARCHAR(40),atualizado_por VARCHAR(40),ativo INT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP',
     'sala_audiencias_pauta_alocados' => 'id VARCHAR(40) PRIMARY KEY,pauta_id VARCHAR(40),usuario_id VARCHAR(40),tipo VARCHAR(16),created_at DATETIME,UNIQUE KEY uq_pauta_usuario (pauta_id,usuario_id)',
     'usuarios' => 'id_usuario VARCHAR(40) PRIMARY KEY,nome VARCHAR(80),sobrenome VARCHAR(80)',
-    'tarefa_movimentacoes' => 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE',
+    'tarefa_movimentacoes' => 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL,responsavel_anterior_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL,origem_alocacao VARCHAR(16) NULL,regra_alocacao VARCHAR(120) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE',
     'processo_prioridades' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),codigo VARCHAR(80),origem VARCHAR(80),regra_detalhe TEXT,created_at DATETIME',
     'gabinete_reu_preso' => 'id VARCHAR(40) PRIMARY KEY,status VARCHAR(40)',
     'gabinete_reu_preso_processo' => 'id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),reu_preso_id VARCHAR(40),situacao VARCHAR(40)',
@@ -615,7 +615,8 @@ try {
 } catch (InvalidArgumentException) {}
 $fixtureStage = 'alocacao_autorizada';
 require_once '/repo/app/services/OficiosCartorioService.php';
-$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40)) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40), criado_por VARCHAR(40) NULL) ENGINE=InnoDB');
+$pdo->exec('CREATE TABLE oficios_cartorio_subtarefas (id VARCHAR(40) PRIMARY KEY, oficio_cartorio_id VARCHAR(40), tipo VARCHAR(40), ordem INT, status VARCHAR(40), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE cartorio_oficios_alocados (id VARCHAR(40) PRIMARY KEY, oficio_id VARCHAR(40),
     usuario_id VARCHAR(40), tipo VARCHAR(40), created_at DATETIME) ENGINE=InnoDB');
 $pdo->exec("ALTER TABLE guias_alocados ADD PRIMARY KEY (id)");
@@ -650,6 +651,14 @@ foreach ($allocationModules as [$domain,$table,$parent]) {
         || !$domain->removeAlocado('Other321','gestor',true) || !$domain->removeAlocado('Rule321','gestor',true)
         || !$domain->removeAlocado('All321','gestor',true) || $domain->removeAlocado('Unknown321','gestor',true)) {
         throw new RuntimeException('Remoções permitidas ou tratamento de tipo desconhecido incorretos.');
+    }
+    if ($table === 'sala_audiencias_pauta_alocados') {
+        $movement = $pdo->prepare("SELECT usuario_id,responsavel_usuario_id,responsavel_anterior_usuario_id,processo_id,origem_alocacao,regra_alocacao FROM tarefa_movimentacoes WHERE entidade_tipo='audiencia' AND entidade_id=? AND evento='assigned' ORDER BY id DESC LIMIT 1");
+        $movement->execute(['FIXTURE-321-Rule321']);
+        if ($movement->fetch(PDO::FETCH_ASSOC) !== [
+            'usuario_id'=>'gestor','responsavel_usuario_id'=>null,'responsavel_anterior_usuario_id'=>'owner',
+            'processo_id'=>'A','origem_alocacao'=>'automatic','regra_alocacao'=>null,
+        ]) throw new RuntimeException('Remoção de regra legada precisa registrar ator, processo e responsável anterior sem inventar código.');
     }
     if ($table === 'guias_alocados') {
         $pdo->exec("INSERT INTO guias (id,status,processo_id,created_at) VALUES ('FIXTURE-321','ativa','A',NOW())");

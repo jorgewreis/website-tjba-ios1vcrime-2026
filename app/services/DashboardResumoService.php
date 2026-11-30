@@ -342,7 +342,7 @@ final class DashboardResumoService
             } catch(Throwable $e) { error_log('dashboard resumo [prazos vencidos recebidas]: '.$e->getMessage()); }
         }
         // O total agregado não pode ocultar cartas sem data nem usar o dia de um fuso divergente.
-        if ($this->strictDashboard2Metrics && (!$registrationTimezoneAligned || !is_int($deadlinesSoon))) {
+        if ($this->strictDashboard2Metrics && !$registrationTimezoneAligned) {
             $overdueDeadlines = ['expedidas' => null, 'recebidas' => null];
             $mostOverdueExpedidaDays = null;
             $mostOverdueRecebidaDays = null;
@@ -669,6 +669,14 @@ final class DashboardResumoService
                 'proximos_7_dias' => is_int($deadlinesSoon) ? $deadlinesSoon : null,
                 'total_monitorado' => $monitoredTotal,
             ];
+            if (is_int($overdueLetters) && $overdueLetters >= 0
+                && ($result['geral']['radar_prazos_cartas']['disponivel'] ?? false) !== true) {
+                // As vencidas podem ter cobertura comprovada mesmo que os buckets
+                // futuros não tenham uma fonte íntegra. Mantém-se o radar geral
+                // parcial e identifica explicitamente essa cobertura independente.
+                $result['geral']['radar_prazos_cartas']['vencidos_disponivel'] = true;
+                $result['geral']['radar_prazos_cartas']['cobertura_vencidos'] = 'completa';
+            }
             // Quando recebidas não têm fonte íntegra, uma série separada permite
             // apresentar somente expedidas, sem atribuir zero às recebidas.
             $outgoingBuckets = [];
@@ -756,14 +764,16 @@ final class DashboardResumoService
 
         try {
             if (!$this->tableExists($table) || !$this->tableExists('dashboard2_metric_coverage')) {
-                return $unavailable;
+                return $this->minimumIdentifiedEventSeries($metric, $periodDays, $userId, $unavailable);
             }
             $coverageQuery = $this->pdo->prepare(
                 'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
             );
             $coverageQuery->execute([':metric' => $source['coverage']]);
             $coverageUtcRaw = $coverageQuery->fetchColumn();
-            if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') return $unavailable;
+            if (!is_string($coverageUtcRaw) || trim($coverageUtcRaw) === '') {
+                return $this->minimumIdentifiedEventSeries($metric, $periodDays, $userId, $unavailable);
+            }
 
             $coverageUtc = self::strictUtcTimestamp($coverageUtcRaw);
             $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
@@ -771,7 +781,9 @@ final class DashboardResumoService
             // latência e pequenos desvios, sem admitir dias incorretos.
             if ($coverageUtc === null || $databaseNow === null || $coverageUtc > $databaseNow
                 || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
-                || $databaseNow->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
+                || $databaseNow->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) {
+                return $this->minimumIdentifiedEventSeries($metric, $periodDays, $userId, $unavailable);
+            }
             $coverageLocal = $coverageUtc->setTimezone($timezone);
             $fromLocal = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
             $untilLocal = $today->modify('+1 day');
@@ -834,6 +846,92 @@ final class DashboardResumoService
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [' . $source['description'] . ']: falha interna.');
+            return $this->minimumIdentifiedEventSeries($metric, $periodDays, $userId, $unavailable);
+        }
+    }
+
+    /**
+     * Retorna somente eventos observados quando falta um marco de cobertura
+     * confiável. Dias desconhecidos ficam nulos: a série é um mínimo identificado,
+     * não pode sustentar comparação entre usuários nem provar ausência de atividade.
+     *
+     * @param array{labels:list<string>,values:list<?int>,total:?int,coverage_started_at:?string,complete:bool} $unavailable
+     * @return array<string, mixed>
+     */
+    private function minimumIdentifiedEventSeries(string $metric, int $periodDays, ?string $userId, array $unavailable): array
+    {
+        $sources = [
+            ...$this->strictOperationalEventDefinitions(),
+            'consultas_realizadas' => [
+                'table' => 'dashboard2_consultas_eventos',
+                'conditions' => ["(evento_origem IS NULL OR evento_origem IN ('visualizacao_ficha', 'busca_listagem'))"],
+                'bindings' => [],
+            ],
+        ];
+        $source = $sources[$metric] ?? null;
+        if (!is_array($source) || !is_string($source['table'] ?? null) || !$this->tableExists($source['table'])) return $unavailable;
+
+        $timezone = new DateTimeZone('America/Bahia');
+        $utc = new DateTimeZone('UTC');
+        $today = new DateTimeImmutable('today', $timezone);
+        $dates = [];
+        foreach ($unavailable['labels'] as $index => $_label) {
+            $dates[] = $today->modify('-' . (count($unavailable['labels']) - 1 - $index) . ' days')->format('Y-m-d');
+        }
+        $fromLocal = new DateTimeImmutable($dates[0] . ' 00:00:00', $timezone);
+        $untilLocal = $today->modify('+1 day');
+        $actorFilter = $userId === null ? '' : ' AND usuario_id = :user_id';
+        $sourceFilter = ($source['conditions'] ?? []) === [] ? '' : ' AND ' . implode(' AND ', $source['conditions']);
+        $table = $source['table'];
+        try {
+            $before = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($before === null || !self::clocksCompatible($before, new DateTimeImmutable('now', $utc), $timezone)
+                || $before->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
+            $statement = $this->pdo->prepare(
+                "SELECT DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset)) dia, COUNT(*) total, MAX(ocorrido_em_utc) ultimo "
+                . "FROM `{$table}` WHERE ocorrido_em_utc >= :from_utc AND ocorrido_em_utc < :until_utc"
+                . $actorFilter . $sourceFilter . ' '
+                . "GROUP BY DATE(CONVERT_TZ(ocorrido_em_utc, '+00:00', :offset_group))"
+            );
+            $bindings = [
+                ':offset' => $today->format('P'),
+                ':offset_group' => $today->format('P'),
+                ':from_utc' => $fromLocal->setTimezone($utc)->format('Y-m-d H:i:s.u'),
+                ':until_utc' => $untilLocal->setTimezone($utc)->format('Y-m-d H:i:s.u'),
+            ];
+            foreach (($source['bindings'] ?? []) as $key => $value) $bindings[$key] = $value;
+            if ($userId !== null) $bindings[':user_id'] = $userId;
+            $statement->execute($bindings);
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+            $after = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($after === null || $after < $before || !self::clocksCompatible($after, new DateTimeImmutable('now', $utc), $timezone)
+                || $after->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
+
+            $values = array_fill(0, $periodDays, null);
+            $seen = [];
+            foreach ($rows as $row) {
+                $day = (string) ($row['dia'] ?? '');
+                $index = array_search($day, $dates, true);
+                $count = $row['total'] ?? null;
+                $latest = self::strictUtcTimestamp($row['ultimo'] ?? null);
+                if ($index === false || isset($seen[$day])
+                    || !(is_int($count) || (is_string($count) && ctype_digit($count))) || (int) $count <= 0
+                    || $latest === null || $latest > $after) return $unavailable;
+                $seen[$day] = true;
+                $values[$index] = (int) $count;
+            }
+            if ($seen === []) return $unavailable;
+            return [
+                'labels' => $unavailable['labels'],
+                'values' => $values,
+                'total' => array_sum(array_filter($values, static fn (?int $value): bool => $value !== null)),
+                'coverage_started_at' => null,
+                'complete' => false,
+                'identified_partial' => true,
+                'coverage_note' => 'Somente eventos observados; dias sem cobertura comprovada permanecem indisponíveis.',
+            ];
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [eventos identificados parcialmente]: falha interna.');
             return $unavailable;
         }
     }

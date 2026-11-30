@@ -45,7 +45,7 @@ $db->exec('CREATE TABLE tarefa_movimentacoes (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL,
     evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL,
-    usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL,
+    usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL,
     ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL, chave_idempotencia CHAR(64) NOT NULL UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 

@@ -1446,6 +1446,8 @@
     ['d2-radar-total', 'd2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'].forEach(id => setText(id, null));
     const staleCanvas = document.getElementById('d2-radar-real-chart');
     const maxDelayNode = document.getElementById('d2-radar-max-overdue');
+    body?.querySelector?.('.dashboard2-donut')?.removeAttribute('hidden');
+    body?.querySelector?.('.dashboard2-radar-partial-note')?.remove?.();
     if (maxDelayNode) { maxDelayNode.hidden = true; maxDelayNode.textContent = ''; }
     if (staleCanvas) { staleCanvas.hidden = true; staleCanvas.setAttribute('aria-label', 'Dados de prazos indisponíveis.'); }
     document.getElementById('d2-radar-real-chart-data-table')?.remove?.();
@@ -1464,7 +1466,40 @@
       const sum = counts.every(value => safeCount(value) !== null) ? counts.reduce((value, count) => value + count, 0) : null;
       return total !== null && sum === total && (upcoming === null || upcoming === counts[1] + counts[2] + counts[3]);
     });
-    if (!metric || !body || !unavailableNode || !staleCanvas || !window.Dashboard2Charts) return;
+    if (!body || !unavailableNode || !staleCanvas || !window.Dashboard2Charts) return;
+    if (!metric) {
+      const overdueOnly = geral.radar_prazos_cartas;
+      const overdueCount = overdueOnly?.vencidos_disponivel === true
+        && overdueOnly.cobertura_vencidos === 'completa'
+        ? safeCount(overdueOnly.vencidos) : null;
+      if (overdueCount === null) return;
+      const scope = body.querySelector?.('.dashboard2-radar-scope');
+      if (scope) scope.textContent = overdueOnly.escopo === 'cartas_expedidas'
+        ? 'Prazos vencidos de cartas expedidas'
+        : 'Prazos vencidos de cartas expedidas e recebidas';
+      setText('d2-radar-total', '—');
+      const values = [overdueCount, null, null, null];
+      const ids = ['d2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'];
+      values.forEach((value, index) => {
+        const target = document.getElementById(ids[index]);
+        if (!target) return;
+        target.replaceChildren();
+        target.textContent = value === null ? unavailable : format(value);
+      });
+      if (maxDelayNode) { maxDelayNode.hidden = true; maxDelayNode.textContent = ''; }
+      staleCanvas.hidden = true;
+      staleCanvas.setAttribute('aria-label', 'Somente a quantidade de cartas vencidas tem cobertura completa; outras faixas indisponíveis.');
+      body.querySelector?.('.dashboard2-donut')?.setAttribute('hidden', '');
+      if (scope) {
+        const note = document.createElement('small');
+        note.className = 'dashboard2-radar-partial-note';
+        note.textContent = 'Quantidade vencida confirmada; demais faixas indisponíveis.';
+        scope.after(note);
+      }
+      unavailableNode.hidden = true;
+      body.hidden = false;
+      return;
+    }
 
     const counts = [metric.vencidos, metric.vence_hoje, metric.proximas_48_horas, metric.apos_48_horas_ate_7_dias];
     const total = safeCount(metric.total_monitorado);
@@ -1528,63 +1563,117 @@
     const region = document.getElementById('d2-flow-real');
     const fallback = document.querySelector('.dashboard2-flow .dashboard2-unavailable');
     const demoStages = document.getElementById('d2-flow-demo-stages');
+    const moduleSelect = document.getElementById('d2-flow-module');
+    const stagesNode = document.getElementById('d2-flow-real-stages');
     const progress = document.getElementById('d2-flow-real-progress');
     const legend = document.getElementById('d2-flow-real-legend');
     const note = document.getElementById('d2-flow-note');
     const metric = data.geral?.fluxo_operacional;
-    const stageDefinitions = [
-      ['cadastradas', 'Cadastradas', 'd2-flow-registered'],
-      ['aguardando_expedicao', 'Aguardando expedição', 'd2-flow-awaiting-expedition'],
-      ['expedidas', 'Expedidas', 'd2-flow-expedited'],
-      ['enviadas', 'Enviadas', 'd2-flow-sent'],
-      ['cumpridas', 'Cumpridas', 'd2-flow-fulfilled'],
-    ];
-    const stages = metric?.etapas;
-    if (!region) return;
+    if (!region || !moduleSelect || !stagesNode) return;
+    region._dashboard2Data = data;
     region.hidden = true;
     if (demoStages) demoStages.hidden = true;
     if (fallback) fallback.hidden = false;
-    if (progress) { progress.replaceChildren(); progress.hidden = true; }
+    if (progress) { progress.replaceChildren(); progress.hidden = true; progress.setAttribute('aria-label', 'Distribuição atual pelas etapas'); }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
     if (note) { note.replaceChildren(); note.hidden = true; }
-    if (!stages || typeof stages !== 'object' || metric.escopo !== 'expedientes'
-      || ![7, 30, 90].includes(data.periodo_dias) || metric.periodo_dias !== data.periodo_dias) return;
-    const values = stageDefinitions.map(([key]) => safeCount(stages[key]));
-    if (!values.some(value => value !== null)) return;
+    const flows = Array.isArray(metric?.fluxos) ? metric.fluxos.filter(flow => flow
+      && typeof flow.chave === 'string' && flow.chave.trim()
+      && typeof flow.titulo === 'string' && flow.titulo.trim()
+      && Array.isArray(flow.etapas) && flow.etapas.length > 0
+      && flow.etapas.every(stage => stage && typeof stage.key === 'string' && typeof stage.label === 'string'
+        && (stage.count === null || safeCount(stage.count) !== null))) : [];
+    // Backwards compatibility while older API instances finish deploying.
+    if (flows.length === 0 && metric?.disponivel === true && metric.escopo === 'guias' && metric.etapas) {
+      const oldStages = [
+        ['cadastradas', 'Cadastradas'], ['aguardando_expedicao', 'Aguardando expedição'], ['expedidas', 'Expedidas'], ['enviadas', 'Enviadas'], ['cumpridas', 'Cumpridas'],
+      ].map(([key, label]) => ({ key, label, count: safeCount(metric.etapas[key]) }));
+      if (oldStages.some(stage => stage.count !== null)) flows.push({ chave: 'guias', titulo: 'Guias', etapas: oldStages, cobertura: metric.cobertura });
+    }
+    if (flows.length === 0) return;
 
-    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : `${metric.cobertura === 'completa' ? '' : '≥'}${format(values[index])}`));
-    region.hidden = false;
-    if (fallback) fallback.hidden = true;
+    const oldChoice = moduleSelect.dataset.selectedFlow || moduleSelect.value;
+    moduleSelect.replaceChildren();
+    flows.forEach(flow => {
+      const option = document.createElement('option');
+      option.value = flow.chave;
+      option.textContent = flow.titulo;
+      moduleSelect.append(option);
+    });
+    const selected = flows.some(flow => flow.chave === oldChoice) ? oldChoice : flows[0].chave;
+    moduleSelect.value = selected;
+    moduleSelect.dataset.selectedFlow = selected;
+    const moduleLabel = moduleSelect.closest?.('.dashboard2-flow-real-toolbar')?.querySelector('label');
+    moduleSelect.hidden = flows.length < 2;
+    if (moduleLabel) moduleLabel.hidden = flows.length < 2;
+    if (moduleSelect.dataset.bound !== 'true') {
+      moduleSelect.addEventListener('change', () => {
+        moduleSelect.dataset.selectedFlow = moduleSelect.value;
+        renderOperationalFlow(region._dashboard2Data);
+      });
+      moduleSelect.dataset.bound = 'true';
+    }
+    const flow = flows.find(item => item.chave === selected);
+    if (!flow) return;
+    stagesNode.setAttribute('aria-label', `Etapas atuais de ${flow.titulo}`);
+    stagesNode.replaceChildren();
     if (progress) { progress.replaceChildren(); progress.hidden = true; }
     if (legend) { legend.replaceChildren(); legend.hidden = true; }
-    if (note) { note.textContent = ''; note.hidden = true; }
-
-    const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
-    const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
-    if (complete && total === 0) {
-      return;
-    }
-    if (!complete || total === null || safeCount(total) === null) {
-      return;
-    }
-    if (!progress || !legend) return;
-    const colors = ['#8a36ec', '#f5b32c', '#3694ef', '#72d88d', '#21b747'];
-    const shortLabels = ['Cadastradas', 'Aguard. exp.', 'Expedidas', 'Enviadas', 'Cumpridas'];
-    values.forEach((count, index) => {
-      const segment = document.createElement('span');
-      segment.style.flexBasis = `${count / total * 100}%`;
-      segment.style.backgroundColor = colors[index];
-      segment.setAttribute('aria-hidden', 'true');
-      progress.append(segment);
-
-      const key = document.createElement('span');
-      key.textContent = `${shortLabels[index]} ${format(Math.round(count / total * 100))}%`;
-      legend.append(key);
+    const values = flow.etapas.map(stage => safeCount(stage.count));
+    flow.etapas.forEach((stage, index) => {
+      if (index > 0) {
+        const arrow = document.createElement('b');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '›';
+        stagesNode.append(arrow);
+      }
+      const item = document.createElement('span');
+      item.className = 'dashboard2-flow-stage';
+      const label = document.createElement('span');
+      label.textContent = stage.label;
+      const count = document.createElement('strong');
+      count.textContent = values[index] === null ? unavailable : format(values[index]);
+      if (values[index] === null) count.className = 'dashboard2-flow-count-unavailable';
+      item.append(label, count);
+      stagesNode.append(item);
     });
-    progress.setAttribute('aria-label', `Distribuição completa dos ${format(total)} expedientes: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
-    progress.hidden = total === 0;
-    legend.hidden = total === 0;
-    if (note) note.hidden = false;
+
+    const complete = flow.cobertura === 'completa' && values.every(value => value !== null);
+    const knownValues = values.filter(value => value !== null);
+    const knownTotal = knownValues.reduce((sum, value) => sum + value, 0);
+    const flowNote = typeof flow.nota === 'string' ? flow.nota.trim() : '';
+    const currentPosition = metric.escopo === 'posicao_atual';
+    if (note) {
+      const coverage = complete ? 'Cobertura completa.' : 'Cobertura parcial; etapas sem contagem confiável aparecem como indisponíveis.';
+      const none = complete && knownTotal === 0 ? `Nenhuma etapa atual de ${flow.titulo.toLocaleLowerCase('pt-BR')}.` : '';
+      note.textContent = [
+        none,
+        `${currentPosition ? 'Posição atual' : 'Dados do fluxo'} de ${flow.titulo}; não representa conversão histórica nem tempo na etapa.`,
+        coverage,
+        flowNote,
+      ].filter(Boolean).join(' ');
+      note.hidden = false;
+    }
+    if (progress && legend && complete && knownTotal > 0) {
+      let knownIndex = 0;
+      flow.etapas.forEach((stage, index) => {
+        const count = values[index];
+        const segment = document.createElement('span');
+        segment.style.flexBasis = `${count / knownTotal * 100}%`;
+        segment.style.backgroundColor = ['#8a36ec', '#f5b32c', '#3694ef', '#72d88d', '#21b747'][knownIndex % 5];
+        segment.setAttribute('aria-hidden', 'true');
+        progress.append(segment);
+        const entry = document.createElement('span');
+        entry.textContent = `${stage.label} ${format(Math.round(count / knownTotal * 100))}%`;
+        legend.append(entry);
+        knownIndex += 1;
+      });
+      progress.setAttribute('aria-label', `Distribuição atual completa de ${format(knownTotal)} itens entre as etapas de ${flow.titulo}.`);
+      progress.hidden = false;
+      legend.hidden = false;
+    }
+    region.hidden = false;
+    if (fallback) fallback.hidden = true;
   }
 
   function coverageText(value) {
@@ -1699,7 +1788,7 @@
     note.hidden = false;
     note.textContent = partial ? `Mínimo de etapas concluídas registradas na trilha${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}; dias sem cobertura não são estimados.` : 'Métrica limitada às etapas concluídas registradas na trilha operacional; cobertura desde a data informada.';
     window.Dashboard2Charts.render(canvas, {
-      type: 'area', labels: buckets.labels,
+      type: partial ? 'bar' : 'area', labels: buckets.labels,
       datasets: [{ label: partial ? 'Etapas concluídas — mínimo identificado' : 'Etapas concluídas registradas na trilha', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: partial ? 2.5 : 0, spanGaps: false }],
       options: { hideAxes: true },
     });

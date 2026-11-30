@@ -11,7 +11,7 @@ final class MonitoramentoDatePDO extends PDO
         $this->exec('CREATE TABLE classes (id TEXT, nome TEXT)');
         $this->exec("CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)");
         $this->exec("INSERT INTO usuarios VALUES ('synthetic-user','Teste','Usuário','')");
-        $this->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+        $this->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id TEXT, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
         $this->exec('CREATE TABLE gabinete_monitoramento_eletronico (id TEXT, processo_id TEXT, status TEXT, data_inicio TEXT, data_encerramento TEXT, atualizado_por TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE gabinete_monitoramento_eletronico_subtarefas (id TEXT, monitoramento_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, updated_at TEXT)');
     }

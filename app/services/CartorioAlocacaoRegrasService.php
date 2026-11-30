@@ -182,7 +182,7 @@ final class CartorioAlocacaoRegrasService
         $id = IdGenerator::generateUniquePrefixedId($this->connection, 'cartorio_alocacoes_regras_historico', 'id', 'ALH', 30);
         $stmt = $this->connection->prepare(
             'INSERT INTO `cartorio_alocacoes_regras_historico` (`id`, `regra`, `usuario_anterior_id`, `usuario_novo_id`, `autor_id`, `acao`, `created_at`) '
-            . 'VALUES (:id, :regra, :anterior, :novo, :autor, :acao, NOW())'
+            . 'VALUES (:id, :regra, :anterior, :novo, :autor, :acao, UTC_TIMESTAMP())'
         );
         $stmt->execute([
             ':id' => $id,

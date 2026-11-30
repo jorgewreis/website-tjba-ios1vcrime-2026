@@ -250,8 +250,6 @@ final class CartasExpedidasService
         if (array_key_exists('prioridade_tarefa', $payload)) $row['prioridade_tarefa'] = $payload['prioridade_tarefa'];
         $this->repository->insert($row);
 
-        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', $idCarta);
-
         $this->subtarefasRepository->create(
             $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
@@ -279,6 +277,7 @@ final class CartasExpedidasService
             trim((string) $actorId), $this->responsibleForOutgoingLetter($idCarta), (string) $processoOrigemId,
             'create:' . ($idempotencyKey !== '' ? $idempotencyKey : $idCarta)
         );
+        $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', $idCarta, (string) $actorId, $processoOrigemId !== null ? (string) $processoOrigemId : null);
         $initialStage = $this->subtarefasRepository->findByCartaId($idCarta)[0] ?? null;
         if ($initialStage !== null) {
             $this->recordTaskMovement(
@@ -466,7 +465,7 @@ final class CartasExpedidasService
                 }
                 $next = $byOrder[$nextOrder];
                 if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
-                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId);
+                    $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                 }
                 if ($next['status'] !== 'em_andamento') {
                     $this->checkedStatement('UPDATE cartas_expedidas_subtarefas SET status=:status,updated_at=NOW() WHERE id=:id', [':status' => 'em_andamento', ':id' => $next['id']]);
@@ -501,7 +500,7 @@ final class CartasExpedidasService
         return $statement;
     }
 
-    private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null): void
+    private function recordTaskMovement(string $event, string $entityId, ?string $subtaskId, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para registrar a movimentação.');
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -510,6 +509,7 @@ final class CartasExpedidasService
             'entity_type' => 'carta_expedida', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => $actorId, 'responsible_user_id' => $responsibleId, 'process_id' => $processId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'occurred_at_utc' => $occurredAt,
             'idempotency_key' => hash('sha256', implode('|', ['carta_expedida', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $operationToken ?? $occurredAt])),
         ]);
@@ -524,16 +524,27 @@ final class CartasExpedidasService
         return null;
     }
 
-    private function applyRuleAllocation(string $ruleCode, string $cartaId): void
+    private function applyRuleAllocation(string $ruleCode, string $cartaId, string $actorId, ?string $processId): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
         // A alocação por regra pertence à etapa que acabou de iniciar. Não deixe
         // o responsável da etapa anterior aparecer como responsável da próxima
         // quando a nova etapa ainda não tiver regra configurada.
+        $previousRuleOwner = null;
+        foreach ($this->alocadosRepository->findByCartaId($cartaId) as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) === CartasExpedidasAlocadosRepository::TIPO_RULE) { $previousRuleOwner = trim((string) ($allocation['usuario_id'] ?? '')) ?: null; break; }
+        }
         $this->alocadosRepository->deleteRuleAlocadosByParentId($cartaId);
-        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId): void {
+        $nextRuleOwner = null;
+        $assigned = (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($cartaId, &$nextRuleOwner): void {
+            $nextRuleOwner = $userId;
             $this->alocadosRepository->addAlocado($cartaId, $userId, CartasExpedidasAlocadosRepository::TIPO_RULE);
         });
+        if ($assigned && $nextRuleOwner !== null && $nextRuleOwner !== $previousRuleOwner) {
+            $this->recordTaskMovement('assigned', $cartaId, null, 'alocacao', $previousRuleOwner !== null ? 'assigned' : null, 'assigned', $actorId, $nextRuleOwner, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
+        } elseif (!$assigned && $previousRuleOwner !== null) {
+            $this->recordTaskMovement('assigned', $cartaId, null, 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previousRuleOwner);
+        }
     }
 
     private function withAtomicConclusion(callable $operation): array

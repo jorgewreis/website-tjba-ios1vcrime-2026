@@ -23,7 +23,7 @@ $pdo->exec('CREATE TABLE editais (id TEXT PRIMARY KEY, processo_id TEXT, tipo_ed
 $pdo->exec('CREATE TABLE editais_subtarefas (id TEXT PRIMARY KEY, edital_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
 $pdo->exec("INSERT INTO usuarios VALUES ('user-1','Teste','Usuário','')");
-$pdo->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$pdo->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id TEXT, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
 $pdo->exec('CREATE TABLE editais_alocados (id TEXT PRIMARY KEY, edital_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
 $pdo->exec('CREATE TABLE dashboard_conclusoes (id TEXT, usuario_id TEXT, modulo TEXT, area TEXT, referencia_interna TEXT, concluido_em TEXT)');
 $pdo->exec("INSERT INTO editais VALUES ('e1', NULL, 'edital', 5, NULL, NULL, NULL, 'aguardando publicação', NULL, NULL)");
