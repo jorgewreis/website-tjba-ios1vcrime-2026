@@ -59,6 +59,8 @@ final class PageAccessRegistry
             'oficioscartorio' => $areaCartorio,
             'oficioscartorioedit' => $areaCartorio,
             'oficiosrules' => $areaCartorio,
+            'oficioscartorio2' => $areaCartorio,
+            'oficiosfluxos' => $areaCartorio,
             'cartasexpedidas' => $areaCartorio,
             'cartasexpedidasnova' => $areaCartorio,
             'cartasexpedidasrules' => $areaCartorio,
