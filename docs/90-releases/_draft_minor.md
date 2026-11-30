@@ -21,4 +21,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): link responsible guide IDs without user joins** `[46e984e0]`
 - **test: fix synthetic guia and edital fixtures** `[4742a48b]`
 - **test(pauta): seed allocation parent fixtures** `[b913dae5]`
+- **test(pauta): seed concurrent allocation parents** `[3cff9183]`
 
