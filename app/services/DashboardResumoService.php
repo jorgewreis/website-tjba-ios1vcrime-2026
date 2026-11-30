@@ -917,20 +917,231 @@ final class DashboardResumoService
             $letters = $offices = $edicts = $protection = $hearings = $unavailable;
         }
 
+        $metrics = [
+            'cartas_expedidas' => $letters,
+            'oficios_expedidos' => $offices,
+            'editais_cadastrados' => $edicts,
+            'medidas_cejusc_cadastradas' => $protection,
+            'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
+            'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
+            'audiencias_cadastradas' => $hearings,
+            'consultas_realizadas' => $userId === '' ? $unavailable : $this->strictRecordedEventSeries('consultas_realizadas', $periodDays, $userId),
+        ];
         return [
             'periodo_dias' => $periodDays,
-            'metricas' => [
-                'cartas_expedidas' => $letters,
-                'oficios_expedidos' => $offices,
-                'editais_cadastrados' => $edicts,
-                'medidas_cejusc_cadastradas' => $protection,
-                'guias_expedidas' => $userId === '' ? $unavailable : $this->strictGuideExpeditionSeries($periodDays, $userId),
-                'pessoas_cadastradas' => $userId === '' ? $unavailable : $this->strictUserPeopleSeries($userId, $periodDays),
-                'audiencias_cadastradas' => $hearings,
-                'consultas_realizadas' => $userId === '' ? $unavailable : $this->strictRecordedEventSeries('consultas_realizadas', $periodDays, $userId),
-            ],
-            'comparativo_unidade' => null,
+            'metricas' => $metrics,
+            'comparativo_unidade' => $this->strictWorkComparisons($userId, $periodDays, $metrics),
         ];
+    }
+
+    /**
+     * Percentage against the mean of at least three other active users with
+     * the same effective profile set. Only the percentage leaves this service.
+     * Partial sources and zero peer means are intentionally suppressed.
+     *
+     * @param array<string, array<string, mixed>> $personalMetrics
+     * @return array<string, array{disponivel:bool, percentual?:int}>
+     */
+    private function strictWorkComparisons(string $userId, int $periodDays, array $personalMetrics): array
+    {
+        $keys = [
+            'cartas_expedidas', 'oficios_expedidos', 'editais_cadastrados',
+            'medidas_cejusc_cadastradas', 'guias_expedidas', 'pessoas_cadastradas',
+            'audiencias_cadastradas', 'consultas_realizadas',
+        ];
+        $unavailable = array_fill_keys($keys, ['disponivel' => false]);
+        if ($userId === '' || !$this->strictDashboard2Metrics) return $unavailable;
+        $peers = $this->strictComparisonPeers($userId);
+        if ($peers === null || count($peers) < 3) return $unavailable;
+
+        $out = $unavailable;
+        foreach ($keys as $key) {
+            $own = $personalMetrics[$key] ?? null;
+            if (!is_array($own) || !is_int($own['total'] ?? null) || $own['total'] < 0) continue;
+            if (in_array($key, ['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'], true)
+                && ($own['complete'] ?? false) !== true) continue;
+
+            $peerTotals = $this->strictPeerMetricTotals($key, $periodDays, $peers, $userId);
+            if ($peerTotals === null || count($peerTotals) < 3 || count($peerTotals) !== count($peers)) continue;
+            $mean = array_sum($peerTotals) / count($peerTotals);
+            if (!is_finite($mean) || $mean <= 0) continue;
+            $percentage = (int) round((($own['total'] - $mean) / $mean) * 100, 0, PHP_ROUND_HALF_UP);
+            $out[$key] = ['disponivel' => true, 'percentual' => $percentage];
+        }
+        return $out;
+    }
+
+    /** @return list<string>|null */
+    private function strictComparisonPeers(string $userId): ?array
+    {
+        if (!$this->tableExists('usuarios') || !$this->tableExists('usuario_perfil')
+            || !$this->tableExists('usuario_setor') || !$this->tableExists('setores')) return null;
+        try {
+            $query = $this->pdo->query(
+                'SELECT u.id_usuario, u.instituicao, up.perfil, us.setor FROM usuarios u '
+                . 'JOIN usuario_perfil up ON up.usuario = u.id_usuario '
+                . 'JOIN usuario_setor us ON us.usuario = u.id_usuario '
+                . 'JOIN setores s ON s.id_setor = us.setor AND COALESCE(s.ativo, 1) = 1 '
+                . 'WHERE COALESCE(u.cadastro_ativo, 1) = 1 AND TRIM(COALESCE(up.perfil, \'\')) <> \'\''
+            );
+            $profilesByUser = [];
+            $sectorsByUser = [];
+            $institutionsByUser = [];
+            while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+                $id = trim((string) ($row['id_usuario'] ?? ''));
+                $profile = strtoupper(trim((string) ($row['perfil'] ?? '')));
+                $sector = trim((string) ($row['setor'] ?? ''));
+                $institution = trim((string) ($row['instituicao'] ?? ''));
+                if ($id !== '' && $profile !== '' && $sector !== '' && $institution !== '') {
+                    $profilesByUser[$id][$profile] = true;
+                    $sectorsByUser[$id][$sector] = true;
+                    $institutionsByUser[$id] = mb_strtolower($institution, 'UTF-8');
+                }
+            }
+            $ownProfiles = array_keys($profilesByUser[$userId] ?? []);
+            $ownSectors = array_keys($sectorsByUser[$userId] ?? []);
+            $ownInstitution = $institutionsByUser[$userId] ?? '';
+            if ($ownProfiles === [] || $ownSectors === [] || $ownInstitution === '') return null;
+            sort($ownProfiles, SORT_STRING);
+            sort($ownSectors, SORT_STRING);
+            $peers = [];
+            foreach ($profilesByUser as $id => $profileSet) {
+                if (strcasecmp($id, $userId) === 0) continue;
+                $candidate = array_keys($profileSet);
+                $candidateSectors = array_keys($sectorsByUser[$id] ?? []);
+                sort($candidate, SORT_STRING);
+                sort($candidateSectors, SORT_STRING);
+                if ($candidate === $ownProfiles && $candidateSectors === $ownSectors
+                    && ($institutionsByUser[$id] ?? '') === $ownInstitution) $peers[] = $id;
+            }
+            return $peers;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo de produtividade]: falha interna.');
+            return null;
+        }
+    }
+
+    /** @param list<string> $peerIds @return list<int>|null */
+    private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds, string $userId): ?array
+    {
+        if ($metric === 'guias_expedidas') return $this->strictPeerGuideTotals($periodDays, $peerIds);
+        if (in_array($metric, ['pessoas_cadastradas', 'consultas_realizadas'], true)) return null;
+        $tables = match ($metric) {
+            'cartas_expedidas' => ['cartas_expedidas'],
+            'oficios_expedidos' => ['oficios_cartorio', 'oficios_gabinete'],
+            'editais_cadastrados' => ['editais'],
+            'medidas_cejusc_cadastradas' => ['cejusc_registros'],
+            'audiencias_cadastradas' => ['sala_audiencias_pauta'],
+            default => [],
+        };
+        if ($tables === []) return null;
+        $totals = array_fill_keys($peerIds, 0);
+        foreach ($tables as $table) {
+            $counts = $this->strictPeerCreatedRecordTotals($table, $periodDays, $peerIds, $userId);
+            if ($counts === null) return null;
+            foreach ($counts as $id => $count) $totals[$id] += $count;
+        }
+        return array_values($totals);
+    }
+
+    /** @param list<string> $peerIds @return array<string, int>|null */
+    private function strictPeerCreatedRecordTotals(string $table, int $periodDays, array $peerIds, string $userId): ?array
+    {
+        $allowed = ['cartas_expedidas', 'oficios_cartorio', 'oficios_gabinete', 'editais', 'cejusc_registros', 'sala_audiencias_pauta'];
+        if (!in_array($table, $allowed, true) || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return null;
+        $from = new DateTimeImmutable('today', new DateTimeZone('America/Bahia'));
+        $from = $from->modify('-' . ($periodDays - 1) . ' days');
+        $until = $from->modify('+' . $periodDays . ' days');
+        try {
+            $creator = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS '
+                . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = \'criado_por\''
+            );
+            $creator->execute([':table' => $table]);
+            if ((int) $creator->fetchColumn() !== 1) return null;
+            $unattributed = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE created_at >= ? AND created_at < ? "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            $unattributed->execute([$from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
+            if ((int) $unattributed->fetchColumn() > 0) return null;
+            $coverageIds = array_values(array_unique([...$peerIds, $userId]));
+            $unknown = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM `{$table}` WHERE criado_por IN (" . implode(',', array_fill(0, count($coverageIds), '?')) . ') '
+                . "AND (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%')"
+            );
+            $unknown->execute($coverageIds);
+            if ((int) $unknown->fetchColumn() > 0) return null;
+            $unknownUnattributed = $this->pdo->query(
+                "SELECT COUNT(*) FROM `{$table}` WHERE (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%') "
+                . "AND (criado_por IS NULL OR TRIM(CAST(criado_por AS CHAR)) = '')"
+            );
+            if ((int) $unknownUnattributed->fetchColumn() > 0) return null;
+
+            $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
+            $statement = $this->pdo->prepare(
+                "SELECT criado_por, COUNT(*) total FROM `{$table}` WHERE criado_por IN ({$placeholders}) "
+                . 'AND created_at >= ? AND created_at < ? GROUP BY criado_por'
+            );
+            $statement->execute([...$peerIds, $from->format('Y-m-d 00:00:00'), $until->format('Y-m-d 00:00:00')]);
+            $totals = array_fill_keys($peerIds, 0);
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (string) ($row['criado_por'] ?? '');
+                $count = $row['total'] ?? null;
+                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))) return null;
+                $totals[$id] = (int) $count;
+            }
+            return $totals;
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo por cadastro]: falha interna.');
+            return null;
+        }
+    }
+
+    /** @param list<string> $peerIds @return list<int>|null */
+    private function strictPeerGuideTotals(int $periodDays, array $peerIds): ?array
+    {
+        if (!$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return null;
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $fromLocal = $today->modify('-' . ($periodDays - 1) . ' days');
+        try {
+            $coverage = $this->pdo->prepare('SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1');
+            $coverage->execute([':metric' => 'tarefa_movimentacoes']);
+            $coverageUtc = self::strictUtcTimestamp($coverage->fetchColumn());
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($coverageUtc === null || $databaseNow === null || $coverageUtc->setTimezone($timezone) > $fromLocal
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)) return null;
+            $placeholders = implode(',', array_fill(0, count($peerIds), '?'));
+            $statement = $this->pdo->prepare(
+                "SELECT usuario_id, COUNT(*) total, MAX(ocorrido_em_utc) ultimo FROM tarefa_movimentacoes "
+                . "WHERE usuario_id IN ({$placeholders}) AND ocorrido_em_utc >= ? AND ocorrido_em_utc < ? "
+                . "AND entidade_tipo = 'guia' AND evento = 'stage_completed' AND etapa = 'expedicao_guia' "
+                . "GROUP BY usuario_id"
+            );
+            $statement->execute([
+                ...$peerIds,
+                $fromLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+                $today->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
+            ]);
+            $totals = array_fill_keys($peerIds, 0);
+            foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (string) ($row['usuario_id'] ?? '');
+                $count = $row['total'] ?? null;
+                $lastEvent = self::strictUtcTimestamp($row['ultimo'] ?? null);
+                if (!array_key_exists($id, $totals) || !(is_int($count) || (is_string($count) && ctype_digit($count)))
+                    || $lastEvent === null || $lastEvent > $databaseNow) return null;
+                $totals[$id] = (int) $count;
+            }
+            $afterQuery = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($afterQuery === null || $afterQuery < $databaseNow
+                || !self::clocksCompatible($afterQuery, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || $afterQuery->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return null;
+            return array_values($totals);
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo de guias]: falha interna.');
+            return null;
+        }
     }
 
     /** Strict personal attribution by creator and registration timestamp. */

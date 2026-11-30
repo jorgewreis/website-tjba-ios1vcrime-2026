@@ -105,7 +105,7 @@
 .dashboard2-work-row-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dashboard2-trend { color: #079336; font-size: 12px; font-weight: 750; white-space: nowrap; }
 .dashboard2-trend.is-negative { color: #e32424; }
-.dashboard2-work-trend-unavailable { color: #82788f; font-size: clamp(8px,.7vw,10px); line-height: 1.2; }
+.dashboard2-work-comparison-unavailable { color: #82788f; font-size: clamp(8px,.7vw,10px); line-height: 1.2; }
 .dashboard2-work-sparkline { grid-column: 4; grid-row: 1; height: 23px; }
 .dashboard2-work-sparkline-chart { display: block; width: 100% !important; height: 100% !important; }
 .dashboard2-sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; }

@@ -180,14 +180,14 @@
 
   const unitDemoPanels = Object.freeze({
     work: [
-      { label: 'Cartas expedidas', today: 1, week: 2, month: 2, average: '+12%', trend: [3, 7, 5, 12, 9, 15, 13, 19] },
-      { label: 'Ofícios expedidos', today: 8, week: 36, month: 148, average: '+18%', trend: [4, 7, 6, 12, 10, 16, 14, 21] },
-      { label: 'Editais expedidos', today: 1, week: 3, month: 12, average: '−5%', trend: [14, 11, 13, 9, 12, 8, 10, 7] },
-      { label: 'Medidas protetivas', today: 2, week: 4, month: 7, average: '+8%', trend: [3, 6, 5, 10, 8, 13, 12, 17] },
-      { label: 'Guias expedidas', today: 3, week: 14, month: 52, average: '+14%', trend: [3, 5, 4, 10, 8, 14, 12, 18] },
-      { label: 'Pessoas cadastradas', today: 5, week: 21, month: 87, average: '+9%', trend: [3, 4, 8, 6, 11, 10, 16, 18] },
-      { label: 'Audiências cadastradas', today: 2, week: 11, month: 39, average: '−8%', trend: [15, 12, 14, 11, 13, 8, 10, 7] },
-      { label: 'Consultas realizadas', today: 12, week: 58, month: 236, average: '+22%', trend: [5, 9, 7, 13, 10, 15, 13, 21] },
+      { label: 'Cartas expedidas', today: 1, week: 2, month: 2, comparison: '+12%', trend: [3, 7, 5, 12, 9, 15, 13, 19] },
+      { label: 'Ofícios expedidos', today: 8, week: 36, month: 148, comparison: '+18%', trend: [4, 7, 6, 12, 10, 16, 14, 21] },
+      { label: 'Editais expedidos', today: 1, week: 3, month: 12, comparison: '−5%', trend: [14, 11, 13, 9, 12, 8, 10, 7] },
+      { label: 'Medidas protetivas', today: 2, week: 4, month: 7, comparison: '+8%', trend: [3, 6, 5, 10, 8, 13, 12, 17] },
+      { label: 'Guias expedidas', today: 3, week: 14, month: 52, comparison: '+14%', trend: [3, 5, 4, 10, 8, 14, 12, 18] },
+      { label: 'Pessoas cadastradas', today: 5, week: 21, month: 87, comparison: '+9%', trend: [3, 4, 8, 6, 11, 10, 16, 18] },
+      { label: 'Audiências cadastradas', today: 2, week: 11, month: 39, comparison: '−8%', trend: [15, 12, 14, 11, 13, 8, 10, 7] },
+      { label: 'Consultas realizadas', today: 12, week: 58, month: 236, comparison: '+22%', trend: [5, 9, 7, 13, 10, 15, 13, 21] },
     ],
     flow: [214, 38, 176, 168, 142],
     flowShares: [32, 6, 26, 24, 12],
@@ -849,7 +849,7 @@
     const table = document.getElementById('d2-work-demo');
     if (table) {
       window.Dashboard2Charts?.destroyAll(table);
-      const columns = ['Atividade', 'Resultado', 'Tendência', `Evolução (${selectedPeriod} dias)`];
+      const columns = ['Atividade', 'Resultado', 'Comparativo', `Evolução (${selectedPeriod} dias)`];
       const head = document.createElement('div');
       head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
       columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -857,7 +857,7 @@
       unitDemoPanels.work.forEach((item, index) => {
         const row = document.createElement('div');
         row.className = 'dashboard2-work-demo-row';
-        [item.label, item.month, item.average].forEach((value, index) => {
+        [item.label, item.month, item.comparison].forEach((value, index) => {
           const cell = document.createElement('span');
           if (index === 0) {
             cell.className = 'dashboard2-work-demo-label';
@@ -885,7 +885,7 @@
         sparkline.append(canvas);
         window.Dashboard2Charts?.render(canvas, { type: 'area', labels: item.trend.map((_, index) => `Dia ${index * 4 + 1}`), datasets: [{ label: item.label, data: item.trend, color: '#7b20e8', tension: .25, pointRadius: 0, pointHoverRadius: 4, fill: true }], options: { hideAxes: true, interactive: false } });
         row.append(sparkline);
-        row.setAttribute('aria-label', `${item.label}: resultado ${format(Math.round(item.month * selectedPeriod / 30))}, variação ${item.average} no período selecionado`);
+        row.setAttribute('aria-label', `${item.label}: resultado sintético ${format(Math.round(item.month * selectedPeriod / 30))}, comparação sintética ${item.comparison} com a média de colegas`);
         table.append(row);
       });
     }
@@ -1006,7 +1006,7 @@
     if (!usable) return;
 
     window.Dashboard2Charts?.destroyAll(container);
-    const columns = ['Atividade', 'Resultado', 'Tendência', `Evolução (${periodDays} dias)`];
+    const columns = ['Atividade', 'Resultado', 'Comparativo', `Evolução (${periodDays} dias)`];
     const head = document.createElement('div');
     head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
     columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -1045,11 +1045,24 @@
       }
       row.append(value);
 
-      const variation = document.createElement('span');
-      variation.className = 'dashboard2-work-trend-unavailable';
-      variation.textContent = unavailable;
-      variation.setAttribute('aria-label', 'Tendência indisponível: o comparativo com o período anterior não possui cobertura completa.');
-      row.append(variation);
+      const comparison = work.comparativo_unidade?.[key];
+      const comparisonCoverageComplete = !['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
+        || series?.complete === true;
+      const comparisonAvailable = comparisonCoverageComplete && comparison?.disponivel === true
+        && Number.isInteger(comparison.percentual);
+      const comparisonCell = document.createElement('span');
+      if (comparisonAvailable) {
+        const percentage = comparison.percentual;
+        comparisonCell.className = `dashboard2-trend${percentage < 0 ? ' is-negative' : ''}`;
+        comparisonCell.textContent = `${percentage > 0 ? '+' : ''}${String(percentage).replace('-', '−')}%`;
+        comparisonCell.title = 'Comparação percentual com a média dos demais usuários elegíveis no mesmo período.';
+        comparisonCell.setAttribute('aria-label', `${percentage > 0 ? 'acima' : percentage < 0 ? 'abaixo' : 'igual'} à média dos demais usuários elegíveis em ${Math.abs(percentage)} por cento`);
+      } else {
+        comparisonCell.className = 'dashboard2-work-comparison-unavailable';
+        comparisonCell.textContent = unavailable;
+        comparisonCell.setAttribute('aria-label', 'Comparativo indisponível: cobertura insuficiente, média dos colegas zero ou menos de três usuários elegíveis da mesma unidade, setor e função.');
+      }
+      row.append(comparisonCell);
 
       const trend = document.createElement('span');
       trend.className = 'dashboard2-work-sparkline';
@@ -1075,7 +1088,10 @@
         : partialCoverage
           ? (identifiedPartial ? `Pelo menos ${format(series.total)} nos últimos ${periodDays} dias; histórico incompleto${key === 'pessoas_cadastradas' ? '; cadastros sem autoria e registros excluídos não são contabilizados' : ''}${coverageLabel ? `; trilha nova desde ${coverageLabel}` : ''}` : `${format(series.total)} nos últimos ${periodDays} dias; registro parcial, cobertura iniciada em ${coverageLabel}`)
           : `${format(series.total)} nos últimos ${periodDays} dias`;
-      row.setAttribute('aria-label', `${label}: ${measureDescription}; tendência ${unavailable}`);
+      const comparisonDescription = comparisonAvailable
+        ? `comparação com a média dos demais usuários elegíveis ${comparison.percentual > 0 ? 'acima' : comparison.percentual < 0 ? 'abaixo' : 'igual'} em ${Math.abs(comparison.percentual)} por cento`
+        : `comparativo ${unavailable}`;
+      row.setAttribute('aria-label', `${label}: ${measureDescription}; ${comparisonDescription}`);
       container.append(row);
     });
     container.hidden = false;
@@ -1087,7 +1103,7 @@
         partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Tendência comparativa indisponível sem cobertura do período anterior.`;
+      footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Comparativo percentual com a média dos demais usuários ativos da mesma unidade, setor e função; requer ao menos 3 colegas e cobertura completa.`;
       footnote.hidden = false;
     }
   }

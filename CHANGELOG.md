@@ -1,9 +1,16 @@
 # Changelog
 
+## V. 1.90.0025
+
+**Data:** 2026-11-30 12:11:18 | **Commit:** `cbf4faf2` | **Tipo:** `patch`
+
+- fix(dashboard): restrict productivity comparison cohort
+
 ## V. 1.90.0024
 
-**Data:** 2026-11-30 12:08:32 | **Commit:** `8f9b914f` | **Tipo:** `patch`
+**Data:** 2026-11-30 | **Commits:** `3cbd7dd5`, `8f9b914f` | **Tipo:** `patch`
 
+- feat(dashboard): compare personal productivity with peers
 - fix(dashboard): restore allocation responsibility labels
 
 ## V. 1.90.0023
@@ -8447,15 +8454,3 @@
 
 
 \n
-<<<<<<< HEAD
-=======
-
-
-
-
-
-
-
-
-
->>>>>>> 2c5b2e05 (fix(dashboard): restore allocation responsibility labels)

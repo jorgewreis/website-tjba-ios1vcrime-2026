@@ -14,11 +14,19 @@ $pending = [
     ],
 ];
 $summary = ['agenda'=>['audiencias_7d'=>0,'dias_nao_uteis_30d'=>2], 'setor'=>['conectado'=>true,'areas'=>['CARTORIO','GABINETE'],'selecionado'=>null,'filas'=>[]], 'pendencias_cartorio'=>$pending];
+$summary['usuario'] = ['dashboard2' => ['comparativo_unidade' => [
+    'cartas_expedidas' => ['disponivel'=>true,'percentual'=>17,'usuarios'=>['nao-vazar'],'media'=>999],
+    'oficios_expedidos' => ['disponivel'=>true,'percentual'=>'12'],
+]]];
 $payload = Dashboard2Payload::fromResumo($summary, 7);
 checkPayload($payload['pendencias_cartorio'] == $pending, 'Contrato estrito deve sobreviver integralmente.');
 checkPayload($payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['vinculo'] === 'alocacao_manual'
     && $payload['pendencias_cartorio']['detalhes']['cartas_prazos_vencidos']['responsaveis'] === $payload['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'], 'A linha agregada de cartas vencidas deve preservar o vínculo manual vigente.');
 checkPayload($payload['periodo_dias'] === 7 && $payload['agenda']['audiencias_7d'] === null, 'Período e proteção da agenda devem ser mantidos.');
+checkPayload($payload['usuario']['dashboard2']['comparativo_unidade']['cartas_expedidas'] === ['disponivel'=>true,'percentual'=>17]
+    && $payload['usuario']['dashboard2']['comparativo_unidade']['oficios_expedidos'] === ['disponivel'=>false]
+    && !isset($payload['usuario']['dashboard2']['comparativo_unidade']['cartas_expedidas']['usuarios']),
+    'O payload deve expor somente percentuais validados e indisponibilidade, sem totais ou identidades da coorte.');
 $partial = $summary;
 $partial['pendencias_cartorio']['disponivel'] = false;
 $partial['pendencias_cartorio']['itens']['guias_expedicao'] = null;

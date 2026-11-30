@@ -13,6 +13,11 @@ final class Dashboard2Payload
         if (isset($summary['agenda']) && is_array($summary['agenda'])) {
             $summary['agenda']['audiencias_7d'] = null;
         }
+        if (isset($summary['usuario']['dashboard2']) && is_array($summary['usuario']['dashboard2'])) {
+            $summary['usuario']['dashboard2']['comparativo_unidade'] = self::comparativoUnidade(
+                $summary['usuario']['dashboard2']['comparativo_unidade'] ?? null
+            );
+        }
         $summary['pendencias_cartorio'] = self::pendenciasCartorio($summary);
         $summary['periodo_dias'] = $periodDays;
         return $summary;
@@ -117,5 +122,24 @@ final class Dashboard2Payload
     private static function nonnegativeInt(mixed $value): bool
     {
         return is_int($value) && $value >= 0;
+    }
+
+    /** Only expose the activity key, availability and percentage; never cohort identities or totals. */
+    private static function comparativoUnidade(mixed $source): array
+    {
+        $keys = [
+            'cartas_expedidas', 'oficios_expedidos', 'editais_cadastrados',
+            'medidas_cejusc_cadastradas', 'guias_expedidas', 'pessoas_cadastradas',
+            'audiencias_cadastradas', 'consultas_realizadas',
+        ];
+        $result = array_fill_keys($keys, ['disponivel' => false]);
+        if (!is_array($source)) return $result;
+        foreach ($keys as $key) {
+            $entry = $source[$key] ?? null;
+            if (!is_array($entry) || ($entry['disponivel'] ?? null) !== true
+                || !is_int($entry['percentual'] ?? null)) continue;
+            $result[$key] = ['disponivel' => true, 'percentual' => $entry['percentual']];
+        }
+        return $result;
     }
 }
