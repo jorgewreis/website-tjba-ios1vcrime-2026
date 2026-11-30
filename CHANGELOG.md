@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0007
+
+**Data:** 2026-11-30 07:25:06 | **Commit:** `8dae15dd` | **Tipo:** `patch`
+
+- fix(dashboard2): scope pending age by task and stage
+
 ## V. 1.90.0006
 
 **Data:** 2026-11-30 07:07:14 | **Commit:** `1f3e8039` | **Tipo:** `patch`
@@ -8337,6 +8343,7 @@
 
 
 \n
+
 
 
 

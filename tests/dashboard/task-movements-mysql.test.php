@@ -171,7 +171,8 @@ $guideStages = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia'
 $stageInsert = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status) VALUES (?,?,?,?,?)');
 foreach ($guideStages as $index=>$stageType) {
     $stageStatus = $index < 2 ? 'concluida' : ($index === 2 ? 'em_andamento' : 'pendente');
-    $stageInsert->execute(['guide-stage-'.($index+1),'guide-flow-1',$stageType,$index+1,$stageStatus]);
+    $stageId = $index === 2 ? 'shared-stage-id' : 'guide-stage-'.($index+1);
+    $stageInsert->execute([$stageId,'guide-flow-1',$stageType,$index+1,$stageStatus]);
 }
 $coverageStart = $pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6)-INTERVAL 60 DAY WHERE metric_key='tarefa_movimentacoes'");
 $coverageStart->execute();
@@ -180,7 +181,7 @@ $coverageParsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$coverage
 if ($coverageParsed === false) throw new RuntimeException('Marco de cobertura não pode ser lido: '.$coverageProbe.'; '.json_encode(DateTimeImmutable::getLastErrors()));
 $movementAt = (new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-1 hour')->format('Y-m-d\\TH:i:s.u\\Z');
 $guideStartEvent = [
-    'entity_type'=>'guia','entity_id'=>'guide-flow-1','subtask_id'=>'guide-stage-3','event'=>'stage_started','stage'=>'expedicao_guia',
+    'entity_type'=>'guia','entity_id'=>'guide-flow-1','subtask_id'=>'shared-stage-id','event'=>'stage_started','stage'=>'expedicao_guia',
     'from'=>'pendente','to'=>'em_andamento','user_id'=>'synthetic-actor','responsible_user_id'=>'synthetic-owner',
     'process_id'=>null,'occurred_at_utc'=>$movementAt,'idempotency_key'=>hash('sha256','guide-flow-stage-start'),
 ];
@@ -209,8 +210,21 @@ $activity = $operational->unitActivities(7);
 if ($activity['atividades'][$last]!==2 || $activity['total']!==2 || $activity['periodo_anterior_total']!==0) {
     throw new RuntimeException('Visão da Vara não agrupou as conclusões por período.');
 }
-$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
-if ($aging['faixas'][0]['count']!==1 || $aging['rastreadas']!==1 || $aging['sem_data']!==0 || !$aging['completa']) {
+$pdo->exec("CREATE TABLE cartas_expedidas (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32),prazo_dias INT) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_expedida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32),updated_at DATETIME) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32),prazo_dias INT,data_recebimento DATE) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),tipo VARCHAR(64),status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("INSERT INTO cartas_expedidas VALUES ('letter-overdue-1','pendente',7)");
+$pdo->exec("INSERT INTO cartas_expedidas_subtarefas VALUES ('letter-send-stage','letter-overdue-1','aguardando_envio','concluida',DATE_SUB(CURDATE(),INTERVAL 10 DAY)),('shared-stage-id','letter-overdue-1','aguardando_devolucao','em_andamento',UTC_TIMESTAMP())");
+$letterStartEvent = $guideStartEvent;
+$letterStartEvent['entity_type']='carta_expedida'; $letterStartEvent['entity_id']='letter-overdue-1';
+$letterStartEvent['subtask_id']='shared-stage-id'; $letterStartEvent['stage']='aguardando_devolucao';
+$letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-20 days')->format('Y-m-d\\TH:i:s.u\\Z');
+$letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start');
+$pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
+$pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
+$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']) {
     throw new RuntimeException('Envelhecimento não utilizou a data efetiva de entrada na etapa: '.var_export($aging,true));
 }
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {

@@ -324,9 +324,17 @@ final class Dashboard2OperationalMetricsService
             $marks = implode(',',array_fill(0,count($ids),'?'));
             $query = $this->pdo->prepare("SELECT subtarefa_id,MAX(ocorrido_em_utc) occurred_at_utc FROM tarefa_movimentacoes WHERE entidade_tipo=? AND evento='stage_started' AND etapa=? AND subtarefa_id IN ({$marks}) GROUP BY subtarefa_id");
             $query->execute([$entityType,$stage,...$ids]);
-            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) $times[(string)$row['subtarefa_id']] = (string)$row['occurred_at_utc'];
+            foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                // Subtask IDs are local to each module table and can collide.
+                // Keep the same entity/stage scope used by the query grouping.
+                $timeKey = $entityType . ':' . $stage . ':' . (string) $row['subtarefa_id'];
+                $times[$timeKey] = (string) $row['occurred_at_utc'];
+            }
         }
-        foreach ($tasks as &$task) $task['occurred_at_utc'] = $times[(string)$task['subtask_id']] ?? null;
+        foreach ($tasks as &$task) {
+            $timeKey = (string) $task['entity_type'] . ':' . (string) $task['stage'] . ':' . (string) $task['subtask_id'];
+            $task['occurred_at_utc'] = $times[$timeKey] ?? null;
+        }
         unset($task);
         return $tasks;
     }
