@@ -4,7 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix: keep received letter management in details** `[426e040e]`
-- **fix: keep received letter management in details** `[437617ec]`
-- **test(ui): detect installed playwright-core runtime** `[40e2b1ef]`
+- **fix(test): prefer repository Playwright packages** `[a6d6be18]`
 
