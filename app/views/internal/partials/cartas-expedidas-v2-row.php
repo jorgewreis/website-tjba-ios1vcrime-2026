@@ -121,7 +121,12 @@ if ($prazoDiasInt > 0 && $modeloDevolucao && !$isTerminal && !$fluxoInconsistent
                 $intervalo = $dataHoje->diff($dataLimite);
                 $diasRestantes = (int) $intervalo->days * ($intervalo->invert ? -1 : 1);
                 if ($diasRestantes >= 0) {
-                    $prazoRestanteTexto = '(' . $diasRestantes . ')';
+                    if ($diasRestantes === 0) {
+                        $prazoRestanteTexto = 'Vence hoje';
+                    } else {
+                        $unidadeRestante = $diasRestantes === 1 ? 'dia' : 'dias';
+                        $prazoRestanteTexto = 'Vence em ' . $diasRestantes . ' ' . $unidadeRestante;
+                    }
                     $prazoRestanteAlerta = $diasRestantes < 10;
                 } else {
                     $vencidoHa = abs($diasRestantes);
