@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0022
+
+**Data:** 2026-11-30 11:10:55 | **Commit:** `92df3711` | **Tipo:** `patch`
+
+- fix(dashboard): clarify overdue letter scope
+
 ## V. 1.90.0021
 
 **Data:** 2026-11-30 10:54:14 | **Commit:** `3b96119d` | **Tipo:** `patch`
@@ -8429,6 +8435,7 @@
 
 
 \n
+
 
 
 
