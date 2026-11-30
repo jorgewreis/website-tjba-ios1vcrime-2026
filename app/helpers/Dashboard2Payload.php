@@ -26,7 +26,7 @@ final class Dashboard2Payload
     /** Preserve only the strict service contract and never infer zero from legacy queues. */
     private static function pendenciasCartorio(array $summary): array
     {
-        $names = ['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'];
+        $names = ['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
         $values = array_fill_keys($names, null);
         $unavailable = ['disponivel'=>false, 'escopo'=>'cartorio', 'itens'=>$values];
         $sector = $summary['setor'] ?? null;
@@ -84,6 +84,8 @@ final class Dashboard2Payload
             foreach ([
                 'cartas_prazos_vencidos'=>['regra_envio','alocacao_manual'],
                 'cartas_expedidas_envio'=>['regra_envio','alocacao_manual'],
+                'oficios_envio'=>['regra_alocacao'],
+                'oficios_juntada'=>['regra_alocacao'],
                 'guias_expedicao'=>['regra_alocacao'],
                 'guias_envio'=>['regra_alocacao'],
                 'editais_publicacao'=>['alocacao_edital'],

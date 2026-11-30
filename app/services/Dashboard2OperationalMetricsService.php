@@ -299,11 +299,11 @@ final class Dashboard2OperationalMetricsService
             ['key'=>'16_a_30_dias','label'=>'De 16 a 30 dias'],
             ['key'=>'mais_de_30_dias','label'=>'Mais de 30 dias'],
         ];
-        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'];
+        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
         $unavailableDetails = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'indisponivel']);
         $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false,'detalhes'=>$unavailableDetails];
         if (!$authorized || !$this->tableExists('tarefa_movimentacoes') || !$this->tableExists('dashboard2_metric_coverage')) return $empty;
-        foreach (['cartas_prazos_vencidos','cartas_expedidas_envio','guias_expedicao','guias_envio','editais_publicacao'] as $key) {
+        foreach (['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'] as $key) {
             if (!isset($expectedCounts[$key]) || !is_int($expectedCounts[$key]) || $expectedCounts[$key] < 0) return $empty;
         }
         // Dates from legacy queue rows are not substituted for real stage-entry events.
@@ -325,6 +325,8 @@ final class Dashboard2OperationalMetricsService
                 return match ((string)($task['entity_type']??'') . ':' . (string)($task['stage']??'')) {
                     'carta_expedida:aguardando_devolucao', 'carta_recebida:cumprimento' => 'cartas_prazos_vencidos',
                     'carta_expedida:aguardando_envio' => 'cartas_expedidas_envio',
+                    'oficio_cartorio:enviar_oficio' => 'oficios_envio',
+                    'oficio_cartorio:juntar_termo_envio' => 'oficios_juntada',
                     'guia:expedicao_guia' => 'guias_expedicao',
                     'guia:envio_guia' => 'guias_envio',
                     'edital:certificacao_publicacao' => 'editais_publicacao',
@@ -382,6 +384,11 @@ final class Dashboard2OperationalMetricsService
             $sql[] = "SELECT 'carta_expedida' entity_type,p.id entity_id,s.id subtask_id,'aguardando_envio' stage FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_envio' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
             $bindings['cartas_expedidas_envio'] = $expected['cartas_expedidas_envio'];
         }
+        if ($expected['oficios_envio'] > 0 || $expected['oficios_juntada'] > 0) {
+            $sql[] = "SELECT 'oficio_cartorio' entity_type,p.id entity_id,s.id subtask_id,s.tipo stage FROM oficios_cartorio p JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id AND s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')";
+            $bindings['oficios_envio'] = $expected['oficios_envio'];
+            $bindings['oficios_juntada'] = $expected['oficios_juntada'];
+        }
         if ($expected['guias_expedicao'] > 0 || $expected['guias_envio'] > 0) {
             $query = $this->pdo->query("SELECT g.id entity_id,g.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status FROM guias g JOIN guias_subtarefas s ON s.guia_id=g.id WHERE LOWER(REPLACE(TRIM(COALESCE(g.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada') AND ((s.ordem=3 AND s.tipo='expedicao_guia') OR (s.ordem=7 AND s.tipo='envio_guia')) ORDER BY g.id,s.ordem");
             $guideRows = [];
@@ -424,6 +431,8 @@ final class Dashboard2OperationalMetricsService
             $actual = match ($key) {
                 'cartas_prazos_vencidos' => ($countByType['carta_expedida:aguardando_devolucao']??0)+($countByType['carta_recebida:cumprimento']??0),
                 'cartas_expedidas_envio' => $countByType['carta_expedida:aguardando_envio']??0,
+                'oficios_envio' => $countByType['oficio_cartorio:enviar_oficio']??0,
+                'oficios_juntada' => $countByType['oficio_cartorio:juntar_termo_envio']??0,
                 'guias_expedicao' => $countByType['guia:expedicao_guia']??0,
                 'guias_envio' => $countByType['guia:envio_guia']??0,
                 'editais_publicacao' => $countByType['edital:certificacao_publicacao']??0,

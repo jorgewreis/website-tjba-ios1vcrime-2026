@@ -55,11 +55,13 @@ foreach ($steps as $i => $type) {
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima','oficios'=>'Bruno Lima'], 'Responsáveis devem refletir as regras específicas por etapa.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima','oficios'=>'Bruno Lima'], 'O resumo legado preserva suas regras e chaves de responsáveis.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'cartas_expedidas_vencidas'=>false,'guias'=>false,'guias_expedicao'=>false,'guias_envio'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
 $result = $service->resumo('u1', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>false,'oficios'=>false], 'Somente a regra da etapa pertencente à sessão deve ser marcada como própria.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>false,'oficios'=>false], 'A identidade de envio do resumo legado continua ligada à regra própria de envio.');
 $strict = new DashboardResumoService($db, true);
+$guideSendD2 = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['guias_envio']['responsaveis'] ?? null;
+verificar($guideSendD2 === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Dashboard 2 deve reutilizar para envio o responsável da regra de expedição.');
 $mine = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null;
 verificar($mine === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_envio']], 'Responsável deve indicar vínculo da regra e usuário ativo.');
 $other = $strict->resumo('u2', ['CARTORIO'])['pendencias_cartorio']['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null;
@@ -70,7 +72,7 @@ $db->exec("UPDATE alocacoes_regras SET usuario_id='u2' WHERE regra='ALLOCATE-GUI
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u1' WHERE regra='ALLOCATE-GUIAS-EXPEDICAO'");
 $db->exec("DELETE FROM alocacoes_regras WHERE regra='ALLOCATE-CARTORIOOFICIOS'");
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo seguinte.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo legado seguinte.');
 $result = $service->resumo('usuario', ['GABINETE']);
 verificar(($result['setor']['responsaveis_regras'] ?? null) === [], 'Gabinete não deve receber responsáveis do Cartório.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === [], 'Gabinete não deve receber identidade da regra do Cartório.');

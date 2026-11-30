@@ -193,15 +193,17 @@ async function executeDashboard(payload, responseOk = true) {
       disponivel: true,
       escopo: 'cartorio',
       escopo_prazos: 'cartas_expedidas_e_recebidas',
-      itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3 },
+      itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3, oficios_envio: 2, oficios_juntada: 1 },
     },
     geral: { radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 4, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 4 } },
     setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: [],
   });
   const pendingRows = realPending.get('d2-pending-list').children;
-  assert.equal(pendingRows.length, 5, 'real pending card renders all approved categories');
+  assert.equal(pendingRows.length, 7, 'real pending card renders all seven configured categories');
   assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'usa o total confiável do serviço (expedidas e recebidas)');
   assert.equal(pendingRows[1].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
+  assert.equal(pendingRows[5].children[1].children[0].textContent, '2', 'office dispatch queue uses its active subtask count');
+  assert.equal(pendingRows[6].children[1].children[0].textContent, '1', 'office term joining queue uses its active subtask count');
 
   const pendingRadar = (scope, count) => ({ disponivel: true, escopo: scope, vencidos: count, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: count });
   const allowedSector = { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' };
@@ -223,7 +225,7 @@ async function executeDashboard(payload, responseOk = true) {
     itens: { cartas_prazos_vencidos: null, cartas_expedidas_envio: 4, guias_expedicao: 0, guias_envio: null, editais_publicacao: 3 },
   }, setor: {}, alertas: [] });
   assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[1].children[0].textContent),
-    ['Indisponível', '4', '0', 'Indisponível', '3'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
+    ['Indisponível', '4', '0', 'Indisponível', '3', 'Indisponível', 'Indisponível'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
 
   const { elements: partialGuides } = await executeDashboard({ pendencias_cartorio: {
     escopo: 'cartorio', itens: { guias_expedicao: null, guias_envio: null },

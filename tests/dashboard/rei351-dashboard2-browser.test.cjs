@@ -284,7 +284,7 @@ async function prepare(page) {
     let alerts = [];
     let readiness = { disponivel: true, escopo: 'partes_audiencias_futuras', total_partes: 39, partes_cumpridas: 34, partes_nao_concluidas: 5, percentual_cumprido: 87.2 };
     let readinessRequestFails = false;
-    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5 }, detalhes: { cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] }, cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] }, guias_expedicao: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] }, guias_envio: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }, { nome: 'Pedro Nome Envio', proprio: false }] } } };
+    let pending = { disponivel: true, escopo: 'cartorio', escopo_prazos: 'cartas_expedidas_e_recebidas', itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 2, guias_expedicao: 3, guias_envio: null, editais_publicacao: 5, oficios_envio: 2, oficios_juntada: 1 }, detalhes: { cartas_prazos_vencidos: { responsaveis: [{ nome: 'Pessoa Exemplo Vencidas', proprio: true }] }, cartas_expedidas_envio: { tempo_fila_dias: 7, tempo_fila_cobertura: 'completa', prazo_dias: 16, responsaveis: [{ nome: 'Moacir Bastos Facundo de Almeida', proprio: true, vinculo: 'regra_envio' }] }, oficios_envio: { responsaveis: [{ nome: 'Pessoa Sintética', proprio: false, vinculo: 'regra_alocacao' }] }, oficios_juntada: { responsaveis: [{ nome: 'Pessoa Juntada', proprio: true, vinculo: 'regra_alocacao' }] }, guias_expedicao: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] }, guias_envio: { responsaveis: [{ nome: 'Maria Nome Expedição', proprio: true }] } } };
     let radar = { disponivel: true, escopo: 'cartas_expedidas_e_recebidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     let outgoing = { disponivel: true, escopo: 'cartas_expedidas', vencidos: 0, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 0 };
     const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
@@ -389,13 +389,13 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas/);
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
-    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 7);
     const pendingRows = liveLike.locator('#d2-pending-list tr');
     assert.match(await pendingRows.nth(0).innerText(), /4/);
     assert.match(await pendingRows.nth(0).innerText(), /Pessoa Vencidas\s+Você/);
     assert.match(await pendingRows.nth(2).innerText(), /Maria Expedição\s+Você/);
     assert.match(await pendingRows.nth(3).innerText(), /Maria Expedição\s+Você/);
-    assert.match(await pendingRows.nth(3).innerText(), /Pedro Envio/);
+    assert.doesNotMatch(await pendingRows.nth(3).innerText(), /Pedro Envio/, 'o responsável do envio segue a regra de expedição');
     assert.equal(await pendingRows.nth(3).locator('.dashboard2-pending-self-badge').count(), 1);
     assert.doesNotMatch(await pendingRows.nth(0).innerText(), /regra/);
 
@@ -410,7 +410,9 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-icon').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-pending-list tr').nth(1).locator('.dashboard2-pending-avatar').getAttribute('aria-hidden'), 'true');
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(1).getAttribute('class'), /dashboard2-pending-row--amarelo/);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['4', '2', '3', 'Indisponível', '5']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['4', '2', '3', 'Indisponível', '5', '2', '1']);
+    assert.match(await pendingRows.nth(5).innerText(), /Ofícios aguardando envio[\s\S]*Pessoa Sintética/);
+    assert.match(await pendingRows.nth(6).innerText(), /Ofício aguardando juntada de termo de envio[\s\S]*Pessoa Juntada\s+Você/);
     assert.match(await liveLike.locator('#d2-pending-list').innerText(), /Guias aguardando expedição/);
     assert.match(await liveLike.locator('.dashboard2-pending-scope').innerText(), /cartório/i);
     await liveLike.locator('.dashboard2-pending-alerts summary').focus();
@@ -419,7 +421,7 @@ async function prepare(page) {
     assert.match(await liveLike.locator('#d2-alerts-list').innerText(), /Nenhum alerta retornado; cobertura das fontes\s+Indisponível/);
     await liveLike.keyboard.press('Enter');
     assert.equal(await liveLike.locator('.dashboard2-pending-table').count(), 1, 'a tabela de pendências é exibida');
-    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências ficam visíveis no desktop');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as sete pendências ficam visíveis no desktop');
     assert.equal(await liveLike.locator('#d2-unit-letters-chart').evaluate(el => !!Chart.getChart(el)), true);
     assert.equal(await liveLike.locator('#d2-unit-letters-chart-data-table tbody tr').count(), 6, 'cartas mostram seis pares agregados no formato aprovado');
     assert.equal(await liveLike.locator('#d2-period-toggle').isDisabled(), false, 'período real fica disponível');
@@ -545,9 +547,9 @@ async function prepare(page) {
     assert.ok(mobileTopbar.spacer >= 80, 'reserva espaço para a barra fixa mobile do shell TJBA');
     assert.ok(mobileTopbar.titleTop >= mobileTopbar.barBottom, 'barra superior mobile não cobre o título do dashboard');
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').evaluate(el => el.getBoundingClientRect().right <= el.closest('.dashboard2-unit-kpi').getBoundingClientRect().right), true, 'variação indisponível cabe no card de cartas');
-    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 5);
+    assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 7);
     assert.equal(await liveLike.locator('.dashboard2-pending-table-wrap').getAttribute('tabindex'), '0', 'a tabela pode ser percorrida pelo teclado no celular');
-    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as cinco pendências ficam visíveis no celular');
+    assert.equal(await liveLike.locator('#d2-pending-list tr').last().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.dashboard2-alerts').getBoundingClientRect().bottom), true, 'as sete pendências ficam visíveis no celular');
     await liveLike.screenshot({ path: path.join(evidence, 'dashboard2-dados-sinteticos-mobile.png'), fullPage: true });
     sentTotal = 31;
     lettersAvailable = false;
@@ -570,11 +572,11 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart').isVisible(), false);
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', '9', 'Indisponível', 'Indisponível', 'Indisponível', 'Indisponível', 'Indisponível']);
     pending = { escopo: 'cartorio', itens: { guias_expedicao: null, guias_envio: null }, cobertura_guias: { completa: false, desconhecidas: 2, expedicao_minimo: 3, envio_minimo: 0 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', 'Indisponível', '≥ 3', '≥ 0', 'Indisponível']);
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), ['Indisponível', 'Indisponível', '≥ 3', '≥ 0', 'Indisponível', 'Indisponível', 'Indisponível']);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).innerText(), /dados parciais/);
     assert.match(await liveLike.locator('#d2-pending-list tr').nth(2).locator('strong').getAttribute('aria-label'), /2 guias com situação desconhecida/);
     await liveLike.locator('.dashboard2-alerts').screenshot({ path: path.join(evidence, 'pendencias-cobertura-parcial-mobile.png') });
@@ -591,7 +593,7 @@ async function prepare(page) {
     pending = { disponivel: true, escopo: 'gabinete', itens: { cartas_expedidas_envio: 9 } };
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), Array(5).fill('Indisponível'));
+    assert.deepEqual(await liveLike.locator('#d2-pending-list tr td:nth-child(2) strong').allTextContents(), Array(7).fill('Indisponível'));
     await liveLike.close();
     console.log(`PASS desktop/mobile para as duas páginas; evidências sintéticas: ${evidence}`);
   } finally {

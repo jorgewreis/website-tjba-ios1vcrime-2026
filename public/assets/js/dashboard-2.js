@@ -165,6 +165,7 @@
     mail: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect><path d="m4.5 7 7.5 5.5L19.5 7"></path></svg>',
     guide: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3.5h10l4 4V20H5z"></path><path d="M15 3.5v4h4M8 12h8M8 15.5h6"></path></svg>',
     announcement: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 10v4h3l8 4V6l-8 4h-3ZM14.5 8l3-2M14.5 16l3 2"></path><path d="M17.5 9.5a4 4 0 0 1 0 5"></path></svg>',
+    document: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3.5h10l4 4V20H5z"></path><path d="M15 3.5v4h4M8 12h8M8 15.5h8"></path></svg>',
   });
 
   const workIcons = [
@@ -1172,6 +1173,8 @@
       ['guias_expedicao', 'Guias aguardando expedição', 'guide'],
       ['guias_envio', 'Guias aguardando envio', 'guide'],
       ['editais_publicacao', 'Editais aguardando certificação', 'announcement'],
+      ['oficios_envio', 'Ofícios aguardando envio', 'document'],
+      ['oficios_juntada', 'Ofício aguardando juntada de termo de envio', 'document'],
     ];
     rows.forEach(([key, label, icon]) => {
       const detail = items ? pending?.detalhes?.[key] || {} : {};
