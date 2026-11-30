@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0008
+
+**Data:** 2026-11-30 07:43:40 | **Commit:** `a6d6be18` | **Tipo:** `patch`
+
+- fix(test): prefer repository Playwright packages
+
 ## V. 1.90.0007
 
 **Data:** 2026-11-30 07:27:07 | **Commit:** `40e2b1ef` | **Tipo:** `patch`
@@ -8343,6 +8349,7 @@
 
 
 \n
+
 
 
 

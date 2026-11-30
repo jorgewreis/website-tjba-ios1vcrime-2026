@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { findInstalledChromium, loadPlaywright } = require('./playwright-runtime.cjs');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'playwright-runtime-'));
@@ -40,6 +41,22 @@ try {
     browser: 'installed',
     browserPath: installedBrowser
   });
+
+  // A globally resolvable package must not shadow the nested package shipped
+  // with the repository under test. Use a fresh Node process so NODE_PATH is
+  // part of Node's initial module search paths.
+  const globalNodeModules = path.join(root, 'global-node-modules');
+  const globalPlaywright = path.join(globalNodeModules, 'playwright');
+  fs.mkdirSync(globalPlaywright, { recursive: true });
+  fs.writeFileSync(path.join(globalPlaywright, 'package.json'), JSON.stringify({ name: 'playwright', main: 'index.js' }));
+  fs.writeFileSync(path.join(globalPlaywright, 'index.js'), "module.exports = { chromium: { launch() {}, executablePath() { return process.env.CHROMIUM_BIN; } } };\n");
+  const helperPath = path.resolve(__dirname, 'playwright-runtime.cjs');
+  const script = `const { loadPlaywright } = require(${JSON.stringify(helperPath)}); const value = loadPlaywright({ repoRoot: ${JSON.stringify(fixtureRepo)} }); process.stdout.write(value.__repoResolvedPath);`;
+  const resolvedWithGlobalFallback = execFileSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, NODE_PATH: globalNodeModules, CHROMIUM_BIN: installedBrowser, PLAYWRIGHT_MODULE: '' }
+  });
+  assert.equal(resolvedWithGlobalFallback, path.join(installedCore, 'index.js'));
   delete process.env.CHROMIUM_BIN;
 
   process.env.PLAYWRIGHT_BROWSERS_PATH = root;
