@@ -31,3 +31,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(dashboard2): retain valid totals and monthly trend** `[4f6ffba4]`
 
 - **fix(pdf): contornar MIME incorreto dos módulos PDF.js** `[e39d626c]`
+
+- **feat(dashboard2): somar buscas e visualizações de consultas** `[22b96b8f]`

@@ -7,7 +7,20 @@
 
     var DEBOUNCE_MS = 550;
 
+    function prepareDashboardSearchNonce(form) {
+        var input = form.querySelector('input[name="dashboard_search_nonce"]');
+        if (!input) return;
+        if (!global.crypto || typeof global.crypto.getRandomValues !== 'function') {
+            input.value = '';
+            return;
+        }
+        var bytes = new Uint8Array(24);
+        global.crypto.getRandomValues(bytes);
+        input.value = Array.from(bytes, function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+    }
+
     function submitFilterForm(form) {
+        prepareDashboardSearchNonce(form);
         if (typeof form.requestSubmit === 'function') {
             form.requestSubmit();
             return;
