@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0034
+
+**Data:** 2026-11-30 16:03:14 | **Commit:** `1ed0da72` | **Tipo:** `patch`
+
+- fix(dashboard2): preserve all-card spacing and queue history integrity
+
 ## V. 1.90.0033
 
 **Data:** 2026-11-30 15:29:09 | **Commit:** `93e6885e` | **Tipo:** `patch`
@@ -8502,6 +8508,7 @@
 
 
 \n
+
 
 
 

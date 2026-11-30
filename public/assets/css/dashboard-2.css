@@ -72,7 +72,7 @@
 .dashboard2-unit-delta[data-negative="true"] { color: #e32424; }
 .dashboard2-unit-delta[data-unavailable="true"] { color: #8b8299; font-weight: 500; }
 .dashboard2-row { display: grid; gap: 8px; margin: 0 0 11px; align-items: stretch; }
-.dashboard2-row-primary { grid-template-columns: 1.35fr 1.44fr 1fr; grid-template-rows: 224px 176px auto; grid-template-areas: "work flow radar" "work evolution evolution" "alerts alerts alerts"; }
+.dashboard2-row-primary { grid-template-columns: 1.35fr 1.44fr 1fr; grid-template-rows: 224px 186px auto; grid-template-areas: "work flow radar" "work evolution evolution" "alerts alerts alerts"; }
 .dashboard2-work { grid-area: work; }
 .dashboard2-flow { grid-area: flow; }
 .dashboard2-radar { grid-area: radar; }
@@ -379,7 +379,7 @@
 .dashboard2-widget-dialog button:focus-visible { outline: 2px solid #6817d6; outline-offset: 2px; }
 .dashboard2-row-primary .dashboard2-card { min-height: 0; }
 .dashboard2-shell.is-compact .dashboard2-card { padding: 8px 10px; }
-.dashboard2-shell.is-compact .dashboard2-row-primary { grid-template-rows: 210px 164px; }
+.dashboard2-shell.is-compact .dashboard2-row-primary { grid-template-rows: 210px 174px; }
 .dashboard2-layout-instructions { margin: 0 0 12px; padding: 9px 12px; border: 1px solid #d6c3ec; border-radius: 9px; color: #34204d; background: #faf7ff; font-size: 12px; }
 .dashboard2-layout-handle { display: none; position: absolute; z-index: 4; width: 30px; height: 30px; border: 1px solid #8b58d5; border-radius: 7px; color: #5313ad; background: #fff; font-size: 19px; line-height: 1; touch-action: none; user-select: none; }
 .dashboard2-shell.is-customizing .dashboard2-layout-handle { display: grid; place-items: center; }

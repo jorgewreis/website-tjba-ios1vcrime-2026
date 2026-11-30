@@ -1200,7 +1200,10 @@
       // O serviço agrega expedidas e recebidas em cumprimento e só envia
       // um número quando ambas as fontes de prazo estão íntegras.
       const count = partialCount ? minimum : safeCount(items?.[key]);
-      const age = safeCount(detail.tempo_fila_dias);
+      // Age is factual only when the movement log covers every item in this
+      // queue. Pre-instrumentation rows must stay unavailable, not be shown
+      // as a partial or estimated waiting time.
+      const age = detail.tempo_fila_cobertura === 'completa' ? safeCount(detail.tempo_fila_dias) : null;
       const lateDays = key === 'cartas_prazos_vencidos' ? safeCount(detail.atraso_maximo_dias) : null;
       const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
