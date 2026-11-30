@@ -495,3 +495,112 @@
   .dashboard2-loading .dashboard2-skeleton-line { animation: none !important; }
   .dashboard2-expand-toggle,.dashboard2-card.is-expanded,.dashboard2-unit-kpi.is-expanded,.dashboard2-agenda-day { transition: none !important; }
 }
+
+/* Dashboard 2 follows the Cartas pages: pale paper canvas, photographic hero,
+   and clean white surfaces for every operational card. */
+.dashboard2-page { background: #fbf9fe; }
+.dashboard2-page > .header-page { display: none; }
+.dashboard2-shell { background: #fbf9fe; }
+.dashboard2-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: end;
+  gap: 22px;
+  min-height: 204px;
+  height: auto;
+  margin: 0 0 14px;
+  padding: 24px;
+  overflow: visible;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 13px;
+  color: #fff;
+  background-color: #2a102d;
+  background-image: linear-gradient(90deg, rgb(37 13 43 / 94%) 0%, rgb(37 13 43 / 84%) 42%, rgb(37 13 43 / 38%) 74%, rgb(37 13 43 / 22%) 100%), url('/assets/img/cartorio/cartas-expedidas-header.jpg');
+  background-size: cover;
+  background-position: center 54%;
+  box-shadow: 0 5px 16px rgb(35 16 55 / 13%);
+}
+.dashboard2-page-title { position: relative; z-index: 1; align-self: end; min-width: 0; }
+.dashboard2-page .dashboard2-welcome h1 {
+  margin: 0;
+  color: #fff;
+  font-family: 'Bebas Neue', Impact, sans-serif;
+  font-size: clamp(38px, 4.2vw, 52px);
+  font-weight: 400;
+  letter-spacing: .012em;
+  line-height: .98;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px rgb(21 8 34 / 28%);
+}
+.dashboard2-welcome .dashboard2-breadcrumb { margin: 0 0 10px; color: rgb(255 255 255 / 82%); font-size: 12px; line-height: 1.3; }
+.dashboard2-welcome .dashboard2-breadcrumb span { padding-inline: 5px; color: rgb(255 255 255 / 58%); }
+.dashboard2-welcome .dashboard2-page-title > p:last-child { margin: 5px 0 0; color: rgb(255 255 255 / 90%); font-size: 14px; line-height: 1.4; white-space: normal; }
+.dashboard2-toolbar { position: relative; z-index: 2; align-self: end; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dashboard2-welcome .dashboard2-control {
+  border-color: rgb(255 255 255 / 76%);
+  color: #291741;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 3px 12px rgb(18 8 34 / 18%);
+}
+.dashboard2-welcome .dashboard2-control:hover:not(:disabled) { border-color: #fff; background: #fff; }
+.dashboard2-welcome .dashboard2-add-widget { border-color: #791dc2; color: #fff; background: linear-gradient(135deg, #8b2bdd, #6216b8); }
+.dashboard2-welcome .dashboard2-add-widget:hover:not(:disabled) { color: #fff; background: linear-gradient(135deg, #9a42e5, #7020c8); }
+.dashboard2-welcome .dashboard2-control:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.dashboard2-filter-notice { top: auto; right: 0; bottom: calc(100% + 8px); }
+
+.dashboard2-shell .dashboard2-unit-kpi,
+.dashboard2-shell .dashboard2-card {
+  padding: 18px;
+  border-color: #e1d9ef;
+  background: linear-gradient(145deg, #fff 0%, #fff 72%, #fbf8ff 100%);
+}
+.dashboard2-shell .dashboard2-card > header,
+.dashboard2-shell .dashboard2-unit-kpi > header {
+  align-items: center;
+  min-height: 38px;
+  margin: 0 0 12px;
+}
+.dashboard2-shell .dashboard2-work > header { min-height: 43px; }
+.dashboard2-shell .dashboard2-unit-kpi > header { grid-row: 1; }
+.dashboard2-shell .dashboard2-card > header .dashboard2-icon { align-self: center; }
+.dashboard2-unit-vision-real .dashboard2-wide-chart { height: 148px !important; }
+.dashboard2-unit-vision-real .dashboard2-vision-metric { grid-template-rows: 36px 19px 20px; }
+.dashboard2-flow-real-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: -2px 0 8px; color: #655878; font-size: 11px; }
+.dashboard2-flow-module { min-width: 150px; max-width: min(100%, 240px); min-height: 34px; padding: 5px 30px 5px 9px; border: 1px solid #d7cbe8; border-radius: 7px; color: #321c55; background: #fff; font: inherit; font-size: 11px; }
+.dashboard2-flow-module:focus-visible { outline: 2px solid #6817d6; outline-offset: 2px; }
+.dashboard2-flow-real-stages { display: flex; align-items: stretch; gap: 7px; margin-top: 4px; padding: 2px 2px 8px; overflow-x: auto; overscroll-behavior-inline: contain; }
+.dashboard2-flow-real-stages > span { flex: 1 0 76px; min-height: 83px; }
+.dashboard2-flow-real-stages > b { flex: 0 0 13px; align-self: center; }
+.dashboard2-flow-real-stages > span > span { min-height: 30px; }
+.dashboard2-flow-real-progress { min-height: 12px; }
+.dashboard2-flow-real-legend { gap: 5px 10px; }
+.dashboard2-flow .dashboard2-unavailable { margin: 8px 0 0; }
+.dashboard2-radar-partial-note { display: block; margin: 7px 0 0; color: #6e627c; font-size: 11px; line-height: 1.4; }
+
+@media (max-width: 1439px) {
+  .dashboard2-shell .dashboard2-unit-kpi,
+  .dashboard2-shell .dashboard2-card { padding: 16px; }
+}
+@media (max-width: 900px) {
+  .dashboard2-welcome { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; min-height: 0; padding: 22px; }
+  .dashboard2-page-title { align-self: start; }
+  .dashboard2-toolbar { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .dashboard2-page .spacing-top-page { height: 80px !important; }
+  .dashboard2-shell { padding: 9px 9px 38px; }
+  .dashboard2-welcome { gap: 16px; margin-bottom: 12px; padding: 18px 14px; border-radius: 11px; background-position: 65% center; }
+  .dashboard2-page .dashboard2-welcome h1 { font-size: 38px; }
+  .dashboard2-welcome .dashboard2-page-title > p:last-child { max-width: 36ch; font-size: 12px; }
+  .dashboard2-toolbar { gap: 6px; }
+  .dashboard2-flow-real-toolbar { justify-content: space-between; }
+  .dashboard2-flow-module { flex: 0 1 70%; }
+  .dashboard2-shell .dashboard2-unit-kpi,
+  .dashboard2-shell .dashboard2-card { padding: 14px; }
+  .dashboard2-shell .dashboard2-card > header,
+  .dashboard2-shell .dashboard2-unit-kpi > header { margin-bottom: 10px; }
+  .dashboard2-shell .dashboard2-unit-kpi { padding: 14px; }
+  .dashboard2-unit-kpi h2 { font-size: 10px; }
+  .dashboard2-flow-real-stages > span { flex-basis: 72px; min-height: 76px; }
+  .dashboard2-unit-vision-real .dashboard2-wide-chart { height: 148px !important; }
+}

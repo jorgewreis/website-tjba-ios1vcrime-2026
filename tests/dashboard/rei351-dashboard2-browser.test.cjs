@@ -60,7 +60,9 @@ async function prepare(page) {
         });
         assert.ok(topbar.titleTop >= topbar.barBottom + 16, 'há espaço visível entre barra superior e título');
         assert.match(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).fontFamily), /Bebas Neue/i, 'título usa a fonte aprovada');
-        assert.equal(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).textTransform), 'none', 'título mantém a capitalização da referência');
+        assert.equal(await desktop.locator('.dashboard2-welcome h1').evaluate(element => getComputedStyle(element).textTransform), 'uppercase', 'título acompanha o tratamento tipográfico da página de Cartas');
+        assert.equal(await desktop.locator('.dashboard2-page').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(251, 249, 254)', 'fundo externo acompanha Cartas expedidas e recebidas');
+        assert.ok(await desktop.locator('.dashboard2-unit-kpi, .dashboard2-card').evaluateAll(cards => cards.every(card => getComputedStyle(card).backgroundImage.includes('linear-gradient'))), 'todos os cards usam branco em degradê');
         const bebasFaces = await desktop.evaluate(async () => {
           await document.fonts.load('400 42px "Bebas Neue"');
           return [...document.fonts].filter(face => face.family.replaceAll('"', '') === 'Bebas Neue').map(face => face.status);
@@ -71,7 +73,7 @@ async function prepare(page) {
       if (name === 'dashboard2') {
         const rows = await desktop.locator('.dashboard2-row').evaluateAll(items => items.map(row => [...row.querySelectorAll(':scope > section h2')].map(h => h.textContent.trim())));
         assert.deepEqual(rows, [
-          ['Meu trabalho', 'Fluxo operacional de guias', 'Radar de prazos', 'Evolução da fila de trabalho', 'Pendências da unidade'],
+          ['Meu trabalho', 'Fluxo operacional', 'Radar de prazos', 'Evolução da fila de trabalho', 'Pendências da unidade'],
           ['Agenda da unidade', 'Visão da Vara (período selecionado)', 'Envelhecimento das pendências', 'Prontidão das audiências'],
         ]);
         assert.equal(await desktop.locator('.dashboard2-unit-kpi').count(), 6, 'seis indicadores da produtividade geral no topo');
@@ -302,7 +304,12 @@ async function prepare(page) {
       const edicts = series(1, days === 30 ? edictTotal : days);
       const hearings = series(1, days === 30 ? hearingsTotal : days);
       const protection = series(1, days === 30 ? protectionTotal : days);
-      const flow = { disponivel: true, escopo: 'guias', cobertura: 'completa', etapas: { cadastradas: days, aguardando_expedicao: 4, expedidas: 3, enviadas: 2, cumpridas: 1 } };
+      const flow = { disponivel: true, escopo: 'posicao_atual', fluxos: [{ chave: 'guias', titulo: 'Guias', cobertura: 'completa', etapas: [
+        { key: 'cadastradas', label: 'Cadastradas', count: days }, { key: 'aguardando_expedicao', label: 'Aguardando expedição', count: 4 },
+        { key: 'expedidas', label: 'Expedidas', count: 3 }, { key: 'enviadas', label: 'Enviadas', count: 2 }, { key: 'cumpridas', label: 'Cumpridas', count: 1 },
+      ] }, { chave: 'cartas_expedidas', titulo: 'Cartas expedidas', cobertura: 'completa', etapas: [
+        { key: 'envio', label: 'Aguardando envio', count: 8 }, { key: 'devolucao', label: 'Aguardando juntada/devolução', count: 3 }, { key: 'finalizadas', label: 'Finalizadas', count: 12 },
+      ] }] };
       const queue = { escopo: 'tarefas_com_trilha', interpretacao: 'variacao_acumulada_sem_estoque_inicial', labels, entradas: Array(days).fill(2), conclusoes: Array(days).fill(1), saldo: Array.from({ length: days }, (_, index) => index - 10), cobertura_inicio: null, completa: true };
       const vision = { escopo: 'etapas_concluidas_trilha', labels, atividades: Array(days).fill(1), total: days, periodo_anterior_total: days - 5, cobertura_inicio: null, completa: true };
       const ageing = { faixas: [{ key: 'ate_7', label: 'Até 7 dias', count: 4 }, { key: '8_15', label: 'De 8 a 15 dias', count: 3 }, { key: '16_30', label: 'De 16 a 30 dias', count: 2 }, { key: 'mais_30', label: 'Mais de 30 dias', count: 1 }], rastreadas: 10, total_pendencias: 10, sem_data: 0, completa: true };
@@ -360,6 +367,10 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-hearings-value').innerText(), '30');
     assert.deepEqual(await liveLike.locator('.dashboard2-flow-real-stages > span > strong').allTextContents(), ['30', '4', '3', '2', '1']);
     assert.equal(await liveLike.locator('#d2-flow-real-progress').isVisible(), true, 'fluxo completo renderiza distribuição proporcional');
+    assert.equal(await liveLike.locator('#d2-flow-module').isVisible(), true, 'seletor permite alternar módulos com fontes e etapas próprias');
+    await liveLike.locator('#d2-flow-module').selectOption('cartas_expedidas');
+    assert.deepEqual(await liveLike.locator('.dashboard2-flow-real-stages > span > strong').allTextContents(), ['8', '3', '12'], 'cartas exibem suas etapas sem reutilizar contagens de guias');
+    await liveLike.locator('#d2-flow-module').selectOption('guias');
     assert.equal(await liveLike.locator('#d2-queue-evolution-real-chart-data-table tbody tr').count(), 6, 'evolução real inclui entradas, conclusões e saldo');
     assert.equal(await liveLike.locator('#d2-unit-vision-total').innerText(), '30');
     assert.equal(await liveLike.locator('#d2-unit-vision-real-chart-data-table tbody tr').count(), 6, 'visão da Vara apresenta dados da série real');
