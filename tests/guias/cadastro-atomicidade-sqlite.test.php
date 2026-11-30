@@ -32,7 +32,7 @@ $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->sqliteCreateFunction('NOW', static fn(): string => '2026-11-20 00:00:00', 0);
 $db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
 $db->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-TESTE')");
-$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT NULL, evento TEXT, etapa TEXT NULL, status_anterior TEXT NULL, status_novo TEXT NULL, usuario_id TEXT, responsavel_usuario_id TEXT NULL, processo_id TEXT NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT NULL, evento TEXT, etapa TEXT NULL, status_anterior TEXT NULL, status_novo TEXT NULL, usuario_id TEXT, responsavel_usuario_id TEXT NULL, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id TEXT NULL, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
 $_SESSION = ['id_usuario' => 'USR-TESTE'];
 $db->exec('CREATE TABLE partes (id TEXT PRIMARY KEY, cpf TEXT, nome_completo TEXT NOT NULL, sexo TEXT, data_nascimento TEXT, profissao TEXT, created_at TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE partes_documentos (id TEXT PRIMARY KEY, parte_id TEXT, tipo TEXT, numero TEXT, created_at TEXT)');

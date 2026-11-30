@@ -29,7 +29,7 @@ $db->exec("INSERT INTO comarcas VALUES ('BA','T','BA','Bom Jesus','Bom Jesus','A
 $db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
 $db->exec("INSERT INTO usuarios VALUES ('synthetic-user','Teste','Usuário','')");
 $db->exec('CREATE TABLE processos (id TEXT PRIMARY KEY)');
-$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id TEXT, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
 $db->exec('CREATE TABLE cartas_recebidas_alocados (id TEXT PRIMARY KEY, carta_recebida_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
 $db->exec('CREATE TABLE cartas_recebidas (id TEXT PRIMARY KEY, processo_origem_id TEXT, data_recebimento TEXT, prazo_dias INTEGER, cidade_origem TEXT, uf_origem TEXT, comarca_origem_id TEXT, finalidade TEXT, status TEXT, updated_at TEXT)');
 $db->exec("INSERT INTO cartas_recebidas (id, cidade_origem, uf_origem, comarca_origem_id, finalidade, updated_at) VALUES ('C','Bom Jesus','BA','BA','Inicial','')");
