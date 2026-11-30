@@ -135,7 +135,7 @@ final class Dashboard2Payload
     private static function comparativoUnidade(mixed $source): array
     {
         $keys = [
-            'cartas_expedidas', 'oficios_expedidos', 'editais_cadastrados',
+            'cartas_expedidas', 'oficios_expedidos', 'editais_expedidos',
             'medidas_cejusc_cadastradas', 'guias_expedidas', 'pessoas_cadastradas',
             'audiencias_cadastradas', 'consultas_realizadas',
         ];

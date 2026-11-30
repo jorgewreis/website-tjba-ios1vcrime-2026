@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0037
+
+**Data:** 2026-11-30 17:20:44 | **Commit:** `d1140a37` | **Tipo:** `patch`
+
+- merge: synchronize dashboard 2 with current main
+
 ## V. 1.90.0036
 
 **Data:** 2026-11-30 17:15:59 | **Commit:** `6e098c01` | **Tipo:** `patch`
@@ -17,6 +23,7 @@
 **Data:** 2026-11-30 16:03:14 | **Commit:** `c904d1ac` | **Tipo:** `patch`
 
 - fix(dashboard2): preserve all-card spacing and queue history integrity
+- fix(dashboard2): align operational sources and peer average (`ec81525d`)
 
 ## V. 1.90.0033
 
@@ -8520,5 +8527,6 @@
 
 
 \n
+
 
 

@@ -996,14 +996,25 @@
     const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
+    const sourceDescriptions = {
+      cartas_expedidas: 'Cartas: envio concluído, atribuído a quem confirmou a etapa.',
+      oficios_expedidos: 'Ofícios: envio concluído no Cartório ou emissão concluída no Gabinete.',
+      editais_expedidos: 'Editais: publicação concluída, atribuída a quem confirmou a etapa.',
+      medidas_cejusc_cadastradas: 'Medidas protetivas: cadastro registrado em CEJUSC.',
+      guias_expedidas: 'Guias: etapa de expedição concluída no histórico de tarefas.',
+      pessoas_cadastradas: 'Pessoas: cadastros atribuídos ao usuário quando a autoria é identificável.',
+      audiencias_cadastradas: 'Audiências: pauta cadastrada pelo usuário.',
+      consultas_realizadas: 'Consultas: buscas e fichas registradas; pode haver falhas de telemetria.',
+    };
     const formatCoverageDate = value => new Intl.DateTimeFormat('pt-BR', {
       timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(value));
     const usable = rows.some(([key]) => {
       const series = work.metricas[key];
       return validSeries(series) && safeCount(series.total) !== null
-        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
-          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
+        && (!['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas'].includes(key)
+          || series.complete === true || (key === 'guias_expedidas' ? partialGuideCoverage
+            : key === 'pessoas_cadastradas' ? partialPeopleCoverage : partialCoverageFor(key)));
     });
     if (!usable) return;
 
@@ -1016,8 +1027,9 @@
     rows.forEach(([key, label], index) => {
       const series = work.metricas[key];
       const available = validSeries(series) && safeCount(series.total) !== null
-        && ((key !== 'guias_expedidas' && key !== 'pessoas_cadastradas') || series.complete === true
-          || (key === 'guias_expedidas' ? partialGuideCoverage : partialPeopleCoverage));
+        && (!['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas'].includes(key)
+          || series.complete === true || (key === 'guias_expedidas' ? partialGuideCoverage
+            : key === 'pessoas_cadastradas' ? partialPeopleCoverage : partialCoverageFor(key)));
       const row = document.createElement('div');
       row.className = 'dashboard2-work-demo-row';
 
@@ -1033,6 +1045,7 @@
       row.append(activity);
 
       const value = document.createElement('strong');
+      value.title = sourceDescriptions[key] || label;
       const identifiedPartial = available && series.identified_partial === true && series.complete === false;
       value.textContent = available ? `${identifiedPartial ? '≥ ' : ''}${format(series.total)}` : unavailable;
       const partialCoverage = available && (key === 'guias_expedidas' || key === 'pessoas_cadastradas' || key === 'consultas_realizadas')

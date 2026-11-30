@@ -433,7 +433,7 @@ async function executeDashboard(payload, responseOk = true) {
   const completeWorkSeries = { labels: Array.from({length: 7}, (_, index) => `D${index + 1}`), values: [0,0,0,0,0,0,4], total: 4 };
   const { elements: comparedWork } = await executeDashboard({ periodo_dias: 7, usuario: { dashboard2: {
     periodo_dias: 7,
-    metricas: { cartas_expedidas: completeWorkSeries },
+    metricas: { cartas_expedidas: { ...completeWorkSeries, complete: true } },
     comparativo_unidade: { cartas_expedidas: { disponivel: true, percentual: 25 } },
   } }, setor: {}, alertas: [] });
   assert.equal(comparedWork.get('d2-work-real').children[1].children[2].textContent, '+25%', 'exibe a diferença percentual ante a média, sem mostrar os totais dos colegas');
