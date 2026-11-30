@@ -22,8 +22,8 @@ final class GuiasTestePDO extends PDO
         $this->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT, usuario_id TEXT, usuario_atualiza_id TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE dashboard2_metric_coverage (metric_key TEXT PRIMARY KEY, coverage_started_at_utc TEXT)');
         $this->exec('CREATE TABLE guias_expedicao_historico (id TEXT PRIMARY KEY, guia_id TEXT, subtarefa_id TEXT, usuario_id TEXT, ocorrido_em_utc TEXT)');
-        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY)');
-        $this->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-TESTE')");
+        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
+        $this->exec("INSERT INTO usuarios (id_usuario, nome, sobrenome, email) VALUES ('USR-TESTE', 'Usuário', 'Sintético', 'usuario-sintetico@example.invalid')");
         $this->exec('CREATE TABLE processos (id TEXT PRIMARY KEY)');
         $this->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
         $this->exec("INSERT INTO guias (id, numero_processo, denunciado, tipo, status) VALUES ('G1', 'synthetic', 'Sintético', 'Guia', 'em_andamento')");

@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0002
+
+**Data:** 2026-11-30 06:47:03 | **Commit:** `4742a48b` | **Tipo:** `patch`
+
+- test: fix synthetic guia and edital fixtures
+
 ## V. 1.90.0001
 
 **Data:** 2026-11-30 06:45:18 | **Commit:** `46e984e0` | **Tipo:** `patch`
@@ -8307,6 +8313,7 @@
 
 
 \n
+
 
 
 

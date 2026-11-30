@@ -9,6 +9,10 @@ set_exception_handler(static function (Throwable $exception) use (&$fixtureStage
     if (in_array($code, ['atas_csv', 'pauta_delete_atomic', 'oficios_sequence', 'feriados_cleanup', 'guias_readonly', 'polo_validacao', 'classe_prioridades', 'edital_replay', 'dashboard_responsaveis', 'alocacao_autorizada'], true)) {
         $mysqlCode = $exception instanceof PDOException ? (int) ($exception->errorInfo[1] ?? 0) : 0;
         fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=' . $code . ' line=' . $exception->getLine() . ' mysql=' . $mysqlCode . "\n");
+        if ($code === 'edital_replay') {
+            $message = preg_replace('/\s+/', ' ', trim($exception->getMessage()));
+            fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=edital_replay message=' . substr((string) $message, 0, 180) . "\n");
+        }
     }
     exit(1);
 });
