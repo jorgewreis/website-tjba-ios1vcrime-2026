@@ -2,9 +2,9 @@
 
 ## V. 1.90.0012
 
-**Data:** 2026-11-30 08:45:36 | **Commit:** `22b96b8f` | **Tipo:** `patch`
+**Data:** 2026-11-30 08:50:46 | **Commit:** `e39d626c` | **Tipo:** `patch`
 
-- feat(dashboard2): somar buscas e visualizações de consultas
+- fix(pdf): contornar MIME incorreto dos módulos PDF.js
 
 ## V. 1.90.0011
 
@@ -8374,4 +8374,3 @@
 
 
 \n
-

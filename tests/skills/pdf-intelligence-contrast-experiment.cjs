@@ -5,7 +5,7 @@ const root = fs.realpathSync(path.resolve(__dirname, '../..'));
 const moduleName = process.env.PDFI_PLAYWRIGHT_MODULE || path.join(root, 'tests/ata/node_modules/playwright-core');
 const modulePath = path.isAbsolute(moduleName) || moduleName.startsWith('.') ? path.resolve(process.cwd(), moduleName) : moduleName;
 const { chromium } = require(modulePath);
-const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Benchmark de contraste sintético</title><script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script><script src="/tests/skills/pdf-intelligence-fixtures.js"></script><script src="/tests/skills/pdf-intelligence-metrics.js"></script><script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script><script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.mjs"></script></html>`;
+const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Benchmark de contraste sintético</title><script src="/assets/ocr/tesseract/7.0.0/tesseract.min.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-core.js"></script><script src="/assets/js/modules/skills/pdf-intelligence-tesseract.js"></script><script src="/tests/skills/pdf-intelligence-fixtures.js"></script><script src="/tests/skills/pdf-intelligence-metrics.js"></script><script src="/tests/skills/pdf-intelligence-legal-benchmark.js"></script><script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js"></script></html>`;
 (async () => {
   const launchOptions = { headless: true };
   if (process.env.PDFI_BROWSER_EXECUTABLE) launchOptions.executablePath = path.resolve(process.cwd(), process.env.PDFI_BROWSER_EXECUTABLE);
@@ -32,7 +32,7 @@ const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Ben
     await page.goto('http://pdfi.test/',{waitUntil:'load'});
     await page.waitForFunction(()=>window.pdfjsLib && window.PdfIntelligenceLegalBenchmark);
     const output = await page.evaluate(async () => {
-      pdfjsLib.GlobalWorkerOptions.workerSrc='/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.mjs';
+      pdfjsLib.GlobalWorkerOptions.workerSrc='/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js';
       const create = Tesseract.createWorker.bind(Tesseract);
       let strategy = 'original';
       const thresholds = [];
