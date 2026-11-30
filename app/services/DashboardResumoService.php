@@ -866,6 +866,7 @@ final class DashboardResumoService
                 || $databaseNow->setTimezone($timezone)->format('Y-m-d') !== $today->format('Y-m-d')) return $unavailable;
             $coverageLocal = $coverageUtc->setTimezone($timezone);
             $coverageDate = $coverageLocal->format('Y-m-d');
+            $complete = $this->strictPeopleWindowIsComplete($coverageLocal, $periodDays, [$userId]);
             $until = $today->modify('+1 day')->format('Y-m-d 00:00:00');
             $statement = $this->pdo->prepare(
                 'SELECT DATE(created_at) dia, COUNT(*) total, MAX(created_at > NOW(6)) futuro FROM partes '
@@ -881,9 +882,10 @@ final class DashboardResumoService
                 ':until' => $until,
             ]);
 
-            // Ausência de linhas não prova zero: a autoria pode não ter sido
-            // capturada e exclusões físicas removem a evidência do cadastro.
-            $values = array_fill(0, $periodDays, null);
+            // Só tratamos dias sem linha como zero quando a janela inteira está
+            // coberta e todas as linhas relevantes têm autor e data verificáveis.
+            // Antes disso, os valores continuam sendo apenas o mínimo identificado.
+            $values = array_fill(0, $periodDays, $complete ? 0 : null);
             $seen = [];
             foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $day = (string) ($row['dia'] ?? '');
@@ -905,8 +907,8 @@ final class DashboardResumoService
                 'values' => $values,
                 'total' => array_sum($coveredValues),
                 'coverage_started_at' => $coverageLocal->format(DateTimeInterface::ATOM),
-                'complete' => false,
-                'identified_partial' => true,
+                'complete' => $complete,
+                ...($complete ? [] : ['identified_partial' => true]),
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [histórico de cadastro de pessoas]: falha interna.');
@@ -1050,7 +1052,8 @@ final class DashboardResumoService
     private function strictPeerMetricTotals(string $metric, int $periodDays, array $peerIds, string $userId): ?array
     {
         if ($metric === 'guias_expedidas') return $this->strictPeerGuideTotals($periodDays, $peerIds);
-        if (in_array($metric, ['pessoas_cadastradas', 'consultas_realizadas'], true)) return null;
+        if ($metric === 'pessoas_cadastradas') return $this->strictPeerPeopleTotals($periodDays, $peerIds, $userId);
+        if ($metric === 'consultas_realizadas') return null;
         $tables = match ($metric) {
             'cartas_expedidas' => ['cartas_expedidas'],
             'oficios_expedidos' => ['oficios_cartorio', 'oficios_gabinete'],
@@ -1072,7 +1075,7 @@ final class DashboardResumoService
     /** @param list<string> $peerIds @return array<string, int>|null */
     private function strictPeerCreatedRecordTotals(string $table, int $periodDays, array $peerIds, string $userId): ?array
     {
-        $allowed = ['cartas_expedidas', 'oficios_cartorio', 'oficios_gabinete', 'editais', 'cejusc_registros', 'sala_audiencias_pauta'];
+        $allowed = ['cartas_expedidas', 'oficios_cartorio', 'oficios_gabinete', 'editais', 'cejusc_registros', 'sala_audiencias_pauta', 'partes'];
         if (!in_array($table, $allowed, true) || !$this->databaseTimezoneAligned() || !$this->tableExists($table)) return null;
         $from = new DateTimeImmutable('today', new DateTimeZone('America/Bahia'));
         $from = $from->modify('-' . ($periodDays - 1) . ' days');
@@ -1120,6 +1123,99 @@ final class DashboardResumoService
         } catch (Throwable $e) {
             error_log('dashboard resumo [comparativo por cadastro]: falha interna.');
             return null;
+        }
+    }
+
+    /** People comparison is available only for a fully covered and attributed window. */
+    private function strictPeerPeopleTotals(int $periodDays, array $peerIds, string $userId): ?array
+    {
+        if (!$this->tableExists('dashboard2_metric_coverage')) return null;
+        $timezone = new DateTimeZone('America/Bahia');
+        try {
+            $coverage = $this->pdo->prepare(
+                'SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key = :metric LIMIT 1'
+            );
+            $coverage->execute([':metric' => 'pessoas_cadastradas']);
+            $coverageUtc = self::strictUtcTimestamp($coverage->fetchColumn());
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            if ($coverageUtc === null || $databaseNow === null
+                || !self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                || !$this->strictPeopleWindowIsComplete($coverageUtc->setTimezone($timezone), $periodDays, [...$peerIds, $userId])) {
+                return null;
+            }
+            $totals = $this->strictPeerCreatedRecordTotals('partes', $periodDays, $peerIds, $userId);
+            return $totals === null ? null : array_values($totals);
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [comparativo de pessoas]: falha interna.');
+            return null;
+        }
+    }
+
+    /**
+     * A full window requires an instrumentation marker before its first Bahia
+     * midnight, no unauthored/undated records that could belong to it, and no
+     * future dates. The application has no delete route for the base party row.
+     *
+     * @param list<string> $coveredUserIds
+     */
+    private function strictPeopleWindowIsComplete(DateTimeImmutable $coverageLocal, int $periodDays, array $coveredUserIds): bool
+    {
+        if ($coveredUserIds === [] || !$this->databaseTimezoneAligned() || !$this->tableExists('partes')) return false;
+        $timezone = new DateTimeZone('America/Bahia');
+        $today = new DateTimeImmutable('today', $timezone);
+        $fromLocal = $today->modify('-' . ($periodDays - 1) . ' days');
+        $untilLocal = $today->modify('+1 day');
+        if ($coverageLocal > $fromLocal) return false;
+
+        try {
+            $creatorColumn = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() '
+                . 'AND TABLE_NAME = \'partes\' AND COLUMN_NAME = \'criado_por\''
+            );
+            $creatorColumn->execute();
+            if ((int) $creatorColumn->fetchColumn() !== 1) return false;
+
+            $from = $fromLocal->format('Y-m-d 00:00:00');
+            $until = $untilLocal->format('Y-m-d 00:00:00');
+            foreach (['criado_por IS NULL', "TRIM(CAST(criado_por AS CHAR)) = ''"] as $missingCreator) {
+                $missing = $this->pdo->prepare(
+                    "SELECT COUNT(*) FROM partes WHERE {$missingCreator} AND created_at >= ? AND created_at < ?"
+                );
+                $missing->execute([$from, $until]);
+                if ((int) $missing->fetchColumn() > 0) return false;
+            }
+
+            $marks = implode(',', array_fill(0, count($coveredUserIds), '?'));
+            $unknownDate = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM partes WHERE criado_por IN ({$marks}) "
+                . "AND (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%')"
+            );
+            $unknownDate->execute($coveredUserIds);
+            if ((int) $unknownDate->fetchColumn() > 0) return false;
+
+            foreach (['criado_por IS NULL', "TRIM(CAST(criado_por AS CHAR)) = ''"] as $missingCreator) {
+                $unknownUnattributed = $this->pdo->prepare(
+                    "SELECT COUNT(*) FROM partes WHERE {$missingCreator} "
+                    . "AND (created_at IS NULL OR CAST(created_at AS CHAR) LIKE '0000-00-00%')"
+                );
+                $unknownUnattributed->execute();
+                if ((int) $unknownUnattributed->fetchColumn() > 0) return false;
+            }
+
+            $future = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM partes WHERE criado_por IN ({$marks}) "
+                . 'AND created_at >= ? AND created_at < ? AND created_at > NOW(6)'
+            );
+            $future->execute([...$coveredUserIds, $from, $until]);
+            if ((int) $future->fetchColumn() > 0) return false;
+
+            $databaseNow = self::strictUtcTimestamp($this->pdo->query('SELECT UTC_TIMESTAMP(6)')->fetchColumn());
+            return $databaseNow !== null
+                && self::clocksCompatible($databaseNow, new DateTimeImmutable('now', new DateTimeZone('UTC')), $timezone)
+                && $databaseNow->setTimezone($timezone)->format('Y-m-d') === $today->format('Y-m-d');
+        } catch (Throwable $e) {
+            error_log('dashboard resumo [cobertura de pessoas]: falha interna.');
+            return false;
         }
     }
 

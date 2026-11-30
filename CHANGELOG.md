@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0028
+
+**Data:** 2026-11-30 14:00:13 | **Commit:** `e597a0d8` | **Tipo:** `patch`
+
+- feat(dashboard2): compare people registration productivity
+
 ## V. 1.90.0026
 
 **Data:** 2026-11-30 12:38:49 | **Commit:** `22a47b2b` | **Tipo:** `patch`
@@ -8466,3 +8472,4 @@
 
 
 \n
+

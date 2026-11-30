@@ -625,10 +625,30 @@ $people = $getPeople();
 $assert($people['total'] === 1 && $people['complete'] === false && $people['identified_partial'] === true && $people['values'][28] === 1
     && count(array_filter($people['values'], static fn ($value) => $value !== null)) === 1,
     'Apenas cadastro posterior e atribuído ao usuário deve contar; dias sem prova permanecem desconhecidos.');
+$pdo->exec("DELETE FROM partes WHERE id IN ('menor','legacy-attribution-unknown','tracked-person-unattributed')");
 $olderMarker = $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
 $pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$olderMarker]);
+$personFixture->execute(['people-peer-one-a', 'Pessoa sintética', 'peer-one', $day->format('Y-m-d') . ' 12:00:00']);
+$personFixture->execute(['people-peer-one-b', 'Pessoa sintética', 'peer-one', $day->format('Y-m-d') . ' 12:00:01']);
+$personFixture->execute(['people-peer-two-a', 'Pessoa sintética', 'peer-two', $day->format('Y-m-d') . ' 12:00:02']);
+$personFixture->execute(['people-peer-two-b', 'Pessoa sintética', 'peer-two', $day->format('Y-m-d') . ' 12:00:03']);
+foreach (range(1, 4) as $index) {
+    $personFixture->execute(['people-peer-three-' . $index, 'Pessoa sintética', 'peer-three', $day->format('Y-m-d') . ' 12:00:' . str_pad((string) (3 + $index), 2, '0', STR_PAD_LEFT)]);
+}
 $people = $getPeople();
-$assert($people['complete'] === false && $people['total'] !== null, 'Cobertura antiga não prova autoria integral nem preservação de registros excluídos.');
+$assert($people['complete'] === true && $people['total'] === 3 && array_sum($people['values']) === 3
+    && count(array_filter($people['values'], static fn ($value) => $value === 0)) === 29,
+    'Uma janela integralmente coberta, atribuída e sem rota de exclusão comprova zeros nos dias sem cadastro.');
+$completePeople = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
+$assert(($completePeople['comparativo_unidade']['pessoas_cadastradas'] ?? null) === ['disponivel'=>true,'percentual'=>13],
+    'Pessoas devem comparar a média de três colegas elegíveis sem expor contagens individuais.');
+$personFixture->execute(['people-peer-unattributed', 'Pessoa sintética', null, $day->format('Y-m-d') . ' 12:00:10']);
+$unattributedPeople = $getPeople();
+$unattributedComparison = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO', 'AUDIENCIAS'])['usuario']['dashboard2'];
+$assert($unattributedPeople['complete'] === false && $unattributedPeople['identified_partial'] === true
+    && ($unattributedComparison['comparativo_unidade']['pessoas_cadastradas'] ?? null) === ['disponivel'=>false],
+    'Cadastro sem autoria dentro da janela deve retirar total completo e comparativo.');
+$pdo->exec("DELETE FROM partes WHERE id='people-peer-unattributed'");
 $getSevenPeople = static fn () => (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'], null, 7)['usuario']['dashboard2']['metricas']['pessoas_cadastradas'];
 $baselineSeven = $getSevenPeople()['total'];
 $baselineThirty = $people['total'];
@@ -636,7 +656,7 @@ $personFixture->execute(['people-seven-first', 'Pessoa sintética', 'synthetic-u
 $personFixture->execute(['people-seven-before', 'Pessoa sintética', 'synthetic-user', $day->modify('-7 days')->format('Y-m-d') . ' 12:00:00']);
 $assert($getSevenPeople()['total'] === $baselineSeven + 1 && $getPeople()['total'] === $baselineThirty + 2, 'A série deve respeitar os limites de sete e trinta dias.');
 $noKnown = (new DashboardResumoService($pdo, true))->resumo('synthetic-without-events', ['CARTORIO'])['usuario']['dashboard2']['metricas']['pessoas_cadastradas'];
-$assert($noKnown['total'] === null && $noKnown['values'] === array_fill(0, 30, null), 'Usuário sem eventos identificados não deve receber zero como total comprovado.');
+$assert($noKnown['total'] === 0 && $noKnown['complete'] === true && $noKnown['values'] === array_fill(0, 30, 0), 'Zero só é provado quando toda a janela tem cobertura e autoria.');
 $futureMarker = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d H:i:s.u');
 $pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=? WHERE metric_key='pessoas_cadastradas'")->execute([$futureMarker]);
 $assert($getPeople()['total'] === null, 'Marco futuro deve resultar em indisponibilidade.');
