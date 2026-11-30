@@ -33,6 +33,6 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(dashboard2): somar buscas e visualizações de consultas** `[22b96b8f]`
 - **feat(dashboard2): gerenciar widgets do painel** `[fb731d7e]`
 - **test(pdf): validate canonical markdown output** `[a998fbbd]`
-- **fix(cartas-expedidas): alinhar alocacao por etapa** `[79276fc9]`
-- **fix(dashboard): preservar fallback de regras sem cartas abertas** `[7ba5d607]`
-- **fix(dashboard): limitar responsavel do prazo vencido** `[1c5d2b2b]`
+- **fix(cartas-expedidas): alinhar alocacao por etapa** `[f6edb5ab]`
+- **fix(dashboard): preservar fallback de regras sem cartas abertas** `[4aaddf34]`
+- **fix(dashboard): limitar responsavel do prazo vencido** `[cca5b148]`
