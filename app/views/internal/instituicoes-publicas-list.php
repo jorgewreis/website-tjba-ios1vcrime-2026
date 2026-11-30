@@ -7,11 +7,13 @@ if (function_exists('mb_internal_encoding')) {
 }
 
 require_once __DIR__ . '/../../helpers/Conection.php';
+require_once __DIR__ . '/../../helpers/DashboardConsultaSearchTokenHelper.php';
 require_once __DIR__ . '/../../services/InstituicoesPublicasService.php';
 require_once __DIR__ . '/../../helpers/InstituicoesConsultaPolicy.php';
 require_once __DIR__ . '/../../../config/security.php';
 
 $connection = Conection::getInstance()->getConnection();
+$dashboardSearchNonce = DashboardConsultaSearchTokenHelper::issue('instituicao');
 
 $routePage = trim((string) ($_GET['page'] ?? 'instituicoespublicas'));
 $nomeFilter = trim($_GET['nome'] ?? '');
@@ -99,7 +101,7 @@ $itemsLabel = $itemsPerPage === 1 ? 'item' : 'itens';
 
         <form method="get" id="form-filters" class="display-flex col col-full" style="width:100%" data-auto-submit-filters>
             <input type="hidden" name="page" value="<?php echo htmlspecialchars($routePage); ?>">
-            <input type="hidden" name="dashboard_search_nonce" value="">
+            <input type="hidden" name="dashboard_search_nonce" value="<?php echo htmlspecialchars($dashboardSearchNonce, ENT_QUOTES, 'UTF-8'); ?>">
             <div class="card-title">
                 <h1 class="title-page">Instituições Públicas</h1>
                 <div class="display-flex row row-fit justify-end align-center gap-x-md gap-y-md flex-wrap">

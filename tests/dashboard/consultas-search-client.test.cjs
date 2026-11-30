@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(root, 'public/assets/js/shared/auto-sub
 function makeForm(withNonce = true) {
   const listeners = new Map();
   const field = { addEventListener: (name, callback) => listeners.set(name, callback) };
-  const nonce = withNonce ? { value: '' } : null;
+  const nonce = withNonce ? { value: 'a'.repeat(48) } : null;
   let submits = 0;
   return {
     listeners,
@@ -50,13 +50,13 @@ const first = form.nonce.value;
 form.listeners.get('keydown')({ key: 'Enter', preventDefault() {} });
 assert.equal(form.submits, 2);
 assert.match(form.nonce.value, /^[a-f0-9]{48}$/);
-assert.notEqual(form.nonce.value, first, 'cada nova submissão deve receber chave idempotente própria');
+assert.equal(form.nonce.value, first, 'a submissão preserva o token da sessão emitido pelo servidor');
 
 const noCrypto = makeForm();
 initialize(noCrypto, false);
 noCrypto.listeners.get('keydown')({ key: 'Enter', preventDefault() {} });
 assert.equal(noCrypto.submits, 1, 'a busca permanece funcional sem crypto do navegador');
-assert.equal(noCrypto.nonce.value, '', 'sem fonte aleatória segura a busca não gera evento analítico');
+assert.equal(noCrypto.nonce.value, 'a'.repeat(48), 'o registro da busca não depende de crypto no navegador');
 
 const pagination = makeForm(false);
 initialize(pagination).length;
@@ -69,10 +69,14 @@ for (const [file, type] of [
   ['instituicoes-publicas-list.php', 'instituicao'],
 ]) {
   const php = fs.readFileSync(path.join(root, 'app/views/internal', file), 'utf8');
-  assert.match(php, /name="dashboard_search_nonce"/);
+  assert.match(php, /name="dashboard_search_nonce" value="<\?php echo htmlspecialchars\(\$dashboardSearchNonce/);
+  assert.match(php, /DashboardConsultaSearchTokenHelper::issue/);
   assert.ok(php.includes(`$dashboardConsultaTipo = '${type}'`));
   assert.match(php, /!array_key_exists\('page_number', \$_GET\)/, 'paginação não deve registrar nova busca');
   assert.match(php, /_dashboard-consulta-evento\.php/);
 }
+const tokenHelper = fs.readFileSync(path.join(root, 'app/helpers/DashboardConsultaSearchTokenHelper.php'), 'utf8');
+assert.match(tokenHelper, /function issue\(string \$type\)/);
+assert.match(tokenHelper, /function consume\(string \$type, mixed \$nonce\)/);
 
 console.log('PASS: buscas geram nonce único, excluem paginação e preservam a navegação');
