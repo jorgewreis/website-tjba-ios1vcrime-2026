@@ -139,19 +139,21 @@
       const devolucaoResponsavel=responsible.cartas_expedidas_devolucao;
       const devolucaoPropria=own.cartas_expedidas_devolucao===true;
       setResponsible('dash-queue-expedidas-devolucao-responsaveis',devolucaoResponsavel,devolucaoPropria);
-      const overdueOwners=[envioResponsavel,devolucaoResponsavel]
-        .filter(name=>typeof name==='string'&&name.trim()!=='')
-        .flatMap(name=>name.split(',').map(person=>person.trim()).filter(Boolean));
-      const uniqueOverdueOwners=[...new Set(overdueOwners)];
-      const overdueOwner=uniqueOverdueOwners.length===1?uniqueOverdueOwners[0]:'';
+      // A carta vencida está na etapa de Envio; a fila de Devolução possui
+      // responsável independente e não deve interferir nesta identificação.
+      const overdueOwner=responsible.cartas_expedidas_vencidas||envioResponsavel||'';
       const overdueOwnerIsOwn=Boolean(overdueOwner&&(
-        (envioResponsavel===overdueOwner&&envioProprio)
-        ||(devolucaoResponsavel===overdueOwner&&devolucaoPropria)
+        own.cartas_expedidas_vencidas===true
+        ||(!responsible.cartas_expedidas_vencidas&&envioProprio)
       ));
       setResponsible('dash-overdue-expedidas-responsaveis',overdueOwner,overdueOwnerIsOwn);
       setResponsible('dash-queue-oficios-responsaveis',responsible.oficios,own.oficios===true);
-      setResponsible('dash-queue-guias-expedicao-responsaveis',responsible.guias,own.guias===true);
-      setResponsible('dash-queue-guias-envio-responsaveis',responsible.guias,own.guias===true);
+      const guiasExpedicaoResponsavel=responsible.guias_expedicao;
+      const guiasExpedicaoPropria=own.guias_expedicao===true;
+      const guiasEnvioResponsavel=responsible.guias_envio;
+      const guiasEnvioPropria=own.guias_envio===true;
+      setResponsible('dash-queue-guias-expedicao-responsaveis',guiasExpedicaoResponsavel,guiasExpedicaoPropria);
+      setResponsible('dash-queue-guias-envio-responsaveis',guiasEnvioResponsavel,guiasEnvioPropria);
       const queueExpedidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_envio'):null;
       const queueExpedidasDevolucao=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_devolucao'):null;
       const queueRecebidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_recebidas','devolucao'):null;
@@ -188,8 +190,8 @@
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
       highlightResponsible('dash-queue-expedidas-devolucao-row','dash-queue-expedidas-devolucao',devolucaoPropria&&!!devolucaoResponsavel);
       highlightResponsible('dash-queue-oficios-row','dash-queue-oficios',own.oficios===true&&!!responsible.oficios);
-      highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',own.guias===true&&!!responsible.guias);
-      highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',own.guias===true&&!!responsible.guias);
+      highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',guiasExpedicaoPropria&&!!guiasExpedicaoResponsavel);
+      highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',guiasEnvioPropria&&!!guiasEnvioResponsavel);
       const overdue=data.setor?.prazos_vencidos||{};
       const overdueDays=data.setor?.prazos_vencidos_dias||{};
       [['expedidas','dash-overdue-expedidas-row','dash-overdue-expedidas'],['recebidas','dash-overdue-recebidas-row','dash-overdue-recebidas']].forEach(([key,rowId,valueId])=>{

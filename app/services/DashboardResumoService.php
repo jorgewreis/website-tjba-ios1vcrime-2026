@@ -426,7 +426,12 @@ final class DashboardResumoService
             } catch (Throwable $e) { error_log('dashboard resumo [responsáveis pelas etapas das cartas expedidas]: falha interna.'); }
             try {
                 $stmt = $this->pdo->prepare('SELECT u.id_usuario,u.nome,u.sobrenome FROM alocacoes_regras r JOIN usuarios u ON u.id_usuario COLLATE utf8mb4_unicode_ci = r.usuario_id COLLATE utf8mb4_unicode_ci WHERE r.regra = ? LIMIT 1');
-                $ruleMappings = ['guias'=>'ALLOCATE-GUIAS','oficios'=>'ALLOCATE-CARTORIOOFICIOS'];
+                $ruleMappings = [
+                    'guias' => 'ALLOCATE-GUIAS',
+                    'guias_expedicao' => 'ALLOCATE-GUIAS-EXPEDICAO',
+                    'guias_envio' => 'ALLOCATE-GUIAS-ENVIO',
+                    'oficios' => 'ALLOCATE-CARTORIOOFICIOS',
+                ];
                 $ruleMappings['cartas_expedidas_envio'] = 'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO';
                 $ruleMappings['cartas_expedidas_devolucao'] = 'ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO';
                 foreach ($ruleMappings as $key=>$regra) {
@@ -438,6 +443,13 @@ final class DashboardResumoService
                     }
                     if ($nome !== '') {
                         $responsaveisIds[$key] = trim((string) ($usuario['id_usuario'] ?? ''));
+                        if ($key === 'cartas_expedidas_envio') {
+                            // A fila de vencidas não separa cartas por etapa. Use a
+                            // regra de Envio como referência, nunca a de Devolução.
+                            $responsaveisRegras['cartas_expedidas_vencidas'] = $nome;
+                            $responsaveisProprios['cartas_expedidas_vencidas'] = trim($userId) !== ''
+                                && (string) ($usuario['id_usuario'] ?? '') === trim($userId);
+                        }
                         if ($activeLetters === [] || !str_starts_with($key, 'cartas_expedidas_')) {
                             // With open letters, keep displaying their persisted owner so a
                             // later rule edit does not silently rewrite assignment history.
@@ -465,7 +477,7 @@ final class DashboardResumoService
                 }
             } catch (Throwable $e) { error_log('dashboard resumo [responsável da regra de envio de cartas]: falha interna.'); }
         }
-        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'guias' => 2, 'oficios' => 3];
+        $responsibleOrder = ['cartas_expedidas_envio' => 0, 'cartas_expedidas_devolucao' => 1, 'cartas_expedidas_vencidas' => 2, 'guias' => 3, 'guias_expedicao' => 4, 'guias_envio' => 5, 'oficios' => 6];
         uksort($responsaveisRegras, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         uksort($responsaveisProprios, static fn (string $a, string $b): int => ($responsibleOrder[$a] ?? 99) <=> ($responsibleOrder[$b] ?? 99));
         $pendingCartorio['detalhes'] = [];
@@ -492,7 +504,9 @@ final class DashboardResumoService
                 $people[$ownerId] = [
                     'nome' => $ownerName,
                     'proprio' => trim($userId) !== '' && trim($userId) === $ownerId,
-                    'vinculo' => $stage === 'envio' ? 'regra_envio' : 'regra_devolucao',
+                    'vinculo' => $tipo === CartorioAlocacaoTipo::RULE
+                        ? ($stage === 'envio' ? 'regra_envio' : 'regra_devolucao')
+                        : 'alocacao_manual',
                 ];
             }
             if ($people !== []) {
@@ -506,7 +520,8 @@ final class DashboardResumoService
                 $pendingCartorio['detalhes'][$key] = ['responsaveis' => array_values($people)];
             }
         }
-        if ($cartasEnvioRuleOwner !== null) {
+        if ($cartasEnvioRuleOwner !== null
+            && empty($pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'])) {
             $pendingCartorio['detalhes']['cartas_expedidas_envio'] = [
                 'responsaveis' => [$cartasEnvioRuleOwner],
             ];
@@ -518,25 +533,15 @@ final class DashboardResumoService
             $pendingCartorio['detalhes']['cartas_prazos_vencidos']['responsaveis'] =
                 $pendingCartorio['detalhes']['cartas_expedidas_envio']['responsaveis'];
         }
-        if ($includeCartorio && $this->strictDashboard2Metrics && $cartasEnvioRuleOwner === null) {
-            // The rule table has no uniqueness constraint. If the configured
-            // assignment is missing, duplicated, or references no valid user,
-            // do not expose a per-letter owner as a substitute for the approved
-            // unit-level rule owner.
-            unset(
-                $pendingCartorio['detalhes']['cartas_expedidas_envio'],
-                $pendingCartorio['detalhes']['cartas_prazos_vencidos']
-            );
-        }
-        if (isset($responsaveisRegras['guias'])) {
-            $pendingCartorio['detalhes']['guias_expedicao'] = [
+        foreach (['guias_expedicao', 'guias_envio'] as $key) {
+            if (!isset($responsaveisRegras[$key], $responsaveisIds[$key])) continue;
+            $pendingCartorio['detalhes'][$key] = [
                 'responsaveis' => [[
-                    'nome' => $responsaveisRegras['guias'],
-                    'proprio' => $responsaveisProprios['guias'] ?? false,
+                    'nome' => $responsaveisRegras[$key],
+                    'proprio' => $responsaveisProprios[$key] ?? false,
                     'vinculo' => 'regra_alocacao',
                 ]],
             ];
-            $pendingCartorio['detalhes']['guias_envio'] = $pendingCartorio['detalhes']['guias_expedicao'];
         }
         if ($includeCartorio && $this->strictDashboard2Metrics) {
             $pendingCartorio['detalhes']['editais_publicacao'] = $this->tempoFilaEditaisPublicacao($pendingCartorioItems['editais_publicacao']);
