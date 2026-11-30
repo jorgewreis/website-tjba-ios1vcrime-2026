@@ -1018,7 +1018,7 @@
       const partialNotes = [
         partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
         partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
-        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas: aberturas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
+        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
       ].filter(Boolean);
       const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
       footnote.textContent = `Contagens atribuídas ao usuário por cadastro ou movimentação registrada.${coverageText} Média da unidade permanece indisponível sem fonte completa.`;

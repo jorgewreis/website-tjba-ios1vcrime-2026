@@ -529,7 +529,7 @@ final class DashboardResumoService
             ],
             'consultas_realizadas' => [
                 'table' => 'dashboard2_consultas_eventos', 'coverage' => 'consultas_realizadas',
-                'conditions' => [], 'bindings' => [], 'description' => 'histórico de consultas',
+                'conditions' => ["(evento_origem IS NULL OR evento_origem IN ('visualizacao_ficha', 'busca_listagem'))"], 'bindings' => [], 'description' => 'histórico de consultas e buscas concluídas',
             ],
         ];
         if (!isset($sources[$metric])) throw new InvalidArgumentException('Métrica desconhecida.');
@@ -621,7 +621,7 @@ final class DashboardResumoService
             }
 
             $coveredValues = array_values(array_filter($values, static fn (?int $value): bool => $value !== null));
-            // Aberturas registradas pelo navegador podem sofrer falhas de rede.
+            // O registro assíncrono da busca no navegador pode falhar após a resposta da listagem.
             $complete = $metric !== 'consultas_realizadas' && $coverageLocal <= $fromLocal;
             return [
                 'labels' => $labels,

@@ -411,7 +411,7 @@ async function executeDashboard(payload, responseOk = true) {
   } }, setor: {}, alertas: [] });
   const workRows = partialWork.get('d2-work-real').children;
   assert.equal(workRows[8].children[1].textContent, '2');
-  assert.match(partialWork.get('d2-work-footnote').textContent, /Consultas: aberturas registradas desde/);
+  assert.match(partialWork.get('d2-work-footnote').textContent, /Consultas e buscas registradas desde/);
   assert.match(partialWork.get('d2-work-footnote').textContent, /pode haver falhas de registro/);
   const guideWorkRow = workRows[5];
   assert.equal(guideWorkRow.children[1].textContent, '2', 'partial real guide history shows its covered event count');
@@ -430,7 +430,7 @@ async function executeDashboard(payload, responseOk = true) {
   const consultationRow = earlierCoverage.get('d2-work-real').children[8];
   assert.equal(consultationRow.children[1].children[0].textContent, 'no período · registro parcial');
   assert.match(consultationRow['aria-label'], /2 nos últimos 30 dias; registro parcial, cobertura iniciada em 01\/01\/2020/);
-  assert.match(earlierCoverage.get('d2-work-footnote').textContent, /Consultas: aberturas registradas desde 01\/01\/2020/);
+  assert.match(earlierCoverage.get('d2-work-footnote').textContent, /Consultas e buscas registradas desde 01\/01\/2020/);
 
   const { elements: failed } = await executeDashboard({ error: 'falha sintética' }, false);
   assert.equal(failed.get('dashboard2-error').hidden, false);
