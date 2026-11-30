@@ -50,6 +50,7 @@ $steps = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','agua
 foreach ($steps as $i => $type) {
     $insert->execute(['a'.$i,'aberta',$type,$i+1,$i === 0 ? 'em_andamento' : 'pendente','2026-01-01']);
     $insert->execute(['c'.$i,'concluida',$type,$i+1,'concluida','2026-01-01']);
+    $insert->execute(['n'.$i,'pendente',$type,$i+1,$i === 0 ? 'em_andamento' : 'pendente','2026-01-01']);
 }
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
@@ -93,14 +94,18 @@ foreach ($steps as $i => $type) {
     if ($i > 0) $db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE id='a" . ($i-1) . "'");
     $result = $service->resumo('usuario', ['CARTORIO']);
     $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === $type));
-    verificar(count($queue) === 1 && $queue[0]['count'] === ($type === 'expedicao_guia' ? 2 : 1), 'Etapa executável incorreta: '.$type);
+    $expectedExecutable = in_array($type, ['detalhamento_informacoes','expedicao_guia'], true) ? 2 : 1;
+    verificar(count($queue) === 1 && $queue[0]['count'] === $expectedExecutable, 'Etapa executável incorreta: '.$type);
     $expedicao = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'expedicao_guia'));
-    verificar(count($expedicao) === 1 && $expedicao[0]['count'] === 2, 'O card de expedição deve contar guias pendentes/em andamento independentemente da etapa ativa.');
-    verificar($result['geral']['tarefas_abertas'] === 1 && !$result['fila_parcial'], 'Total não reflete a etapa aberta');
+    $expectedExpeditionPending = $i >= 3 ? 1 : 2;
+    verificar(count($expedicao) === 1 && $expedicao[0]['count'] === $expectedExpeditionPending, 'O card de expedição deve acompanhar o marco operacional das guias.');
+    verificar($result['geral']['tarefas_abertas'] === 2 && !$result['fila_parcial'], 'Total não reflete as etapas abertas');
 }
 $result = $service->resumo('usuario', ['CARTORIO']);
 $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'expedicao_guia'));
-verificar(count($queue) === 1 && $queue[0]['count'] === 2, 'O card de expedição deve contar todas as guias pendentes/em andamento, mesmo sem etapa de expedição ativa.');
+verificar(count($queue) === 1 && $queue[0]['count'] === 1, 'O card de expedição deve contar a guia ainda aguardando esse marco, mesmo sem etapa ativa.');
+$db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE guia_id='pendente'");
+$db->exec("UPDATE guias SET status='concluída' WHERE id='pendente'");
 $db->exec("UPDATE guias_subtarefas SET status='concluida' WHERE guia_id='aberta'");
 $db->exec("UPDATE guias SET status='concluída' WHERE id='aberta'");
 $result = $service->resumo('usuario', ['CARTORIO']);
@@ -108,6 +113,12 @@ verificar($result['geral']['tarefas_abertas'] === 0 && !$result['fila_parcial'],
 $db->exec("INSERT INTO guias VALUES ('pulada','em_andamento','2026-01-01')");
 $insert->execute(['p1','pulada','detalhamento_informacoes',1,'pulada','2026-01-01']);
 $insert->execute(['p2','pulada','calculo_pena_multa',2,'pendente','2026-01-01']);
+$insert->execute(['pul-exp','pulada','expedicao_guia',3,'pendente','2026-01-01']);
+$insert->execute(['pul4','pulada','aguardando_assinatura',4,'pendente','2026-01-01']);
+$insert->execute(['pul5','pulada','juntada_automatica',5,'pendente','2026-01-01']);
+$insert->execute(['pul6','pulada','gerar_pdf',6,'pendente','2026-01-01']);
+$insert->execute(['pul-env','pulada','envio_guia',7,'pendente','2026-01-01']);
+$insert->execute(['pul8','pulada','juntada_termo_envio',8,'pendente','2026-01-01']);
 $result = $service->resumo('usuario', ['CARTORIO']);
 $queue = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'calculo_pena_multa'));
 verificar(count($queue) === 1 && $queue[0]['type'] === 'calculo_pena_multa' && $queue[0]['count'] === 1, 'Etapas puladas não bloqueiam a próxima');

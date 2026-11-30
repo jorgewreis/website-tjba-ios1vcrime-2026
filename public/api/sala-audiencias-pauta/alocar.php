@@ -44,7 +44,7 @@ if ($actorId === '') {
 
 try {
     $service = new SalaAudienciasPautaService($connection);
-    $service->addAlocadoUsuario($id, $usuarioAlvo);
+    $service->addAlocadoUsuario($id, $usuarioAlvo, $actorId);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $e) {
     http_response_code(400);

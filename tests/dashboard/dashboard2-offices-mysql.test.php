@@ -101,18 +101,18 @@ foreach ([7, 30, 90] as $periodDays) {
     $assert(array_sum($officePeriod['cartorio']) === $expectedBoundaryCount && $officePeriod['totais']['cartorio'] === $expectedBoundaryCount, 'Office selected-window total must reconcile at ' . $periodDays . ' days.');
     $assert(array_sum($officePeriod['gabinete']) === 1 && $officePeriod['totais']['gabinete'] === 1, 'Gabinete selected-window total must reconcile at ' . $periodDays . ' days.');
 }
-$pdo->exec('CREATE TABLE guias_expedicao_historico (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NOT NULL, usuario_id VARCHAR(64) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_ocorrido (ocorrido_em_utc)) ENGINE=InnoDB');
+$pdo->exec("CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, usuario_id VARCHAR(128) NOT NULL, ocorrido_em_utc DATETIME(6) NOT NULL, KEY idx_event_stage_time (evento,etapa,ocorrido_em_utc)) ENGINE=InnoDB");
 $pdo->exec('CREATE TABLE dashboard2_metric_coverage (metric_key VARCHAR(64) PRIMARY KEY, coverage_started_at_utc DATETIME(6) NOT NULL) ENGINE=InnoDB');
 $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['legacy-attribution-unknown', 'Pessoa legada', 'synthetic-user', $day->modify('-3 days')->format('Y-m-d') . ' 12:00:00']);
 $pdo->prepare('INSERT INTO partes (id,nome_completo,criado_por,created_at) VALUES (?,?,?,?)')->execute(['tracked-person-unattributed', 'Pessoa sem autoria', null, $day->format('Y-m-d') . ' 10:00:00']);
 require_once '/repo/app/repositories/PartesRepository.php';
 (new PartesRepository($pdo))->insert(['id' => 'tracked-person', 'nome_completo' => 'Pessoa Sintética'], 'synthetic-user');
 $coverageInsert = $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)');
-$coverageInsert->execute(['guias_expedidas', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
-$guideInsert = $pdo->prepare('INSERT INTO guias_expedicao_historico (guia_id,subtarefa_id,usuario_id,ocorrido_em_utc) VALUES (?,?,?,?)');
+$coverageInsert->execute(['tarefa_movimentacoes', $day->modify('-100 days')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u')]);
+$guideInsert = $pdo->prepare("INSERT INTO tarefa_movimentacoes (entidade_tipo,entidade_id,evento,etapa,usuario_id,ocorrido_em_utc) VALUES ('guia',?,'stage_completed','expedicao_guia','synthetic-user',?)");
 foreach ([['guide-before', -30], ['guide-first', -29], ['guide-last', 0], ['guide-after', 1]] as [$id, $offset]) {
     $occurredUtc = $day->modify(sprintf('%+d days', $offset))->setTime($offset === 0 ? 0 : 12, 0)->setTimezone(new DateTimeZone('UTC'));
-    $guideInsert->execute([$id, $id . '-step', 'synthetic-user', $occurredUtc->format('Y-m-d H:i:s.u')]);
+    $guideInsert->execute([$id, $occurredUtc->format('Y-m-d H:i:s.u')]);
 }
 foreach ([7 => 1, 30 => 2, 90 => 3] as $periodDays => $expected) {
     $series = $periodSummary($pdo, $periodDays)['geral']['guias_expedidas']['periodo'];
@@ -357,6 +357,8 @@ $assert($radarResult === [
 $receivedParent->execute(['in-invalid-date', 'aguardando cumprimento', 1, null, null]);
 $receivedStep->execute(['in-invalid-date-fulfill', 'in-invalid-date', 'cumprimento', 1, 'em_andamento', $day->format('Y-m-d') . ' 12:00:00']);
 $assert($radar($pdo)['disponivel'] === false, 'Active received letter with an invalid deadline start must disable the radar.');
+$invalidDeadline = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']);
+$assert($invalidDeadline['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] === null, 'Missing received-letter start must not undercount overdue letters.');
 $outgoingOnly = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['radar_prazos_cartas_expedidas'];
 $assert($outgoingOnly['disponivel'] === true && $outgoingOnly['escopo'] === 'cartas_expedidas'
     && $outgoingOnly['vencidos'] === 1 && $outgoingOnly['vence_hoje'] === 1
@@ -366,11 +368,13 @@ $pdo->exec("DELETE FROM cartas_recebidas_subtarefas WHERE carta_recebida_id='in-
 $pdo->exec("DELETE FROM cartas_recebidas WHERE id='in-invalid-date'");
 $pdo->exec("SET SESSION time_zone='+00:00'");
 $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when the database timezone is not Bahia.');
+$assert((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] === null, 'Overdue count must fail closed on timezone mismatch.');
 $outgoingOnly = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['geral']['radar_prazos_cartas_expedidas'];
 $assert($outgoingOnly['disponivel'] === false && $outgoingOnly['total_monitorado'] === null, 'Expedidas também devem recusar fuso incompatível.');
 $pdo->exec("SET SESSION time_zone='-03:00'");
 $pdo->exec('DROP TABLE cartas_recebidas_subtarefas');
 $assert($radar($pdo)['disponivel'] === false, 'Radar must fail closed when received-letter deadline source is missing.');
+$assert((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] === null, 'Overdue count must fail closed when received source is absent.');
 $pdo->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(40) PRIMARY KEY, carta_recebida_id VARCHAR(40) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NULL, status VARCHAR(40) NULL, updated_at DATETIME NULL) ENGINE=InnoDB');
 $pdo->prepare('INSERT INTO cartas_expedidas (id,status,prazo_dias,created_at) VALUES (?,?,?,?)')->execute(['pending-outgoing', 'em_andamento', 0, $day->format('Y-m-d') . ' 09:00:00']);
 $pdo->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,updated_at) VALUES (?,?,?,?,?,?)')->execute(['pending-outgoing-send', 'pending-outgoing', 'aguardando_envio', 1, 'em_andamento', $day->format('Y-m-d') . ' 09:00:00']);
@@ -389,6 +393,7 @@ $pdo->prepare('INSERT INTO editais_subtarefas (id,edital_id,tipo,status,updated_
 $pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome,cadastro_ativo) VALUES ('synthetic-user','Pessoa','Sintética',1)");
 $pdo->exec("INSERT INTO usuario_perfil (usuario,perfil) VALUES ('synthetic-user','SERVIDOR-CARTORIO')");
 $pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-rule','ALLOCATE-CARTAS-EXPEDIDAS-ENVIO','Regra sintética','synthetic-user')");
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-rule','ALLOCATE-GUIAS','Regra sintética','synthetic-user')");
 $wire = static fn(array $summary) => json_decode(json_encode(Dashboard2Payload::fromResumo($summary), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 $pendingSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']);
 $pending = $pendingSummary['pendencias_cartorio'] ?? null;
@@ -407,6 +412,16 @@ $assert(is_array($pending) && $pending['disponivel'] === true
 $jsonPending = $wire($pendingSummary)['pendencias_cartorio'];
 $assert($jsonPending['itens'] === $pending['itens'] && $jsonPending['cobertura_guias'] === $pending['cobertura_guias'], 'Serviço → adaptador → JSON deve preservar totais e cobertura.');
 $assert(($jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_envio']], 'JSON deve preservar responsável e destaque do usuário.');
+$assert(($jsonPending['detalhes']['cartas_prazos_vencidos']['responsaveis'] ?? null) === $jsonPending['detalhes']['cartas_expedidas_envio']['responsaveis'], 'Cartas vencidas devem usar exatamente a mesma regra de envio.');
+$assert(($jsonPending['detalhes']['guias_expedicao']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Guias devem expor a regra de alocação e destacar o usuário.');
+$assert(($jsonPending['detalhes']['guias_envio']['responsaveis'] ?? null) === $jsonPending['detalhes']['guias_expedicao']['responsaveis'], 'Expedição e envio de guias devem usar a mesma regra.');
+$otherPending = $wire((new DashboardResumoService($pdo, true))->resumo('another-user', ['CARTORIO']))['pendencias_cartorio'];
+$assert(($otherPending['detalhes']['cartas_prazos_vencidos']['responsaveis'][0]['proprio'] ?? null) === false && ($otherPending['detalhes']['guias_expedicao']['responsaveis'][0]['proprio'] ?? null) === false, 'Other user must not be highlighted.');
+$pdo->exec("DELETE FROM alocacoes_regras WHERE id='synthetic-guide-rule'");
+$withoutGuideRule = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
+$assert(!isset($withoutGuideRule['detalhes']['guias_expedicao']), 'An absent guide rule must not invent a responsible user.');
+$assert(!isset($withoutGuideRule['detalhes']['guias_envio']), 'An absent guide rule must not invent an envio responsible user.');
+$pdo->exec("INSERT INTO alocacoes_regras (id,regra,descricao,usuario_id) VALUES ('synthetic-guide-rule','ALLOCATE-GUIAS','Regra sintética','synthetic-user')");
 foreach ([ [['GABINETE'], null], [['CARTORIO','GABINETE'], 'GABINETE'] ] as [$allowedAreas, $selectedArea]) {
     $deniedSummary = (new DashboardResumoService($pdo, true))->resumo('synthetic-user', $allowedAreas, $selectedArea);
     $deniedPending = $wire($deniedSummary)['pendencias_cartorio'];
@@ -440,6 +455,7 @@ $assert($business['guias_expedicao'] === null && $business['guias_envio'] === nu
 $assert(($partialSummary['cobertura_guias'] ?? null) === ['completa'=>false,'desconhecidas'=>1,'expedicao_minimo'=>2,'envio_minimo'=>5], 'Cobertura parcial deve preservar mínimos comprovados sem apresentá-los como totais.');
 $jsonPartial = $wire((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO']))['pendencias_cartorio'];
 $assert(($jsonPartial['cobertura_guias'] ?? null) === $partialSummary['cobertura_guias'] && $jsonPartial['itens']['guias_expedicao'] === null && $jsonPartial['itens']['guias_envio'] === null, 'JSON deve preservar mínimos parciais sem fabricar totais.');
+$assert(($jsonPartial['detalhes']['guias_envio']['responsaveis'] ?? null) === [['nome'=>'Pessoa Sintética','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Cobertura parcial das guias não deve ocultar a regra comprovada de alocação.');
 $pdo->exec("DELETE FROM guias_subtarefas WHERE id='business-duplicate'");
 $pdo->exec("UPDATE guias SET status='concluída' WHERE id='business-guide-7'");
 $business = $businessPending();
@@ -541,4 +557,6 @@ $pdo->exec("SET SESSION time_zone='-03:00'");
 $assert(is_array($personalMetrics['consultas_realizadas'] ?? null) && $personalMetrics['consultas_realizadas']['total'] === null,
     'Unsupported consultation metric must remain explicitly unavailable.');
 $assert($personal['comparativo_unidade'] === null, 'Unit average must remain unavailable without a proven unit denominator.');
+$pdo->exec('DROP TABLE cartas_expedidas_subtarefas');
+$assert((new DashboardResumoService($pdo, true))->resumo('synthetic-user', ['CARTORIO'])['pendencias_cartorio']['itens']['cartas_prazos_vencidos'] === null, 'Overdue count must fail closed when outgoing source is absent.');
 echo "PASS: Dashboard 2 office series on disposable MySQL/InnoDB\n";

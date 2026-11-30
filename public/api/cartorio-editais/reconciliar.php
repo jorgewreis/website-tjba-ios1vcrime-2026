@@ -14,6 +14,12 @@ require_once $basePath . '/app/services/EditaisService.php';
 
 $raw = file_get_contents('php://input') ?: '';
 $payload = json_decode($raw, true);
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if (!is_array($payload) || !is_array($payload['edital_ids'] ?? null)) {
     http_response_code(400);
     echo json_encode(['error' => 'Lista de editais inválida.'], JSON_UNESCAPED_UNICODE);
@@ -22,7 +28,7 @@ if (!is_array($payload) || !is_array($payload['edital_ids'] ?? null)) {
 
 try {
     $service = new EditaisService(Conection::getInstance()->getConnection());
-    $result = $service->reconciliarEditais($payload['edital_ids']);
+    $result = $service->reconciliarEditais($payload['edital_ids'], $actorId);
     echo json_encode(['success' => true, 'resultado' => $result], JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $exception) {
     http_response_code(400);

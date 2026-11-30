@@ -10,9 +10,24 @@ function rei100Assert(bool $condition, string $message): void
     }
 }
 
-$db = new PDO('sqlite::memory:');
+final class Rei100RecoveryPDO extends PDO
+{
+    public function __construct() { parent::__construct('sqlite::memory:'); }
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        return parent::prepare((string) preg_replace('/\s+FOR\s+UPDATE\s*$/i', '', $query), $options);
+    }
+}
+
+$db = new Rei100RecoveryPDO();
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
+$db->sqliteCreateCollation('utf8mb4_unicode_ci', static fn (string $left, string $right): int => strcmp($left, $right));
+$_SESSION['id_usuario'] = 'user-1';
+$db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
+$db->exec("INSERT INTO usuarios VALUES ('user-1','Teste','Usuário','')");
+$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$db->exec('CREATE TABLE editais_alocados (id TEXT PRIMARY KEY, edital_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
 $db->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, classe_id TEXT, numero_processo TEXT, data_fato TEXT, sigiloso INTEGER, created_at TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE classes (id TEXT PRIMARY KEY, nome TEXT, codigo TEXT)');
 $db->exec('CREATE TABLE feriados (id TEXT PRIMARY KEY, ativo INTEGER, data_inicio TEXT, data_fim TEXT, regra_data TEXT, descricao TEXT, tipo_feriado TEXT, created_at TEXT, updated_at TEXT)');
@@ -48,6 +63,7 @@ rei100Assert($db->query("SELECT status FROM editais WHERE id='e2'")->fetchColumn
 $idempotencyKey = '123e4567-e89b-42d3-a456-426614174000';
 $payload = [
     'processo' => 'SINTETICO-REI100',
+    'usuario_cadastro_id' => 'user-1',
     'tipo_edital' => 'intimacao',
     'prazo_dias' => 5,
     'observacoes' => 'Criação recuperável',

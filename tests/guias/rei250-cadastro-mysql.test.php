@@ -26,6 +26,7 @@ foreach ([
     'CREATE TABLE partes (id VARCHAR(40) PRIMARY KEY, cpf VARCHAR(20), nome_completo VARCHAR(255), sexo VARCHAR(30), data_nascimento DATE, profissao VARCHAR(120), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
     'CREATE TABLE partes_documentos (id VARCHAR(40) PRIMARY KEY, parte_id VARCHAR(40), tipo VARCHAR(20), numero VARCHAR(40), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
     'CREATE TABLE processos (id VARCHAR(40) PRIMARY KEY, numero_processo VARCHAR(32), classe_id VARCHAR(40), data_fato DATE, sigiloso TINYINT NOT NULL DEFAULT 0, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
+    'CREATE TABLE processo_datajud_sync_queue (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, processo_id CHAR(30) NOT NULL, requested_by CHAR(30) NULL, status VARCHAR(16) NOT NULL DEFAULT \'pendente\', tentativas SMALLINT UNSIGNED NOT NULL DEFAULT 0, proxima_tentativa_em DATETIME NOT NULL, solicitado_em DATETIME(6) NOT NULL, processando_em DATETIME NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, atualizado_em DATETIME NULL, UNIQUE KEY (processo_id)) ENGINE=InnoDB',
     'CREATE TABLE processos_partes (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40), parte_id VARCHAR(40), tipo_parte VARCHAR(40), polo VARCHAR(20), prioridade_mulher TINYINT DEFAULT 0, prioridade_crianca_adolescente TINYINT DEFAULT 0, prioridade_idoso TINYINT DEFAULT 0, prioridade_pessoa_deficiencia TINYINT DEFAULT 0, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
     'CREATE TABLE guias (id VARCHAR(40) PRIMARY KEY, numero_processo VARCHAR(32), processo_id VARCHAR(40), denunciado VARCHAR(255), parte_id VARCHAR(40), tipo VARCHAR(100), etapa VARCHAR(100), status VARCHAR(40), regime VARCHAR(40), data_fato DATE, dias_multa INT, valor_multa DECIMAL(10,2), observacoes TEXT, criado_por VARCHAR(40), atualizado_por VARCHAR(40), created_at DATETIME, updated_at DATETIME, user_cadastro VARCHAR(40)) ENGINE=InnoDB',
     'CREATE TABLE guias_subtarefas (id VARCHAR(40) PRIMARY KEY, guia_id VARCHAR(40), tipo VARCHAR(100), ordem INT, status VARCHAR(40), dados_especificos TEXT, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
@@ -33,6 +34,7 @@ foreach ([
     'CREATE TABLE alocacoes_regras (id VARCHAR(40) PRIMARY KEY, regra VARCHAR(100), descricao VARCHAR(255), usuario_id VARCHAR(40), usuario_atualiza_id VARCHAR(40), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
     'CREATE TABLE salario_minimo (vigencia_inicio DATE, valor DECIMAL(10,2)) ENGINE=InnoDB',
     'CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(100), sobrenome VARCHAR(100)) ENGINE=InnoDB',
+    'CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32), entidade_id VARCHAR(64), subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24), etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128), responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, ocorrido_em_utc DATETIME(6), expires_at_utc DATETIME(6), chave_idempotencia CHAR(64) UNIQUE) ENGINE=InnoDB',
     'CREATE TABLE usuario_perfil (usuario VARCHAR(40), perfil VARCHAR(50)) ENGINE=InnoDB',
 ] as $sql) $db->exec($sql);
 // The deploy helper must refuse an incompatible pre-existing object, then
@@ -51,6 +53,7 @@ if (!GuiasIdempotenciaMigration::apply($db, '/test/rei250-migration.sql')
     throw new RuntimeException('Migration de guias não criou e validou o schema de forma idempotente.');
 }
 $db->exec("INSERT INTO usuarios (id_usuario) VALUES ('USR-ACTOR')");
+$_SESSION = ['id_usuario' => 'USR-ACTOR'];
 $db->exec("INSERT INTO usuario_perfil (usuario, perfil) VALUES ('USR-ACTOR','ADMIN')");
 for ($i = 0; $i < 7; $i++) {
     $target = 'USR-RACE-' . $i;
@@ -69,7 +72,7 @@ foreach (['partes','classes','processos','processos_partes','guias'] as $table) 
         try { (new GuiasService($db))->create($input); }
         catch (PDOException $e) { $failed = str_contains($e->getMessage(), 'REI250_POINT'); }
         if (!$failed || $db->inTransaction()) throw new RuntimeException('Falha de escrita não foi propagada com rollback.');
-        foreach (['partes','classes','processos','processos_partes','guias','guias_subtarefas'] as $written) {
+        foreach (['partes','classes','processos','processos_partes','guias','guias_subtarefas','tarefa_movimentacoes'] as $written) {
             if ((int)$db->query("SELECT COUNT(*) FROM `$written`")->fetchColumn() !== 0) throw new RuntimeException('Ponto de falha deixou dados parciais.');
         }
     } finally { $db->exec('DROP TRIGGER rei250_fail_point'); }
@@ -81,15 +84,27 @@ try {
 } catch (PDOException $e) {
     if (!str_contains($e->getMessage(), 'REI250_FAIL')) throw $e;
 }
-foreach (['partes','classes','processos','processos_partes','guias','guias_subtarefas'] as $table) {
+foreach (['partes','classes','processos','processos_partes','guias','guias_subtarefas','tarefa_movimentacoes'] as $table) {
     if ((int)$db->query("SELECT COUNT(*) FROM `$table`")->fetchColumn() !== 0) throw new RuntimeException('Rollback deixou dados parciais.');
 }
 if ($db->inTransaction()) throw new RuntimeException('Transação permaneceu aberta.');
 $db->exec('DROP TRIGGER rei250_fail_subtask');
+$db->exec("CREATE TRIGGER rei250_fail_task_event BEFORE INSERT ON tarefa_movimentacoes FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='REI250_EVENT_FAIL'");
+try {
+    $eventFailure = false;
+    try { (new GuiasService($db))->create($input); }
+    catch (PDOException $e) { $eventFailure = str_contains($e->getMessage(), 'REI250_EVENT_FAIL'); }
+    if (!$eventFailure || $db->inTransaction()) throw new RuntimeException('Falha de gravação do evento não foi propagada com rollback.');
+    foreach (['partes','classes','processos','processos_partes','guias','guias_subtarefas','tarefa_movimentacoes'] as $written) {
+        if ((int)$db->query("SELECT COUNT(*) FROM `$written`")->fetchColumn() !== 0) throw new RuntimeException('Falha ao gravar evento deixou cadastro parcial.');
+    }
+} finally { $db->exec('DROP TRIGGER rei250_fail_task_event'); }
 $id = (new GuiasService($db))->create($input);
 if ($id === '' || (int)$db->query('SELECT COUNT(*) FROM guias')->fetchColumn() !== 1
     || (int)$db->query('SELECT COUNT(*) FROM guias_subtarefas')->fetchColumn() !== 8
-    || (int)$db->query('SELECT COUNT(*) FROM processos_partes')->fetchColumn() !== 1) throw new RuntimeException('Retentativa não gravou conjunto esperado.');
+    || (int)$db->query('SELECT COUNT(*) FROM processos_partes')->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND evento='created' AND usuario_id='USR-ACTOR'")->fetchColumn() !== 1
+    || (int)$db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='guia' AND entidade_id=" . $db->quote($id) . " AND etapa='detalhamento_informacoes' AND evento='stage_started' AND usuario_id='USR-ACTOR'")->fetchColumn() !== 1) throw new RuntimeException('Retentativa não gravou conjunto e eventos esperados.');
 echo "PASS REI-250: rollback MySQL/InnoDB após falha tardia e retentativa.\n";
 
 // Freeze SQL NOW() so an identical UPDATE changes no value and MySQL reports
@@ -160,6 +175,7 @@ if (getenv('REI250_TEST_DISPOSABLE') !== '1' || !preg_match('/^[a-f0-9]{32}$/', 
 $dsn = 'mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=rei250_test;charset=utf8mb4';
 if (getenv('REI250_MYSQL_DSN') !== $dsn || getenv('REI250_MYSQL_USER') !== 'root') exit(90);
 require_once '/repo/app/services/GuiasService.php';
+$_SESSION = ['id_usuario' => 'USR-ACTOR'];
 $pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $stmt = $pdo->prepare('SELECT COUNT(*) FROM rei250_disposable_guard WHERE run_id=? AND marker=?');
 $stmt->execute([getenv('REI250_TEST_RUN_ID'), getenv('REI250_TEST_DISPOSABLE_MARKER')]);
@@ -273,7 +289,11 @@ if (!$conflict) throw new RuntimeException('Mesma chave aceitou payload diferent
 $differentKey = $keyed; $differentKey['idempotency_key'] = str_repeat('b', 64);
 if ((new GuiasService($db))->create($differentKey) === $firstId) throw new RuntimeException('Nova chave não permitiu duplicata deliberada.');
 $differentActor = $keyed; $differentActor['usuario_cadastro_id'] = 'USR-RACE-0';
-if ((new GuiasService($db))->create($differentActor) === $firstId) throw new RuntimeException('Chave não foi isolada por ator.');
+$previousActor = $_SESSION['id_usuario'] ?? null;
+$_SESSION['id_usuario'] = 'USR-RACE-0';
+try {
+    if ((new GuiasService($db))->create($differentActor) === $firstId) throw new RuntimeException('Chave não foi isolada por ator autenticado.');
+} finally { $_SESSION['id_usuario'] = $previousActor; }
 $expire = $db->prepare('UPDATE guia_criacao_idempotencia SET criado_utc=UTC_TIMESTAMP(6)-INTERVAL 31 DAY WHERE ator_hash=? AND chave=?');
 $expire->execute([hash('sha256', 'USR-ACTOR'), $key]);
 if ((new GuiasService($db))->create($keyed) === $firstId) throw new RuntimeException('Chave expirada não permitiu novo envio.');
@@ -302,6 +322,7 @@ if (getenv('REI250_TEST_DISPOSABLE') !== '1' || !preg_match('/^[a-f0-9]{32}$/', 
 $dsn = 'mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=rei250_test;charset=utf8mb4';
 if (getenv('REI250_MYSQL_DSN') !== $dsn || getenv('REI250_MYSQL_USER') !== 'root') exit(90);
 require_once '/repo/app/services/GuiasService.php';
+$_SESSION = ['id_usuario' => 'USR-ACTOR'];
 $pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $clock = (string)getenv('REI250_CREATE_MYSQL_TIME');
 if ($clock !== '') {
@@ -617,6 +638,7 @@ if (getenv('REI250_TEST_DISPOSABLE') !== '1' || !preg_match('/^[a-f0-9]{32}$/', 
 $dsn = 'mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=rei250_test;charset=utf8mb4';
 if (getenv('REI250_MYSQL_DSN') !== $dsn || getenv('REI250_MYSQL_USER') !== 'root') exit(90);
 require_once '/repo/app/services/GuiasService.php';
+$_SESSION = ['id_usuario' => 'USR-ACTOR'];
 require_once '/repo/app/services/ReuManager.php';
 $pdo = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $runId = getenv('REI250_TEST_RUN_ID'); $marker = getenv('REI250_TEST_DISPOSABLE_MARKER');

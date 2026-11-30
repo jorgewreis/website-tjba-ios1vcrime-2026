@@ -9,6 +9,7 @@ final class ClasseCartaFixture extends PDO
     {
         // Adapt only MySQL locking and UPDATE LIMIT syntax for in-memory SQLite.
         $query = preg_replace('/ FOR UPDATE$/', '', $query);
+        $query = str_ireplace(' COLLATE utf8mb4_unicode_ci', ' COLLATE NOCASE', $query);
         if (str_starts_with($query, 'UPDATE ')) {
             $query = preg_replace('/ LIMIT 1$/', '', $query);
         }
@@ -22,6 +23,8 @@ $db->sqliteCreateFunction('RELEASE_LOCK', static fn() => 1, 1);
 $db->sqliteCreateFunction('NOW', static fn() => '2026-01-01 12:00:00', 0);
 $_SESSION = []; // No DataJud actor or queue; no network dependency.
 $db->exec(<<<'SQL'
+CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT);
+INSERT INTO usuarios VALUES ('USR-CLASSE-CNJ', 'Usuário', 'Sintético');
 CREATE TABLE tribunais (id TEXT PRIMARY KEY, sigla TEXT, nome TEXT, created_at TEXT, updated_at TEXT);
 INSERT INTO tribunais VALUES ('T','TJBA','Tribunal','','');
 CREATE TABLE comarcas (id TEXT PRIMARY KEY, tribunal_id TEXT, uf TEXT, nome TEXT, cidade TEXT, status_cidade TEXT, created_at TEXT, updated_at TEXT);
@@ -29,10 +32,12 @@ INSERT INTO comarcas VALUES ('C','T','BA','Local Sintético','Local Sintético',
 CREATE TABLE classes (id TEXT PRIMARY KEY, codigo TEXT UNIQUE, nome TEXT, created_at TEXT, updated_at TEXT);
 CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT UNIQUE, classe_id TEXT, data_fato TEXT, sigiloso INTEGER, created_at TEXT, updated_at TEXT);
 CREATE TABLE cartas_recebidas (id TEXT PRIMARY KEY, processo_origem_id TEXT, numero_processo_origem TEXT, comarca_origem_id TEXT, cidade_origem TEXT, uf_origem TEXT, data_recebimento TEXT, finalidade TEXT, prazo_dias INTEGER, status TEXT, observacoes TEXT, numero_processo_destino TEXT, vara_destino_id TEXT, vara_destino_nome TEXT, criado_por TEXT, atualizado_por TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE cartas_recebidas_alocados (id TEXT PRIMARY KEY, carta_recebida_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT);
 CREATE TABLE cartas_recebidas_subtarefas (id TEXT PRIMARY KEY, carta_recebida_id TEXT, tipo TEXT, ordem INTEGER, status TEXT, dados_especificos TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE);
 SQL);
 $service = new CartasRecebidasService($db);
-$base = ['cidade_origem' => 'Local Sintético', 'uf_origem' => 'BA', 'finalidade' => 'Citação'];
+$base = ['cidade_origem' => 'Local Sintético', 'uf_origem' => 'BA', 'finalidade' => 'Citação', 'usuario_cadastro_id' => 'USR-CLASSE-CNJ'];
 $cases = [
     [['tipo_carta' => 'precatoria'], '355'],
     [['tipo_carta' => 'ordem', 'classe_codigo' => '355'], '335'], // canonical user choice wins

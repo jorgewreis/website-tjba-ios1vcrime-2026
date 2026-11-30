@@ -7,6 +7,7 @@
     if (node) node.textContent = value === null || value === undefined ? unavailable : String(value);
   };
   const safeCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const safeSignedCount = value => Number.isSafeInteger(value) ? value : null;
   const format = value => new Intl.NumberFormat('pt-BR').format(value);
   let expandedCard = null;
   let previousFocus = null;
@@ -141,6 +142,21 @@
       const first = String(labels[start]);
       const last = String(labels[end - 1]);
       buckets.push({ label: start === end - 1 ? first : `${first}–${last}`, value: total });
+    }
+    return { labels: buckets.map(bucket => bucket.label), values: buckets.map(bucket => bucket.value) };
+  }
+
+  function bucketLastSeries(labels, values, bucketCount) {
+    if (!Array.isArray(labels) || !Array.isArray(values) || labels.length !== values.length
+      || !Number.isInteger(bucketCount) || bucketCount < 1 || bucketCount > values.length) return null;
+    const buckets = [];
+    for (let bucket = 0; bucket < bucketCount; bucket += 1) {
+      const start = Math.floor(bucket * values.length / bucketCount);
+      const end = Math.floor((bucket + 1) * values.length / bucketCount);
+      const windowValues = values.slice(start, end);
+      if (!windowValues.length || windowValues.some(value => value !== null && safeSignedCount(value) === null)) return null;
+      const lastKnown = [...windowValues].reverse().find(value => value !== null);
+      buckets.push({ label: start === end - 1 ? String(labels[start]) : `${labels[start]}–${labels[end - 1]}`, value: lastKnown ?? null });
     }
     return { labels: buckets.map(bucket => bucket.label), values: buckets.map(bucket => bucket.value) };
   }
@@ -754,6 +770,7 @@
     const shell = document.getElementById('dashboard2');
     if (!shell?.querySelectorAll) return;
     const demo = data.visual_demo === true;
+    if (demo) { const realReadiness = document.getElementById('d2-readiness-real'); if (realReadiness) realReadiness.hidden = true; }
     shell.querySelectorAll('.dashboard2-demo').forEach(node => { node.hidden = !demo; });
     shell.querySelectorAll('.dashboard2-card .dashboard2-unavailable').forEach(node => { node.hidden = demo; });
     const realPending = document.getElementById('d2-pending-real');
@@ -1095,13 +1112,15 @@
     const items = pending?.escopo === 'cartorio' && pending?.itens && typeof pending.itens === 'object' && !Array.isArray(pending.itens)
       ? pending.itens : null;
     const scope = document.querySelector('.dashboard2-pending-scope');
-    if (scope) scope.textContent = 'Escopo: cartório; dados de prazos em verificação.';
+    if (scope) scope.textContent = pending?.escopo_prazos === 'cartas_expedidas_e_recebidas'
+      ? 'Escopo: cartório; cartas expedidas e recebidas aguardando cumprimento.'
+      : 'Escopo: cartório; prazos de cartas indisponíveis.';
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
       ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail'],
       ['guias_expedicao', 'Guias aguardando expedição', 'guide'],
       ['guias_envio', 'Guias aguardando envio', 'guide'],
-      ['editais_publicacao', 'Editais aguardando certificação de publicação', 'announcement'],
+      ['editais_publicacao', 'Editais aguardando certificação', 'announcement'],
     ];
     rows.forEach(([key, label, icon]) => {
       const detail = items ? pending?.detalhes?.[key] || {} : {};
@@ -1110,8 +1129,9 @@
       const minimum = safeCount(guideCoverage?.[minimumKey]);
       const unknownGuides = safeCount(guideCoverage?.desconhecidas);
       const partialCount = safeCount(items?.[key]) === null && guideCoverage?.completa === false && unknownGuides !== null && unknownGuides > 0 && minimum !== null;
-      // O radar ainda não comprova todas as condições de prazo da fonte.
-      const count = key === 'cartas_prazos_vencidos' ? null : partialCount ? minimum : safeCount(items?.[key]);
+      // O serviço agrega expedidas e recebidas em cumprimento e só envia
+      // um número quando ambas as fontes de prazo estão íntegras.
+      const count = partialCount ? minimum : safeCount(items?.[key]);
       const age = key === 'cartas_prazos_vencidos' ? null : safeCount(detail.tempo_fila_dias);
       const deadline = key === 'cartas_prazos_vencidos' ? null : Number.isInteger(detail.prazo_dias) ? detail.prazo_dias : null;
       const rank = n => n >= 10 ? 4 : n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
@@ -1121,13 +1141,16 @@
       const priorityLabels = ['Baixo', 'Normal', 'Atenção', 'Alto', 'Crítico'];
       const scores = [];
       if (count !== null && count > 0) scores.push(rank(count));
-      if (age !== null) scores.push(ageRank(age));
-      if (deadline !== null) scores.push(deadlineRank(deadline));
+      if (count !== 0 && age !== null) scores.push(ageRank(age));
+      if (count !== 0 && deadline !== null) scores.push(deadlineRank(deadline));
       if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
       const priority = scores.length ? Math.max(...scores) : null;
       const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
-      const knownPriority = priority !== null && (coverage || priority === 4);
+      // Use the highest urgency level proven by any available criterion; missing
+      // age/deadline data makes the level a lower bound, not an unknown color.
+      const knownPriority = priority !== null;
+      const priorityIsPartial = knownPriority && !coverage && priority < 4;
       row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -1141,7 +1164,7 @@
       name.textContent = label;
       const badge = document.createElement('span');
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : knownPriority ? priorityLabels[priority] : `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais`;
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityIsPartial ? `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais` : priorityLabels[priority];
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
@@ -1329,13 +1352,346 @@
     if (data.visual_demo === true) return;
     const body = document.getElementById('d2-radar-real');
     const unavailableNode = document.getElementById('d2-radar-unavailable');
-    // Suspenso até que ambas as fontes de prazo tenham integridade comprovada.
     if (body) { body.hidden = true; window.Dashboard2Charts?.destroyAll(body); }
-    if (unavailableNode) { unavailableNode.hidden = false; unavailableNode.textContent = 'Dados de prazos em verificação.'; }
     ['d2-radar-total', 'd2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'].forEach(id => setText(id, null));
     const staleCanvas = document.getElementById('d2-radar-real-chart');
-    if (staleCanvas) { staleCanvas.hidden = true; staleCanvas.setAttribute('aria-label', 'Dados de prazos em verificação'); }
+    if (staleCanvas) { staleCanvas.hidden = true; staleCanvas.setAttribute('aria-label', 'Dados de prazos indisponíveis.'); }
     document.getElementById('d2-radar-real-chart-data-table')?.remove?.();
+    if (unavailableNode) { unavailableNode.hidden = false; unavailableNode.textContent = 'Prazos de cartas indisponíveis neste resumo.'; }
+
+    const geral = data.geral || {};
+    const candidates = [
+      geral.radar_prazos_cartas,
+      geral.radar_prazos_cartas_expedidas,
+    ];
+    const metric = candidates.find(item => {
+      if (item?.disponivel !== true || !['cartas_expedidas_e_recebidas', 'cartas_expedidas'].includes(item?.escopo)) return false;
+      const counts = [item.vencidos, item.vence_hoje, item.proximas_48_horas, item.apos_48_horas_ate_7_dias];
+      const total = safeCount(item.total_monitorado);
+      const upcoming = safeCount(item.proximos_7_dias);
+      const sum = counts.every(value => safeCount(value) !== null) ? counts.reduce((value, count) => value + count, 0) : null;
+      return total !== null && sum === total && (upcoming === null || upcoming === counts[1] + counts[2] + counts[3]);
+    });
+    if (!metric || !body || !unavailableNode || !staleCanvas || !window.Dashboard2Charts) return;
+
+    const counts = [metric.vencidos, metric.vence_hoje, metric.proximas_48_horas, metric.apos_48_horas_ate_7_dias];
+    const total = safeCount(metric.total_monitorado);
+    const upcoming = safeCount(metric.proximos_7_dias);
+    const sum = counts.every(value => safeCount(value) !== null) ? counts.reduce((value, count) => value + count, 0) : null;
+    if (total === null || sum === null || sum !== total
+      || (upcoming !== null && upcoming !== counts[1] + counts[2] + counts[3])) return;
+
+    if (total === 0) {
+      unavailableNode.textContent = 'Nenhum prazo vencido ou previsto para os próximos sete dias.';
+      return;
+    }
+
+    const names = ['Vencidos', 'Vencendo hoje', 'Próximas 48 horas', 'Após 48 horas até 7 dias'];
+    const ids = ['d2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'];
+    counts.forEach((count, index) => {
+      const target = document.getElementById(ids[index]);
+      if (!target) return;
+      target.textContent = format(count);
+      let percentage = target.querySelector?.('small');
+      if (!percentage) { percentage = document.createElement('small'); target.append(percentage); }
+      percentage.textContent = `(${format(Math.round(count / total * 100))}%)`;
+    });
+    setText('d2-radar-total', format(total));
+    const scope = body.querySelector?.('.dashboard2-radar-scope');
+    if (scope) scope.textContent = metric.escopo === 'cartas_expedidas'
+      ? 'Prazos de cartas expedidas'
+      : 'Prazos de cartas expedidas e recebidas';
+    staleCanvas.hidden = false;
+    staleCanvas.setAttribute('aria-label', `${format(total)} prazos de cartas: ${counts.map((count, index) => `${names[index]} ${format(count)}`).join(', ')}.`);
+    unavailableNode.hidden = true;
+    body.hidden = false;
+    window.Dashboard2Charts.render(staleCanvas, {
+      type: 'doughnut', labels: names,
+      datasets: [{ label: 'Prazos de cartas', data: counts, color: '#7b20e8' }],
+      options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'], cutout: '64%' },
+    });
+  }
+
+  function renderOperationalFlow(data) {
+    if (data.visual_demo === true) return;
+    const region = document.getElementById('d2-flow-real');
+    const fallback = document.querySelector('.dashboard2-flow .dashboard2-unavailable');
+    const demoStages = document.getElementById('d2-flow-demo-stages');
+    const progress = document.getElementById('d2-flow-real-progress');
+    const legend = document.getElementById('d2-flow-real-legend');
+    const note = document.getElementById('d2-flow-note');
+    const metric = data.geral?.fluxo_operacional;
+    const stageDefinitions = [
+      ['cadastradas', 'Cadastradas', 'd2-flow-registered'],
+      ['aguardando_expedicao', 'Aguardando expedição', 'd2-flow-awaiting-expedition'],
+      ['expedidas', 'Expedidas', 'd2-flow-expedited'],
+      ['enviadas', 'Enviadas', 'd2-flow-sent'],
+      ['cumpridas', 'Cumpridas', 'd2-flow-fulfilled'],
+    ];
+    const stages = metric?.etapas;
+    if (!region) return;
+    region.hidden = true;
+    if (demoStages) demoStages.hidden = true;
+    if (fallback) fallback.hidden = false;
+    if (progress) { progress.replaceChildren(); progress.hidden = true; }
+    if (legend) { legend.replaceChildren(); legend.hidden = true; }
+    if (note) { note.replaceChildren(); note.hidden = true; }
+    if (!stages || typeof stages !== 'object' || metric.escopo !== 'guias') return;
+    const values = stageDefinitions.map(([key]) => safeCount(stages[key]));
+    if (!values.some(value => value !== null)) return;
+
+    stageDefinitions.forEach(([, , id], index) => setText(id, values[index] === null ? null : format(values[index])));
+    region.hidden = false;
+    if (fallback) fallback.hidden = true;
+    if (progress) { progress.replaceChildren(); progress.hidden = true; }
+    if (legend) { legend.replaceChildren(); legend.hidden = true; }
+    if (note) { note.hidden = false; note.textContent = 'Posição atual das guias por etapa; não representa conversão histórica.'; }
+
+    const complete = metric.cobertura === 'completa' && metric.disponivel === true && values.every(value => value !== null);
+    const total = complete ? values.reduce((sum, value) => sum + value, 0) : null;
+    if (complete && total === 0) {
+      if (note) note.textContent = 'Nenhuma guia no fluxo atual. Posição atual, não conversão histórica.';
+      return;
+    }
+    if (!complete || total === null || safeCount(total) === null) {
+      if (note) note.textContent = 'Posição atual das guias com cobertura parcial; etapas sem contagem comprovada não entram na distribuição.';
+      return;
+    }
+    if (!progress || !legend) return;
+    const colors = ['#8a36ec', '#f5b32c', '#3694ef', '#72d88d', '#21b747'];
+    const shortLabels = ['Cadastradas', 'Aguard. exp.', 'Expedidas', 'Enviadas', 'Cumpridas'];
+    values.forEach((count, index) => {
+      const segment = document.createElement('span');
+      segment.style.flexBasis = `${count / total * 100}%`;
+      segment.style.backgroundColor = colors[index];
+      segment.setAttribute('aria-hidden', 'true');
+      progress.append(segment);
+
+      const key = document.createElement('span');
+      key.textContent = `${shortLabels[index]} ${format(Math.round(count / total * 100))}%`;
+      legend.append(key);
+    });
+    progress.setAttribute('aria-label', `Distribuição completa das ${format(total)} guias: ${stageDefinitions.map(([, label], index) => `${label} ${format(values[index])}`).join('; ')}.`);
+    progress.hidden = total === 0;
+    legend.hidden = total === 0;
+    if (note) note.hidden = false;
+  }
+
+  function coverageText(value) {
+    if (typeof value !== 'string' || Number.isNaN(new Date(value).getTime())) return null;
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(value));
+  }
+
+  function renderQueueEvolution(data) {
+    if (data.visual_demo === true) return;
+    const region = document.getElementById('d2-queue-real');
+    const fallback = document.getElementById('d2-queue-unavailable');
+    const canvas = document.getElementById('d2-queue-evolution-real-chart');
+    const note = document.getElementById('d2-queue-note');
+    const series = data.geral?.evolucao_fila;
+    if (!region || !fallback || !canvas || !note) return;
+    region.hidden = true;
+    fallback.hidden = false;
+    window.Dashboard2Charts?.destroyAll(region);
+    document.getElementById('d2-queue-evolution-real-chart-data-table')?.remove?.();
+    if (!series) return;
+    const days = data.periodo_dias;
+    const { labels, entradas, conclusoes, saldo } = series;
+    const valid = series.escopo === 'tarefas_com_trilha' && series.interpretacao === 'variacao_acumulada_sem_estoque_inicial'
+      && [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
+      && labels.every(label => typeof label === 'string' && label.length > 0)
+      && [entradas, conclusoes, saldo].every(values => Array.isArray(values) && values.length === days)
+      && [...entradas, ...conclusoes].every(value => value === null || safeCount(value) !== null)
+      && saldo.every(value => value === null || safeSignedCount(value) !== null)
+      && (series.completa !== true || [...entradas, ...conclusoes, ...saldo].every(value => value !== null));
+    if (!valid || !window.Dashboard2Charts) return;
+    const hasValues = [...entradas, ...conclusoes, ...saldo].some(value => value !== null);
+    if (!hasValues) return;
+    const buckets = days === 7 ? 7 : days === 30 ? 6 : 9;
+    const incoming = bucketSeries(labels, entradas, buckets, series.completa !== true);
+    const completed = bucketSeries(labels, conclusoes, buckets, series.completa !== true);
+    const net = bucketLastSeries(labels, saldo, buckets);
+    if (!incoming || !completed || !net) return;
+    const startedAt = coverageText(series.cobertura_inicio);
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Entradas e conclusões registradas para as tarefas instrumentadas no período selecionado. ${series.completa ? 'Cobertura completa desde o início do período.' : `Cobertura parcial${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}.`} O saldo é a variação acumulada de entradas menos conclusões, não o tamanho absoluto da fila.`);
+    fallback.hidden = true;
+    region.hidden = false;
+    note.hidden = false;
+    note.textContent = `${series.completa ? 'Cobertura completa do período' : `Histórico parcial${startedAt ? ` desde ${startedAt}` : '; início indisponível'}`}. Saldo acumulado = entradas menos conclusões; não representa o tamanho absoluto da fila.${series.completa ? '' : ' Faixas sem cobertura aparecem vazias.'}`;
+    window.Dashboard2Charts.render(canvas, {
+      type: 'barline', labels: incoming.labels,
+      datasets: [
+        { type: 'bar', label: series.completa ? 'Entradas' : 'Entradas — mínimo identificado', data: incoming.values, color: '#8a36ec' },
+        { type: 'bar', label: series.completa ? 'Conclusões' : 'Conclusões — mínimo identificado', data: completed.values, color: '#38bd63' },
+        { type: 'line', label: 'Saldo acumulado de movimentos', data: net.values, color: '#30106a', stepped: true, pointRadius: 2 },
+      ],
+      options: { groupedBars: true, barPercentage: .68, categoryPercentage: .72, maxTicks: 6 },
+    });
+  }
+
+  function renderUnitVision(data) {
+    if (data.visual_demo === true) return;
+    const region = document.getElementById('d2-unit-vision-real');
+    const fallback = document.getElementById('d2-unit-vision-unavailable');
+    const canvas = document.getElementById('d2-unit-vision-real-chart');
+    const note = document.getElementById('d2-unit-vision-note');
+    const series = data.geral?.visao_vara;
+    if (!region || !fallback || !canvas || !note) return;
+    region.hidden = true;
+    fallback.hidden = false;
+    window.Dashboard2Charts?.destroyAll(region);
+    document.getElementById('d2-unit-vision-real-chart-data-table')?.remove?.();
+    if (!series) return;
+    const days = data.periodo_dias;
+    const { labels, atividades, total } = series;
+    const valid = series.escopo === 'etapas_concluidas_trilha' && [7, 30, 90].includes(days) && Array.isArray(labels) && labels.length === days
+      && labels.every(label => typeof label === 'string' && label.length > 0)
+      && Array.isArray(atividades) && atividades.length === days
+      && atividades.every(value => value === null || safeCount(value) !== null)
+      && safeCount(total) !== null
+      && (series.completa === true
+        ? atividades.every(value => value !== null) && atividades.reduce((sum, value) => sum + value, 0) === total
+        : atividades.reduce((sum, value) => sum + (value ?? 0), 0) <= total);
+    if (!valid || !window.Dashboard2Charts) return;
+    const hasValues = atividades.some(value => value !== null);
+    if (!hasValues) return;
+    const startedAt = coverageText(series.cobertura_inicio);
+    const partial = series.completa !== true;
+    const periodTotal = `${partial ? '≥ ' : ''}${format(total)}`;
+    setText('d2-unit-vision-total', periodTotal);
+    const comparison = document.getElementById('d2-unit-vision-compare');
+    const previous = safeCount(series.periodo_anterior_total);
+    if (comparison) {
+      comparison.removeAttribute('data-negative');
+      comparison.removeAttribute('data-unavailable');
+      if (!partial && previous !== null && previous > 0) {
+        const delta = (total - previous) / previous * 100;
+        const rounded = Math.round(Math.abs(delta) * 10) / 10;
+        const prefix = delta > 0 ? '+' : delta < 0 ? '−' : '';
+        comparison.textContent = `${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${prefix}${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(rounded)}% vs período anterior`;
+        if (delta < 0) comparison.dataset.negative = 'true';
+      } else {
+        comparison.textContent = 'Comparativo indisponível';
+        comparison.dataset.unavailable = 'true';
+      }
+    }
+    const previousLabel = document.getElementById('d2-unit-vision-previous-label');
+    if (previousLabel) previousLabel.textContent = !partial && previous !== null ? `Anterior: ${format(previous)}` : 'Período anterior indisponível';
+    const buckets = bucketSeries(labels, atividades, days === 7 ? 7 : days === 30 ? 6 : 9, partial);
+    if (!buckets) return;
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `${partial ? 'Pelo menos ' : ''}${format(total)} etapas concluídas registradas na trilha operacional da Vara nos últimos ${days} dias${partial ? `; histórico parcial${startedAt ? ` desde ${startedAt}` : ', início da cobertura indisponível'}` : ''}.`);
+    fallback.hidden = true;
+    region.hidden = false;
+    note.hidden = false;
+    note.textContent = partial ? `Mínimo de etapas concluídas registradas na trilha${startedAt ? ` desde ${startedAt}` : '; início da cobertura indisponível'}; dias sem cobertura não são estimados.` : 'Métrica limitada às etapas concluídas registradas na trilha operacional; cobertura desde a data informada.';
+    window.Dashboard2Charts.render(canvas, {
+      type: 'area', labels: buckets.labels,
+      datasets: [{ label: partial ? 'Etapas concluídas — mínimo identificado' : 'Etapas concluídas registradas na trilha', data: buckets.values, color: '#7b20e8', fill: true, pointRadius: partial ? 2.5 : 0, spanGaps: false }],
+      options: { hideAxes: true },
+    });
+  }
+
+  function renderPendingAgeing(data) {
+    if (data.visual_demo === true) return;
+    const region = document.getElementById('d2-ageing-real');
+    const fallback = document.getElementById('d2-ageing-unavailable');
+    const list = document.getElementById('d2-ageing-list');
+    const note = document.getElementById('d2-ageing-note');
+    const series = data.geral?.envelhecimento_pendencias;
+    if (!region || !fallback || !list || !note) return;
+    region.hidden = true;
+    fallback.hidden = false;
+    list.replaceChildren();
+    if (!series || !Array.isArray(series.faixas)) return;
+    const tracked = safeCount(series.rastreadas);
+    const total = safeCount(series.total_pendencias);
+    const noDate = safeCount(series.sem_data);
+    const complete = series.completa === true && tracked !== null && total !== null && tracked === total && noDate === 0;
+    const ranges = series.faixas.slice(0, 4);
+    if (ranges.length !== 4 || !ranges.every(item => item && typeof item.label === 'string' && item.label.trim())) return;
+    const counts = ranges.map(item => safeCount(item.count));
+    if (!counts.some(value => value !== null)) return;
+    if (tracked !== null && counts.some(value => value !== null) && counts.reduce((sum, value) => sum + (value ?? 0), 0) > tracked) return;
+    const maxKnown = Math.max(0, ...counts.filter(value => value !== null));
+    const tones = ['green', 'blue', 'amber', 'red'];
+    ranges.forEach((item, index) => {
+      const count = counts[index];
+      const row = document.createElement('div');
+      row.className = 'dashboard2-ageing-row';
+      const label = document.createElement('span');
+      label.textContent = item.label;
+      const track = document.createElement('span');
+      track.className = 'dashboard2-ageing-track';
+      const value = document.createElement('strong');
+      if (count === null) {
+        track.setAttribute('aria-hidden', 'true');
+        value.textContent = unavailable;
+      } else {
+        const percent = complete && total > 0 ? Math.round(count / total * 100) : null;
+        const fill = document.createElement('i');
+        fill.className = `dashboard2-ageing-fill dashboard2-ageing-fill--${tones[index]}`;
+        fill.style.width = `${maxKnown > 0 ? count / maxKnown * 100 : 0}%`;
+        track.setAttribute('role', 'meter');
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', String(maxKnown > 0 ? maxKnown : 1));
+        track.setAttribute('aria-valuenow', String(count));
+        track.setAttribute('aria-label', `${item.label}: ${format(count)} pendências conhecidas${percent === null ? ', cobertura parcial' : `, ${percent}% do total`}`);
+        track.append(fill);
+        value.textContent = `${complete ? '' : '≥ '}${format(count)}${percent === null ? '' : ` (${percent}%)`}`;
+      }
+      row.append(label, track, value);
+      list.append(row);
+    });
+    const fullCoverage = complete && counts.every(value => value !== null) && counts.reduce((sum, value) => sum + value, 0) === tracked;
+    if (!fullCoverage) {
+      const known = tracked === null ? 'quantidade rastreada indisponível' : `${format(tracked)} de ${total === null ? 'total indisponível' : format(total)} pendências com tempo conhecido`;
+      note.textContent = `${known}${noDate === null ? '' : `; ${format(noDate)} sem data real de entrada`}.`;
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+      note.textContent = '';
+    }
+    fallback.hidden = true;
+    region.hidden = false;
+  }
+
+  function renderReadiness(readiness) {
+    const region = document.getElementById('d2-readiness-real');
+    const fallback = document.getElementById('d2-readiness-unavailable');
+    const canvas = document.getElementById('d2-readiness-real-chart');
+    if (!region || !fallback || !canvas) return;
+    region.hidden = true;
+    fallback.hidden = false;
+    fallback.textContent = 'Dados de cumprimento indisponíveis.';
+    window.Dashboard2Charts?.destroyAll(region);
+    document.getElementById('d2-readiness-real-chart-data-table')?.remove?.();
+    setText('d2-readiness-percent', null);
+    setText('d2-readiness-count', null);
+    canvas.setAttribute('aria-label', 'Dados de cumprimento indisponíveis.');
+    const total = safeCount(readiness?.total_partes);
+    const completed = safeCount(readiness?.partes_cumpridas);
+    const remaining = safeCount(readiness?.partes_nao_concluidas);
+    if (readiness?.disponivel !== true || readiness?.escopo !== 'partes_audiencias_futuras'
+      || total === null || completed === null || remaining === null || completed + remaining !== total) return;
+    if (total === 0) {
+      if (readiness.percentual_cumprido !== null) return;
+      fallback.textContent = 'Sem partes cadastradas nas audiências futuras.';
+      return;
+    }
+    const percentage = readiness.percentual_cumprido;
+    if (typeof percentage !== 'number' || !Number.isFinite(percentage)
+      || percentage !== Math.round(completed / total * 1000) / 10) return;
+    const displayPercentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(percentage);
+    setText('d2-readiness-percent', `${displayPercentage}%`);
+    setText('d2-readiness-count', `${format(completed)} de ${format(total)} partes`);
+    canvas.setAttribute('aria-label', `${displayPercentage}%: ${format(completed)} de ${format(total)} partes com cumprimento concluído nas audiências futuras cadastradas.`);
+    fallback.hidden = true;
+    region.hidden = false;
+    window.Dashboard2Charts?.render(canvas, { type: 'doughnut', labels: ['Cumprimento concluído', 'Não concluído'], datasets: [{ label: 'Partes', data: [completed, remaining], color: '#7b20e8' }], options: { segmentColors: ['#7b20e8', '#ded5eb'] } });
   }
 
   function renderGuideExpeditionChart(data) {
@@ -1397,6 +1753,10 @@
       renderGuideExpeditionChart(data);
       renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', color: '#168df0', datasetOptions: { stepped: true, pointRadius: 0 } });
       renderLetterDeadlineRadar(data);
+      renderOperationalFlow(data);
+      renderQueueEvolution(data);
+      renderUnitVision(data);
+      renderPendingAgeing(data);
 
       const offices = data.geral?.oficios_cadastrados?.ano;
       const cartorio = safeCount(offices?.cartorio);
@@ -1409,7 +1769,7 @@
       renderQueues(data);
       renderAlerts(data.alertas);
       renderPending(data.pendencias_cartorio);
-      if (data.visual_demo !== true) renderRealAgenda(data.agenda);
+      if (data.visual_demo !== true) { renderRealAgenda(data.agenda); renderReadiness(data.agenda?.prontidao); }
     } catch (cause) {
       if (requestId !== latestLoad) return;
       if (error) {
@@ -1417,6 +1777,11 @@
         error.hidden = false;
       }
       if (typeof window !== 'undefined') window.Dashboard2Charts?.destroyAll(document.getElementById('dashboard2'));
+      renderReadiness(null);
+      renderOperationalFlow({});
+      renderQueueEvolution({});
+      renderUnitVision({});
+      renderPendingAgeing({});
       Object.keys(unitDemoMetrics).forEach(key => {
         setText(`d2-unit-${key}-value`, null);
         setText(`d2-unit-${key}-delta`, null);

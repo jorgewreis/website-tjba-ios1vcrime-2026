@@ -7,6 +7,7 @@ require_once __DIR__ . '/../repositories/ClassesRepository.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
 require_once __DIR__ . '/../helpers/CnjValidator.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class OficiosGabineteService
 {
@@ -27,6 +28,7 @@ final class OficiosGabineteService
     private OficiosGabineteRepository $repository;
     private ProcessosRepository $processosRepository;
     private ClassesRepository $classesRepository;
+    private TaskMovementEventRecorder $movementEvents;
 
     public function __construct(PDO $connection)
     {
@@ -34,6 +36,7 @@ final class OficiosGabineteService
         $this->repository = new OficiosGabineteRepository($connection);
         $this->processosRepository = new ProcessosRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     public function listOficios(array $filters, int $limit, int $offset): array
@@ -62,8 +65,11 @@ final class OficiosGabineteService
         return $this->repository->findById($id);
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
+        $actorId = trim((string) ($actorId ?? $payload['criado_por'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar o ofício.');
+        $payload['criado_por'] = $actorId;
         $tipoOficioRaw = trim((string) ($payload['tipo_oficio'] ?? ''));
         if ($tipoOficioRaw === '') {
             throw new InvalidArgumentException('O tipo de ofício é obrigatório.');
@@ -128,6 +134,9 @@ final class OficiosGabineteService
             'criado_por' => $criadoPor,
             'atualizado_por' => $criadoPor,
         ]);
+        $this->recordTaskMovement($id, 'created', 'cadastro', null, 'finalizada', $criadoPor, $processoOrigemId);
+        $this->recordTaskMovement($id, 'stage_started', 'emissao', null, 'em_andamento', $criadoPor, $processoOrigemId);
+        $this->recordTaskMovement($id, 'stage_completed', 'emissao', 'em_andamento', 'finalizada', $criadoPor, $processoOrigemId);
         return $id;
     }
 
@@ -136,17 +145,18 @@ final class OficiosGabineteService
      */
     public function cancel(string $id, ?string $atualizadoPor = null, array $perfisUsuario = []): bool
     {
+        $atualizadoPor = trim((string) $atualizadoPor);
+        if ($atualizadoPor === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar o ofício.');
         $id = trim($id);
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
         }
-        $row = $this->repository->findById($id);
-        if ($row === null) {
-            throw new InvalidArgumentException('Ofício não encontrado.');
-        }
-        if (($row['status'] ?? '') === 'cancelada') {
-            return true;
-        }
+        if ($this->connection->inTransaction()) throw new LogicException('Cancelamento deve controlar sua própria transação.');
+        $this->connection->beginTransaction();
+        try {
+        $row = $this->repository->findByIdForUpdate($id);
+        if ($row === null) throw new InvalidArgumentException('Ofício não encontrado.');
+        if (($row['status'] ?? '') === 'cancelada') { $this->connection->commit(); return true; }
 
         require_once __DIR__ . '/../helpers/OficioRegistroMetadataHelper.php';
         $podeCancelar = OficioRegistroMetadataHelper::podeCancelarGabinete(
@@ -166,11 +176,20 @@ final class OficiosGabineteService
             );
         }
 
-        return $this->repository->updateStatus($id, 'cancelada', $atualizadoPor);
+        if (!$this->repository->updateStatus($id, 'cancelada', $atualizadoPor)) throw new RuntimeException('Não foi possível cancelar o ofício do Gabinete.');
+        $this->recordTaskMovement($id, 'cancelled', 'cadastro', (string) ($row['status'] ?? ''), 'cancelada', $atualizadoPor, isset($row['processo_id']) ? (string) $row['processo_id'] : null);
+        $this->connection->commit();
+        return true;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $exception;
+        }
     }
 
-    public function delete(string $id): array
+    public function delete(string $id, ?string $actorId = null): array
     {
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir o ofício.');
         $id = trim($id);
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
@@ -180,7 +199,7 @@ final class OficiosGabineteService
             throw new InvalidArgumentException('Ofício não encontrado.');
         }
         $ano = (int) ($row['ano'] ?? 0);
-        return $this->withAnnualSequence($ano, function () use ($id, $ano): array {
+        return $this->withAnnualSequence($ano, function () use ($id, $ano, $actorId): array {
             // O primeiro SELECT serve só para descobrir o ano. Releia a
             // existência e o sequencial depois de adquirir o lock.
             $row = $this->repository->findById($id);
@@ -191,11 +210,24 @@ final class OficiosGabineteService
             if ($max === 0 || (int) $row['numero_sequencial'] !== $max) {
                 throw new InvalidArgumentException('Só é possível excluir o último ofício criado no ano (maior número sequencial).');
             }
+            $this->recordTaskMovement($id, 'deleted', 'cadastro', (string) ($row['status'] ?? ''), null, $actorId, isset($row['processo_id']) ? (string) $row['processo_id'] : null);
             if (!$this->repository->delete($id)) {
                 throw new RuntimeException('Falha ao excluir o ofício do Gabinete.');
             }
             return ['deleted' => true, 'message' => 'Ofício excluído com sucesso.'];
         });
+    }
+
+    private function recordTaskMovement(string $entityId, string $event, string $stage, ?string $from, ?string $to, ?string $actorId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['oficio_gabinete', $entityId, $event, $stage, $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'oficio_gabinete', 'entity_id' => $entityId, 'subtask_id' => null,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => null,
+            'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
     }
 
     private function withAnnualSequence(int $ano, callable $operation): mixed

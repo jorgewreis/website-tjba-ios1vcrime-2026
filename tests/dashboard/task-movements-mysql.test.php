@@ -1,0 +1,218 @@
+<?php
+declare(strict_types=1);
+
+// Execute only against a newly-created, disposable MySQL database supplied by the isolated runner.
+$dsn = getenv('TASK_MOVEMENTS_TEST_DSN');
+if (!$dsn) {
+    fwrite(STDERR, "TASK_MOVEMENTS_TEST_DSN ausente.\n");
+    exit(2);
+}
+$pdo = new PDO($dsn, getenv('TASK_MOVEMENTS_TEST_USER') ?: '', getenv('TASK_MOVEMENTS_TEST_PASSWORD') ?: '', [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_EMULATE_PREPARES => false,
+]);
+$pdo->exec("CREATE TABLE usuarios (id_usuario VARCHAR(64) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdo->exec("CREATE TABLE processos (id VARCHAR(64) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdo->exec("INSERT INTO usuarios (id_usuario) VALUES ('synthetic-actor'), ('synthetic-owner')");
+$pdo->exec("INSERT INTO processos (id) VALUES ('synthetic-process-id')");
+$migrationPath = getenv('TASK_MOVEMENTS_MIGRATION_PATH') ?: (__DIR__ . '/../../database/migrations/20261129_create_tarefa_movimentacoes.sql');
+$repositoryPath = getenv('TASK_MOVEMENTS_REPOSITORY_PATH') ?: (__DIR__ . '/../../app/repositories/TaskMovementEventRepository.php');
+$migration = file_get_contents($migrationPath);
+if (!is_string($migration)) throw new RuntimeException('Migration indisponível.');
+$pdo->exec($migration);
+$pdo->prepare('INSERT IGNORE INTO dashboard2_metric_coverage (metric_key, coverage_started_at_utc) VALUES (?, UTC_TIMESTAMP(6))')->execute(['tarefa_movimentacoes']);
+if ((int)$pdo->query("SELECT COUNT(*) FROM dashboard2_metric_coverage WHERE metric_key='tarefa_movimentacoes'")->fetchColumn() !== 1) {
+    throw new RuntimeException('Marco de cobertura da trilha não foi inicializado.');
+}
+require_once $repositoryPath;
+$repository = new TaskMovementEventRepository();
+$event = [
+    'entity_type' => 'guia', 'entity_id' => 'synthetic-guide-id', 'subtask_id' => 'synthetic-subtask-id',
+    'event' => 'status_changed', 'stage' => 'expedicao', 'from' => 'aguardando_expedicao', 'to' => 'expedida',
+    'user_id' => 'synthetic-actor', 'responsible_user_id' => 'synthetic-owner',
+    'process_id' => 'synthetic-process-id', 'occurred_at_utc' => '2026-11-29T12:30:45.123456Z',
+    'idempotency_key' => hash('sha256', 'synthetic-guide-event-1'),
+];
+
+$pdo->beginTransaction();
+$repository->record($pdo, $event);
+$pdo->rollBack();
+if ((int)$pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn() !== 0) {
+    throw new RuntimeException('Evento permaneceu após rollback da mutação.');
+}
+
+$pdo->beginTransaction();
+$repository->record($pdo, $event);
+$pdo->commit();
+$pdo->beginTransaction();
+$repository->record($pdo, $event); // Repetição idempotente após commit.
+$pdo->commit();
+$row = $pdo->query('SELECT entidade_tipo, evento, etapa, usuario_id, responsavel_usuario_id, processo_id, ocorrido_em_utc, expires_at_utc FROM tarefa_movimentacoes')->fetch(PDO::FETCH_ASSOC);
+if (!$row || $row['entidade_tipo'] !== 'guia' || $row['evento'] !== 'status_changed'
+    || $row['etapa'] !== 'expedicao' || $row['usuario_id'] !== 'synthetic-actor'
+    || $row['responsavel_usuario_id'] !== 'synthetic-owner' || $row['processo_id'] !== 'synthetic-process-id'
+    || $row['ocorrido_em_utc'] !== '2026-11-29 12:30:45.123456'
+    || $row['expires_at_utc'] !== '2027-11-29 12:30:45.123456') {
+    throw new RuntimeException('Persistência, UTC, vínculo ou retenção divergente.');
+}
+if ((int)$pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn() !== 1) {
+    throw new RuntimeException('Chave idempotente criou evento duplicado.');
+}
+
+$pdo->beginTransaction();
+$deleted = $event;
+$deleted['entity_id'] = 'synthetic-deleted-guide-id';
+$deleted['event'] = 'deleted';
+$deleted['stage'] = 'cadastro';
+$deleted['idempotency_key'] = hash('sha256', 'synthetic-deleted-guide-event');
+$repository->record($pdo, $deleted);
+$pdo->commit();
+if ((int)$pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE evento='deleted'")->fetchColumn() !== 1) {
+    throw new RuntimeException('Evento de exclusão não foi registrado.');
+}
+
+$monitoramento = $event;
+$monitoramento['entity_type'] = 'monitoramento_eletronico';
+$monitoramento['entity_id'] = 'synthetic-monitoramento-id';
+$monitoramento['subtask_id'] = null;
+$monitoramento['event'] = 'created';
+$monitoramento['stage'] = 'cadastro';
+$monitoramento['idempotency_key'] = hash('sha256', 'synthetic-monitoramento-event');
+$pdo->beginTransaction();
+$repository->record($pdo, $monitoramento);
+$pdo->commit();
+if ((int)$pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='monitoramento_eletronico' AND entidade_id='synthetic-monitoramento-id'")->fetchColumn() !== 1) {
+    throw new RuntimeException('O tipo monitoramento_eletronico não foi aceito pela trilha central.');
+}
+
+$pdo->beginTransaction();
+foreach (['stage_started', 'assigned', 'updated'] as $eventType) {
+    $change = $event;
+    $change['entity_id'] = 'synthetic-' . $eventType . '-guide-id';
+    $change['event'] = $eventType;
+    $change['idempotency_key'] = hash('sha256', 'synthetic-' . $eventType . '-guide-event');
+    $repository->record($pdo, $change);
+}
+$pdo->rollBack();
+
+$pdo->beginTransaction();
+try {
+    $conflict = $event;
+    $conflict['to'] = 'cancelada';
+    $repository->record($pdo, $conflict);
+    throw new RuntimeException('Colisão da chave idempotente foi aceita.');
+} catch (LogicException $expected) {
+    $pdo->rollBack();
+}
+
+$pdo->beginTransaction();
+try {
+    $bad = $event;
+    $bad['idempotency_key'] = hash('sha256', 'missing-user-event');
+    $bad['user_id'] = 'missing-user';
+    $repository->record($pdo, $bad);
+    throw new RuntimeException('Referência de usuário inexistente foi aceita.');
+} catch (InvalidArgumentException $expected) {
+    $pdo->rollBack();
+}
+
+$leap = $event;
+$leap['entity_id'] = 'synthetic-leap-event';
+$leap['subtask_id'] = null;
+$leap['responsible_user_id'] = null;
+$leap['process_id'] = null;
+$leap['occurred_at_utc'] = '2024-02-29T12:30:45.123456Z';
+$leap['idempotency_key'] = hash('sha256', 'synthetic-leap-event');
+$pdo->beginTransaction();
+$repository->record($pdo, $leap);
+$pdo->commit();
+$leapExpiry = $pdo->query("SELECT expires_at_utc FROM tarefa_movimentacoes WHERE entidade_id = 'synthetic-leap-event'")->fetchColumn();
+if ($leapExpiry !== '2025-02-28 12:30:45.123456') {
+    throw new RuntimeException('Retenção de aniversário em ano bissexto não foi limitada ao último dia do mês.');
+}
+
+$pdo->beginTransaction();
+try {
+    $bad = $event;
+    $bad['idempotency_key'] = hash('sha256', 'bad-status-event');
+    $bad['to'] = 'Não normalizado';
+    $repository->record($pdo, $bad);
+    throw new RuntimeException('Status fora do formato foi aceito.');
+} catch (InvalidArgumentException $expected) {
+    $pdo->rollBack();
+}
+
+$indexes = $pdo->query('SHOW INDEX FROM tarefa_movimentacoes')->fetchAll(PDO::FETCH_COLUMN, 2);
+foreach ([
+    'uq_tarefa_movimentacoes_idempotencia', 'idx_tarefa_movimentacoes_entidade',
+    'idx_tarefa_movimentacoes_evento_etapa', 'idx_tarefa_movimentacoes_usuario',
+    'idx_tarefa_movimentacoes_responsavel', 'idx_tarefa_movimentacoes_processo', 'idx_tarefa_movimentacoes_expira',
+] as $index) {
+    if (!in_array($index, $indexes, true)) throw new RuntimeException("Índice ausente: {$index}");
+}
+
+$pdo->exec("INSERT INTO tarefa_movimentacoes (entidade_tipo, entidade_id, evento, usuario_id, ocorrido_em_utc, expires_at_utc, chave_idempotencia) VALUES ('guia', 'expired-synthetic', 'created', 'synthetic-actor', '2024-01-01 00:00:00.000000', '2025-01-01 00:00:00.000000', '" . hash('sha256', 'expired-synthetic-event') . "')");
+$purge = $pdo->prepare('DELETE FROM tarefa_movimentacoes WHERE expires_at_utc <= UTC_TIMESTAMP(6) ORDER BY expires_at_utc, id LIMIT 5000');
+$purge->execute();
+if ($purge->rowCount() !== 2 || (int)$pdo->query('SELECT COUNT(*) FROM tarefa_movimentacoes')->fetchColumn() !== 3) {
+    throw new RuntimeException('Expurgo expirado não foi idempotente/seletivo.');
+}
+$plan = $pdo->query("EXPLAIN DELETE FROM tarefa_movimentacoes WHERE expires_at_utc <= UTC_TIMESTAMP(6) ORDER BY expires_at_utc, id LIMIT 5000")->fetch(PDO::FETCH_ASSOC);
+if (($plan['key'] ?? null) !== 'idx_tarefa_movimentacoes_expira') {
+    throw new RuntimeException('Consulta de expurgo não selecionou o índice de expiração.');
+}
+
+require_once getenv('DASHBOARD2_GUIDE_CLASSIFIER_PATH') ?: (__DIR__ . '/../../app/services/Dashboard2GuiasPendencias.php');
+require_once getenv('DASHBOARD2_OPERATIONAL_SERVICE_PATH') ?: (__DIR__ . '/../../app/services/Dashboard2OperationalMetricsService.php');
+$pdo->exec("CREATE TABLE guias (id VARCHAR(64) PRIMARY KEY,status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY,guia_id VARCHAR(64),tipo VARCHAR(64),ordem INT,status VARCHAR(32)) ENGINE=InnoDB");
+$pdo->exec("INSERT INTO guias VALUES ('guide-flow-1','pendente')");
+$guideStages = ['detalhamento_informacoes','calculo_pena_multa','expedicao_guia','aguardando_assinatura','juntada_automatica','gerar_pdf','envio_guia','juntada_termo_envio'];
+$stageInsert = $pdo->prepare('INSERT INTO guias_subtarefas (id,guia_id,tipo,ordem,status) VALUES (?,?,?,?,?)');
+foreach ($guideStages as $index=>$stageType) {
+    $stageStatus = $index < 2 ? 'concluida' : ($index === 2 ? 'em_andamento' : 'pendente');
+    $stageInsert->execute(['guide-stage-'.($index+1),'guide-flow-1',$stageType,$index+1,$stageStatus]);
+}
+$coverageStart = $pdo->prepare("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6)-INTERVAL 60 DAY WHERE metric_key='tarefa_movimentacoes'");
+$coverageStart->execute();
+$coverageProbe = (string)$pdo->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='tarefa_movimentacoes'")->fetchColumn();
+$coverageParsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$coverageProbe,new DateTimeZone('UTC'));
+if ($coverageParsed === false) throw new RuntimeException('Marco de cobertura não pode ser lido: '.$coverageProbe.'; '.json_encode(DateTimeImmutable::getLastErrors()));
+$movementAt = (new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-1 hour')->format('Y-m-d\\TH:i:s.u\\Z');
+$guideStartEvent = [
+    'entity_type'=>'guia','entity_id'=>'guide-flow-1','subtask_id'=>'guide-stage-3','event'=>'stage_started','stage'=>'expedicao_guia',
+    'from'=>'pendente','to'=>'em_andamento','user_id'=>'synthetic-actor','responsible_user_id'=>'synthetic-owner',
+    'process_id'=>null,'occurred_at_utc'=>$movementAt,'idempotency_key'=>hash('sha256','guide-flow-stage-start'),
+];
+$pdo->beginTransaction(); $repository->record($pdo,$guideStartEvent); $pdo->commit();
+$guideCompletionEvent = $guideStartEvent;
+$guideCompletionEvent['subtask_id']='guide-stage-2'; $guideCompletionEvent['event']='stage_completed'; $guideCompletionEvent['stage']='calculo_pena_multa';
+$guideCompletionEvent['from']='em_andamento'; $guideCompletionEvent['to']='concluida'; $guideCompletionEvent['idempotency_key']=hash('sha256','guide-flow-stage-complete');
+$pdo->beginTransaction(); $repository->record($pdo,$guideCompletionEvent); $pdo->commit();
+$hearingStartEvent = $guideStartEvent;
+$hearingStartEvent['entity_type']='audiencia'; $hearingStartEvent['entity_id']='hearing-flow-1'; $hearingStartEvent['subtask_id']=null;
+$hearingStartEvent['stage']='realizacao'; $hearingStartEvent['idempotency_key']=hash('sha256','hearing-flow-stage-start');
+$hearingCompleteEvent = $hearingStartEvent; $hearingCompleteEvent['event']='stage_completed';
+$hearingCompleteEvent['from']='em_andamento'; $hearingCompleteEvent['to']='finalizada'; $hearingCompleteEvent['idempotency_key']=hash('sha256','hearing-flow-stage-complete');
+$pdo->beginTransaction(); $repository->record($pdo,$hearingStartEvent); $repository->record($pdo,$hearingCompleteEvent); $pdo->commit();
+$operational = new Dashboard2OperationalMetricsService($pdo);
+$flow = $operational->guideFlow(true);
+if ($flow['cobertura']!=='completa' || $flow['etapas']['aguardando_expedicao']!==1 || $flow['etapas']['expedidas']!==0 || $flow['total']!==1) {
+    throw new RuntimeException('Fluxo de guias não foi classificado pelo estado atual validado.');
+}
+$evolution = $operational->queueEvolution(7); $last = count($evolution['labels'])-1;
+if ($evolution['entradas'][$last]!==2 || $evolution['conclusoes'][$last]!==2 || $evolution['saldo'][$last]!==0
+    || $evolution['interpretacao']!=='variacao_acumulada_sem_estoque_inicial' || $evolution['escopo']!=='tarefas_com_trilha') {
+    throw new RuntimeException('Evolução diária não agregou os eventos reais de etapa: '.var_export($evolution,true));
+}
+$activity = $operational->unitActivities(7);
+if ($activity['atividades'][$last]!==2 || $activity['total']!==2 || $activity['periodo_anterior_total']!==0) {
+    throw new RuntimeException('Visão da Vara não agrupou as conclusões por período.');
+}
+$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+if ($aging['faixas'][0]['count']!==1 || $aging['rastreadas']!==1 || $aging['sem_data']!==0 || !$aging['completa']) {
+    throw new RuntimeException('Envelhecimento não utilizou a data efetiva de entrada na etapa: '.var_export($aging,true));
+}
+
+echo "PASS task-movements-mysql: migration InnoDB, checks, índices, transação, UTC + 1 ano, idempotência e expurgo.\n";
+echo "PASS Dashboard2OperationalMetricsService: fluxo guia, evolução, visão da unidade e aging.\n";

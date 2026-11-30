@@ -35,6 +35,12 @@ de idempotência para que retries antigos continuem deduplicados. A instalação
 cron de usuários externos inativos é chamada pelo workflow; a limpeza do cron e
 dos artefatos legados de Cartório/Tarefas é condicionada às ferramentas e arquivos existentes.
 
+A trilha `tarefa_movimentacoes` é criada de forma aditiva antes da sincronização
+do código, usando script e migration enviados para diretório temporário privado.
+Depois do sync, o workflow verifica a estrutura e instala o cron de expurgo anual.
+O rollback de código não remove a tabela nem apaga eventos; interrompa apenas o
+cron se precisar parar o expurgo, preservando a trilha para eventual retorno.
+
 Esses predicados não formam um executor geral de `database/migrations/`: outras
 migrações continuam fora do fluxo automático. Além disso, a presença de uma
 etapa no YAML não prova sua execução em um deploy específico; confirme o log do

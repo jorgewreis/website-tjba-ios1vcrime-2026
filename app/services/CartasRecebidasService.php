@@ -12,6 +12,7 @@ require_once __DIR__ . '/../repositories/VarasRepository.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
 require_once __DIR__ . '/../helpers/CartasRecebidasUiCopy.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class CartasRecebidasService
 {
@@ -31,6 +32,7 @@ final class CartasRecebidasService
     private TribunaisRepository $tribunaisRepository;
     private ComarcasRepository $comarcasRepository;
     private VarasRepository $varasRepository;
+    private TaskMovementEventRecorder $movementEvents;
 
 
     public function __construct(PDO $connection)
@@ -44,6 +46,7 @@ final class CartasRecebidasService
         $this->tribunaisRepository = new TribunaisRepository($connection);
         $this->comarcasRepository = new ComarcasRepository($connection);
         $this->varasRepository = new VarasRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     public function listCartas(array $filters, int $limit, int $offset): array
@@ -87,8 +90,10 @@ final class CartasRecebidasService
         return $this->repository->countByFinalidade($filters);
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
+        $actorId = trim((string) ($actorId ?? $payload['usuario_cadastro_id'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar a carta recebida.');
         $numero=trim((string)($payload['numero_processo_origem']??$payload['processo']??''));
         $digits=preg_replace('/\D+/', '', $numero);
         if(strlen($digits)!==20)throw new InvalidArgumentException('O número do processo de origem deve conter os 20 dígitos do CNJ.');
@@ -103,6 +108,10 @@ final class CartasRecebidasService
                 throw new InvalidArgumentException('Já existe uma carta recebida cadastrada para o processo '.$this->formatarCNJ($digits).'. Reinicie o registro existente.');
             }
             $id=$this->createCarta($payload, $classe);
+            $carta = $this->repository->find($id) ?? [];
+            $this->recordTaskMovement($id, null, 'created', 'cadastro', null, (string) ($carta['status'] ?? 'aguardando_cumprimento'), $actorId, $this->responsibleUserId($id), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
+            $firstStage = $this->subtarefasRepository->findByCartaIdEOrdem($id, CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO);
+            if ($firstStage !== null) $this->recordTaskMovement($id, (string) ($firstStage['id'] ?? ''), 'stage_started', (string) ($firstStage['tipo'] ?? 'cumprimento'), null, (string) ($firstStage['status'] ?? 'em_andamento'), $actorId, $this->responsibleUserId($id), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
             if($ownsTransaction)$this->connection->commit();
             return $id;
         } catch(Throwable $e) {
@@ -231,8 +240,10 @@ final class CartasRecebidasService
         return [$cidadeOrigem, (string) $sede['id']];
     }
 
-    public function concluirSubtarefa(string $subtarefaId, ?string $dadosJson = null): array
+    public function concluirSubtarefa(string $subtarefaId, ?string $dadosJson = null, ?string $actorId = null): array
     {
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para concluir a carta recebida.');
         require_once __DIR__ . '/../helpers/CartorioSubtarefaUsuarioSessao.php';
         $dadosJson = CartorioSubtarefaUsuarioSessao::mergeDadosEspecificosComSessao($this->connection, $dadosJson);
         $ownsTransaction = !$this->connection->inTransaction();
@@ -294,6 +305,8 @@ final class CartasRecebidasService
 
             if (!$jaConcluida) {
                 $this->subtarefasRepository->marcarConcluidaComDados($subtarefaId, $dadosJson);
+                $carta = $this->repository->find($cartaId) ?? [];
+                $this->recordTaskMovement($cartaId, $subtarefaId, 'stage_completed', $tipoAtual, $statusAtual, 'concluida', $actorId, $this->responsibleUserId($cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
 
                 $proximaOrdem = $this->subtarefasRepository->obterProximaOrdem($ordem);
                 if ($proximaOrdem !== null) {
@@ -301,6 +314,8 @@ final class CartasRecebidasService
                     $existente = $this->subtarefasRepository->findByCartaIdEOrdem($cartaId, $proximaOrdem);
                     if ($existente === null) {
                         $this->subtarefasRepository->create($cartaId, (string) $proximoTipo, $proximaOrdem, 'em_andamento', null);
+                        $novoStage = $this->subtarefasRepository->findByCartaIdEOrdem($cartaId, $proximaOrdem);
+                        if ($novoStage !== null) $this->recordTaskMovement($cartaId, (string) ($novoStage['id'] ?? ''), 'stage_started', (string) ($novoStage['tipo'] ?? $proximoTipo), null, 'em_andamento', $actorId, $this->responsibleUserId($cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                     } else {
                         $statusProx = strtolower(trim((string) ($existente['status'] ?? '')));
                         if ($statusProx === 'concluída') {
@@ -308,6 +323,7 @@ final class CartasRecebidasService
                         }
                         if ($statusProx !== 'concluida' && $statusProx !== CartasRecebidasSubtarefasRepository::STATUS_CANCELADA) {
                             $this->subtarefasRepository->atualizarStatus((string) ($existente['id'] ?? ''), 'em_andamento');
+                            if ($statusProx !== 'em_andamento') $this->recordTaskMovement($cartaId, (string) ($existente['id'] ?? ''), 'stage_started', (string) ($existente['tipo'] ?? $proximoTipo), $statusProx, 'em_andamento', $actorId, $this->responsibleUserId($cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null);
                         }
                     }
                     $this->applyRuleAllocation('ALLOCATE-CARTASRECEBIDAS-DEVOLUCAO', $cartaId);
@@ -409,46 +425,66 @@ final class CartasRecebidasService
         );
     }
 
-    public function update(string $id, array $payload): bool
+    public function update(string $id, array $payload, ?string $actorId = null): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
+        $actorId = trim((string) ($actorId ?? $payload['usuario_id'] ?? ''));
         unset($payload['usuario_id'], $payload['alocar_usuario_ids']);
-
         $locationKeys = ['cidade_origem', 'uf_origem', 'comarca_origem_id'];
-        if (array_intersect($locationKeys, array_keys($payload)) === []) return $this->repository->update($id, $payload);
+        $operationalKeys = ['data_recebimento', 'prazo_dias', 'finalidade', 'processo_origem_id'];
+        $tracksOperationalChange = array_intersect(array_merge($locationKeys, $operationalKeys), array_keys($payload)) !== [];
+        $tracksStatusChange = array_key_exists('status', $payload);
+        if (!$tracksOperationalChange && !$tracksStatusChange) return $this->repository->update($id, $payload);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para atualizar a carta recebida.');
+        if ($tracksStatusChange && trim((string) $payload['status']) === '') throw new InvalidArgumentException('Status da carta recebida inválido.');
 
         $ownsTransaction = !$this->connection->inTransaction();
-        $savepoint = $ownsTransaction ? null : 'carta_localidade_' . bin2hex(random_bytes(8));
-        if ($ownsTransaction) {
-            if (!$this->connection->beginTransaction()) throw new RuntimeException('Não foi possível iniciar a atualização da localidade.');
-        } else {
-            $this->connection->exec('SAVEPOINT ' . $savepoint);
-        }
+        $savepoint = $ownsTransaction ? null : 'carta_update_' . bin2hex(random_bytes(8));
+        if ($ownsTransaction) $this->connection->beginTransaction();
+        else $this->connection->exec('SAVEPOINT ' . $savepoint);
         try {
-            $statement = $this->connection->prepare('SELECT `cidade_origem`, `uf_origem`, `comarca_origem_id` FROM `cartas_recebidas` WHERE `id` = :id LIMIT 1 FOR UPDATE');
-            $statement->execute([':id' => $id]);
-            $current = $statement->fetch(PDO::FETCH_ASSOC);
-            if ($current === false) throw new InvalidArgumentException('Carta recebida não encontrada.');
-            $cidade = trim((string) (array_key_exists('cidade_origem', $payload) ? $payload['cidade_origem'] : ($current['cidade_origem'] ?? '')));
-            $uf = trim((string) (array_key_exists('uf_origem', $payload) ? $payload['uf_origem'] : ($current['uf_origem'] ?? '')));
-            $comarca = trim((string) (array_key_exists('comarca_origem_id', $payload) ? $payload['comarca_origem_id'] : ($current['comarca_origem_id'] ?? '')));
-            $sede = $this->comarcasRepository->resolverCidadeUf($comarca, $cidade, $uf, true);
-            $tribunal = $this->tribunaisRepository->findBySigla('TJ' . strtoupper($uf));
-            if ($sede === null || $tribunal === null || (string) $sede['tribunal_id'] !== (string) $tribunal['id']) {
-                throw new InvalidArgumentException('A comarca não corresponde à cidade e ao estado informados.');
+            $fields = array_merge($operationalKeys, ['cidade_origem', 'uf_origem', 'comarca_origem_id', 'status']);
+            $select = implode(',', array_map(static fn(string $field): string => '`' . $field . '`', $fields));
+            $beforeQuery = $this->connection->prepare('SELECT ' . $select . ' FROM `cartas_recebidas` WHERE `id`=:id LIMIT 1 FOR UPDATE');
+            $beforeQuery->execute([':id' => trim($id)]);
+            $before = $beforeQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$before) throw new InvalidArgumentException('Carta recebida não encontrada.');
+
+            if (array_intersect($locationKeys, array_keys($payload)) !== []) {
+                $cidade = trim((string) (array_key_exists('cidade_origem', $payload) ? $payload['cidade_origem'] : ($before['cidade_origem'] ?? '')));
+                $uf = trim((string) (array_key_exists('uf_origem', $payload) ? $payload['uf_origem'] : ($before['uf_origem'] ?? '')));
+                $comarca = trim((string) (array_key_exists('comarca_origem_id', $payload) ? $payload['comarca_origem_id'] : ($before['comarca_origem_id'] ?? '')));
+                $sede = $this->comarcasRepository->resolverCidadeUf($comarca, $cidade, $uf, true);
+                $tribunal = $this->tribunaisRepository->findBySigla('TJ' . strtoupper($uf));
+                if ($sede === null || $tribunal === null || (string) $sede['tribunal_id'] !== (string) $tribunal['id']) {
+                    throw new InvalidArgumentException('A comarca não corresponde à cidade e ao estado informados.');
+                }
+                $payload['comarca_origem_id'] = (string) $sede['id'];
+                $payload['cidade_origem'] = (string) $sede['nome'];
+                $payload['uf_origem'] = strtoupper(trim((string) $sede['uf']));
             }
-            $payload['comarca_origem_id'] = (string) $sede['id'];
-            $payload['cidade_origem'] = (string) $sede['nome'];
-            $payload['uf_origem'] = strtoupper(trim((string) $sede['uf']));
-            $updated = $this->repository->update($id, $payload);
-            if ($ownsTransaction) {
-                if (!$this->connection->commit()) throw new RuntimeException('Não foi possível confirmar a atualização da localidade.');
-            } else {
-                $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+
+            if (!$this->repository->update($id, $payload)) throw new RuntimeException('Não foi possível atualizar a carta recebida.');
+            $afterQuery = $this->connection->prepare('SELECT ' . $select . ' FROM `cartas_recebidas` WHERE `id`=:id LIMIT 1');
+            $afterQuery->execute([':id' => trim($id)]);
+            $after = $afterQuery->fetch(PDO::FETCH_ASSOC) ?: [];
+            $processId = isset($after['processo_origem_id']) ? (string) $after['processo_origem_id'] : null;
+            $responsibleId = $this->responsibleUserId($id);
+            if ($tracksStatusChange && strcasecmp(trim((string) $before['status']), trim((string) $after['status'])) !== 0) {
+                $newStatus = trim((string) $after['status']);
+                $eventType = strcasecmp($newStatus, 'cancelada') === 0 ? 'cancelled' : 'status_changed';
+                $this->recordTaskMovement($id, null, $eventType, 'cadastro', trim((string) $before['status']), $newStatus, $actorId, $responsibleId, $processId);
             }
-            return $updated;
+            $beforeOperational = array_intersect_key($before, array_flip(array_merge($operationalKeys, $locationKeys)));
+            $afterOperational = array_intersect_key($after, array_flip(array_merge($operationalKeys, $locationKeys)));
+            if ($tracksOperationalChange && $beforeOperational !== $afterOperational) {
+                $this->recordTaskMovement($id, null, 'updated', 'dados_operacionais', null, null, $actorId, $responsibleId, $processId);
+            }
+            if ($ownsTransaction) $this->connection->commit();
+            else $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+            return true;
         } catch (Throwable $exception) {
             try {
                 if ($this->connection->inTransaction()) {
@@ -459,37 +495,63 @@ final class CartasRecebidasService
                     }
                 }
             } catch (Throwable $rollbackError) {
-                error_log('rollback atualização de localidade: ' . $rollbackError->getMessage());
+                error_log('rollback atualização de carta recebida: ' . $rollbackError->getMessage());
             }
             throw $exception;
         }
     }
 
-    public function cancel(string $id): bool
+    public function cancel(string $id, ?string $actorId = null): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
-        return $this->repository->update($id, ['status' => 'cancelada']);
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar a carta recebida.');
+        if ($this->connection->inTransaction()) throw new LogicException('Cancelamento deve controlar sua própria transação.');
+        $this->connection->beginTransaction();
+        try {
+            $lock = $this->connection->prepare('SELECT `id`,`processo_origem_id`,`status` FROM `cartas_recebidas` WHERE `id`=:id FOR UPDATE');
+            $lock->execute([':id' => trim($id)]);
+            $row = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$row) throw new InvalidArgumentException('Carta recebida não encontrada.');
+            $before = trim((string) ($row['status'] ?? ''));
+            if (mb_strtolower($before, 'UTF-8') === 'cancelada') {
+                $this->connection->commit();
+                return true;
+            }
+            $updated = $this->repository->update($id, ['status' => 'cancelada']);
+            if (!$updated) throw new RuntimeException('Não foi possível cancelar a carta recebida.');
+            $this->recordTaskMovement($id, null, 'cancelled', 'cadastro', $before, 'cancelada', $actorId, $this->responsibleUserId($id), isset($row['processo_origem_id']) ? (string) $row['processo_origem_id'] : null);
+            $this->connection->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $exception;
+        }
     }
 
-    public function delete(string $id): array
+    public function delete(string $id, ?string $actorId = null): array
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('O identificador informado é inválido.');
         }
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir a carta recebida.');
 
         if ($this->connection->inTransaction()) {
             throw new RuntimeException('Exclusão requer conexão sem transação anterior.');
         }
         $this->connection->beginTransaction();
         try {
-            $lock = $this->connection->prepare('SELECT `id` FROM `cartas_recebidas` WHERE `id` = :id FOR UPDATE');
+            $lock = $this->connection->prepare('SELECT `id`,`processo_origem_id`,`status` FROM `cartas_recebidas` WHERE `id` = :id FOR UPDATE');
             $lock->execute([':id' => $id]);
-            $exists = $lock->fetchColumn() !== false;
+            $row = $lock->fetch(PDO::FETCH_ASSOC);
+            $exists = $row !== false;
             $lock->closeCursor();
             $messages = [];
             if ($exists) {
+                $this->recordTaskMovement($id, null, 'deleted', 'cadastro', (string) ($row['status'] ?? ''), null, $actorId, $this->responsibleUserId($id), isset($row['processo_origem_id']) ? (string) $row['processo_origem_id'] : null);
                 require_once __DIR__ . '/CartasReinicioService.php';
                 CartasReinicioService::excluirHistorico($this->connection, 'recebidas', $id);
                 foreach ($this->subtarefasRepository->findByCartaId($id) as $subtask) {
@@ -520,23 +582,68 @@ final class CartasRecebidasService
         return $this->repository->find($id);
     }
 
-    public function criarPrimeiraSubtarefa(string $cartaId): void
+    private function responsibleUserId(string $cartaId): ?string
+    {
+        foreach ($this->alocadosRepository->findByCartaId($cartaId) as $alocado) {
+            $id = trim((string) ($alocado['usuario_id'] ?? ''));
+            if ($id !== '') return $id;
+        }
+        return null;
+    }
+
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['carta_recebida', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'carta_recebida', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
+    }
+
+    public function criarPrimeiraSubtarefa(string $cartaId, ?string $actorId = null): void
     {
         $cartaId = trim($cartaId);
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
         if ($cartaId === '') {
             throw new InvalidArgumentException('Identificador da carta é obrigatório.');
         }
-        if ($this->repository->find($cartaId) === null) {
-            throw new InvalidArgumentException('Carta recebida não encontrada.');
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para criar a etapa da carta recebida.');
+        $ownsTransaction = !$this->connection->inTransaction();
+        $savepoint = $ownsTransaction ? null : 'carta_primeira_etapa_' . bin2hex(random_bytes(8));
+        if ($ownsTransaction) $this->connection->beginTransaction();
+        else $this->connection->exec('SAVEPOINT ' . $savepoint);
+        try {
+            $lock = $this->connection->prepare('SELECT `id`,`processo_origem_id`,`status` FROM `cartas_recebidas` WHERE `id`=:id LIMIT 1 FOR UPDATE');
+            $lock->execute([':id' => $cartaId]);
+            $carta = $lock->fetch(PDO::FETCH_ASSOC);
+            if ($carta === false) throw new InvalidArgumentException('Carta recebida não encontrada.');
+            $existentes = $this->subtarefasRepository->findByCartaId($cartaId);
+            if (count($existentes) > 0) throw new InvalidArgumentException('Esta carta já possui subtarefas.');
+            $repo = $this->subtarefasRepository;
+            $stageId = $repo->create($cartaId, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
+            $repo->create($cartaId, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
+            $newStatus = CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO;
+            $this->repository->update($cartaId, ['status' => $newStatus]);
+            $processId = isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null;
+            $this->recordTaskMovement($cartaId, $stageId, 'stage_started', $repo::TIPO_CUMPRIMENTO, null, 'em_andamento', $actorId, $this->responsibleUserId($cartaId), $processId);
+            if (strcasecmp((string) ($carta['status'] ?? ''), $newStatus) !== 0) {
+                $this->recordTaskMovement($cartaId, null, 'status_changed', 'cadastro', (string) ($carta['status'] ?? ''), $newStatus, $actorId, $this->responsibleUserId($cartaId), $processId);
+            }
+            if ($ownsTransaction) $this->connection->commit();
+            else $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) {
+                if ($ownsTransaction) $this->connection->rollBack();
+                else {
+                    $this->connection->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                    $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+                }
+            }
+            throw $exception;
         }
-        $existentes = $this->subtarefasRepository->findByCartaId($cartaId);
-        if (count($existentes) > 0) {
-            throw new InvalidArgumentException('Esta carta já possui subtarefas.');
-        }
-        $repo = $this->subtarefasRepository;
-        $repo->create($cartaId, $repo::TIPO_CUMPRIMENTO, $repo::ORDEM_CUMPRIMENTO, 'em_andamento', null);
-        $repo->create($cartaId, $repo::TIPO_DEVOLUCAO, $repo::ORDEM_DEVOLUCAO, 'pendente', null);
-        $this->repository->update($cartaId, ['status' => CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO]);
     }
     private function applyRuleAllocation(string $ruleCode, string $cartaId): void
     {

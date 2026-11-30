@@ -38,6 +38,7 @@ function rei100CreatePayload(string $key, string $process, string $notes): array
         'prazo_dias' => 5,
         'observacoes' => $notes,
         'idempotency_key' => $key,
+        'usuario_cadastro_id' => 'synthetic-user',
     ];
 }
 
@@ -73,10 +74,14 @@ $schema = [
     'CREATE TABLE feriados (id VARCHAR(40) PRIMARY KEY, tipo_feriado VARCHAR(40), data_inicio DATE, data_fim DATE, regra_data VARCHAR(20), descricao VARCHAR(255) NULL, ativo TINYINT NOT NULL DEFAULT 1, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB',
     'CREATE TABLE editais (id VARCHAR(40) PRIMARY KEY, processo_id VARCHAR(40) NULL, status VARCHAR(50), tipo_edital VARCHAR(100), prazo_dias INT, data_publicacao DATE NULL, data_inicio_contagem DATE NULL, data_decurso_prazo DATE NULL, observacoes TEXT NULL, criado_por VARCHAR(40) NULL, atualizado_por VARCHAR(40) NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB',
     'CREATE TABLE editais_subtarefas (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40) NOT NULL, tipo VARCHAR(60), ordem INT, status VARCHAR(40), dados_especificos TEXT NULL, created_at DATETIME NULL, updated_at DATETIME NULL, INDEX idx_rei100_sub_edital_ordem (edital_id, ordem)) ENGINE=InnoDB',
+    'CREATE TABLE usuarios (id_usuario VARCHAR(128) PRIMARY KEY, nome VARCHAR(120) NOT NULL, sobrenome VARCHAR(120) NULL) ENGINE=InnoDB',
+    'CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL, chave_idempotencia CHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB',
+    'CREATE TABLE editais_alocados (id VARCHAR(40) PRIMARY KEY, edital_id VARCHAR(40) NOT NULL, usuario_id VARCHAR(128) NOT NULL, tipo VARCHAR(32) NOT NULL, created_at DATETIME NULL) ENGINE=InnoDB',
 ];
 foreach ($schema as $sql) {
     $pdo->exec($sql);
 }
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome) VALUES ('synthetic-user','Usuário sintético')");
 $fixtureRoot = sys_get_temp_dir() . '/rei100-migration-' . bin2hex(random_bytes(8));
 mkdir($fixtureRoot . '/app/helpers', 0700, true);
 file_put_contents($fixtureRoot . '/app/helpers/Conection.php', <<<'PHP'
@@ -152,7 +157,7 @@ try {
     (new EditaisService($pdo))->create(rei100CreatePayload($entryFailureKey, 'SINTETICO-ENTRADA', 'Falha de entrada'));
     throw new RuntimeException('Falha sintética ao registrar fila não ocorreu.');
 } catch (PDOException $exception) {
-    rei100MysqlAssert(str_contains($exception->getMessage(), 'synthetic queue entry failure'), 'Falha inesperada na entrada da fila.');
+    rei100MysqlAssert(str_contains($exception->getMessage(), 'synthetic queue entry failure'), 'Falha inesperada na entrada da fila: ' . $exception->getMessage());
 }
 rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais WHERE id = '{$entryFailureId}'")->fetchColumn() === 0, 'Falha no registro da fila deve reverter edital.');
 rei100MysqlAssert((int) $pdo->query("SELECT COUNT(*) FROM editais_subtarefas WHERE edital_id = '{$entryFailureId}'")->fetchColumn() === 0, 'Falha no registro da fila deve reverter etapas.');
@@ -196,8 +201,8 @@ $pdo->prepare("UPDATE editais_subtarefas SET dashboard2_fila_entrada_utc='2020-0
 $entryQuery->execute([$classEditalId]);
 rei100MysqlAssert($entryQuery->fetchColumn() === '2020-01-01 00:00:00', 'Repetição idempotente não deve reiniciar idade da fila.');
 $pdo->beginTransaction();
-(new EditaisService($pdo))->update($classEditalId, ['status'=>'cancelada']);
-(new EditaisService($pdo))->update($classEditalId, ['status'=>'pendente']);
+(new EditaisService($pdo))->update($classEditalId, ['status'=>'cancelada'], 'synthetic-user');
+(new EditaisService($pdo))->update($classEditalId, ['status'=>'pendente'], 'synthetic-user');
 $entryQuery->execute([$classEditalId]);
 rei100MysqlAssert($entryQuery->fetchColumn() !== '2020-01-01 00:00:00', 'Reabertura deve registrar nova entrada.');
 $pdo->rollBack();

@@ -32,7 +32,7 @@ unset($parsed['id']);
 
 try {
     $service = new CartasExpedidasService($connection);
-    $updated = $service->update($id, $parsed);
+    $updated = $service->update($id, $parsed, trim((string) ($_SESSION['id_usuario'] ?? '')));
     echo json_encode(['success' => $updated], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

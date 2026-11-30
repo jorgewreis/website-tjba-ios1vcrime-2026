@@ -72,7 +72,7 @@ if (!is_string($marker) || !hash_equals($expectedMarker, $marker)) {
 }
 
 $childUncertain = false;
-$fixtureTables = ['rei69_cnj_gate', 'gabinete_monitoramento_eletronico_subtarefas', 'gabinete_monitoramento_eletronico', 'sala_audiencias_pauta_parte', 'sala_audiencias_pauta', 'processo_prioridades', 'gabinete_reu_preso_processo', 'gabinete_reu_preso', 'classes', 'processos_partes', 'sync_log', 'logs_sistema', 'partes', 'processos', 'usuario_setor', 'setores'];
+$fixtureTables = ['rei69_cnj_gate', 'tarefa_movimentacoes', 'usuarios', 'gabinete_monitoramento_eletronico_subtarefas', 'gabinete_monitoramento_eletronico', 'sala_audiencias_pauta_alocados', 'sala_audiencias_pauta_parte', 'sala_audiencias_pauta', 'processo_prioridades', 'gabinete_reu_preso_processo', 'gabinete_reu_preso', 'classes', 'processos_partes', 'sync_log', 'logs_sistema', 'partes', 'processos', 'usuario_setor', 'setores'];
 register_shutdown_function(static function () use ($pdo, $fixtureTables, $expectedMarker, &$childUncertain): void {
     if ($childUncertain) { return; }
     try {
@@ -101,12 +101,15 @@ $ddl = [
     "CREATE TABLE classes (id VARCHAR(40) PRIMARY KEY,codigo VARCHAR(40),nome VARCHAR(80),created_at DATETIME,updated_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE sala_audiencias_pauta (id_pauta VARCHAR(40) PRIMARY KEY,ativo INT,processo VARCHAR(40),numero_sequencial INT,ano INT,tipo_audiencia VARCHAR(80),data_audiencia DATE,hora_audiencia TIME,status VARCHAR(40),data_hora_designacao DATETIME,hora_inicio TIME,hora_fim TIME,duracao_estimada_minutos INT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE sala_audiencias_pauta_parte (id_parte VARCHAR(40) PRIMARY KEY,pauta VARCHAR(40),parte_id_global VARCHAR(40),processo_parte_id VARCHAR(40),nome_parte VARCHAR(100),tipo_parte VARCHAR(40),tipo_defensor VARCHAR(40),defensor_publico_id VARCHAR(40),defensor_publico_outro VARCHAR(100),defensor_privado_id VARCHAR(40),defensor_privado_outro VARCHAR(100),maioridade VARCHAR(40),expedicao VARCHAR(40),cumprimento VARCHAR(40),id_documento_expedido VARCHAR(40),id_documento_cumprido VARCHAR(40),contatos TEXT,criado_por VARCHAR(40),atualizado_por VARCHAR(40),ativo INT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE sala_audiencias_pauta_alocados (id VARCHAR(40) PRIMARY KEY,pauta_id VARCHAR(40),usuario_id VARCHAR(40),tipo VARCHAR(16),created_at DATETIME,UNIQUE KEY uq_pauta_usuario (pauta_id,usuario_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processo_prioridades (id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),codigo VARCHAR(80),origem VARCHAR(80),regra_detalhe TEXT,created_at DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE gabinete_reu_preso (id VARCHAR(40) PRIMARY KEY,status VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE gabinete_reu_preso_processo (id VARCHAR(40) PRIMARY KEY,processo_id VARCHAR(40),reu_preso_id VARCHAR(40),situacao VARCHAR(40)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE setores (id_setor CHAR(30) NOT NULL PRIMARY KEY, ativo TINYINT(1) NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE usuario_setor (usuario CHAR(30) NOT NULL, setor CHAR(30) NOT NULL, PRIMARY KEY (usuario,setor), CONSTRAINT fk_rei69_user_sector FOREIGN KEY (setor) REFERENCES setores(id_setor)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processos (id CHAR(30) NOT NULL PRIMARY KEY, numero_processo VARCHAR(64) NULL, classe_id VARCHAR(40) NULL, data_fato DATE NULL, sigiloso INT NULL, created_at DATETIME NULL, id_setor_responsavel CHAR(30) NULL, updated_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE usuarios (id_usuario CHAR(30) NOT NULL PRIMARY KEY, nome VARCHAR(100) NULL, sobrenome VARCHAR(100) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE logs_sistema (id_log_sistema CHAR(30) NOT NULL PRIMARY KEY, usuario CHAR(30) NOT NULL, modulo VARCHAR(50) NOT NULL, acao VARCHAR(50) NOT NULL, tabela_afetada VARCHAR(50) NULL, registro_id CHAR(30) NULL, dados_anteriores TEXT NULL, dados_novos TEXT NULL, ip VARCHAR(45) NOT NULL, data_hora DATETIME NULL, KEY idx_registro (registro_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE partes (id CHAR(30) NOT NULL PRIMARY KEY, nome_completo VARCHAR(180) NULL, cpf VARCHAR(32) NULL, sexo VARCHAR(10) NULL, data_nascimento DATE NULL, profissao VARCHAR(255) NULL, created_at DATETIME NULL, updated_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE processos_partes (id CHAR(30) NOT NULL PRIMARY KEY, processo_id CHAR(30) NOT NULL, parte_id CHAR(30) NOT NULL, tipo_parte VARCHAR(50) NOT NULL, polo VARCHAR(50) NOT NULL, prioridade_mulher TINYINT(1) NOT NULL DEFAULT 0, prioridade_crianca_adolescente TINYINT(1) NOT NULL DEFAULT 0, prioridade_idoso TINYINT(1) NOT NULL DEFAULT 0, prioridade_pessoa_deficiencia TINYINT(1) NOT NULL DEFAULT 0, created_at DATETIME NULL, updated_at DATETIME NULL, KEY ix_rei69_link_process (processo_id), CONSTRAINT fk_rei69_link_process FOREIGN KEY (processo_id) REFERENCES processos(id), CONSTRAINT fk_rei69_link_part FOREIGN KEY (parte_id) REFERENCES partes(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -119,6 +122,7 @@ foreach ($ddl as $sql) {
 $pdo->exec("INSERT INTO classes (id,codigo,nome,created_at,updated_at) VALUES ('C','C','Classe sintetica',NOW(),NOW())");
 $pdo->exec("INSERT INTO setores (id_setor,ativo) VALUES ('SET-CARTORIO',1),('SET-GABINETE',1),('SET-INATIVO',0)");
 $pdo->exec("INSERT INTO usuario_setor (usuario,setor) VALUES ('USR-1','SET-CARTORIO'),('USR-2','SET-GABINETE'),('USR-4','SET-INATIVO')");
+$pdo->exec("INSERT INTO usuarios (id_usuario,nome,sobrenome) VALUES ('USR-1','Usuário','Sintético'),('USR-2','Usuário','Sintético 2'),('USR-4','Usuário','Sintético 4')");
 $pdo->exec("INSERT INTO processos (id,numero_processo,id_setor_responsavel) VALUES ('PRC-1','CNJ-SINTETICO-1','SET-CARTORIO'),('PRC-2','CNJ-SINTETICO-2','SET-GABINETE'),('PRC-3','CNJ-SINTETICO-3',NULL),('PRC-4','CNJ-SINTETICO-4','SET-INATIVO')");
 $pdo->exec("UPDATE processos SET classe_id='C', sigiloso=0, created_at=NOW() WHERE id IN ('PRC-1','PRC-2','PRC-3','PRC-4')");
 $pdo->exec("INSERT INTO partes (id,nome_completo,cpf,sexo,data_nascimento,profissao,created_at,updated_at) VALUES ('PAR-1','Pessoa Sintética 1','00000000000','X','2000-01-01','Réu','2026-01-01 00:00:00','2026-01-01 00:00:00'),('PAR-2','Pessoa Sintética 2','00000000001','X','2000-01-01','Advogada anterior','2026-01-01 00:00:00','2026-01-01 00:00:00')");
@@ -793,7 +797,7 @@ PHP;
     $failureStage='monitor_positive'; $failureDetail='general';
     $failureStage='monitor_create';
     try {
-        $monitorId=$monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','reu_id'=>'MON-A','usuario_cadastro_id'=>'USR-1']);
+        $monitorId=$monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','reu_id'=>'MON-A','usuario_cadastro_id'=>'USR-1'], 'USR-1');
     } catch (PDOException $e) {
         $state=strtolower((string)$e->getCode());
         $failureDetail=in_array($state,['42s22','42s02','23000','40001','hy000'],true) ? 'monitor_sql_'.$state : 'monitor_sql_other';
@@ -815,10 +819,10 @@ PHP;
     $failureStage='monitor_rollback'; $failureDetail='general';
     $beforeMonitor=$monitorSnapshot();
     $pdo->beginTransaction();
-    try { $monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','reu_id'=>'MON-B']); throw new RuntimeException('Transação externa aceita.'); }
+    try { $monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','reu_id'=>'MON-B'], 'USR-1'); throw new RuntimeException('Transação externa aceita.'); }
     catch (LogicException $e) { $assert($e->getMessage()==='Criação de monitoramento não pode participar de uma transação externa.' && $pdo->inTransaction(), 'Erro ou estado de transação externa inesperado.'); }
     $pdo->rollBack(); $assert($monitorSnapshot()===$beforeMonitor, 'Recusa de transação externa gerou efeitos.');
-    try { $monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','processo_parte_id'=>'VNC-2']); throw new RuntimeException('Vínculo cruzado aceito.'); }
+    try { $monitor->create(['numero_processo'=>'0000001-69.2020.8.05.0001','processo_parte_id'=>'VNC-2'], 'USR-1'); throw new RuntimeException('Vínculo cruzado aceito.'); }
     catch (InvalidArgumentException $e) { $assert($e->getMessage()==='Réu selecionado não pertence ao processo informado.', 'Erro de vínculo cruzado inesperado.'); }
     $assert(!$pdo->inTransaction() && $monitorSnapshot()===$beforeMonitor, 'Vínculo cruzado deixou efeitos.');
     $pdo->exec("CREATE TRIGGER rei69_monitor_fail BEFORE INSERT ON gabinete_monitoramento_eletronico_subtarefas FOR EACH ROW BEGIN IF NEW.ordem=2 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic monitor failure'; END IF; END");
@@ -836,7 +840,7 @@ PHP;
             for ($i=0;$i<100;$i++) { $digits=substr($base,0,7).str_pad((string)$i,2,'0',STR_PAD_LEFT).substr($base,7); if (CnjValidator::isValid($digits)) break; }
             $assert(CnjValidator::isValid($digits), 'CNJ sintético inválido.'); $case['numero_processo']=$digits;
         }
-        try { $monitor->create($case); throw new RuntimeException('Falha sintética não foi propagada.'); }
+        try { $monitor->create($case, 'USR-1'); throw new RuntimeException('Falha sintética não foi propagada.'); }
         catch (PDOException $e) { $assert($e->getCode()==='45000' && str_contains($e->getMessage(),'synthetic monitor failure'), 'Erro anterior ao trigger pretendido.'); }
         $assert(!$pdo->inTransaction() && $monitorSnapshot()===$beforeMonitor, 'Rollback de monitoramento deixou efeitos.');
     }

@@ -1,5 +1,113 @@
 # Changelog
 
+## V. 1.90.0005
+
+**Data:** 2026-11-30 06:57:05 | **Commit:** `c30b9e4c` | **Tipo:** `patch`
+
+- test(REI-69): report allocation fixture failure
+
+## V. 1.90.0004
+
+**Data:** 2026-11-30 06:53:53 | **Commit:** `3cff9183` | **Tipo:** `patch`
+
+- test(pauta): seed concurrent allocation parents
+
+## V. 1.90.0003
+
+**Data:** 2026-11-30 06:52:21 | **Commit:** `b913dae5` | **Tipo:** `patch`
+
+- test(pauta): seed allocation parent fixtures
+
+## V. 1.90.0002
+
+**Data:** 2026-11-30 06:47:03 | **Commit:** `4742a48b` | **Tipo:** `patch`
+
+- test: fix synthetic guia and edital fixtures
+
+## V. 1.90.0001
+
+**Data:** 2026-11-30 06:45:18 | **Commit:** `46e984e0` | **Tipo:** `patch`
+
+- fix(dashboard2): link responsible guide IDs without user joins
+
+## V. 1.89.0019
+
+**Data:** 2026-11-29 19:06:23 | **Commit:** `088b380c` | **Tipo:** `patch`
+
+- test(pauta): reuse guide subtask identifier fixture
+
+## V. 1.89.0018
+
+**Data:** 2026-11-29 19:02:53 | **Commit:** `82baf859` | **Tipo:** `patch`
+
+- test(pauta): pass synthetic actor through office sequence
+
+## V. 1.89.0017
+
+**Data:** 2026-11-29 18:59:59 | **Commit:** `485c2014` | **Tipo:** `patch`
+
+- test(pauta): authenticate cabinet letter sequence fixture
+
+## V. 1.89.0016
+
+**Data:** 2026-11-29 18:56:54 | **Commit:** `981a3900` | **Tipo:** `patch`
+
+- test(pauta): model complete guide markers in dashboard series
+
+## V. 1.89.0015
+
+**Data:** 2026-11-29 18:53:51 | **Commit:** `0b1f7509` | **Tipo:** `patch`
+
+- test(pauta): report dashboard fixture series values
+
+## V. 1.89.0014
+
+**Data:** 2026-11-29 18:49:18 | **Commit:** `627d1221` | **Tipo:** `patch`
+
+- test(pauta): isolate dashboard series failure stage
+
+## V. 1.89.0013
+
+**Data:** 2026-11-29 18:40:55 | **Commit:** `55478990` | **Tipo:** `patch`
+
+- test(pauta): seed actor for unassigned witness case
+
+## V. 1.89.0012
+
+**Data:** 2026-11-29 18:39:21 | **Commit:** `644cd906` | **Tipo:** `patch`
+
+- test(dashboard2): model complete guide queue fixtures
+
+## V. 1.89.0011
+
+**Data:** 2026-11-29 18:32:47 | **Commit:** `09126ac6` | **Tipo:** `patch`
+
+- test(dashboard2): align task movement fixtures
+
+## V. 1.89.0010
+
+**Data:** 2026-11-29 18:22:13 | **Commit:** `6212c06c` | **Tipo:** `patch`
+
+- fix(dashboard2): balance instant completion and test ledger hooks
+
+## V. 1.89.0009
+
+**Data:** 2026-11-29 18:11:15 | **Commit:** `a22eb02c` | **Tipo:** `patch`
+
+- fix(dashboard2): support PHP 8.2 date chaining
+
+## V. 1.89.0008
+
+**Data:** 2026-11-29 18:08:16 | **Commit:** `44c8def2` | **Tipo:** `patch`
+
+- fix(dashboard2): clarify movement metrics and completion events
+
+## V. 1.89.0007
+
+**Data:** 2026-11-29 17:22:13 | **Commit:** `8dc33ded` | **Tipo:** `patch`
+
+- feat(dashboard2): integrar métricas operacionais e trilha de tarefas
+
 ## V. 1.89.0006
 
 **Data:** 2026-11-29 18:37:53 | **Commit:** `8dc611bd` | **Tipo:** `patch`
@@ -17,7 +125,6 @@
 **Data:** 2026-11-29 18:31:03 | **Commit:** `1cf37e7e` | **Tipo:** `patch`
 
 - test(pdf): exercise authenticated OXR routes
-
 ## V. 1.89.0003
 
 **Data:** 2026-11-29 17:35:38 | **Commit:** `7f4a73c9` | **Tipo:** `patch`
@@ -8224,6 +8331,12 @@
 
 
 \n
+
+
+
+
+
+
 
 
 

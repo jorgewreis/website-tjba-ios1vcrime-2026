@@ -16,6 +16,7 @@ require_once __DIR__ . '/ProcessoPrioridadesService.php';
 require_once __DIR__ . '/../helpers/AlocacaoTarefasPerfisHelper.php';
 require_once __DIR__ . '/../helpers/ProcessoBlocoListagemHelper.php';
 require_once __DIR__ . '/../helpers/ProcessoSetorAuthorization.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class PautaVinculoSetorNegado extends RuntimeException {}
 
@@ -31,6 +32,7 @@ final class SalaAudienciasPautaService
     private PartesRepository $partesRepository;
     private ProcessosPartesRepository $processosPartesRepository;
     private ?ProcessoPrioridadesService $processoPrioridadesService = null;
+    private TaskMovementEventRecorder $movementEvents;
 
     public function __construct(PDO $connection)
     {
@@ -43,6 +45,7 @@ final class SalaAudienciasPautaService
         $this->classesRepository = new ClassesRepository($connection);
         $this->partesRepository = new PartesRepository($connection);
         $this->processosPartesRepository = new ProcessosPartesRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     public function listTiposAtivos(): array
@@ -95,14 +98,24 @@ final class SalaAudienciasPautaService
         return $row;
     }
 
-    public function addAlocadoUsuario(string $idPauta, string $usuarioAlvoId): void
+    public function addAlocadoUsuario(string $idPauta, string $usuarioAlvoId, ?string $actorId = null): void
     {
         $idPauta = trim($idPauta);
         $usuarioAlvoId = trim($usuarioAlvoId);
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para designar responsável.');
         if ($usuarioAlvoId === '') {
             throw new InvalidArgumentException('Usuário é obrigatório.');
         }
-        $this->alocadosRepository->addAlocado($idPauta, $usuarioAlvoId, SalaAudienciasPautaAlocadosRepository::TIPO_SPECIFIC);
+        $this->withAtomicMovement(function () use ($idPauta, $usuarioAlvoId, $actorId): void {
+            $before = $this->connection->prepare('SELECT `id` FROM `sala_audiencias_pauta_alocados` WHERE `pauta_id`=:pauta AND `usuario_id`=:usuario LIMIT 1 FOR UPDATE');
+            $before->execute([':pauta' => $idPauta, ':usuario' => $usuarioAlvoId]);
+            if ($before->fetchColumn() !== false) return;
+            $this->alocadosRepository->addAlocado($idPauta, $usuarioAlvoId, SalaAudienciasPautaAlocadosRepository::TIPO_SPECIFIC);
+            $pauta = $this->pautaRepository->findById($idPauta);
+            if ($pauta === null) throw new InvalidArgumentException('Audiência não encontrada.');
+            $this->recordTaskMovement($idPauta, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $usuarioAlvoId, (string) ($pauta['processo'] ?? ''));
+        });
     }
 
     public function removeAlocado(string $alocadoId, string $requestUserId, bool $isGestao): bool
@@ -113,7 +126,17 @@ final class SalaAudienciasPautaService
             return false;
         }
 
-        return $this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao);
+        return $this->withAtomicMovement(function () use ($alocadoId, $requestUserId, $isGestao): bool {
+            $read = $this->connection->prepare('SELECT a.`pauta_id`,a.`usuario_id`,p.`processo` FROM `sala_audiencias_pauta_alocados` a JOIN `sala_audiencias_pauta` p ON p.`id_pauta`=a.`pauta_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
+            $read->execute([':id' => $alocadoId]);
+            $row = $read->fetch(PDO::FETCH_ASSOC);
+            if (!$row) return false;
+            $pautaId = trim((string) ($row['pauta_id'] ?? ''));
+            $targetId = trim((string) ($row['usuario_id'] ?? ''));
+            if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) return false;
+            $this->recordTaskMovement($pautaId, null, 'assigned', 'alocacao', $targetId !== '' ? 'assigned' : null, 'unassigned', $requestUserId, $this->responsibleUserId($pautaId), (string) ($row['processo'] ?? ''));
+            return true;
+        });
     }
 
     /**
@@ -173,6 +196,8 @@ final class SalaAudienciasPautaService
 
     private function createWithScheduleLock(array $payload, ?string $usuarioId): string
     {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar a audiência.');
         $numeroProcesso = trim((string) ($payload['numero_processo'] ?? ''));
         if ($numeroProcesso === '') {
             throw new InvalidArgumentException('Número do processo é obrigatório.');
@@ -249,6 +274,11 @@ final class SalaAudienciasPautaService
                 && !AlocacaoTarefasPerfisHelper::usuarioComPerfilChefiaSemAutoalocacao($uidCad)) {
                 $this->alocadosRepository->addAlocado($id, $uidCad, SalaAudienciasPautaAlocadosRepository::TIPO_ALL);
             }
+            $responsavel = $this->responsibleUserId($id);
+            $this->recordTaskMovement($id, null, 'created', 'designacao', null, $status, $usuarioId, $responsavel, $processoId);
+            if ($responsavel !== null) {
+                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $usuarioId, $responsavel, $processoId);
+            }
             $this->connection->commit();
             $transactionStarted = false;
             return $id;
@@ -268,6 +298,13 @@ final class SalaAudienciasPautaService
     }
 
     private function updateWithScheduleLock(string $id, array $payload, ?string $usuarioId): bool
+    {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para atualizar a audiência.');
+        return $this->withAtomicMovement(fn (): bool => $this->updateWithScheduleLockAtomic($id, $payload, $usuarioId));
+    }
+
+    private function updateWithScheduleLockAtomic(string $id, array $payload, string $usuarioId): bool
     {
         $tipo = trim((string) ($payload['tipo_audiencia'] ?? ''));
         $data = trim((string) ($payload['data_audiencia'] ?? ''));
@@ -322,6 +359,18 @@ final class SalaAudienciasPautaService
             'atualizado_por' => $usuarioId,
         ]);
         if ($ok) {
+            if ($statusAtualNorm !== $status) {
+                $event = $status === 'cancelada' ? 'cancelled' : 'status_changed';
+                $this->recordTaskMovement($id, null, $event, 'designacao', $statusAtualNorm, $status, $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
+                if ($status === 'em_andamento') {
+                    $this->recordTaskMovement($id, null, 'stage_started', 'realizacao', null, 'em_andamento', $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
+                } elseif ($status === 'finalizada') {
+                    $this->recordTaskMovement($id, null, 'stage_completed', 'realizacao', $statusAtualNorm, 'finalizada', $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
+                }
+            }
+            if ($dataAtual !== $data || $this->horaAudienciaAlterada($hora, $horaAtualRaw) || trim((string) ($atual['tipo_audiencia'] ?? '')) !== $tipo) {
+                $this->recordTaskMovement($id, null, 'updated', 'redesignacao', null, null, $usuarioId, $this->responsibleUserId($id), (string) ($atual['processo'] ?? ''));
+            }
             $this->executarPosUpdatePauta($id, $status, $payload, $usuarioId);
         }
 
@@ -338,7 +387,9 @@ final class SalaAudienciasPautaService
      */
     public function setStatusPainel(string $idPauta, string $acao, ?string $usuarioId): void
     {
-        $this->withScheduleLock(fn () => $this->setStatusPainelWithScheduleLock($idPauta, $acao, $usuarioId));
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para movimentar a audiência.');
+        $this->withScheduleLock(fn () => $this->withAtomicMovement(fn () => $this->setStatusPainelWithScheduleLock($idPauta, $acao, $usuarioId)));
     }
 
     private function setStatusPainelWithScheduleLock(string $idPauta, string $acao, ?string $usuarioId): void
@@ -349,7 +400,9 @@ final class SalaAudienciasPautaService
             throw new InvalidArgumentException('Ação inválida.');
         }
         $hoje = date('Y-m-d');
-        $pauta = $this->pautaRepository->findById($idPauta);
+        $readPauta = $this->connection->prepare('SELECT * FROM `sala_audiencias_pauta` WHERE `id_pauta`=:id LIMIT 1 FOR UPDATE');
+        $readPauta->execute([':id' => $idPauta]);
+        $pauta = $readPauta->fetch(PDO::FETCH_ASSOC) ?: null;
         if ($pauta === null) {
             throw new InvalidArgumentException('Audiência não encontrada.');
         }
@@ -401,6 +454,16 @@ final class SalaAudienciasPautaService
         if (!$ok) {
             throw new RuntimeException('Não foi possível atualizar a audiência.');
         }
+        $after = $this->pautaRepository->findById($idPauta) ?? [];
+        $statusFinal = trim((string) ($after['status'] ?? ''));
+        if ($statusFinal !== '' && $statusFinal !== $stAtual) {
+            $this->recordTaskMovement($idPauta, null, 'status_changed', 'realizacao', $stAtual, $statusFinal, $usuarioId, $this->responsibleUserId($idPauta), (string) ($pauta['processo'] ?? ''));
+        }
+        if ($acao === 'iniciar' && $stAtual !== 'em_andamento') {
+            $this->recordTaskMovement($idPauta, null, 'stage_started', 'realizacao', null, 'em_andamento', $usuarioId, $this->responsibleUserId($idPauta), (string) ($pauta['processo'] ?? ''));
+        } elseif ($acao === 'encerrar' && $statusFinal === 'finalizada') {
+            $this->recordTaskMovement($idPauta, null, 'stage_completed', 'realizacao', 'em_andamento', 'finalizada', $usuarioId, $this->responsibleUserId($idPauta), (string) ($pauta['processo'] ?? ''));
+        }
         $this->sincronizarDuracaoEHorariosPauta($idPauta);
     }
 
@@ -444,20 +507,44 @@ final class SalaAudienciasPautaService
 
     public function cancel(string $id, ?string $usuarioId): bool
     {
-        return $this->withScheduleLock(fn (): bool => $this->pautaRepository->setStatus($id, 'cancelada', $usuarioId));
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar a audiência.');
+        return $this->withScheduleLock(fn (): bool => $this->withAtomicMovement(function () use ($id, $usuarioId): bool {
+            $id = trim($id);
+            $lock = $this->connection->prepare('SELECT `processo`,`status` FROM `sala_audiencias_pauta` WHERE `id_pauta`=:id AND `ativo`=1 LIMIT 1 FOR UPDATE');
+            $lock->execute([':id' => $id]);
+            $row = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$row) throw new InvalidArgumentException('Audiência não encontrada.');
+            $before = trim((string) ($row['status'] ?? ''));
+            if ($before === 'cancelada') return true;
+            $ok = $this->pautaRepository->setStatus($id, 'cancelada', $usuarioId);
+            if (!$ok) throw new RuntimeException('Não foi possível cancelar a audiência.');
+            $this->recordTaskMovement($id, null, 'cancelled', 'designacao', $before, 'cancelada', $usuarioId, $this->responsibleUserId($id), (string) ($row['processo'] ?? ''));
+            return true;
+        }));
     }
 
     public function delete(string $id, ?string $usuarioId): bool
     {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir a audiência.');
         return $this->withScheduleLock(function () use ($id, $usuarioId): bool {
             if ($this->connection->inTransaction() || !$this->connection->beginTransaction()) {
                 throw new LogicException('A exclusão da pauta exige transação própria.');
             }
             try {
+                $read = $this->connection->prepare('SELECT `processo`,`status` FROM `sala_audiencias_pauta` WHERE `id_pauta`=:id AND `ativo`=1 LIMIT 1 FOR UPDATE');
+                $read->execute([':id' => trim($id)]);
+                $row = $read->fetch(PDO::FETCH_ASSOC);
+                if (!$row) {
+                    $this->connection->commit();
+                    return false;
+                }
                 // O UPDATE mantém o lock da pauta até o commit. Alocações novas
                 // também exigem o lock da pauta ativa, na mesma ordem.
                 $ok = $this->pautaRepository->softDelete($id, $usuarioId);
                 if ($ok) {
+                    $this->recordTaskMovement($id, null, 'deleted', 'designacao', (string) ($row['status'] ?? ''), null, $usuarioId, $this->responsibleUserId($id), (string) ($row['processo'] ?? ''));
                     $this->alocadosRepository->deleteByPautaId($id);
                 }
                 if (!$this->connection->commit()) {
@@ -475,6 +562,8 @@ final class SalaAudienciasPautaService
 
     public function addParte(string $idPauta, array $payload, ?string $usuarioId): string
     {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar parte da audiência.');
         $pauta = $this->pautaRepository->findById($idPauta);
         if ($pauta === null) {
             throw new InvalidArgumentException('Audiência não encontrada.');
@@ -610,6 +699,7 @@ final class SalaAudienciasPautaService
             $this->sincronizarDuracaoEHorariosPauta($idPauta);
             $numeroProcPauta = trim((string) ($pauta['numero_processo'] ?? ''));
             $this->sincronizarPrioridadesProcessoAposPartes($processoId, $numeroProcPauta);
+            $this->recordTaskMovement($idPauta, null, 'updated', 'partes', null, null, $usuarioId, $this->responsibleUserId($idPauta), $processoId);
             $this->connection->commit();
 
             return $idPartePauta;
@@ -624,6 +714,8 @@ final class SalaAudienciasPautaService
      */
     public function updateParte(string $idParte, array $payload, ?string $usuarioId): array
     {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para atualizar parte da audiência.');
         $parteAtual = $this->parteRepository->findById($idParte);
         if ($parteAtual === null) {
             throw new InvalidArgumentException('Parte da audiência não encontrada.');
@@ -737,6 +829,9 @@ final class SalaAudienciasPautaService
             $processoIdAtual = trim((string) ($parteAtual['processo'] ?? ''));
             $numeroProcAtual = trim((string) ($parteAtual['numero_processo'] ?? ''));
             $this->sincronizarPrioridadesProcessoAposPartes($processoIdAtual, $numeroProcAtual);
+            if ($ok && $houveAlteracaoRelevante) {
+                $this->recordTaskMovement($idPauta, null, 'updated', 'partes', null, null, $usuarioId, $this->responsibleUserId($idPauta), $processoIdAtual);
+            }
             $this->connection->commit();
 
             return [
@@ -1166,6 +1261,8 @@ final class SalaAudienciasPautaService
 
     public function deleteParte(string $idParte, ?string $usuarioId): bool
     {
+        $usuarioId = trim((string) $usuarioId);
+        if ($usuarioId === '') throw new InvalidArgumentException('Usuário autenticado necessário para remover parte da audiência.');
         $parte = $this->parteRepository->findById($idParte);
         if ($parte === null) {
             return false;
@@ -1173,15 +1270,26 @@ final class SalaAudienciasPautaService
         $idPauta = trim((string) ($parte['pauta'] ?? ''));
         $processoIdParte = trim((string) ($parte['processo'] ?? ''));
         $numeroProcParte = trim((string) ($parte['numero_processo'] ?? ''));
+        if ($this->connection->inTransaction()) throw new LogicException('Remoção de parte exige transação própria.');
+        $this->connection->beginTransaction();
+        try {
         $ok = $this->parteRepository->softDelete($idParte, $usuarioId);
         if ($ok && $idPauta !== '') {
             $this->sincronizarDuracaoEHorariosPauta($idPauta);
+        }
+        if ($ok && $idPauta !== '') {
+            $this->recordTaskMovement($idPauta, null, 'updated', 'partes', null, null, $usuarioId, $this->responsibleUserId($idPauta), $processoIdParte);
         }
         if ($ok && $processoIdParte !== '') {
             $this->sincronizarPrioridadesProcessoAposPartes($processoIdParte, $numeroProcParte);
         }
 
+        $this->connection->commit();
         return $ok;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $exception;
+        }
     }
 
     /** Recalcula duração estimada e horários derivados (útil após migração ou ajuste manual). */
@@ -1209,6 +1317,51 @@ final class SalaAudienciasPautaService
         $horaInicio = SalaAudienciasDuracaoEstimadaHelper::normalizarHoraParaSql($hora);
         $horaFim = SalaAudienciasDuracaoEstimadaHelper::horaFimApartirDeInicio($data, $horaInicio, $dur);
         $this->pautaRepository->updateTimingEstimado($idPauta, $dataHoraDes, $horaInicio, $horaFim, $dur);
+    }
+
+    private function responsibleUserId(string $pautaId): ?string
+    {
+        $byPauta = $this->alocadosRepository->findByPautaIds([$pautaId]);
+        foreach ($byPauta[$pautaId] ?? [] as $alocado) {
+            $id = trim((string) ($alocado['usuario_id'] ?? ''));
+            if ($id !== '') return $id;
+        }
+        return null;
+    }
+
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['audiencia', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'audiencia', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
+    }
+
+    private function withAtomicMovement(callable $operation): mixed
+    {
+        $owns = !$this->connection->inTransaction();
+        $savepoint = $owns ? null : 'pauta_evento_' . bin2hex(random_bytes(8));
+        if ($owns) $this->connection->beginTransaction();
+        else $this->connection->exec('SAVEPOINT ' . $savepoint);
+        try {
+            $result = $operation();
+            if ($owns) $this->connection->commit();
+            else $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+            return $result;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) {
+                if ($owns) $this->connection->rollBack();
+                else {
+                    $this->connection->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                    $this->connection->exec('RELEASE SAVEPOINT ' . $savepoint);
+                }
+            }
+            throw $exception;
+        }
     }
 
     private function processoPrioridadesService(): ProcessoPrioridadesService
@@ -1322,11 +1475,10 @@ final class SalaAudienciasPautaService
 
         $usuarioAloc = trim((string) ($payload['usuario_id'] ?? ''));
         if ($usuarioAloc !== '') {
-            try {
-                $this->addAlocadoUsuario($id, $usuarioAloc);
-            } catch (Throwable $e) {
-                error_log('[SalaAudienciasPauta.update] addAlocadoUsuario: ' . $e->getMessage());
-            }
+            // A alocação faz parte da mesma operação de edição e precisa registrar o ator
+            // autenticado. Deixar a falha propagar permite que withAtomicMovement reverta
+            // a edição inteira, em vez de responder sucesso com o responsável desatualizado.
+            $this->addAlocadoUsuario($id, $usuarioAloc, $usuarioId);
         }
 
     }

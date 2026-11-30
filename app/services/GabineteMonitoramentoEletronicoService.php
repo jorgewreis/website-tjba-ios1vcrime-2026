@@ -9,6 +9,7 @@ require_once __DIR__ . '/../repositories/PartesRepository.php';
 require_once __DIR__ . '/../repositories/ClassesRepository.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class GabineteMonitoramentoEletronicoService
 {
@@ -18,6 +19,7 @@ final class GabineteMonitoramentoEletronicoService
     private ProcessosRepository $processosRepository;
     private ProcessosPartesRepository $processosPartesRepository;
     private ClassesRepository $classesRepository;
+    private TaskMovementEventRecorder $movementEvents;
     private int $savepointCounter = 0;
 
     public function __construct(PDO $connection)
@@ -28,6 +30,7 @@ final class GabineteMonitoramentoEletronicoService
         $this->processosRepository = new ProcessosRepository($connection);
         $this->processosPartesRepository = new ProcessosPartesRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     public function listMonitoramentos(array $filters, int $limit, int $offset): array
@@ -104,8 +107,11 @@ final class GabineteMonitoramentoEletronicoService
         return trim((string) ($existing['id'] ?? ''));
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
+        $actorId = trim((string) ($actorId ?? $payload['usuario_cadastro_id'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar o monitoramento.');
+        $payload['usuario_cadastro_id'] = $actorId;
         if ($this->connection->inTransaction()) {
             throw new LogicException('Criação de monitoramento não pode participar de uma transação externa.');
         }
@@ -205,8 +211,10 @@ final class GabineteMonitoramentoEletronicoService
                 $insertRow['criado_por'] = $usuarioCadastroId;
             }
             $this->repository->insert($insertRow);
-            $this->subtarefasRepository->create($id, GabineteMonitoramentoEletronicoSubtarefasRepository::TIPO_INICIAR, 1, 'em_andamento');
+            $startStageId = $this->subtarefasRepository->create($id, GabineteMonitoramentoEletronicoSubtarefasRepository::TIPO_INICIAR, 1, 'em_andamento');
             $this->subtarefasRepository->create($id, GabineteMonitoramentoEletronicoSubtarefasRepository::TIPO_ENCERRAR, 2, 'pendente');
+            $this->recordTaskMovement($id, null, 'created', 'cadastro', null, 'pendente', $actorId, null, $processoOrigemId);
+            $this->recordTaskMovement($id, $startStageId, 'stage_started', GabineteMonitoramentoEletronicoSubtarefasRepository::TIPO_INICIAR, null, 'em_andamento', $actorId, null, $processoOrigemId);
             $this->connection->commit();
 
             return $id;
@@ -224,6 +232,8 @@ final class GabineteMonitoramentoEletronicoService
 
     public function concluirSubtarefa(string $subtarefaId, ?string $dataInicio, string $usuarioMovimentacaoId = ''): array
     {
+        $usuarioMovimentacaoId = trim($usuarioMovimentacaoId);
+        if ($usuarioMovimentacaoId === '') throw new InvalidArgumentException('Usuário autenticado necessário para movimentar o monitoramento.');
         return $this->withinAtomicScope(function () use ($subtarefaId, $dataInicio, $usuarioMovimentacaoId): array {
             $stInicial = $this->subtarefasRepository->findById($subtarefaId);
             if ($stInicial === null) {
@@ -279,6 +289,13 @@ final class GabineteMonitoramentoEletronicoService
                 if (!$this->repository->updateStatus($monId, 'em_andamento', $usuarioMovimentacaoId)) {
                     throw new RuntimeException('Status do monitoramento não foi atualizado.');
                 }
+                $this->recordTaskMovement($monId, $subtarefaId, 'stage_completed', $tipo, $statusSt, 'concluida', $usuarioMovimentacaoId, null, (string) ($mon['processo_id'] ?? ''));
+                if ($s2 !== null) {
+                    $this->recordTaskMovement($monId, (string) $s2['id'], 'stage_started', (string) ($s2['tipo'] ?? GabineteMonitoramentoEletronicoSubtarefasRepository::TIPO_ENCERRAR), (string) ($s2['status'] ?? 'pendente'), 'em_andamento', $usuarioMovimentacaoId, null, (string) ($mon['processo_id'] ?? ''));
+                }
+                if (strcasecmp((string) ($mon['status'] ?? ''), 'em_andamento') !== 0) {
+                    $this->recordTaskMovement($monId, null, 'status_changed', 'cadastro', (string) ($mon['status'] ?? ''), 'em_andamento', $usuarioMovimentacaoId, null, (string) ($mon['processo_id'] ?? ''));
+                }
 
                 return ['tarefa_principal_concluida' => false];
             }
@@ -307,6 +324,10 @@ final class GabineteMonitoramentoEletronicoService
                 if (!$this->repository->updateStatus($monId, 'finalizada', $usuarioMovimentacaoId)) {
                     throw new RuntimeException('Monitoramento não foi finalizado.');
                 }
+                $this->recordTaskMovement($monId, $subtarefaId, 'stage_completed', $tipo, $statusSt, 'concluida', $usuarioMovimentacaoId, null, (string) ($mon['processo_id'] ?? ''));
+                if (strcasecmp((string) ($mon['status'] ?? ''), 'finalizada') !== 0) {
+                    $this->recordTaskMovement($monId, null, 'status_changed', 'cadastro', (string) ($mon['status'] ?? ''), 'finalizada', $usuarioMovimentacaoId, null, (string) ($mon['processo_id'] ?? ''));
+                }
 
                 return ['tarefa_principal_concluida' => true];
             }
@@ -315,13 +336,15 @@ final class GabineteMonitoramentoEletronicoService
         });
     }
 
-    public function cancel(string $id): bool
+    public function cancel(string $id, ?string $actorId = null): bool
     {
         $id = trim($id);
+        $actorId = trim((string) $actorId);
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
         }
-        return $this->withinAtomicScope(function () use ($id): bool {
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar o monitoramento.');
+        return $this->withinAtomicScope(function () use ($id, $actorId): bool {
             $row = $this->repository->findByIdForUpdate($id);
             if ($row === null) {
                 throw new InvalidArgumentException('Registro não encontrado.');
@@ -332,6 +355,7 @@ final class GabineteMonitoramentoEletronicoService
             if (($row['status'] ?? '') === 'cancelada') {
                 return true;
             }
+            $this->recordTaskMovement($id, null, 'cancelled', 'cadastro', (string) ($row['status'] ?? ''), 'cancelada', $actorId, null, (string) ($row['processo_id'] ?? ''));
             $this->subtarefasRepository->deleteByMonitoramentoId($id);
             if (!$this->repository->updateStatus($id, 'cancelada')) {
                 throw new RuntimeException('Monitoramento não foi atualizado ao cancelar.');
@@ -341,12 +365,14 @@ final class GabineteMonitoramentoEletronicoService
         });
     }
 
-    public function delete(string $id): array
+    public function delete(string $id, ?string $actorId = null): array
     {
         $id = trim($id);
+        $actorId = trim((string) $actorId);
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
         }
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir o monitoramento.');
         $initialRow = $this->repository->findById($id);
         if ($initialRow === null) {
             throw new InvalidArgumentException('Registro não encontrado.');
@@ -355,7 +381,7 @@ final class GabineteMonitoramentoEletronicoService
         if ($ano <= 0) {
             throw new InvalidArgumentException('Ano do registro inválido.');
         }
-        return $this->withinAtomicScope(function () use ($id, $ano): array {
+        return $this->withinAtomicScope(function () use ($id, $ano, $actorId): array {
             $row = $this->repository->findByIdForUpdate($id);
             if ($row === null) {
                 throw new InvalidArgumentException('Registro não encontrado.');
@@ -368,6 +394,7 @@ final class GabineteMonitoramentoEletronicoService
             if ($seq !== $max || $max === 0) {
                 throw new InvalidArgumentException('Só é possível excluir o último registro criado no ano (maior número sequencial).');
             }
+            $this->recordTaskMovement($id, null, 'deleted', 'cadastro', (string) ($row['status'] ?? ''), null, $actorId, null, (string) ($row['processo_id'] ?? ''));
             $this->subtarefasRepository->deleteByMonitoramentoId($id);
             $deleted = $this->repository->delete($id);
             if (!$deleted) {
@@ -379,6 +406,19 @@ final class GabineteMonitoramentoEletronicoService
                 'message' => 'Registro excluído com sucesso.',
             ];
         }, $ano);
+    }
+
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['monitoramento_eletronico', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'monitoramento_eletronico', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'process_id' => ($processId !== null && trim($processId) !== '') ? trim($processId) : null,
+            'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
     }
 
     /** Executa atomicamente sem confirmar/invalidar uma transação externa do chamador. */

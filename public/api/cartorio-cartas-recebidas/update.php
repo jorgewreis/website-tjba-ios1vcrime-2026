@@ -22,9 +22,12 @@ if (!is_array($parsed)) {
 }
 
 $usuarioId = isset($_SESSION['id_usuario']) ? trim((string) $_SESSION['id_usuario']) : '';
-if ($usuarioId !== '') {
-    $parsed['usuario_id'] = $usuarioId;
+if ($usuarioId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
+$parsed['usuario_id'] = $usuarioId;
 
 $id = trim((string) ($parsed['id'] ?? $_GET['id'] ?? ''));
 if ($id === '') {
@@ -37,7 +40,7 @@ unset($parsed['id']);
 
 try {
     $service = new CartasRecebidasService($connection);
-    $updated = $service->update($id, $parsed);
+    $updated = $service->update($id, $parsed, $usuarioId);
     echo json_encode(['success' => $updated], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

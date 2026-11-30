@@ -21,6 +21,12 @@ if (!bootstrapRequireTrustedPostRequest()) {
 }
 
 $connection = Conection::getInstance()->getConnection();
+$actorId = trim((string) ($_SESSION['id_usuario'] ?? ''));
+if ($actorId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário não autenticado.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $userId = $_SESSION['id_usuario'] ?? null;
 $podeExcluir = DeleteAuthorization::usuarioPodeExcluir(
@@ -48,7 +54,7 @@ if ($id === '') {
 
 try {
     $service = new CartasRecebidasService($connection);
-    $resultado = $service->delete($id);
+    $resultado = $service->delete($id, $actorId);
     echo json_encode(is_array($resultado) ? $resultado : ['deleted' => (bool) $resultado], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {
     http_response_code(400);

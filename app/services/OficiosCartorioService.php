@@ -11,6 +11,7 @@ require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/TextFormatter.php';
 require_once __DIR__ . '/../helpers/CnjValidator.php';
 require_once __DIR__ . '/../helpers/AlocacaoTarefasPerfisHelper.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class OficiosCartorioService
 {
@@ -21,6 +22,7 @@ final class OficiosCartorioService
     private AlocacoesRegrasRepository $alocacoesRegrasRepository;
     private ProcessosRepository $processosRepository;
     private ClassesRepository $classesRepository;
+    private TaskMovementEventRecorder $movementEvents;
 
     private const MEIOS_VALIDOS = ['email', 'malote_digital', 'pessoalmente'];
     private const REGRA_ALOCAR_OFICIOS = 'ALLOCATE-CARTORIOOFICIOS';
@@ -49,6 +51,7 @@ final class OficiosCartorioService
         $this->alocacoesRegrasRepository = new AlocacoesRegrasRepository($connection);
         $this->processosRepository = new ProcessosRepository($connection);
         $this->classesRepository = new ClassesRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     private function normalizeTipoAlocado(string $tipo): string
@@ -63,7 +66,22 @@ final class OficiosCartorioService
         if ($alocadoId === '' || $requestUserId === '') {
             return false;
         }
-        return $this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao);
+        if ($this->connection->inTransaction()) throw new LogicException('Alteração de responsável exige transação própria.');
+        $this->connection->beginTransaction();
+        try {
+            $read = $this->connection->prepare('SELECT a.`oficio_id`,a.`usuario_id`,o.`processo_id` FROM `cartorio_oficios_alocados` a JOIN `oficios_cartorio` o ON o.`id`=a.`oficio_id` WHERE a.`id`=:id LIMIT 1 FOR UPDATE');
+            $read->execute([':id' => $alocadoId]);
+            $row = $read->fetch(PDO::FETCH_ASSOC);
+            if (!$row) { $this->connection->commit(); return false; }
+            $oficioId = trim((string) ($row['oficio_id'] ?? ''));
+            if (!$this->alocadosRepository->deleteByIdForActor($alocadoId, $requestUserId, $isGestao)) { $this->connection->commit(); return false; }
+            $this->recordTaskMovement($oficioId, null, 'assigned', 'alocacao', 'assigned', 'unassigned', $requestUserId, $this->responsibleUserId($oficioId), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
+            $this->connection->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $exception;
+        }
     }
 
     public function listOficios(array $filters, int $limit, int $offset): array
@@ -122,14 +140,19 @@ final class OficiosCartorioService
         return $this->repository->findById($id);
     }
 
-    public function create(array $payload): string
+    public function create(array $payload, ?string $actorId = null): string
     {
+        $actorId = trim((string) ($actorId ?? $payload['criado_por'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar o ofício.');
+        $payload['criado_por'] = $actorId;
         return $this->createWithNumber($payload)['id'];
     }
 
     /** @return array{id: string, numero_oficio: string} */
     public function createWithNumber(array $payload): array
     {
+        $actorId = trim((string) ($payload['criado_por'] ?? ''));
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para cadastrar o ofício.');
         $tipoOficioRaw = trim((string) ($payload['tipo_oficio'] ?? ''));
         if ($tipoOficioRaw === '') {
             throw new InvalidArgumentException('O tipo de ofício é obrigatório.');
@@ -250,6 +273,18 @@ final class OficiosCartorioService
                 $this->alocadosRepository->addAlocado($id, $criadoPor, OficiosCartorioAlocadosRepository::TIPO_SPECIFIC);
             }
 
+            $this->recordTaskMovement($id, null, 'created', 'cadastro', null, $forma === 'ccm' ? 'finalizada' : 'pendente', $actorId, $this->responsibleUserId($id), $processoOrigemId);
+            if ($forma === 'ccm') {
+                $this->recordTaskMovement($id, null, 'stage_started', 'emissao', null, 'em_andamento', $actorId, $this->responsibleUserId($id), $processoOrigemId);
+                $this->recordTaskMovement($id, null, 'stage_completed', 'emissao', 'em_andamento', 'finalizada', $actorId, $this->responsibleUserId($id), $processoOrigemId);
+            }
+            $responsavelId = $this->responsibleUserId($id);
+            if ($responsavelId !== null) $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $actorId, $responsavelId, $processoOrigemId);
+            if ($forma === 'cartorio') {
+                $firstStage = $this->subtarefasRepository->findByOficioIdEOrdem($id, 1);
+                if ($firstStage !== null) $this->recordTaskMovement($id, (string) ($firstStage['id'] ?? ''), 'stage_started', (string) ($firstStage['tipo'] ?? 'envio'), null, (string) ($firstStage['status'] ?? 'em_andamento'), $actorId, $responsavelId, $processoOrigemId);
+            }
+
             $this->connection->commit();
             return ['id' => $id, 'numero_oficio' => $seq . '/' . $ano];
         } catch (\Throwable $e) {
@@ -316,6 +351,8 @@ final class OficiosCartorioService
             if ((string) ($st['status'] ?? '') === 'concluida') {
                 throw new InvalidArgumentException('Esta subtarefa já foi concluída.');
             }
+            $actorId = trim((string) ($atualizadoPor ?? ''));
+            if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para concluir o ofício.');
             if ($ordem === 2) {
                 $s1 = $this->subtarefasRepository->findByOficioIdEOrdem($oficioId, 1);
                 if ($s1 === null || (string) ($s1['status'] ?? '') !== 'concluida') {
@@ -324,11 +361,14 @@ final class OficiosCartorioService
             }
 
             $this->subtarefasRepository->marcarConcluida($subtarefaId);
+            $this->recordTaskMovement($oficioId, $subtarefaId, 'stage_completed', (string) ($st['tipo'] ?? ''), (string) ($st['status'] ?? ''), 'concluida', $actorId, $this->responsibleUserId($oficioId), isset($oficio['processo_id']) ? (string) $oficio['processo_id'] : null);
             if ($ordem === 1) {
                 $s2 = $this->subtarefasRepository->findByOficioIdEOrdem($oficioId, 2);
                 if ($s2 !== null) {
+                    $statusAnteriorEtapa = strtolower(trim((string) ($s2['status'] ?? '')));
                     $this->subtarefasRepository->atualizarStatus((string) $s2['id'], 'em_andamento');
                     $this->applyRuleAllocation('ALLOCATE-CARTORIOOFICIOS-JUNTADA', $oficioId);
+                    if ($statusAnteriorEtapa !== 'em_andamento') $this->recordTaskMovement($oficioId, (string) $s2['id'], 'stage_started', (string) ($s2['tipo'] ?? 'juntada'), $statusAnteriorEtapa, 'em_andamento', $actorId, $this->responsibleUserId($oficioId), isset($oficio['processo_id']) ? (string) $oficio['processo_id'] : null);
                 }
                 $result = ['tarefa_principal_concluida' => false];
             } else {
@@ -360,6 +400,8 @@ final class OficiosCartorioService
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
         }
+        $atualizadoPor = trim((string) $atualizadoPor);
+        if ($atualizadoPor === '') throw new InvalidArgumentException('Usuário autenticado necessário para cancelar o ofício.');
         return $this->executarAtomico(function () use ($id, $atualizadoPor): bool {
             $row = $this->repository->findByIdForUpdate($id);
             if ($row === null) {
@@ -378,6 +420,7 @@ final class OficiosCartorioService
                 );
             }
 
+            $this->recordTaskMovement($id, null, 'cancelled', 'cadastro', (string) ($row['status'] ?? ''), 'cancelada', $atualizadoPor, $this->responsibleUserId($id), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
             $this->subtarefasRepository->deleteByOficioId($id);
             if (!$this->repository->updateStatus($id, 'cancelada', $atualizadoPor)) {
                 throw new RuntimeException('Falha ao cancelar o ofício bloqueado.');
@@ -389,13 +432,15 @@ final class OficiosCartorioService
     /**
      * Exclusão física apenas se for o último número sequencial do ano.
      */
-    public function delete(string $id): array
+    public function delete(string $id, ?string $actorId = null): array
     {
         $id = trim($id);
         if ($id === '') {
             throw new InvalidArgumentException('Identificador obrigatório.');
         }
-        return $this->executarAtomico(function () use ($id): array {
+        $actorId = trim((string) $actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado necessário para excluir o ofício.');
+        return $this->executarAtomico(function () use ($id, $actorId): array {
             $row = $this->repository->findByIdForUpdate($id);
             if ($row === null) {
                 throw new InvalidArgumentException('Ofício não encontrado.');
@@ -407,6 +452,7 @@ final class OficiosCartorioService
                 throw new InvalidArgumentException('Só é possível excluir o último ofício criado no ano (maior número sequencial).');
             }
 
+            $this->recordTaskMovement($id, null, 'deleted', 'cadastro', (string) ($row['status'] ?? ''), null, $actorId, $this->responsibleUserId($id), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
             $this->subtarefasRepository->deleteByOficioId($id);
             $this->alocadosRepository->deleteByOficioId($id);
             if (!$this->repository->delete($id)) {
@@ -416,6 +462,36 @@ final class OficiosCartorioService
                 'deleted' => true,
                 'message' => 'Ofício excluído com sucesso.',
             ];
+        });
+    }
+
+    private function responsibleUserId(string $oficioId): ?string
+    {
+        foreach ($this->alocadosRepository->findByOficioId($oficioId) as $alocado) {
+            $id = trim((string) ($alocado['usuario_id'] ?? ''));
+            if ($id !== '') return $id;
+        }
+        return null;
+    }
+
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    {
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['oficio_cartorio', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type' => 'oficio_cartorio', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
+            'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
+            'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
+        ]);
+    }
+
+    private function applyRuleAllocation(string $ruleCode, string $oficioId): void
+    {
+        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
+        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId): void {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
+            $this->alocadosRepository->addAlocado($oficioId, $userId, OficiosCartorioAlocadosRepository::TIPO_RULE);
         });
     }
 
@@ -492,13 +568,5 @@ final class OficiosCartorioService
         }
 
         return [];
-    }
-    private function applyRuleAllocation(string $ruleCode, string $oficioId): void
-    {
-        require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($oficioId): void {
-            $this->alocadosRepository->deleteRuleAlocadosByParentId($oficioId);
-            $this->alocadosRepository->addAlocado($oficioId, $userId, OficiosCartorioAlocadosRepository::TIPO_RULE);
-        });
     }
 }

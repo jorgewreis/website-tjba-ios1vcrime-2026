@@ -52,7 +52,7 @@ try {
     assertCnjFormattedValue($parsed, 'numero_processo', 'Número do processo');
 
     $service = new CartasExpedidasService($connection);
-    $newId = $service->create($parsed);
+    $newId = $service->create($parsed, $usuarioCadastroId !== '' ? $usuarioCadastroId : null);
     http_response_code(201);
     echo json_encode(['id' => $newId], JSON_UNESCAPED_UNICODE);
 } catch (\InvalidArgumentException $exception) {

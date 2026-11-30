@@ -39,6 +39,11 @@ if ($subtarefaId === '') {
     echo json_encode(['error' => 'Identificador da subtarefa é obrigatório.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
+if ($usuarioMovimentacaoId === '') {
+    http_response_code(401);
+    echo json_encode(['error' => 'Usuário autenticado necessário.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $service = new GabineteMonitoramentoEletronicoService($connection);

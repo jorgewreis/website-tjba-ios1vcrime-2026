@@ -10,6 +10,7 @@ final class CartaTestPdo extends PDO
         parent::__construct('sqlite::memory:');
         $this->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->sqliteCreateFunction('NOW', static fn(): string => '2026-01-01');
+        $this->sqliteCreateCollation('utf8mb4_unicode_ci', static fn (string $left, string $right): int => strcmp($left, $right));
     }
     public function prepare(string $query, array $options = []): PDOStatement|false {
         if ($this->mutateBeforeLockedRead && str_contains($query, 'WHERE `id` = :id LIMIT 1 FOR UPDATE') && str_contains($query, '`tribunal_id`')) {
@@ -25,8 +26,13 @@ $db->exec('CREATE TABLE comarcas (id TEXT PRIMARY KEY, tribunal_id TEXT, uf TEXT
 $db->exec('CREATE TABLE tribunais (id TEXT PRIMARY KEY, sigla TEXT, nome TEXT, created_at TEXT, updated_at TEXT)');
 $db->exec("INSERT INTO tribunais VALUES ('T','TJBA','Tribunal','',''), ('TP','TJPI','Tribunal','',''), ('OUT','OUTRO','Outro','','')");
 $db->exec("INSERT INTO comarcas VALUES ('BA','T','BA','Bom Jesus','Bom Jesus','Ativa','',''), ('PI','TP','PI','Bom Jesus','Bom Jesus','Ativa','',''), ('AG','T','BA','Ilhéus','Itajuípe','Agregada','',''), ('SEDE','T','BA','Ilhéus','Ilhéus','Ativa','',''), ('OUT-SEDE','OUT','BA','Ilhéus','Ilhéus','Ativa','',''), ('OUT-ONLY','OUT','BA','Outro Local','Outro Local','Ativa','','')");
-$db->exec('CREATE TABLE cartas_recebidas (id TEXT PRIMARY KEY, cidade_origem TEXT, uf_origem TEXT, comarca_origem_id TEXT, finalidade TEXT, updated_at TEXT)');
-$db->exec("INSERT INTO cartas_recebidas VALUES ('C','Bom Jesus','BA','BA','Inicial','')");
+$db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT, email TEXT)');
+$db->exec("INSERT INTO usuarios VALUES ('synthetic-user','Teste','Usuário','')");
+$db->exec('CREATE TABLE processos (id TEXT PRIMARY KEY)');
+$db->exec('CREATE TABLE tarefa_movimentacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, processo_id TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT UNIQUE)');
+$db->exec('CREATE TABLE cartas_recebidas_alocados (id TEXT PRIMARY KEY, carta_recebida_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT)');
+$db->exec('CREATE TABLE cartas_recebidas (id TEXT PRIMARY KEY, processo_origem_id TEXT, data_recebimento TEXT, prazo_dias INTEGER, cidade_origem TEXT, uf_origem TEXT, comarca_origem_id TEXT, finalidade TEXT, status TEXT, updated_at TEXT)');
+$db->exec("INSERT INTO cartas_recebidas (id, cidade_origem, uf_origem, comarca_origem_id, finalidade, updated_at) VALUES ('C','Bom Jesus','BA','BA','Inicial','')");
 $repo = new ComarcasRepository($db);
 if (($repo->findFirstByNomeOuCidade('bom jesus', 'PI')['id'] ?? '') !== 'PI') throw new RuntimeException('UF não filtrada');
 if (($repo->findFirstByNomeOuCidade('Ilheus', 'BA', 'T')['id'] ?? '') !== 'SEDE') throw new RuntimeException('Cidade exata não prevaleceu sobre nome de agregada');
@@ -75,23 +81,23 @@ try { $resolverCadastro->invoke($service, 'Itajuípe', 'BA'); throw new RuntimeE
 catch (InvalidArgumentException $e) {}
 $db->rollBack();
 foreach ([['uf_origem'=>'PI'], ['uf_origem'=>''], ['uf_origem'=>null], ['cidade_origem'=>'Inexistente'], ['comarca_origem_id'=>null], ['comarca_origem_id'=>'PI'], ['cidade_origem'=>'Ilhéus','comarca_origem_id'=>'OUT-SEDE']] as $bad) {
-    try { $service->update('C', $bad); throw new RuntimeException('Entrada incorreta aceita'); }
+    try { $service->update('C', $bad, 'synthetic-user'); throw new RuntimeException('Entrada incorreta aceita'); }
     catch (InvalidArgumentException $e) {}
     if ($db->query("SELECT cidade_origem || '/' || uf_origem || '/' || comarca_origem_id FROM cartas_recebidas WHERE id='C'")->fetchColumn() !== 'Bom Jesus/BA/BA') throw new RuntimeException('Dado inválido gravado');
 }
-if (!$service->update('C', ['cidade_origem'=>'Bom Jesus','uf_origem'=>'PI','comarca_origem_id'=>'PI'])) throw new RuntimeException('Atualização válida recusada');
+if (!$service->update('C', ['cidade_origem'=>'Bom Jesus','uf_origem'=>'PI','comarca_origem_id'=>'PI'], 'synthetic-user')) throw new RuntimeException('Atualização válida recusada');
 if ($db->query("SELECT uf_origem || '/' || comarca_origem_id FROM cartas_recebidas WHERE id='C'")->fetchColumn() !== 'PI/PI') throw new RuntimeException('Atualização válida não persistiu');
-if (!$service->update('C', ['cidade_origem'=>'Itajuípe','uf_origem'=>'BA','comarca_origem_id'=>'AG'])) throw new RuntimeException('Agregada válida recusada');
+if (!$service->update('C', ['cidade_origem'=>'Itajuípe','uf_origem'=>'BA','comarca_origem_id'=>'AG'], 'synthetic-user')) throw new RuntimeException('Agregada válida recusada');
 if ($db->query("SELECT cidade_origem || '/' || uf_origem || '/' || comarca_origem_id FROM cartas_recebidas WHERE id='C'")->fetchColumn() !== 'Ilhéus/BA/SEDE') throw new RuntimeException('Sede não persistida');
 $db->exec("DELETE FROM comarcas WHERE id = 'SEDE'");
-try { $service->update('C', ['cidade_origem'=>'Itajuípe','uf_origem'=>'BA','comarca_origem_id'=>'AG']); throw new RuntimeException('Agregada sem sede aceita'); }
+try { $service->update('C', ['cidade_origem'=>'Itajuípe','uf_origem'=>'BA','comarca_origem_id'=>'AG'], 'synthetic-user'); throw new RuntimeException('Agregada sem sede aceita'); }
 catch (InvalidArgumentException $e) {}
 if ($db->query("SELECT cidade_origem || '/' || uf_origem || '/' || comarca_origem_id FROM cartas_recebidas WHERE id='C'")->fetchColumn() !== 'Ilhéus/BA/SEDE') throw new RuntimeException('Falha alterou carta');
 $db->exec("INSERT INTO comarcas VALUES ('SEDE','T','BA','Ilhéus','Ilhéus','Ativa','','')");
 $db->beginTransaction();
-try { $service->update('C', ['uf_origem'=>'PI']); throw new RuntimeException('Divergência em transação aceita'); }
+try { $service->update('C', ['uf_origem'=>'PI'], 'synthetic-user'); throw new RuntimeException('Divergência em transação aceita'); }
 catch (InvalidArgumentException $e) {}
 if (!$db->inTransaction() || $db->query("SELECT uf_origem FROM cartas_recebidas WHERE id='C'")->fetchColumn() !== 'BA') throw new RuntimeException('Savepoint não preservou estado');
 $db->rollBack();
-if (!$service->update('C', ['finalidade'=>'Outra'])) throw new RuntimeException('Atualização parcial sem localidade recusada');
+if (!$service->update('C', ['finalidade'=>'Outra'], 'synthetic-user')) throw new RuntimeException('Atualização parcial sem localidade recusada');
 echo "PASS comarca, UF, cidade e persistência (SQLite em memória; SQL adaptado)\n";
