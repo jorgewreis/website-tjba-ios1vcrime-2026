@@ -15,4 +15,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test: align dashboard productivity fixtures with task events** `[8489a4f6]`
 - **merge: sync dashboard 2 with latest main** `[c557c91d]`
 - **test: expect outgoing term attachment phase** `[5bbc62f5]`
+- **test: include outgoing term phase status** `[41812581]`
 
