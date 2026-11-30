@@ -1,10 +1,21 @@
 # Changelog
 
+## V. 1.90.0009
+
+**Data:** 2026-11-30 07:48:04 | **Commit:** `2173b3a1` | **Tipo:** `patch`
+
+- merge: synchronize main before Playwright fix
+
 ## V. 1.90.0008
 
 **Data:** 2026-11-30 07:43:40 | **Commit:** `a6d6be18` | **Tipo:** `patch`
 
 - fix(test): prefer repository Playwright packages
+
+**Data:** 2026-11-30 07:38:15 | **Commit:** `11b4f499` | **Tipo:** `patch`
+
+- feat(dashboard2): show responsible and queue age
+- fix(dashboard2): scope pending age by task and stage
 
 ## V. 1.90.0007
 
@@ -8350,6 +8361,7 @@
 
 \n
 
+<<<<<<< HEAD
 
 
 
@@ -8362,4 +8374,7 @@
 
 
 
+
+=======
+>>>>>>> origin/main
 
