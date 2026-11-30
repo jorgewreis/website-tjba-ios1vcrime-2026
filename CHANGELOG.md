@@ -2,7 +2,13 @@
 
 ## V. 1.90.0026
 
-**Data:** 2026-11-30 12:43:35 | **Commit:** `e4755c5e` | **Tipo:** `patch`
+**Data:** 2026-11-30 12:38:49 | **Commit:** `22a47b2b` | **Tipo:** `patch`
+
+- fix(pdf): distinguir títulos Setext de separadores
+
+## V. 1.90.0027
+
+**Data:** 2026-11-30 12:47:00 | **Commit:** `2d6b7bdd` | **Tipo:** `patch`
 
 - fix(dashboard): replace personal trend with peer comparison
 

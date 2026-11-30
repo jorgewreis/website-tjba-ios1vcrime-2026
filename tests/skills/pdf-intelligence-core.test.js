@@ -301,6 +301,25 @@ test('normaliza e valida estrutura Markdown conforme hierarquia e listas canôni
     }
 });
 
+test('detecta títulos Setext sem classificar linhas horizontais como títulos', () => {
+    for (const underline of ['===', '---']) {
+        const setext = core.validateMarkdown(`# Documento\n\nTítulo fora do padrão\n${underline}`);
+        assert.equal(setext.valid, false, `marcador Setext deve ser rejeitado: ${underline}`);
+        assert.ok(setext.violations.some(item => item.code === 'setext-heading'));
+    }
+
+    for (const markdown of [
+        '# Documento\n\n> Observação\n---',
+        '# Documento\n\n## Seção\n\n---',
+        '# Documento\n\n* * *\n---',
+        '# Documento\n\nCampo | Valor\n--- | ---\n1 | 2'
+    ]) {
+        const result = core.validateMarkdown(markdown);
+        assert.equal(result.valid, true, `estrutura Markdown válida foi rejeitada: ${markdown}; ${JSON.stringify(result.violations)}`);
+        assert.equal(result.violations.some(item => item.code === 'setext-heading'), false);
+    }
+});
+
 test('preserva numeração original em listas sequenciais, lacunas e parênteses', () => {
     const markdown = core.normalizeMarkdown({ title: 'Documento fictício', pages: [{ pageNumber: 1, blocks: [
         { order: 0, type: 'list', text: '1. Primeiro\n2. Segundo\n7. Sétimo\n9) Nono' }
