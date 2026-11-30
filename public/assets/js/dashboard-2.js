@@ -180,14 +180,14 @@
 
   const unitDemoPanels = Object.freeze({
     work: [
-      { label: 'Cartas expedidas', today: 1, week: 2, month: 2, comparison: '+12%', trend: [3, 7, 5, 12, 9, 15, 13, 19] },
-      { label: 'Ofícios expedidos', today: 8, week: 36, month: 148, comparison: '+18%', trend: [4, 7, 6, 12, 10, 16, 14, 21] },
-      { label: 'Editais expedidos', today: 1, week: 3, month: 12, comparison: '−5%', trend: [14, 11, 13, 9, 12, 8, 10, 7] },
-      { label: 'Medidas protetivas', today: 2, week: 4, month: 7, comparison: '+8%', trend: [3, 6, 5, 10, 8, 13, 12, 17] },
-      { label: 'Guias expedidas', today: 3, week: 14, month: 52, comparison: '+14%', trend: [3, 5, 4, 10, 8, 14, 12, 18] },
-      { label: 'Pessoas cadastradas', today: 5, week: 21, month: 87, comparison: '+9%', trend: [3, 4, 8, 6, 11, 10, 16, 18] },
-      { label: 'Audiências cadastradas', today: 2, week: 11, month: 39, comparison: '−8%', trend: [15, 12, 14, 11, 13, 8, 10, 7] },
-      { label: 'Consultas realizadas', today: 12, week: 58, month: 236, comparison: '+22%', trend: [5, 9, 7, 13, 10, 15, 13, 21] },
+      { label: 'Cartas expedidas', today: 1, week: 2, month: 2, comparison: '+12%' },
+      { label: 'Ofícios expedidos', today: 8, week: 36, month: 148, comparison: '+18%' },
+      { label: 'Editais expedidos', today: 1, week: 3, month: 12, comparison: '−5%' },
+      { label: 'Medidas protetivas', today: 2, week: 4, month: 7, comparison: '+8%' },
+      { label: 'Guias expedidas', today: 3, week: 14, month: 52, comparison: '+14%' },
+      { label: 'Pessoas cadastradas', today: 5, week: 21, month: 87, comparison: '+9%' },
+      { label: 'Audiências cadastradas', today: 2, week: 11, month: 39, comparison: '−8%' },
+      { label: 'Consultas realizadas', today: 12, week: 58, month: 236, comparison: '+22%' },
     ],
     flow: [214, 38, 176, 168, 142],
     flowShares: [32, 6, 26, 24, 12],
@@ -849,7 +849,7 @@
     const table = document.getElementById('d2-work-demo');
     if (table) {
       window.Dashboard2Charts?.destroyAll(table);
-      const columns = ['Atividade', 'Resultado', 'Comparativo', `Evolução (${selectedPeriod} dias)`];
+      const columns = ['Atividade', 'Resultado', 'Comparativo'];
       const head = document.createElement('div');
       head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
       columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -869,22 +869,10 @@
             text.textContent = String(value);
             cell.append(icon, text);
           }
-          if (index === 2) cell.className = `dashboard2-trend ${String(value).startsWith('−') ? 'is-negative' : ''}`;
+          if (index === 2) cell.className = `dashboard2-work-comparison ${String(value).startsWith('−') ? 'is-negative' : ''}`;
           if (index !== 0) cell.textContent = index === 1 ? format(Math.round(Number(value) * selectedPeriod / 30)) : String(value);
           row.append(cell);
         });
-        const sparkline = document.createElement('span');
-        sparkline.className = 'dashboard2-work-sparkline';
-        sparkline.setAttribute('aria-hidden', 'true');
-        const canvas = document.createElement('canvas');
-        canvas.id = `d2-work-sparkline-${index + 1}`;
-        canvas.className = 'dashboard2-work-sparkline-chart';
-        canvas.tabIndex = -1;
-        canvas.setAttribute('role', 'img');
-        canvas.setAttribute('aria-label', `Tendência sintética de 30 dias: ${item.label}`);
-        sparkline.append(canvas);
-        window.Dashboard2Charts?.render(canvas, { type: 'area', labels: item.trend.map((_, index) => `Dia ${index * 4 + 1}`), datasets: [{ label: item.label, data: item.trend, color: '#7b20e8', tension: .25, pointRadius: 0, pointHoverRadius: 4, fill: true }], options: { hideAxes: true, interactive: false } });
-        row.append(sparkline);
         row.setAttribute('aria-label', `${item.label}: resultado sintético ${format(Math.round(item.month * selectedPeriod / 30))}, comparação sintética ${item.comparison} com a média de colegas`);
         table.append(row);
       });
@@ -1006,7 +994,7 @@
     if (!usable) return;
 
     window.Dashboard2Charts?.destroyAll(container);
-    const columns = ['Atividade', 'Resultado', 'Comparativo', `Evolução (${periodDays} dias)`];
+    const columns = ['Atividade', 'Resultado', 'Comparativo'];
     const head = document.createElement('div');
     head.className = 'dashboard2-work-demo-row dashboard2-work-demo-head';
     columns.forEach(label => { const cell = document.createElement('span'); cell.textContent = label; head.append(cell); });
@@ -1053,7 +1041,7 @@
       const comparisonCell = document.createElement('span');
       if (comparisonAvailable) {
         const percentage = comparison.percentual;
-        comparisonCell.className = `dashboard2-trend${percentage < 0 ? ' is-negative' : ''}`;
+        comparisonCell.className = `dashboard2-work-comparison${percentage < 0 ? ' is-negative' : ''}`;
         comparisonCell.textContent = `${percentage > 0 ? '+' : ''}${String(percentage).replace('-', '−')}%`;
         comparisonCell.title = 'Comparação percentual com a média dos demais usuários elegíveis no mesmo período.';
         comparisonCell.setAttribute('aria-label', `${percentage > 0 ? 'acima' : percentage < 0 ? 'abaixo' : 'igual'} à média dos demais usuários elegíveis em ${Math.abs(percentage)} por cento`);
@@ -1064,25 +1052,6 @@
       }
       row.append(comparisonCell);
 
-      const trend = document.createElement('span');
-      trend.className = 'dashboard2-work-sparkline';
-      if (available && series.values.some(point => point !== null) && window.Dashboard2Charts) {
-        const bucketCount = periodDays === 7 ? 7 : 6;
-        const buckets = bucketSeries(series.labels, series.values, bucketCount, identifiedPartial);
-        if (buckets) {
-          const canvas = document.createElement('canvas');
-          canvas.id = `d2-work-real-sparkline-${index + 1}`;
-          canvas.className = 'dashboard2-work-sparkline-chart';
-          canvas.tabIndex = 0;
-          canvas.setAttribute('role', 'img');
-          const seriesLabel = identifiedPartial ? `${label} — mínimo identificado` : label;
-          canvas.setAttribute('aria-label', `${seriesLabel} nos últimos ${periodDays} dias: ${buckets.labels.map((bucket, bucketIndex) => `${bucket}: ${buckets.values[bucketIndex] === null ? unavailable : format(buckets.values[bucketIndex])}`).join('; ')}`);
-          window.Dashboard2Charts.render(canvas, { type: 'area', labels: buckets.labels, datasets: [{ label: seriesLabel, data: buckets.values, color: '#7b20e8', tension: .2, pointRadius: identifiedPartial ? 3 : 0, fill: true, spanGaps: false }], options: { hideAxes: true } });
-          trend.append(canvas);
-        }
-      }
-      if (!trend.childElementCount) trend.textContent = available ? 'Sem série' : unavailable;
-      row.append(trend);
       const measureDescription = !available
         ? `${unavailable} nos últimos ${periodDays} dias`
         : partialCoverage
