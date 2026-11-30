@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0012
+
+**Data:** 2026-11-30 08:45:36 | **Commit:** `22b96b8f` | **Tipo:** `patch`
+
+- feat(dashboard2): somar buscas e visualizações de consultas
+
 ## V. 1.90.0011
 
 **Data:** 2026-11-30 08:08:21 | **Commit:** `4f6ffba4` | **Tipo:** `patch`
@@ -8368,3 +8374,4 @@
 
 
 \n
+

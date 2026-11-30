@@ -64,6 +64,14 @@ try {
             throw new RuntimeException('Migration falhou: ' . $stderr);
         }
     }
+    $pdo->exec('ALTER TABLE dashboard2_consultas_eventos DROP COLUMN evento_origem');
+    $process = proc_open([PHP_BINARY, $migrationScript], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('Executor indisponível.');
+    $stdout = stream_get_contents($pipes[1]); $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    if (proc_close($process) !== 0 || !str_contains($stdout, 'Schema de eventos de consultas disponível')) {
+        throw new RuntimeException('Migração da origem de eventos não foi reaplicada: ' . $stderr);
+    }
     $pdo->exec('ALTER TABLE dashboard2_consultas_eventos DROP INDEX idx_dashboard2_consultas_usuario_data');
     $process = proc_open([PHP_BINARY, $migrationScript], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($process)) throw new RuntimeException('Executor indisponível.');
@@ -106,7 +114,7 @@ file_put_contents($barrier . '/ready-' . $id, 'ready');
 $limit = microtime(true) + 10;
 while (!is_file($barrier . '/go')) { if (microtime(true) > $limit) throw new RuntimeException('Barreira expirou.'); usleep(10000); }
 for ($attempt = 0; $attempt < 3; $attempt++) {
-    try { (new DashboardConsultaEventService($pdo))->registrar('concurrent-' . $id, 'processo', str_repeat($id, 48)); echo 'PASS'; exit(0); }
+    try { (new DashboardConsultaEventService($pdo))->registrar('concurrent-' . $id, 'processo', 'busca_listagem', str_repeat($id, 48)); echo 'PASS'; exit(0); }
     catch (PDOException $e) { if (!in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true) || $attempt === 2) throw $e; usleep(100000); }
 }
 PHP;
@@ -143,13 +151,15 @@ try {
     rmdir($barrier);
 }
 $service = new DashboardConsultaEventService($pdo);
-foreach (['processo', 'parte', 'instituicao'] as $i => $type) $service->registrar('usuario-sintetico', $type, str_repeat((string) ($i + 1), 48));
-$service->registrar('usuario-sintetico', 'processo', str_repeat('1', 48));
-$rows = $pdo->query('SELECT usuario_id, tipo FROM dashboard2_consultas_eventos ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-if (array_column($rows, 'tipo') !== ['processo', 'parte', 'instituicao']
+foreach (['processo', 'parte', 'instituicao'] as $i => $type) $service->registrar('usuario-sintetico', $type, 'visualizacao_ficha', str_repeat((string) ($i + 1), 48));
+$service->registrar('usuario-sintetico', 'processo', 'visualizacao_ficha', str_repeat('1', 48));
+$service->registrar('usuario-sintetico', 'processo', 'busca_listagem', str_repeat('4', 48));
+$rows = $pdo->query('SELECT usuario_id, tipo, evento_origem FROM dashboard2_consultas_eventos ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+if (array_column($rows, 'tipo') !== ['processo', 'parte', 'instituicao', 'processo']
+    || array_column($rows, 'evento_origem') !== ['visualizacao_ficha', 'visualizacao_ficha', 'visualizacao_ficha', 'busca_listagem']
     || count(array_unique(array_column($rows, 'usuario_id'))) !== 1) throw new RuntimeException('Eventos incorretos.');
 if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_metric_coverage')->fetchColumn() !== 1) throw new RuntimeException('Cobertura incorreta.');
-try { $service->registrar('outro-usuario', 'processo', str_repeat('1', 48)); throw new LogicException('Chave reutilizada por outro usuário foi aceita.'); }
+try { $service->registrar('outro-usuario', 'processo', 'visualizacao_ficha', str_repeat('1', 48)); throw new LogicException('Chave reutilizada por outro usuário foi aceita.'); }
 catch (RuntimeException $expected) {}
 require_once __DIR__ . '/../../app/services/DashboardResumoService.php';
 $seriesMethod = new ReflectionMethod(DashboardResumoService::class, 'strictRecordedEventSeries');
@@ -162,9 +172,9 @@ if ($clockMethod->invoke(null, new DateTimeImmutable('2026-12-01T02:58:00Z'), $j
 $summary = new DashboardResumoService($pdo, true);
 foreach ([7, 30, 90] as $days) {
     $series = $seriesMethod->invoke($summary, 'consultas_realizadas', $days, 'usuario-sintetico');
-    if ($series['total'] !== 3 || count($series['values']) !== $days || $series['complete'] !== false
-        || array_sum(array_filter($series['values'], static fn ($v): bool => $v !== null)) !== 3) {
-        throw new RuntimeException('Agregação de consultas inválida.');
+    if ($series['total'] !== 4 || count($series['values']) !== $days || $series['complete'] !== false
+        || array_sum(array_filter($series['values'], static fn ($v): bool => $v !== null)) !== 4) {
+        throw new RuntimeException('Agregação combinada de visualizações e buscas inválida.');
     }
     $other = $seriesMethod->invoke($summary, 'consultas_realizadas', $days, 'outro-usuario');
     if ($other['total'] !== 0) throw new RuntimeException('Consulta de outro usuário contaminou o total.');
@@ -184,7 +194,7 @@ $endOfLocalDay = (new DateTimeImmutable('tomorrow', $bahia))->setTimezone(new Da
 $futureEvent = min($now->getTimestamp() + 30, $endOfLocalDay->getTimestamp() - 1);
 if ($futureEvent <= $now->getTimestamp() + 1) throw new RuntimeException('Execute a fixture fora do último segundo do dia local.');
 $futureText = gmdate('Y-m-d H:i:s', $futureEvent) . '.000000';
-$pdo->prepare('INSERT INTO dashboard2_consultas_eventos (evento_chave,usuario_id,tipo,ocorrido_em_utc) VALUES (?,?,?,?)')->execute([str_repeat('f', 64), 'usuario-sintetico', 'processo', $futureText]);
+$pdo->prepare('INSERT INTO dashboard2_consultas_eventos (evento_chave,usuario_id,tipo,evento_origem,ocorrido_em_utc) VALUES (?,?,?,?,?)')->execute([str_repeat('f', 64), 'usuario-sintetico', 'processo', 'busca_listagem', $futureText]);
 $pdo->prepare('INSERT INTO guias_expedicao_historico (usuario_id,ocorrido_em_utc) VALUES (?,?)')->execute(['usuario-sintetico', $futureText]);
 foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
     $series = $seriesMethod->invoke($summary, $metric, 30, 'usuario-sintetico');
@@ -206,22 +216,22 @@ foreach (['consultas_realizadas', 'guias_expedidas'] as $metric) {
     if ($series['total'] !== null || $series['coverage_started_at'] !== null) throw new RuntimeException('Data inválida aceita: ' . $metric);
 }
 $pdo->prepare('SET SESSION sql_mode = ?')->execute([$oldMode]);
-try { $service->registrar('usuario-sintetico', 'invalido', str_repeat('4', 48)); throw new RuntimeException('Tipo inválido aceito.'); }
+try { $service->registrar('usuario-sintetico', 'invalido', 'busca_listagem', str_repeat('5', 48)); throw new RuntimeException('Tipo inválido aceito.'); }
 catch (InvalidArgumentException $expected) {}
-if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Evento inválido persistido.');
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 4) throw new RuntimeException('Evento inválido persistido.');
 $pdo->exec("UPDATE dashboard2_metric_coverage SET coverage_started_at_utc=UTC_TIMESTAMP(6) - INTERVAL 1 DAY WHERE metric_key='consultas_realizadas'");
 $coverage = $pdo->query("SELECT coverage_started_at_utc FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'")->fetchColumn();
 $pdo->exec("DELETE FROM dashboard2_metric_coverage WHERE metric_key='consultas_realizadas'");
 foreach ([str_repeat('1', 48), str_repeat('4', 48)] as $nonce) {
-    try { $service->registrar('usuario-sintetico', 'processo', $nonce); throw new LogicException('Evento aceito sem cobertura anterior.'); }
+    try { $service->registrar('usuario-sintetico', 'processo', 'busca_listagem', $nonce); throw new LogicException('Evento aceito sem cobertura anterior.'); }
     catch (RuntimeException $expected) {
         if (!str_contains($expected->getMessage(), 'cobertura') && !str_contains($expected->getMessage(), 'Cobertura')) throw $expected;
     }
 }
-if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Evento foi persistido com cobertura ausente.');
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 4) throw new RuntimeException('Evento foi persistido com cobertura ausente.');
 $pdo->prepare('INSERT INTO dashboard2_metric_coverage (metric_key,coverage_started_at_utc) VALUES (?,?)')->execute(['consultas_realizadas', $coverage]);
 $pdo->exec('DROP TABLE dashboard2_metric_coverage');
-try { $service->registrar('usuario-sintetico', 'parte', str_repeat('4', 48)); throw new RuntimeException('Falha de cobertura ignorada.'); }
+try { $service->registrar('usuario-sintetico', 'parte', 'visualizacao_ficha', str_repeat('4', 48)); throw new RuntimeException('Falha de cobertura ignorada.'); }
 catch (PDOException $expected) {}
-if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 3) throw new RuntimeException('Rollback não reverteu o evento.');
+if ((int) $pdo->query('SELECT COUNT(*) FROM dashboard2_consultas_eventos')->fetchColumn() !== 4) throw new RuntimeException('Rollback não reverteu o evento.');
 echo "PASS: categorias, cobertura e rollback de eventos de consultas.\n";

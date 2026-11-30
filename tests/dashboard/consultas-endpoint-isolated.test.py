@@ -33,9 +33,9 @@ function bootstrapRequireTrustedPostRequest() { return getenv('TRUSTED') === 'ye
                 'app/access/AccessEvaluator.php': "<?php class AccessEvaluator { static function canAccessPage($page,$profiles) { return in_array($page,$profiles,true); } }",
                 'app/helpers/Conection.php': '<?php class Conection { static function getInstance() { return new self; } function getConnection() { return null; } }',
                 'app/services/DashboardConsultaEventService.php': '''<?php
-class DashboardConsultaEventService { function __construct($connection) {} function registrar($user, $type, $nonce) {
+class DashboardConsultaEventService { function __construct($connection) {} function registrar($user, $type, $origin, $nonce) {
 if (getenv('FAIL') === 'yes') throw new RuntimeException('synthetic');
-file_put_contents(getenv('EVENT_LOG'), $user . ':' . $type . "\\n", FILE_APPEND); } }
+file_put_contents(getenv('EVENT_LOG'), $user . ':' . $type . ':' . $origin . "\\n", FILE_APPEND); } }
 ''',
             }
             for name, content in sources.items():
@@ -45,21 +45,27 @@ file_put_contents(getenv('EVENT_LOG'), $user . ':' . $type . "\\n", FILE_APPEND)
             runner = root / 'run.php'
             runner.write_text('''<?php
 session_save_path(getenv('SESSION_DIR')); session_id('synthetic'); session_start();
-if (getenv('SEED') === 'yes') $_SESSION = ['id_usuario'=>'synthetic-user', 'dashboard_consulta_tokens'=>[str_repeat('a',48)=>['tipo'=>getenv('TYPE'),'expira'=>time()+300]]];
+if (getenv('SEED') === 'yes') {
+    $routes = ['processo'=>['visualizacao_ficha'=>'consultaprocessosedit','busca_listagem'=>'consultaprocessos'],
+        'parte'=>['visualizacao_ficha'=>'consultapartesedit','busca_listagem'=>'consultapartes'],
+        'instituicao'=>['visualizacao_ficha'=>'instituicoespublicasedit','busca_listagem'=>'instituicoespublicas']];
+    $type=getenv('TYPE'); $origin=getenv('ORIGIN');
+    $_SESSION = ['id_usuario'=>'synthetic-user', 'dashboard_consulta_tokens'=>[str_repeat('a',48)=>['tipo'=>$type,'origem'=>$origin,'rota'=>$routes[$type][$origin],'expira'=>time()+300]]];
+}
 $_SERVER['REQUEST_METHOD'] = getenv('METHOD'); $_POST = ['nonce'=>getenv('NONCE'), 'csrf_token'=>getenv('CSRF')];
 register_shutdown_function(function () { file_put_contents(getenv('STATUS_LOG'), (string) http_response_code()); });
 require __DIR__ . '/public/api/dashboard/registrar-consulta.php';
 ''', encoding='utf-8')
             base = {**os.environ, 'SESSION_DIR': str(root), 'EVENT_LOG': str(root / 'events'), 'STATUS_LOG': str(root / 'status'),
                     'METHOD': 'POST', 'AUTH': 'yes', 'TRUSTED': 'yes', 'PROFILE': 'consultapartesedit',
-                    'NONCE': 'a' * 48, 'CSRF': 'csrf-sintetico', 'SEED': 'yes', 'TYPE': 'parte'}
+                    'NONCE': 'a' * 48, 'CSRF': 'csrf-sintetico', 'SEED': 'yes', 'TYPE': 'parte', 'ORIGIN': 'visualizacao_ficha'}
             def request(**overrides):
                 result = subprocess.run([php, str(runner)], env={**base, **overrides}, capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return (root / 'status').read_text(), result.stdout
             for override, expected in [({'AUTH': 'no'}, '401'), ({'TRUSTED': 'no'}, '403'),
                                        ({'METHOD': 'GET'}, '403'), ({'CSRF': 'errado'}, '403'),
-                                       ({'PROFILE': 'consultaprocessosedit'}, '403'), ({'NONCE': 'bad'}, '403')]:
+                                       ({'PROFILE': 'consultaprocessos'}, '403'), ({'NONCE': 'bad'}, '403')]:
                 self.assertEqual(request(**override)[0], expected)
                 self.assertFalse((root / 'events').exists())
             self.assertEqual(request(FAIL='yes')[0], '503')
@@ -72,18 +78,23 @@ require __DIR__ . '/public/api/dashboard/registrar-consulta.php';
                 self.assertIn(status, ('', '200'))
                 self.assertIn('"ok":true', body)
                 self.assertEqual(request(SEED='no', TYPE=kind, PROFILE=profile)[0], '403')
-            self.assertEqual((root / 'events').read_text().splitlines(), ['synthetic-user:parte', 'synthetic-user:processo', 'synthetic-user:instituicao'])
+            self.assertEqual((root / 'events').read_text().splitlines(), ['synthetic-user:parte:visualizacao_ficha', 'synthetic-user:processo:visualizacao_ficha', 'synthetic-user:instituicao:visualizacao_ficha'])
             issuer = root / 'issue.php'
             issuer.write_text('''<?php
 session_save_path(getenv('SESSION_DIR')); session_id('synthetic'); session_start();
-$_SESSION = ['id_usuario'=>'synthetic-user']; require __DIR__ . '/config/security.php';
-$dashboardConsultaTipo = getenv('TYPE'); require __DIR__ . '/app/views/internal/_dashboard-consulta-evento.php';
+$_SESSION['id_usuario'] = 'synthetic-user'; require __DIR__ . '/config/security.php';
+$dashboardConsultaTipo = getenv('TYPE'); $dashboardConsultaOrigem = getenv('ORIGIN'); $_GET['dashboard_search_nonce'] = getenv('SEARCH_NONCE'); require __DIR__ . '/app/views/internal/_dashboard-consulta-evento.php';
 ''', encoding='utf-8')
-            for kind, profile in [('parte', 'consultapartesedit'), ('processo', 'consultaprocessosedit'), ('instituicao', 'instituicoespublicasedit')]:
-                issue = subprocess.run([php, str(issuer)], env={**base, 'TYPE': kind}, capture_output=True, text=True, timeout=10)
+            for kind, origin, profile in [('parte', 'visualizacao_ficha', 'consultapartesedit'), ('processo', 'visualizacao_ficha', 'consultaprocessosedit'), ('instituicao', 'visualizacao_ficha', 'instituicoespublicasedit'),
+                                          ('processo', 'busca_listagem', 'consultaprocessos'), ('parte', 'busca_listagem', 'consultapartes'), ('instituicao', 'busca_listagem', 'instituicoespublicas')]:
+                issue = subprocess.run([php, str(issuer)], env={**base, 'TYPE': kind, 'ORIGIN': origin, 'SEARCH_NONCE': 'b' * 48}, capture_output=True, text=True, timeout=10)
                 self.assertEqual(issue.returncode, 0, issue.stderr)
                 token = re.search(r'nonce: "([a-f0-9]{48})"', issue.stdout)
                 self.assertIsNotNone(token, issue.stdout)
+                if origin == 'busca_listagem':
+                    duplicate_issue = subprocess.run([php, str(issuer)], env={**base, 'TYPE': kind, 'ORIGIN': origin, 'SEARCH_NONCE': 'b' * 48}, capture_output=True, text=True, timeout=10)
+                    duplicate_token = re.search(r'nonce: "([a-f0-9]{48})"', duplicate_issue.stdout)
+                    self.assertEqual(duplicate_token.group(1), token.group(1), 'reload da mesma busca deve manter idempotência')
                 self.assertEqual(request(SEED='no', NONCE=token.group(1), PROFILE=profile)[1], '{"ok":true}')
                 self.assertEqual(request(SEED='no', NONCE=token.group(1), PROFILE=profile)[0], '403')
 
