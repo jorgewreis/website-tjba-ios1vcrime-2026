@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0038
+
+**Data:** 2026-11-30 17:26:09 | **Commit:** `8489a4f6` | **Tipo:** `patch`
+
+- test: align dashboard productivity fixtures with task events
+
 ## V. 1.90.0037
 
 **Data:** 2026-11-30 17:20:44 | **Commit:** `d1140a37` | **Tipo:** `patch`
@@ -8527,6 +8533,7 @@
 
 
 \n
+
 
 
 
