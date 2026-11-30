@@ -7,12 +7,11 @@ require_once __DIR__ . '/../../../helpers/DeleteAuthorization.php';
 $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $usuarioPiloto = trim((string) ($_SESSION['id_usuario'] ?? ''));
 $canDelete = DeleteAuthorization::usuarioPodeExcluir($usuarioPiloto, DeleteAuthorization::perfisAdminOuChefia());
-$canManageShipping = $usuarioPiloto !== '' && CartasExpedidasEnvioRegra::podeAlterar(UsuarioPerfisAutorizacao::perfisDoUsuario($usuarioPiloto), true);
 $prioridadesPiloto = CartasExpedidasPrioridade::paraCartas($connection, array_column($rows, 'IdCarta'));
 $ceAgora = time();
 $groups = [
     'envio' => ['Aguardando envio', $statusCounts['aguardando_envio'], []],
-    'devolucao' => ['Aguardando cumprimento', $statusCounts['aguardando_cumprimento'], []],
+    'devolucao' => ['Aguardando juntada/devolução', $statusCounts['aguardando_cumprimento'], []],
     'encerrada' => ['Finalizadas', $statusCounts['concluída'], []],
     'cancelada' => ['Canceladas', $statusCounts['cancelada'], []],
     'conferir' => ['Etapa a conferir', null, []],
@@ -53,7 +52,7 @@ $js = '/assets/js/modules/cartorio/cartas-expedidas/piloto.js';
     <input type="search" name="processo" aria-label="Pesquisar por processo" placeholder="Pesquisar por processo" value="<?= $e($processoFilter) ?>">
     <select name="status" aria-label="Status da carta">
      <option value="">Todos os status</option>
-     <?php foreach (['aguardando_envio'=>'Aguardando envio','aguardando_cumprimento'=>'Aguardando cumprimento','concluída'=>'Finalizadas','cancelada'=>'Canceladas'] as $key=>$name): ?>
+     <?php foreach (['aguardando_envio'=>'Aguardando envio','aguardando_cumprimento'=>'Aguardando juntada/devolução','concluída'=>'Finalizadas','cancelada'=>'Canceladas'] as $key=>$name): ?>
      <option value="<?= $e($key) ?>" <?= $statusFilter===$key?'selected':'' ?>><?= $e($name) ?></option>
      <?php endforeach; ?>
     </select>
