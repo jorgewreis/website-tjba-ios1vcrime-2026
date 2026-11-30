@@ -33,7 +33,9 @@ final class CartasExpedidasConclusionTransaction
         if (!ctype_digit((string) $previous) || (int) $previous < 1) throw new RuntimeException('Timeout de metadados desconhecido.');
         try {
             if ($pdo->exec('SET SESSION lock_wait_timeout = ' . min(2, (int) $previous)) === false) throw new RuntimeException('Timeout não confirmado.');
-            $tables = ['cartas_expedidas', 'cartas_expedidas_subtarefas', 'dashboard_conclusoes', 'cartas_expedidas_alocados', 'alocacoes_regras', 'tarefa_movimentacoes'];
+            // AlocacoesRegrasRepository is read-only during stage completion,
+            // and its service already treats a missing rules table as no owner.
+            $tables = ['cartas_expedidas', 'cartas_expedidas_subtarefas', 'dashboard_conclusoes', 'cartas_expedidas_alocados', 'tarefa_movimentacoes'];
             foreach ($tables as $table) {
                 $query('SELECT 1 FROM `' . $table . '` LIMIT 0')->closeCursor();
             }

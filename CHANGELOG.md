@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0002
+
+**Data:** 2026-11-30 20:41:42 | **Commit:** `bb920850` | **Tipo:** `patch`
+
+- fix: allow optional allocation rules during transitions
+
 ## V. 1.91.0001
 
 **Data:** 2026-11-30 20:30:27 | **Commit:** `d23db190` | **Tipo:** `patch`
@@ -8561,6 +8567,7 @@
 
 
 \n
+
 
 
 
