@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.90.0032
+
+**Data:** 2026-11-30 15:06:44 | **Commit:** `4adcc606` | **Tipo:** `patch`
+
+- fix(cartorio): explicitar situação do prazo
+
 ## V. 1.90.0031
 
 **Data:** 2026-11-30 14:50:44 | **Commit:** `aa1e8a6a` | **Tipo:** `patch`
@@ -8490,6 +8496,7 @@
 
 
 \n
+
 
 
 
