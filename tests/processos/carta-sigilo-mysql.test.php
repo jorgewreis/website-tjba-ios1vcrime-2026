@@ -38,7 +38,7 @@ $marker = $pdo->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColum
 if (!is_string($marker) || !hash_equals($expectedMarker, $marker)) {
     throw new RuntimeException('Recusado: sentinela do runner não corresponde à execução corrente.');
 }
-$fixtureTables = ['tarefa_movimentacoes', 'cartas_expedidas_alocados', 'usuarios', 'processo_datajud_sync_queue', 'cartas_expedidas_subtarefas', 'cartas_expedidas', 'varas', 'comarcas', 'tribunais', 'processos', 'classes'];
+$fixtureTables = ['tarefa_movimentacoes', 'dashboard_conclusoes', 'cartas_expedidas_alocados', 'usuarios', 'processo_datajud_sync_queue', 'cartas_expedidas_subtarefas', 'cartas_expedidas', 'varas', 'comarcas', 'tribunais', 'processos', 'classes'];
 register_shutdown_function(static function () use ($pdo, $fixtureTables, $expectedMarker): void {
     try {
         $guard = $pdo->query('SELECT marker FROM rei88_test_guard LIMIT 1')->fetchColumn();
@@ -66,6 +66,7 @@ $ddl = [
     "CREATE TABLE varas (id VARCHAR(30) PRIMARY KEY, comarca_id VARCHAR(30) NOT NULL, codigo VARCHAR(80) NOT NULL DEFAULT '', nome VARCHAR(200) NOT NULL, email VARCHAR(200) NOT NULL DEFAULT '', telefone VARCHAR(80) NOT NULL DEFAULT '', created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_vara_comarca FOREIGN KEY (comarca_id) REFERENCES comarcas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE cartas_expedidas (id VARCHAR(30) PRIMARY KEY, processo_origem_id VARCHAR(30) NOT NULL, numero_processo_origem VARCHAR(32) NOT NULL, finalidade VARCHAR(255) NOT NULL, prazo_dias INT NOT NULL, comarca_destino_id VARCHAR(30) NOT NULL, cidade_destino VARCHAR(200) NOT NULL, uf_destino CHAR(2) NOT NULL, numero_processo_destino VARCHAR(32) NULL, vara_destino_id VARCHAR(30) NULL, vara_destino_nome VARCHAR(200) NULL, status VARCHAR(40) NOT NULL, observacoes TEXT NULL, criado_por VARCHAR(30) NULL, atualizado_por VARCHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_carta_processo FOREIGN KEY (processo_origem_id) REFERENCES processos(id), CONSTRAINT fk_test_carta_comarca FOREIGN KEY (comarca_destino_id) REFERENCES comarcas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE cartas_expedidas_alocados (id VARCHAR(30) PRIMARY KEY, carta_expedida_id VARCHAR(30) NOT NULL, usuario_id VARCHAR(30) NOT NULL, tipo VARCHAR(24) NOT NULL, created_at DATETIME NOT NULL, KEY idx_test_carta_alocado (carta_expedida_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    "CREATE TABLE dashboard_conclusoes (id VARCHAR(36) PRIMARY KEY, usuario_id VARCHAR(128), modulo VARCHAR(80), area VARCHAR(30), referencia_interna VARCHAR(30), concluido_em DATETIME) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(30) PRIMARY KEY, carta_expedida_id VARCHAR(30) NOT NULL, tipo VARCHAR(40) NOT NULL, ordem INT NOT NULL, status VARCHAR(32) NOT NULL, dados_especificos JSON NULL, created_at DATETIME NULL, updated_at DATETIME NULL, CONSTRAINT fk_test_carta_subtarefa FOREIGN KEY (carta_expedida_id) REFERENCES cartas_expedidas(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32) NOT NULL, entidade_id VARCHAR(64) NOT NULL, subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24) NOT NULL, etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128) NOT NULL, responsavel_usuario_id VARCHAR(128) NULL, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc DATETIME(6) NOT NULL, expires_at_utc DATETIME(6) NOT NULL, chave_idempotencia CHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 ];
@@ -141,7 +142,7 @@ foreach ($inputs as $case => $extra) {
 }
 $letterCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn();
 $subtaskCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
-if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 3
+if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 4
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='created'")->fetchColumn() !== count($inputs)
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='stage_started'")->fetchColumn() !== count($inputs)) {
     throw new RuntimeException('Criação completa de cartas/subtarefas não persistiu as quantidades esperadas.');
@@ -233,7 +234,7 @@ $pdo->exec('DROP TRIGGER rei78_delay_idempotent');
 if ($childExit !== 0 || trim($childId) !== $concurrentId || $childError !== ''
     || (int) $pdo->query("SELECT COUNT(*) FROM cartas_expedidas WHERE idempotency_key = '" . $concurrentKey . "'")->fetchColumn() !== 1
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $raceLetterCount + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 3) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 4) {
     throw new RuntimeException('Duas requisições simultâneas com a mesma chave não retornaram uma única carta: ' . trim($childError));
 }
 

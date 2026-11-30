@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0004
+
+**Data:** 2026-11-30 20:50:28 | **Commit:** `1ed0c669` | **Tipo:** `patch`
+
+- test: align isolated fixtures with four-stage letter flow
+
 ## V. 1.91.0003
 
 **Data:** 2026-11-30 20:42:42 | **Commit:** `ab28b960` | **Tipo:** `patch`
@@ -8573,6 +8579,7 @@
 
 
 \n
+
 
 
 
