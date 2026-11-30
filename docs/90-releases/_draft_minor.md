@@ -4,6 +4,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix(dashboard): ignore stale return allocation** `[71f0fbf3]`
-- **fix(dashboard2): usar fontes confiáveis nos prazos e responsáveis** `[8eb0694d]`
+- **fix(dashboard): use trusted dates for combined radar** `[3b96119d]`
 
