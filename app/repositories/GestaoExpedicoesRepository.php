@@ -75,4 +75,57 @@ final class GestaoExpedicoesRepository
     {
         $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;
     }
+
+    /** @return list<array<string,mixed>> */
+    public function listarPorProcesso(string $processoId, int $limite, int $offset): array
+    {
+        $limite = max(1, min(50, $limite));
+        $offset = max(0, $offset);
+        $sql = 'SELECT id, processo_id, categoria_id, regra_id, situacao, prioridade, criado_por, iniciada_em, concluida_em, cancelada_em
+                FROM gestao_expedicoes WHERE processo_id = :processo
+                ORDER BY iniciada_em DESC, id
+                LIMIT ' . $limite . ' OFFSET ' . $offset;
+        $statement = $this->connection->prepare($sql);
+        $statement->execute([':processo' => $processoId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    public function contarPorProcesso(string $processoId): int
+    {
+        $statement = $this->connection->prepare('SELECT COUNT(*) FROM gestao_expedicoes WHERE processo_id = :processo');
+        $statement->execute([':processo' => $processoId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function listarTarefas(string $expedicaoId): array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT id, expedicao_id, ordem, natureza, titulo, area, status, prazo_dias, vencimento_em, prioridade, prioridade_minima
+             FROM gestao_expedicoes_tarefas WHERE expedicao_id = :id ORDER BY ordem, id'
+        );
+        $statement->execute([':id' => $expedicaoId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function listarHistorico(string $entidadeTipo, string $entidadeId): array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT id, ator_id, entidade_tipo, entidade_id, evento, estado_anterior, estado_novo, ocorrido_em
+             FROM gestao_expedicoes_historico
+             WHERE entidade_tipo = :tipo AND entidade_id = :id
+             ORDER BY ocorrido_em, id
+             LIMIT 100'
+        );
+        $statement->execute([':tipo' => $entidadeTipo, ':id' => $entidadeId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
 }
