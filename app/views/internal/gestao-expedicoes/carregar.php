@@ -40,12 +40,26 @@ function geAdminCarregar(string $pagina): array
                 $contexto['verbos'] = $catalogos->listarVerbos();
         $contexto['tipos'] = $catalogos->listarTiposTarefa();
         $contexto['categorias'] = $catalogos->listarTiposExpedicaoAtivos();
+        $ativos = $catalogos->listarCatalogosAtivos();
+        $contexto['destinos'] = $ativos['destinos'];
+        $contexto['meios'] = $ativos['meios'];
+        $contexto['nomes'] = geAdminMapaNomes($contexto);
         
         if ($pagina === 'gestaoexpedicoesregras') {
             $categoriaId = trim((string) ($_GET['categoria_id'] ?? ''));
             if ($categoriaId !== '' && geAdminIdValido($categoriaId, 'ECA') && geAdminIdNaLista($categoriaId, $contexto['categorias'])) {
                 $contexto['categoriaId'] = $categoriaId;
                 $contexto['regras'] = $regras->listarRegrasPorCategoria($categoriaId, false);
+            }
+        }
+
+        if ($pagina === 'gestaoexpedicoesregrasetapas') {
+            $regraId = trim((string) ($_GET['regra_id'] ?? ''));
+            if ($regraId !== '' && geAdminIdValido($regraId, 'EGR')) {
+                $contexto['regra'] = $regras->consultarRegra($regraId);
+                if ($contexto['regra'] === null) {
+                    $contexto['erro'] = 'Regra não encontrada.';
+                }
             }
         }
 

@@ -379,3 +379,192 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
 </section>
     <?php
 }
+
+/**
+ * @param array<string, mixed>|null $regra
+ * @param array<string, string> $nomes
+ * @param array{verbos:list<array<string,mixed>>,tipos:list<array<string,mixed>>,destinos:list<array<string,mixed>>,meios:list<array<string,mixed>>,alocacoes:list<array<string,mixed>>} $catalogos
+ */
+function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
+{
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-sequencia-titulo" data-ge-sequencia="1">
+    <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
+        <h2 id="ge-sequencia-titulo">Sequência de tarefas</h2>
+    </div>
+    <?php if ($regra === null): ?>
+    <div class="display-flex row row-full padding-x-md padding-y-md">
+        <p>Abra uma regra pela listagem para definir a sequência.</p>
+        <button type="button" class="btn btn-secondary height-md" data-nav-href="/frame.php?page=gestaoexpedicoesregras">Voltar</button>
+    </div>
+    <?php else:
+        $estrutura = (string) ($regra['estrutura'] ?? 'plana');
+        $etapas = is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
+        $hierarquica = $estrutura === 'hierarquica';
+        ?>
+    <form id="ge-form-estrutura" data-ge-form="estrutura" data-ge-atualizar="/api/gestao-expedicoes/admin/regras-atualizar.php">
+        <input type="hidden" name="id" value="<?php echo geAdminH((string) $regra['id']); ?>">
+        <input type="hidden" name="nome" value="<?php echo geAdminH((string) $regra['nome']); ?>">
+        <input type="hidden" name="ativo" value="<?php echo (int) ($regra['ativo'] ?? 0) === 1 ? '1' : '0'; ?>">
+        <fieldset class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
+            <legend>Modo da sequência</legend>
+            <label class="inline display-flex align-center gap-y-sm" for="ge-modo-plana">
+                <input type="radio" name="estrutura" id="ge-modo-plana" value="plana"<?php echo $hierarquica ? '' : ' checked'; ?>>
+                <span>Lista plana de tarefas executáveis</span>
+            </label>
+            <label class="inline display-flex align-center gap-y-sm" for="ge-modo-hierarquica">
+                <input type="radio" name="estrutura" id="ge-modo-hierarquica" value="hierarquica"<?php echo $hierarquica ? ' checked' : ''; ?>>
+                <span>Hierarquia com uma tarefa agrupadora</span>
+            </label>
+        </fieldset>
+        <div id="ge-modo-titulo-bloco" class="<?php echo $hierarquica ? '' : 'display-none'; ?>">
+            <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+                <div class="col">
+                    <label for="ge-modo-titulo">Título da tarefa agrupadora <span class="label-hint-obrigatorio">*obrigatório na hierarquia</span></label>
+                    <input type="text" class="width-700 height-md" id="ge-modo-titulo" name="titulo_tarefa_principal" maxlength="255" value="<?php echo geAdminH((string) ($regra['titulo_tarefa_principal'] ?? '')); ?>" placeholder="Digite o título da tarefa agrupadora">
+                </div>
+            </div>
+        </div>
+        <div class="display-flex row row-full justify-end gap-y-md padding-x-md padding-y-md border-bottom">
+            <button type="submit" class="btn btn-primary height-md">Salvar modo</button>
+        </div>
+    </form>
+        <?php if ($hierarquica): ?>
+    <div id="ge-agrupadora" class="display-flex col col-full register border-bottom" role="group" aria-label="Tarefa agrupadora, sem execução independente">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm flex-wrap gap-y-sm">
+            <div class="col width-700">
+                <span class="minor-info">Tarefa agrupadora</span>
+                <span class="major-info"><?php echo geAdminH((string) ($regra['titulo_tarefa_principal'] ?? '')); ?></span>
+            </div>
+            <div class="col width-300">
+                <span class="minor-info">Estado</span>
+                <span class="major-info"><?php echo geAdminH(geAdminEstadoAgrupadora($etapas)); ?></span>
+            </div>
+            <div class="col width-700">
+                <span class="minor-info">Execução</span>
+                <span class="major-info">Sem execução independente. O estado acompanha as subtarefas.</span>
+            </div>
+        </div>
+    </div>
+        <?php endif; ?>
+    <div id="ge-etapas" data-ge-regra="<?php echo geAdminH((string) $regra['id']); ?>" data-ge-modo="<?php echo geAdminH($estrutura); ?>" data-ge-reordenar="/api/gestao-expedicoes/admin/etapas-reordenar.php" data-ge-excluir="/api/gestao-expedicoes/admin/etapas-excluir.php">
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+            <h3><?php echo $hierarquica ? 'Subtarefas executáveis' : 'Tarefas executáveis'; ?></h3>
+        </div>
+        <?php if ($etapas === []): ?>
+        <div class="display-flex col col-full register border-bottom">
+            <div class="display-flex row row-full padding-x-sm padding-y-sm">
+                <span class="padding-y-md major-info">Nenhuma tarefa executável nesta regra.</span>
+            </div>
+        </div>
+        <?php else: ?>
+            <?php foreach ($etapas as $indice => $etapa):
+                $etapaId = (string) ($etapa['id'] ?? '');
+                ?>
+        <div class="display-flex col col-full register border-bottom" data-ge-etapa="<?php echo geAdminH($etapaId); ?>">
+            <div class="display-flex row row-full justify-between padding-x-sm padding-y-sm align-center flex-wrap gap-y-sm">
+                <div class="display-flex row row-fit justify-start gap-y-sm align-center flex-wrap">
+                    <div class="col width-300">
+                        <span class="minor-info">Ordem</span>
+                        <span class="major-info"><?php echo (int) ($etapa['ordem'] ?? ($indice + 1)); ?></span>
+                    </div>
+                    <div class="col width-700">
+                        <span class="minor-info">Tarefa</span>
+                        <span class="major-info"><?php echo geAdminH(geAdminNome($nomes, $etapa['verbo_id'] ?? '') . ' — ' . geAdminNome($nomes, $etapa['tipo_tarefa_id'] ?? '')); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Estado inicial</span>
+                        <span class="major-info"><?php echo geAdminH(geAdminRotuloEstado((string) ($etapa['estado_inicial'] ?? 'pendente'))); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Prioridade mínima</span>
+                        <span class="major-info"><?php echo geAdminH(geAdminRotuloPrioridade((string) ($etapa['prioridade_minima'] ?? 'medio'))); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Área</span>
+                        <span class="major-info"><?php echo geAdminH(geAdminRotuloArea((string) ($etapa['area'] ?? 'cartorio'))); ?></span>
+                    </div>
+                </div>
+                <div class="display-flex row row-fit justify-end gap-y-sm align-center">
+                    <button type="button" class="btn btn-secondary-outline height-sm" data-ge-mover="subir"<?php echo $indice === 0 ? ' disabled' : ''; ?>>Subir</button>
+                    <button type="button" class="btn btn-secondary-outline height-sm" data-ge-mover="descer"<?php echo $indice === count($etapas) - 1 ? ' disabled' : ''; ?>>Descer</button>
+                    <button type="button" class="btn btn-danger-outline height-sm" data-ge-remover="<?php echo geAdminH($etapaId); ?>">Remover</button>
+                </div>
+            </div>
+        </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </div>
+    <form id="ge-form-etapa" data-ge-form="etapa" data-ge-criar="/api/gestao-expedicoes/admin/etapas-criar.php">
+        <input type="hidden" name="regra_id" value="<?php echo geAdminH((string) $regra['id']); ?>">
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+            <h3>Nova tarefa executável</h3>
+        </div>
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
+            <?php
+            $selects = [
+                ['verbo_id', 'Verbo', $catalogos['verbos'], true],
+                ['tipo_tarefa_id', 'Tipo de tarefa', $catalogos['tipos'], true],
+                ['destino_id', 'Destino', $catalogos['destinos'], true],
+                ['meio_id', 'Meio', $catalogos['meios'], true],
+            ];
+            foreach ($selects as [$nomeCampo, $rotulo, $opcoes, $obrigatorio]): ?>
+            <div class="col">
+                <label for="ge-etapa-<?php echo geAdminH($nomeCampo); ?>"><?php echo geAdminH($rotulo); ?><?php echo $obrigatorio ? ' <span class="label-hint-obrigatorio">*obrigatório</span>' : ''; ?></label>
+                <select class="width-300 height-md" id="ge-etapa-<?php echo geAdminH($nomeCampo); ?>" name="<?php echo geAdminH($nomeCampo); ?>"<?php echo $obrigatorio ? ' required' : ''; ?>>
+                    <option value="">Selecione</option>
+                    <?php foreach ($opcoes as $opcao): ?>
+                    <option value="<?php echo geAdminH((string) ($opcao['id'] ?? '')); ?>"><?php echo geAdminH((string) ($opcao['nome'] ?? '')); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
+            <div class="col">
+                <label for="ge-etapa-estado">Estado inicial <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-300 height-md" id="ge-etapa-estado" name="estado_inicial" required>
+                    <option value="pendente" selected>Pendente</option>
+                    <option value="concluida">Concluída</option>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-etapa-prioridade">Prioridade mínima <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-300 height-md" id="ge-etapa-prioridade" name="prioridade_minima" required>
+                    <option value="baixo">Baixa</option>
+                    <option value="medio" selected>Média</option>
+                    <option value="alto">Alta</option>
+                    <option value="urgente">Urgente</option>
+                    <option value="critico">Crítica</option>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-etapa-area">Área <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-300 height-md" id="ge-etapa-area" name="area" required>
+                    <option value="cartorio" selected>Cartório</option>
+                    <option value="gabinete">Gabinete</option>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-etapa-prazo">Prazo em dias corridos</label>
+                <input type="number" class="width-300 height-md" id="ge-etapa-prazo" name="prazo_dias" min="1" step="1" placeholder="Opcional">
+            </div>
+            <div class="col">
+                <label for="ge-etapa-alocacao">Alocação</label>
+                <select class="width-400 height-md" id="ge-etapa-alocacao" name="alocacao_regra_id">
+                    <option value="">Sem alocação</option>
+                    <?php foreach ($catalogos['alocacoes'] as $alocacao): ?>
+                    <option value="<?php echo geAdminH((string) ($alocacao['id'] ?? '')); ?>"><?php echo geAdminH(trim((string) ($alocacao['regra'] ?? '') . ' — ' . (string) ($alocacao['descricao'] ?? ''))); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </div>
+        <div class="display-flex row row-full justify-end gap-y-md padding-x-md padding-y-md border-top">
+            <button type="button" class="btn btn-secondary height-md" data-nav-href="/frame.php?page=gestaoexpedicoesregras">Voltar</button>
+            <button type="submit" class="btn btn-primary height-md">Incluir tarefa</button>
+        </div>
+    </form>
+    <?php endif; ?>
+</section>
+    <?php
+}

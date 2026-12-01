@@ -81,6 +81,15 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'regras' => $contexto['regras'],
     ]);
     geAdminRegrasForm($contexto['categorias'], $contexto['categoriaId']);
+} elseif ($pagina === 'gestaoexpedicoesregrasetapas') {
+    $catalogosEtapa = [
+        'verbos' => geAdminSomenteAtivos($contexto['verbos']),
+        'tipos' => geAdminSomenteAtivos($contexto['tipos']),
+        'destinos' => $contexto['destinos'],
+        'meios' => $contexto['meios'],
+        'alocacoes' => $contexto['alocacoes'],
+    ];
+    geAdminSequencia($contexto['regra'], $contexto['nomes'], $catalogosEtapa);
 } else {
     geAdminPlaceholder($administrativa);
 }
