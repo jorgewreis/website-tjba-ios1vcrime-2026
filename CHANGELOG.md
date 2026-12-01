@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0020
+
+**Data:** 2026-12-01 16:43:05 | **Commit:** `e45a4144` | **Tipo:** `patch`
+
+- fix(expedicoes): respeitar etapas iniciais resolvidas
+
 ## V. 1.91.0019
 
 **Data:** 2026-12-01 16:42:26 | **Commit:** `58cc4cb5` | **Tipo:** `patch`
@@ -8677,6 +8683,7 @@
 
 
 \n
+
 
 
 

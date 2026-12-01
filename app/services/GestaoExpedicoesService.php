@@ -21,6 +21,7 @@ final class GestaoExpedicoesService
         $this->connection->beginTransaction();
         try {
             $this->repository->criarExpedicao([':id'=>$id,':processo_id'=>$processoId,':categoria_id'=>$categoriaId,':regra_id'=>$regraId,':situacao'=>'em_andamento',':prioridade'=>$prioridade,':criado_por'=>$atorId]);
+            $aguardaEtapaAnterior=false;
             foreach ($this->repository->etapas($regraId) as $index=>$etapa) {
                 $concluida=($etapa['estado_inicial'] ?? 'pendente')==='concluida';
                 $verbo=$this->repository->nomeComponente('gestao_expedicoes_verbos',$etapa['verbo_id']) ?? (string)$etapa['verbo_id'];
@@ -31,8 +32,12 @@ final class GestaoExpedicoesService
                     ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET'), ':expedicao_id'=>$id, ':regra_id'=>$regraId, ':etapa_id'=>$etapa['id'], ':tarefa_pai_id'=>null, ':ordem'=>$index+1, ':natureza'=>'executavel',
                     ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$verbo,'tipo'=>$tipo,'destino'=>$destino,'meio'=>$meio]),
                     ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$etapa['destino_id'], ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
-                    ':status'=>$concluida?'concluida':($index===0?'pendente':'bloqueada'), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
+                    ':status'=>$concluida?'concluida':($aguardaEtapaAnterior?'bloqueada':'pendente'), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
                 ]);
+                $aguardaEtapaAnterior=!$concluida;
+            }
+            if ($this->repository->tarefasAbertas($id) === 0) {
+                $this->repository->concluirExpedicao($id);
             }
             $this->connection->commit();
         } catch(Throwable $e){$this->connection->rollBack();throw $e;}
