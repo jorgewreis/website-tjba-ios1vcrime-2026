@@ -147,4 +147,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): implementa serviços de catálogo** `[38cd5250]`
 - **feat(expedicoes): protege e mantém catálogos** `[744f771e]`
 - **feat(expedicoes): adiciona estrutura persistente** `[09a3ece8]`
+- **feat(expedicoes): implementar regras e prazos** `[6a053226]`
 
