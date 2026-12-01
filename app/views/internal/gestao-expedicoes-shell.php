@@ -65,6 +65,15 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'itens' => $contexto['tipos'],
         'entidade' => 'tipo',
     ]);
+
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do tipo de tarefa',
+        'placeholder' => 'Digite o nome do tipo de tarefa',
+        'max' => 160,
+        'criar' => '/api/gestao-expedicoes/admin/tipos-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/tipos-desativar.php',
+    ]);
 } else {
     geAdminPlaceholder($administrativa);
 }
