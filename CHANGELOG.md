@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0024
+
+**Data:** 2026-12-01 16:57:09 | **Commit:** `f9f3f41a` | **Tipo:** `patch`
+
+- test(expedicoes): validar prontidao snapshot e acesso
+
 ## V. 1.91.0023
 
 **Data:** 2026-12-01 16:44:54 | **Commit:** `0e9b59bf` | **Tipo:** `patch`
@@ -8701,6 +8707,7 @@
 
 
 \n
+
 
 
 
