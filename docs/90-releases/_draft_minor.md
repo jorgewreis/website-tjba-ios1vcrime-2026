@@ -11,4 +11,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test: expect four subtasks in carta creation cases** `[3ccb4fd2]`
 - **test: align rollback retries with four letter stages** `[bf25ff19]`
 - **merge: sync latest main before PR** `[f5924a7c]`
+- **fix(cartas-expedidas): remove regra de envio da lista** `[b6134d10]`
 
