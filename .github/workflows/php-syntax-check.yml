@@ -65,6 +65,8 @@ jobs:
           php tests/processos/pauta-transaction.test.php
           php tests/pauta/create-classe-ausente.test.php
           php tests/pauta/rei131-rei334-integridade.test.php
+      - name: Confirmar tabelas das migrações no schema auxiliar
+        run: php tests/ci/schema-partial-coverage.test.php
       - name: Verificar testes isolados do escopo
         env:
           DB_HOST: 127.0.0.1
