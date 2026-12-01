@@ -3,7 +3,6 @@
 // Regra: se receber 13 dígitos (ou 15 chars mascarados equivalentes), completa com ".8.05.0103",
 // valida DV e, se inválido com 20 dígitos, limpa o campo e dispara cnjInvalid (sem toast no fluxo DataJud).
 
-const CNJ_SUFFIX = '.8.05.0103';
 const CNJ_SUFFIX_DIGITS = '8050103';
 const CNJ_MAX_DIGITS = 20;
 
@@ -90,14 +89,6 @@ function normalizeAndValidateCNJValue(rawValue, options) {
     }
 
     return { ok: valid, empty: false, digits, formatted };
-}
-
-function dispatchCnjValidated(valor) {
-    if (!valor || typeof window === 'undefined') return;
-    const digits = onlyDigits(valor);
-    window.dispatchEvent(new CustomEvent('cnjValidated', {
-        detail: { numero: valor, digits, inputId: '' },
-    }));
 }
 
 function dispatchCnjValidatedFromInput(input, formatted, digits) {

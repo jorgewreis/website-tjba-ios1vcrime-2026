@@ -992,8 +992,6 @@
         && ((series.identified_partial === true && series.total > 0)
           || (typeof series.coverage_started_at === 'string' && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
     };
-    const guideCoverage = work.metricas.guias_expedidas;
-    const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
     const sourceDescriptions = {
@@ -1881,41 +1879,6 @@
     }
     fallback.hidden = true;
     region.hidden = false;
-  }
-
-  function renderReadiness(readiness) {
-    const region = document.getElementById('d2-readiness-real');
-    const fallback = document.getElementById('d2-readiness-unavailable');
-    const canvas = document.getElementById('d2-readiness-real-chart');
-    if (!region || !fallback || !canvas) return;
-    region.hidden = true;
-    fallback.hidden = false;
-    fallback.textContent = 'Dados de cumprimento indisponíveis.';
-    window.Dashboard2Charts?.destroyAll(region);
-    document.getElementById('d2-readiness-real-chart-data-table')?.remove?.();
-    setText('d2-readiness-percent', null);
-    setText('d2-readiness-count', null);
-    canvas.setAttribute('aria-label', 'Dados de cumprimento indisponíveis.');
-    const total = safeCount(readiness?.total_partes);
-    const completed = safeCount(readiness?.partes_cumpridas);
-    const remaining = safeCount(readiness?.partes_nao_concluidas);
-    if (readiness?.disponivel !== true || readiness?.escopo !== 'partes_audiencias_futuras'
-      || total === null || completed === null || remaining === null || completed + remaining !== total) return;
-    if (total === 0) {
-      if (readiness.percentual_cumprido !== null) return;
-      fallback.textContent = 'Sem partes cadastradas nas audiências futuras.';
-      return;
-    }
-    const percentage = readiness.percentual_cumprido;
-    if (typeof percentage !== 'number' || !Number.isFinite(percentage)
-      || percentage !== Math.round(completed / total * 1000) / 10) return;
-    const displayPercentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(percentage);
-    setText('d2-readiness-percent', `${displayPercentage}%`);
-    setText('d2-readiness-count', `${format(completed)} de ${format(total)} partes`);
-    canvas.setAttribute('aria-label', `${displayPercentage}%: ${format(completed)} de ${format(total)} partes com cumprimento concluído nas audiências futuras cadastradas.`);
-    fallback.hidden = true;
-    region.hidden = false;
-    window.Dashboard2Charts?.render(canvas, { type: 'doughnut', labels: ['Cumprimento concluído', 'Não concluído'], datasets: [{ label: 'Partes', data: [completed, remaining], color: '#7b20e8' }], options: { segmentColors: ['#7b20e8', '#ded5eb'] } });
   }
 
   function renderReadiness(readiness) {

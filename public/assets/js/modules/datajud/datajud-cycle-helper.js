@@ -384,7 +384,6 @@
             classeInput.placeholder = '';
 
             var fallbackText = FALLBACK_CLASSE;
-            var statusColor = 'var(--color-gray-700)';
 
             if (kind === 'partial' || kind === 'empty' || kind === 'sigilo') {
                 if (global.__datajudBancoPrefill && global.__datajudBancoPrefill.display) {

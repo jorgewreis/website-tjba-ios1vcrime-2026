@@ -150,7 +150,6 @@
         });
 
         global.document.getElementById('add-doc-btn')?.addEventListener('click', function () {
-            const addButton = this;
             if (documentoPendente || documentoIncerto || documentoNavegando) return;
             const parteId = getParteId();
             if (!parteId) {

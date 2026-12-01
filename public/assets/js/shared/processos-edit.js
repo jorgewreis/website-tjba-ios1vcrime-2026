@@ -4,22 +4,6 @@
     const App = global.App || (global.App = {});
     const POST_RELOAD_TOAST_KEY = 'consultaprocessosedit.postReloadToast';
 
-    function notify(type, title, message) {
-        if (App.Page && typeof App.Page.notify === 'function') {
-            App.Page.notify(type, title, message);
-            return;
-        }
-
-        if (typeof global.showToast === 'function') {
-            global.showToast({
-                type: type || 'info',
-                variant: 'full',
-                title: title || 'Informação',
-                message: message || ''
-            });
-        }
-    }
-
     function queuePostReloadToast(type, title, message) {
         if (App.Page && typeof App.Page.queuePostReloadToast === 'function') {
             App.Page.queuePostReloadToast(type, title, message, POST_RELOAD_TOAST_KEY);
