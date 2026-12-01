@@ -33,13 +33,22 @@ function geAdminCarregar(string $pagina): array
         require_once dirname(__DIR__, 3) . '/helpers/Conection.php';
         require_once dirname(__DIR__, 3) . '/helpers/ApiErrorReporter.php';
         require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesCatalogosService.php';
-        
+        require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesRegrasService.php';
         $pdo = Conection::getInstance()->getConnection();
         $catalogos = new GestaoExpedicoesCatalogosService($pdo);
-        
+        $regras = new GestaoExpedicoesRegrasService($pdo);
                 $contexto['verbos'] = $catalogos->listarVerbos();
         $contexto['tipos'] = $catalogos->listarTiposTarefa();
+        $contexto['categorias'] = $catalogos->listarTiposExpedicaoAtivos();
         
+        if ($pagina === 'gestaoexpedicoesregras') {
+            $categoriaId = trim((string) ($_GET['categoria_id'] ?? ''));
+            if ($categoriaId !== '' && geAdminIdValido($categoriaId, 'ECA') && geAdminIdNaLista($categoriaId, $contexto['categorias'])) {
+                $contexto['categoriaId'] = $categoriaId;
+                $contexto['regras'] = $regras->listarRegrasPorCategoria($categoriaId, false);
+            }
+        }
+
     } catch (Throwable $exception) {
         if (class_exists('ApiErrorReporter')) {
             ApiErrorReporter::logUnexpected($exception, 'app/views/internal/gestao-expedicoes');

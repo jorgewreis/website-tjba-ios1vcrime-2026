@@ -74,6 +74,12 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/tipos-desativar.php',
     ]);
+} elseif ($pagina === 'gestaoexpedicoesregras') {
+    geAdminRegrasLista([
+        'categorias' => $contexto['categorias'],
+        'categoriaId' => $contexto['categoriaId'],
+        'regras' => $contexto['regras'],
+    ]);
 } else {
     geAdminPlaceholder($administrativa);
 }

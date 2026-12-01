@@ -42,9 +42,21 @@ $formTipo = geAdminCapturar(static function (): void {
     ]);
 });
 
+$regras = geAdminCapturar(static function (): void {
+    geAdminRegrasLista([
+        'categorias' => [['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética']],
+        'categoriaId' => 'ECA-00000000000000000000000001',
+        'regras' => [[
+            'id' => 'EGR-00000000000000000000000001', 'nome' => 'Fluxo sintético', 'estrutura' => 'plana',
+            'titulo_tarefa_principal' => null, 'ativo' => 1, 'etapas' => [],
+        ]],
+    ]);
+});
+
 geAdminExige($lista, 'Expedir', 'REI-458 deve listar o verbo sintético');
 geAdminExige($lista, 'Inativo', 'REI-458 deve mostrar o verbo inativo');
 geAdminRecusa($lista, 'data-ge-desativar="EGV-00000000000000000000000002"', 'REI-458 não redesativa item inativo');
 geAdminExige($form, 'verbos-criar.php', 'REI-459 deve usar a API de verbos');
 geAdminExige($formTipo, 'tipos-criar.php', 'REI-461 deve usar a API de tipos');
-echo "PASS etapa 4\n";
+geAdminExige($regras, 'Fluxo sintético', 'REI-464 deve listar a regra do tipo');
+echo "PASS etapa 5\n";

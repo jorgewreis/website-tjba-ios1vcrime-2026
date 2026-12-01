@@ -218,3 +218,100 @@ function geAdminCatalogoForm(array $config): void
 </section>
     <?php
 }
+
+/**
+ * @param array{
+ *   categorias:list<array<string,mixed>>,
+ *   categoriaId:string,
+ *   regras:list<array<string,mixed>>
+ * } $config
+ */
+function geAdminRegrasLista(array $config): void
+{
+    $categoriaId = $config['categoriaId'];
+    $regras = $config['regras'];
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-regras-titulo">
+    <div class="card-title">
+        <div class="display-flex col col-fit justify-start">
+            <h2 id="ge-regras-titulo" class="title-page">Regras por tipo de expedição</h2>
+        </div>
+        <div class="display-flex row row-fit justify-end align-center">
+            <button type="button" class="btn btn-primary height-md" data-ge-novo="1">Novo cadastro</button>
+        </div>
+    </div>
+    <div class="display-flex row row-full justify-between padding-x-lg padding-y-md border-bottom flex-wrap gap-y-md">
+        <div class="col">
+            <label for="ge-filtro-categoria">Tipo de expedição</label>
+            <select class="width-400 height-md" id="ge-filtro-categoria" data-ge-filtro-categoria="1">
+                <option value="">Selecione o tipo de expedição</option>
+                <?php foreach ($config['categorias'] as $categoria):
+                    $id = (string) ($categoria['id'] ?? '');
+                    ?>
+                <option value="<?php echo geAdminH($id); ?>"<?php echo $id === $categoriaId ? ' selected' : ''; ?>><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+    <?php if ($config['categorias'] === []): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Nenhum tipo de expedição ativo. As regras usam categorias já cadastradas.</span>
+        </div>
+    </div>
+    <?php elseif ($categoriaId === ''): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Selecione o tipo de expedição para listar as regras.</span>
+        </div>
+    </div>
+    <?php elseif ($regras === []): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Nenhuma regra para este tipo.</span>
+        </div>
+    </div>
+    <?php else: ?>
+        <?php foreach ($regras as $regra):
+            $id = (string) ($regra['id'] ?? '');
+            $nome = (string) ($regra['nome'] ?? '');
+            $estrutura = (string) ($regra['estrutura'] ?? 'plana');
+            $titulo = (string) ($regra['titulo_tarefa_principal'] ?? '');
+            $ativo = (int) ($regra['ativo'] ?? 0) === 1;
+            $etapas = is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
+            ?>
+        <div class="display-flex col col-full register border-bottom">
+            <div class="display-flex row row-full justify-between padding-x-sm padding-y-sm align-center flex-wrap gap-y-sm">
+                <div class="display-flex row row-fit justify-start gap-y-sm align-center flex-wrap">
+                    <div class="col width-500">
+                        <span class="minor-info">Nome</span>
+                        <span class="major-info"><?php echo geAdminH($nome); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Estrutura</span>
+                        <span class="major-info"><?php echo $estrutura === 'hierarquica' ? 'Hierarquia' : 'Lista plana'; ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Etapas</span>
+                        <span class="major-info"><?php echo count($etapas); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Situação</span>
+                        <span class="major-info"><?php echo $ativo ? 'Ativa' : 'Inativa'; ?></span>
+                    </div>
+                </div>
+                <div class="display-flex row row-fit justify-end gap-y-sm align-center flex-wrap">
+                    <button type="button" class="btn btn-editar" data-ge-editar-regra="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>" data-ge-estrutura="<?php echo geAdminH($estrutura); ?>" data-ge-titulo="<?php echo geAdminH($titulo); ?>" data-ge-ativo="<?php echo $ativo ? '1' : '0'; ?>" title="Editar" aria-label="Editar"><i class="fi fi-rr-pen-square" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-secondary-outline height-md" data-nav-href="/frame.php?page=gestaoexpedicoesregrasetapas&amp;regra_id=<?php echo geAdminH($id); ?>">Sequência</button>
+                    <button type="button" class="btn btn-secondary-outline height-md" data-nav-href="/frame.php?page=gestaoexpedicoesregrasetapas&amp;regra_id=<?php echo geAdminH($id); ?>#ge-alocacao">Alocação e duração</button>
+                    <?php if ($ativo): ?>
+                    <button type="button" class="btn btn-danger-outline height-md" data-ge-desativar-regra="<?php echo geAdminH($id); ?>">Desativar</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</section>
+    <?php
+}
