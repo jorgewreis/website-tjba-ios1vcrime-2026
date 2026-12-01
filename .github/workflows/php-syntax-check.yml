@@ -53,6 +53,7 @@ jobs:
           DB_PASS: fixture-only-unused
         run: |
           php tests/datajud/service-http.test.php
+          php tests/pauta/rei356-defensor-autoria.test.php
           php tests/datajud/background-class-payload.test.php
           php tests/cartas-recebidas/classe-cnj.test.php
           php tests/cartas-expedidas/rei345-backup.test.php
