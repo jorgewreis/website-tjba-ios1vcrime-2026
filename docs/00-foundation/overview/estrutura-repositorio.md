@@ -62,8 +62,7 @@ Objetivo: padronizar a organização, facilitar manutenção, revisão e automa�
 - `.github/workflows/version.yml`  
   **Por quê:** pipeline principal de versionamento/tags/releases.
 
-- `.github/workflows/version-bump.yml`  
-  **Por quê:** automatiza bump (Major/Minor/Patch) com validações e geração de notas.
+O bump de versão não passa por workflow. O hook `.githooks/post-commit` atualiza `VERSION` e `CHANGELOG.md` em cada commit, exceto quando a mensagem traz `[skip version]`. O arquivo `version-bump.yml` só disparava em push na `develop` e foi removido.
 
 - `.github/workflows/ci.yml` (exemplo recomendado)  
   **Por quê:** separar CI (lint/test/build) do processo de versionamento.  
