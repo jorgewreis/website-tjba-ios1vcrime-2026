@@ -145,4 +145,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(skills): add experimental PDF intelligence engine** `[d772fb86]`
 - **chore: tirar do Git residuos de teste de hook e o arquivo vazio** `[cd5603a8]`
 - **feat(expedicoes): implementa serviços de catálogo** `[38cd5250]`
+- **feat(expedicoes): protege e mantém catálogos** `[744f771e]`
 
