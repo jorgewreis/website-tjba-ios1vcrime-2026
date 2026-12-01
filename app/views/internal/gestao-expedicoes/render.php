@@ -1,0 +1,193 @@
+<?php
+declare(strict_types=1);
+
+function geAdminH(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+}
+
+/** @param list<array<string, mixed>> $etapas */
+function geAdminEstadoAgrupadora(array $etapas): string
+{
+    if ($etapas === []) {
+        return 'Pendente';
+    }
+    foreach ($etapas as $etapa) {
+        if ((string) ($etapa['estado_inicial'] ?? 'pendente') !== 'concluida') {
+            return 'Pendente';
+        }
+    }
+
+    return 'Concluída';
+}
+
+function geAdminRotuloEstado(string $estado): string
+{
+    return $estado === 'concluida' ? 'Concluída' : 'Pendente';
+}
+
+function geAdminRotuloPrioridade(string $prioridade): string
+{
+    return [
+        'baixo' => 'Baixa',
+        'medio' => 'Média',
+        'alto' => 'Alta',
+        'urgente' => 'Urgente',
+        'critico' => 'Crítica',
+    ][$prioridade] ?? 'Média';
+}
+
+function geAdminRotuloArea(string $area): string
+{
+    return $area === 'gabinete' ? 'Gabinete' : 'Cartório';
+}
+
+/** @param array<string, string> $mapa */
+function geAdminNome(array $mapa, mixed $id): string
+{
+    $chave = trim((string) $id);
+    if ($chave === '') {
+        return '—';
+    }
+
+    return $mapa[$chave] ?? 'Indisponível';
+}
+
+/**
+ * @param array<string, string> $atalhos
+ */
+function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $csrf, ?string $erro): void
+{
+    ?>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title><?php echo geAdminH($titulo); ?></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <?php include __DIR__ . '/../_internal_head_styles.php'; ?>
+    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+    <?php include __DIR__ . '/../_toast_script.php'; ?>
+</head>
+<body class="page-internal">
+<div class="spacing-top-page"></div>
+<div class="header-page">
+    <div class="location">
+        <span class="all">Interno - Gestão de Expedições -</span>
+        <span class="specific"><?php echo geAdminH($titulo); ?></span>
+    </div>
+    <h1 class="title-page"><?php echo geAdminH($titulo); ?></h1>
+</div>
+<div id="ge-admin" data-csrf="<?php echo geAdminH($csrf); ?>" data-page="<?php echo geAdminH($pagina); ?>">
+    <?php if ($atalhos !== []): ?>
+    <nav class="display-flex row row-full flex-wrap gap-y-md padding-x-md padding-y-md" aria-label="Páginas da Gestão de Expedições">
+        <?php foreach ($atalhos as $destino => $rotulo): ?>
+        <button type="button" class="btn <?php echo $destino === $pagina ? 'btn-primary' : 'btn-secondary-outline'; ?> height-md" data-nav-href="/frame.php?page=<?php echo geAdminH($destino); ?>"><?php echo geAdminH($rotulo); ?></button>
+        <?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
+<main>
+    <?php
+    if ($erro !== null && $erro !== '') {
+        $erroJson = json_encode($erro, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
+        echo '<script>document.addEventListener("DOMContentLoaded",function(){if(window.showToast){showToast({type:"error",title:"Erro",message:' . $erroJson . '});}});</script>';
+    }
+}
+
+function geAdminFechar(): void
+{
+    $js = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-admin.js';
+    $jsV = @filemtime($js) ?: time();
+    ?>
+</main>
+</div>
+<script src="/assets/js/internal/gestao-expedicoes-admin.js?v=<?php echo (int) $jsV; ?>"></script>
+</body>
+</html>
+    <?php
+}
+
+function geAdminPlaceholder(bool $administrativa): void
+{
+    ?>
+<main class="container-full card-page">
+    <p><?php echo $administrativa
+        ? 'Manutenção dos catálogos e das regras de tarefas da Vara.'
+        : 'Acompanhamento das expedições e das tarefas de Cartório e Gabinete.'; ?></p>
+</main>
+    <?php
+}
+
+/**
+ * @param array{
+ *   titulo:string,
+ *   descricao:string,
+ *   vazio:string,
+ *   itens:list<array<string,mixed>>,
+ *   entidade:string
+ * } $config
+ */
+function geAdminCatalogoLista(array $config): void
+{
+    $itens = $config['itens'];
+    $total = count($itens);
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-lista-titulo">
+    <div class="card-title">
+        <div class="display-flex col col-fit justify-start">
+            <h2 id="ge-lista-titulo" class="title-page"><?php echo geAdminH($config['titulo']); ?></h2>
+        </div>
+        <div class="display-flex row row-fit justify-end align-center">
+            <button type="button" class="btn btn-primary height-md" id="ge-novo" data-ge-novo="1">Novo cadastro</button>
+        </div>
+    </div>
+    <div class="display-flex row row-full padding-x-lg padding-y-md border-bottom">
+        <p><?php echo geAdminH($config['descricao']); ?></p>
+    </div>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Total: <?php echo (int) $total; ?></span>
+        </div>
+    </div>
+    <?php if ($itens === []): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info"><?php echo geAdminH($config['vazio']); ?></span>
+        </div>
+    </div>
+    <?php else: ?>
+        <?php foreach ($itens as $item):
+            $id = (string) ($item['id'] ?? '');
+            $nome = (string) ($item['nome'] ?? '');
+            $ativo = (int) ($item['ativo'] ?? 0) === 1;
+            ?>
+        <div class="display-flex col col-full register border-bottom" data-ge-item="<?php echo geAdminH($id); ?>">
+            <div class="display-flex row row-full justify-between padding-x-sm padding-y-sm align-center flex-wrap gap-y-sm">
+                <div class="display-flex row row-fit justify-start gap-y-sm align-center flex-wrap">
+                    <div class="col width-500">
+                        <span class="minor-info">Nome</span>
+                        <span class="major-info"><?php echo geAdminH($nome); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Ordem</span>
+                        <span class="major-info"><?php echo (int) ($item['ordem'] ?? 0); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Situação</span>
+                        <span class="major-info"><?php echo $ativo ? 'Ativo' : 'Inativo'; ?></span>
+                    </div>
+                </div>
+                <div class="display-flex row row-fit justify-end gap-y-sm align-center">
+                    <button type="button" class="btn btn-editar" data-ge-editar="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>" title="Editar" aria-label="Editar"><i class="fi fi-rr-pen-square" aria-hidden="true"></i></button>
+                    <?php if ($ativo): ?>
+                    <button type="button" class="btn btn-danger-outline height-md" data-ge-desativar="<?php echo geAdminH($id); ?>">Desativar</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</section>
+    <?php
+}

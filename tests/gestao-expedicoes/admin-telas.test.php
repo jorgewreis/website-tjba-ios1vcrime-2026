@@ -1,0 +1,30 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php';
+function geAdminFail(string $message): void { throw new RuntimeException($message); }
+function geAdminCapturar(callable $render): string {
+    ob_start(); $render(); $html = ob_get_clean();
+    if (!is_string($html)) { geAdminFail('sem html'); }
+    return $html;
+}
+function geAdminExige(string $html, string $trecho, string $mensagem): void {
+    if (!str_contains($html, $trecho)) { geAdminFail($mensagem); }
+}
+function geAdminRecusa(string $html, string $trecho, string $mensagem): void {
+    if (str_contains($html, $trecho)) { geAdminFail($mensagem); }
+}
+$lista = geAdminCapturar(static function (): void {
+    geAdminCatalogoLista([
+        'titulo' => 'Verbos', 'descricao' => 'Catálogo.', 'vazio' => 'Nenhum verbo cadastrado.',
+        'itens' => [
+            ['id' => 'EGV-00000000000000000000000001', 'nome' => 'Expedir', 'ordem' => 1, 'ativo' => 1],
+            ['id' => 'EGV-00000000000000000000000002', 'nome' => 'Arquivar', 'ordem' => 2, 'ativo' => 0],
+        ],
+        'entidade' => 'verbo',
+    ]);
+});
+
+geAdminExige($lista, 'Expedir', 'REI-458 deve listar o verbo sintético');
+geAdminExige($lista, 'Inativo', 'REI-458 deve mostrar o verbo inativo');
+geAdminRecusa($lista, 'data-ge-desativar="EGV-00000000000000000000000002"', 'REI-458 não redesativa item inativo');
+echo "PASS etapa 1\n";
