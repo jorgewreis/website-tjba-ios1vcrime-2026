@@ -4,6 +4,15 @@ docs/90-releases/_buffer_minor.txt
 docs/90-releases/_draft_minor.md
 docs/90-releases/_buffer_major.txt
 docs/90-releases/_draft_major.md
+
+# REI-374: resíduos de teste já rastreados. /*.txt cobre os .txt da raiz;
+# /git e o arquivo do Cursor precisam de regra própria.
+/_hook_test.txt
+/_hook_real_test.txt
+/_hook_minor_test.txt
+/git
+.cursor/agent-write-test.txt
+
 # =========================
 # Environment / Secrets
 # =========================
