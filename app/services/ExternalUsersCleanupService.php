@@ -38,8 +38,11 @@ final class ExternalUsersCleanupService
                     continue;
                 }
 
+                // A inscrição conta vaga por linha. A conta inativa sai e a vaga
+                // volta. A ata da pauta permanece: é o registro da audiência.
+                $this->deleteByUserIfPresent('sala_audiencias_estudante_inscricao', 'usuario', (string) $id);
                 foreach (['usuario_setor', 'usuario_perfil', 'recuperacao_senha', 'historico_senha'] as $table) {
-                    $this->connection->prepare('DELETE FROM ' . $table . ' WHERE usuario = ?')->execute([$id]);
+                    $this->deleteByUserIfPresent($table, 'usuario', (string) $id);
                 }
                 // Não apagar tentativas vinculadas ao CPF: podem ser compartilhadas
                 // por outro cadastro existente e são úteis à segurança do login.
@@ -58,5 +61,35 @@ final class ExternalUsersCleanupService
         }
 
         return ['deleted_users' => $deleted, 'failed_users' => $failed];
+    }
+
+    private function deleteByUserIfPresent(string $table, string $column, string $userId): void
+    {
+        if (preg_match('/^[a-z_]+$/', $table) !== 1 || preg_match('/^[a-z_]+$/', $column) !== 1) {
+            throw new InvalidArgumentException('Tabela auxiliar inválida.');
+        }
+
+        try {
+            if ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $lock = $this->connection->prepare("SELECT 1 FROM `{$table}` WHERE `{$column}` = ? FOR UPDATE");
+                $lock->execute([$userId]);
+                $lock->fetchAll();
+            }
+            $this->connection->prepare("DELETE FROM `{$table}` WHERE `{$column}` = ?")->execute([$userId]);
+        } catch (PDOException $exception) {
+            if ($this->isMissingTable($exception)) {
+                return;
+            }
+            throw $exception;
+        }
+    }
+
+    private function isMissingTable(PDOException $exception): bool
+    {
+        $sqlState = (string) ($exception->errorInfo[0] ?? '');
+        $driverCode = (string) ($exception->errorInfo[1] ?? '');
+        $details = strtolower($sqlState . ' ' . $driverCode . ' ' . $exception->getMessage());
+
+        return $sqlState === '42S02' || $driverCode === '1146' || str_contains($details, 'no such table');
     }
 }
