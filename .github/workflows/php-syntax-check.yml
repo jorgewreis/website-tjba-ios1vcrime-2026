@@ -24,14 +24,16 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     steps:
-      - uses: actions/checkout@v6.0.1
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
         with:
           php-version: '8.2'
           extensions: curl, dom, iconv, mbstring, pdo_mysql, pdo_sqlite, simplexml
       - name: Verificar Sintaxe
         run: find . -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Confirmar actions fixadas por SHA
+        run: php tests/ci/github-actions-pin.test.php
       - name: Validar manifesto e lock do Composer
         run: composer validate --no-check-publish
       - name: Validar plataforma real contra o lock
