@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0014
+
+**Data:** 2026-12-01 15:39:33 | **Commit:** `6a053226` | **Tipo:** `patch`
+
+- feat(expedicoes): implementar regras e prazos
+
 ## V. 1.91.0013
 
 **Data:** 2026-12-01 15:24:17 | **Commit:** `09a3ece8` | **Tipo:** `patch`
@@ -8641,6 +8647,7 @@
 
 
 \n
+
 
 
 

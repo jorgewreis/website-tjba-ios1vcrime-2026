@@ -1,0 +1,265 @@
+<?php
+declare(strict_types=1);
+
+final class GestaoExpedicoesRegrasRepository
+{
+    private const TABELA_REGRAS = 'gestao_expedicoes_regras_tarefas';
+    private const TABELA_ETAPAS = 'gestao_expedicoes_regra_etapas';
+    private const TABELA_CATEGORIAS = 'gestao_expedicoes_categorias';
+    private const TABELA_ALOCACOES = 'alocacoes_regras';
+    private const TABELA_HISTORICO = 'gestao_expedicoes_historico';
+
+    public function __construct(private PDO $connection)
+    {
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listarRegras(?string $categoriaId, bool $somenteAtivas): array
+    {
+        $where = [];
+        $params = [];
+        if ($categoriaId !== null) {
+            $where[] = 'r.`categoria_id` = :categoria_id';
+            $params[':categoria_id'] = $categoriaId;
+        }
+        if ($somenteAtivas) {
+            $where[] = 'r.`ativo` = 1';
+        }
+
+        $statement = $this->connection->prepare(
+            'SELECT r.`id`, r.`categoria_id`, r.`nome`, r.`estrutura`, r.`titulo_tarefa_principal`, r.`ativo`, r.`created_at`, r.`updated_at`
+             FROM `' . self::TABELA_REGRAS . '` r'
+             . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
+             . ' ORDER BY r.`nome` ASC, r.`id` ASC'
+        );
+        $statement->execute($params);
+        $regras = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!is_array($regras) || $regras === []) {
+            return [];
+        }
+
+        $etapas = $this->listarEtapasPorRegras(array_column($regras, 'id'));
+        foreach ($regras as &$regra) {
+            $regra['etapas'] = $etapas[(string) $regra['id']] ?? [];
+        }
+        unset($regra);
+
+        return $regras;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function encontrarRegraPorId(string $id): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`
+             FROM `' . self::TABELA_REGRAS . '` WHERE `id` = :id LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $regra = $statement->fetch(PDO::FETCH_ASSOC);
+        if ($regra === false) {
+            return null;
+        }
+
+        $regra['etapas'] = $this->listarEtapasDaRegra($id);
+        return $regra;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function encontrarRegraPorCategoriaENome(string $categoriaId, string $nome): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`
+             FROM `' . self::TABELA_REGRAS . '`
+             WHERE `categoria_id` = :categoria_id AND LOWER(TRIM(`nome`)) = LOWER(:nome) LIMIT 1'
+        );
+        $statement->execute([':categoria_id' => $categoriaId, ':nome' => $nome]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    public function categoriaAtivaExiste(string $id): bool
+    {
+        $statement = $this->connection->prepare(
+            'SELECT 1 FROM `' . self::TABELA_CATEGORIAS . '` WHERE `id` = :id AND `ativo` = 1 LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /** @return array<string, mixed> */
+    public function criarRegra(
+        string $id,
+        string $categoriaId,
+        string $nome,
+        string $estrutura,
+        ?string $tituloTarefaPrincipal,
+        int $ativo
+    ): array {
+        $statement = $this->connection->prepare(
+            'INSERT INTO `' . self::TABELA_REGRAS . '`
+             (`id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`)
+             VALUES (:id, :categoria_id, :nome, :estrutura, :titulo_tarefa_principal, :ativo, NOW(), NOW())'
+        );
+        $statement->execute([
+            ':id' => $id,
+            ':categoria_id' => $categoriaId,
+            ':nome' => $nome,
+            ':estrutura' => $estrutura,
+            ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+            ':ativo' => $ativo,
+        ]);
+
+        return $this->encontrarRegraPorId($id)
+            ?? throw new RuntimeException('Regra recém-criada não encontrada.');
+    }
+
+    public function atualizarRegra(
+        string $id,
+        string $nome,
+        string $estrutura,
+        ?string $tituloTarefaPrincipal,
+        int $ativo
+    ): void {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . self::TABELA_REGRAS . '`
+             SET `nome` = :nome, `estrutura` = :estrutura, `titulo_tarefa_principal` = :titulo_tarefa_principal,
+                 `ativo` = :ativo, `updated_at` = NOW()
+             WHERE `id` = :id'
+        );
+        $statement->execute([
+            ':id' => $id,
+            ':nome' => $nome,
+            ':estrutura' => $estrutura,
+            ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+            ':ativo' => $ativo,
+        ]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Regra não foi atualizada.');
+        }
+    }
+
+    public function desativarRegra(string $id): void
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . self::TABELA_REGRAS . '`
+             SET `ativo` = 0, `updated_at` = NOW() WHERE `id` = :id AND `ativo` = 1'
+        );
+        $statement->execute([':id' => $id]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Regra não foi desativada.');
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    public function encontrarEtapaPorId(string $id): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `verbo_id`, `tipo_tarefa_id`,
+                    `destino_id`, `meio_id`, `estado_inicial`, `prioridade_minima`, `area`
+             FROM `' . self::TABELA_ETAPAS . '` WHERE `id` = :id LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    public function alocacaoExiste(string $id): bool
+    {
+        $statement = $this->connection->prepare(
+            'SELECT 1 FROM `' . self::TABELA_ALOCACOES . '` WHERE `id` = :id LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function atualizarAlocacaoEtapa(string $etapaId, ?string $alocacaoRegraId): void
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . self::TABELA_ETAPAS . '`
+             SET `alocacao_regra_id` = :alocacao_regra_id, `updated_at` = NOW() WHERE `id` = :id'
+        );
+        $statement->execute([':id' => $etapaId, ':alocacao_regra_id' => $alocacaoRegraId]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Alocação da etapa não foi atualizada.');
+        }
+    }
+
+    public function atualizarPrazoEtapa(string $etapaId, ?int $prazoDias): void
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . self::TABELA_ETAPAS . '`
+             SET `prazo_dias` = :prazo_dias, `updated_at` = NOW() WHERE `id` = :id'
+        );
+        $statement->execute([':id' => $etapaId, ':prazo_dias' => $prazoDias]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Prazo da etapa não foi atualizado.');
+        }
+    }
+
+    public function registrarHistorico(
+        string $id,
+        string $atorId,
+        string $entidadeId,
+        string $evento,
+        ?string $camposAnteriores,
+        ?string $camposNovos
+    ): void {
+        $statement = $this->connection->prepare(
+            'INSERT INTO `' . self::TABELA_HISTORICO . '`
+             (`id`, `ator_id`, `entidade_tipo`, `entidade_id`, `evento`, `estado_anterior`, `estado_novo`, `campos_anteriores`, `campos_novos`, `ocorrido_em`)
+             VALUES (:id, :ator_id, :entidade_tipo, :entidade_id, :evento, NULL, NULL, :campos_anteriores, :campos_novos, NOW())'
+        );
+        $statement->execute([
+            ':id' => $id,
+            ':ator_id' => $atorId,
+            ':entidade_tipo' => 'regra',
+            ':entidade_id' => $entidadeId,
+            ':evento' => $evento,
+            ':campos_anteriores' => $camposAnteriores,
+            ':campos_novos' => $camposNovos,
+        ]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function listarEtapasDaRegra(string $regraId): array
+    {
+        return $this->listarEtapasPorRegras([$regraId])[$regraId] ?? [];
+    }
+
+    /** @param list<string> $regrasIds @return array<string, list<array<string, mixed>>> */
+    private function listarEtapasPorRegras(array $regrasIds): array
+    {
+        if ($regrasIds === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = [];
+        foreach (array_values($regrasIds) as $index => $id) {
+            $placeholder = ':regra_' . $index;
+            $placeholders[] = $placeholder;
+            $params[$placeholder] = $id;
+        }
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `verbo_id`, `tipo_tarefa_id`,
+                    `destino_id`, `meio_id`, `estado_inicial`, `prioridade_minima`, `area`
+             FROM `' . self::TABELA_ETAPAS . '`
+             WHERE `regra_id` IN (' . implode(', ', $placeholders) . ')
+             ORDER BY `regra_id` ASC, `ordem` ASC, `id` ASC'
+        );
+        $statement->execute($params);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $out[(string) $row['regra_id']][] = $row;
+        }
+
+        return $out;
+    }
+}
