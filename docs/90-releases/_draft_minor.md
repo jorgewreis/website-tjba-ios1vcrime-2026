@@ -151,4 +151,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): gerenciar etapas e prontidao de regras** `[9ec4145d]`
 - **feat(expedicoes): iniciar fluxo de criação** `[6b610f8e]`
 - **feat(expedicoes): avançar ciclo de tarefas** `[eb819d9f]`
+- **feat(expedicoes): congelar titulos dos snapshots** `[592f0beb]`
 
