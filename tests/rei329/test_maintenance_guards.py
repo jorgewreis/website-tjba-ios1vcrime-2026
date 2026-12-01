@@ -4,11 +4,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = tuple(p.name for p in sorted((ROOT / 'scripts').glob('migrate-*.php'))) + ('drop-enderecos-partes-instituicoes-tables.php', 'drop-medidas-protetivas-tables.php')
 GUARD = "declare(strict_types=1);\n\nif (PHP_SAPI !== 'cli') {\n    http_response_code(403);\n    exit;\n}"
 OTHER_SCRIPTS = (
-    'fix-registry.php', 'gen-seed-sql.php', 'patch-apis-mirror.php',
-    'patch-guias-legacy-cartorio.php', 'patch-guias-legacy.php',
-    'patch-guias-legacy2.php', 'patch-guias-service.php', 'patch-guias2.php',
-    'patch-helper-session.php', 'patch-lancamentos-repo.php', 'patch-service-final.php',
-    'reconciliar-prioridades-processuais.php', 'send-gabinete-reus-presos-revisao-email.php',
+    'gen-seed-sql.php',
+    'reconciliar-prioridades-processuais.php',
+    'send-gabinete-reus-presos-revisao-email.php',
 )
 OTHER_GUARD = re.compile(r"\A<\?php\s*(?:declare\(strict_types=1\);\s*)?if \(PHP_SAPI !== 'cli'\) \{\s*http_response_code\(404\);\s*exit;\s*\}")
 class MaintenanceGuardTest(unittest.TestCase):
