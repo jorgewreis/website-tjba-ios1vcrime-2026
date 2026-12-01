@@ -37,7 +37,7 @@ Comportamento: **negado** (`deny`).
 
 ## Matrizes por módulo
 
-Ver `matriz-cartorio.md`, `matriz-gabinete.md`, `matriz-audiencias.md`, `matriz-globais.md` (sincronizar com `PageAccessRegistry`).
+Ver `matriz-cartorio.md`, `matriz-gabinete.md`, `matriz-audiencias.md`, `matriz-globais.md`, `matriz-gestao-expedicoes.md` (sincronizar com `PageAccessRegistry`).
 
 ## Migração de dados
 

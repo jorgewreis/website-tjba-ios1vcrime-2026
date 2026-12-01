@@ -108,6 +108,14 @@ $allowed_pages = [
     '503'=> $ERRORS . '/503.php'
 ];
 
+$gestaoPagesFile = __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
+if (is_file($gestaoPagesFile)) {
+    require_once $gestaoPagesFile;
+    foreach (GestaoExpedicoesPages::viewPaths() as $gestaoPage => $gestaoView) {
+        $allowed_pages[$gestaoPage] = $PAGES . '/' . $gestaoView;
+    }
+}
+
 /**
  * Responde com página de erro correspondente ao status HTTP.
  */
