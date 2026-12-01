@@ -18,6 +18,22 @@ $titulos = [
 ];
 $titulo = $titulos[$pagina] ?? 'Gestão de Expedições';
 $administrativa = isset(GestaoExpedicoesPages::ADMINISTRATIVE[$pagina]);
+$perfisPagina = (isset($userPerfils) && is_array($userPerfils)) ? $userPerfils : [];
+$podeOperar = AccessEvaluator::canAccessPage('gestaoexpedicoes', $perfisPagina);
+$podeAdministrar = AccessEvaluator::canAccessPage('gestaoexpedicoesverbos', $perfisPagina);
+$atalhos = [];
+if ($podeOperar) {
+    $atalhos['gestaoexpedicoes'] = 'Expedições';
+    $atalhos['gestaoexpedicoescreate'] = 'Nova expedição';
+}
+if ($podeAdministrar) {
+    $atalhos['gestaoexpedicoesverbos'] = 'Verbos';
+    $atalhos['gestaoexpedicoestipos'] = 'Tipos de tarefa';
+    $atalhos['gestaoexpedicoesdestinos'] = 'Destinos';
+    $atalhos['gestaoexpedicoesmeios'] = 'Meios';
+    $atalhos['gestaoexpedicoesregras'] = 'Regras de tarefas';
+    $atalhos['gestaoexpedicoesregrasetapas'] = 'Etapas da regra';
+}
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -42,6 +58,13 @@ $administrativa = isset(GestaoExpedicoesPages::ADMINISTRATIVE[$pagina]);
     <p><?php echo $administrativa
         ? 'Manutenção dos catálogos e das regras de tarefas da Vara.'
         : 'Acompanhamento das expedições e das tarefas de Cartório e Gabinete.'; ?></p>
+    <?php if ($atalhos !== []): ?>
+    <nav class="display-flex row row-full flex-wrap gap-y-md" aria-label="Páginas da Gestão de Expedições">
+        <?php foreach ($atalhos as $destino => $rotulo): ?>
+        <button type="button" class="btn <?php echo $destino === $pagina ? 'btn-primary' : 'btn-secondary-outline'; ?> height-md" data-nav-href="/frame.php?page=<?php echo htmlspecialchars($destino, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($rotulo, ENT_QUOTES, 'UTF-8'); ?></button>
+        <?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
 </main>
 </body>
 </html>
