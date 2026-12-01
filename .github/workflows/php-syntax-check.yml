@@ -38,6 +38,8 @@ jobs:
         run: composer validate --no-check-publish
       - name: Validar plataforma real contra o lock
         run: composer check-platform-reqs --lock --no-dev
+      - name: Confirmar migrations staged do DEV
+        run: php tests/deploy-dev-migrations.test.php
       - name: Confirmar ausência do htaccess obsoleto
         run: php tests/htaccess-document-root.test.php
       - name: Confirmar restrição de PHP do Composer
