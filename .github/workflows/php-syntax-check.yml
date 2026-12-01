@@ -46,6 +46,8 @@ jobs:
         run: php tests/composer-platform.test.php
       - name: Confirmar que o deploy não envia artefatos de desenvolvimento
         run: php tests/ci/deploy-prod-artifacts.test.php
+      - name: Confirmar ausência dos scripts descartáveis de reescrita
+        run: php tests/ci/disposable-rewrite-scripts.test.php
       - name: Confirmar decisão de permanecer no PHPMailer 6
         run: php tests/ci/phpmailer-major.test.php
       - name: Verificar testes isolados do escopo
