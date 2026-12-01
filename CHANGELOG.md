@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0022
+
+**Data:** 2026-12-01 16:44:26 | **Commit:** `83bf98d1` | **Tipo:** `patch`
+
+- test(expedicoes): cobrir cancelamento auditável
+
 ## V. 1.91.0021
 
 **Data:** 2026-12-01 16:43:53 | **Commit:** `843424f0` | **Tipo:** `patch`
@@ -8689,6 +8695,7 @@
 
 
 \n
+
 
 
 
