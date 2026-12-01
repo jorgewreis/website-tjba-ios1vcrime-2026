@@ -495,9 +495,7 @@ jobs:
               rm -rf -- "$vendor_backup"
             fi
 
-            if [ -f scripts/migrate-cejusc.php ]; then
-              php scripts/migrate-cejusc.php
-            fi
+            php scripts/schema-migrate.php --apply-deployed
 
             # O rsync preserva arquivos removidos do repositório; retire apenas
             # os scripts e o agendamento da antiga automação de Tarefas.
@@ -551,34 +549,12 @@ jobs:
               public/assets/css/cartorio-tarefas-regras.css \
               public/assets/js/cartorio-tarefas-regras.js
 
-            if [ -f scripts/migrate-gabinete-reu-preso-controle-tipo.php ]; then
-              php scripts/migrate-gabinete-reu-preso-controle-tipo.php
-            fi
-
-            if [ -f scripts/migrate-dashboard-conclusoes.php ]; then
-              php scripts/migrate-dashboard-conclusoes.php
-            fi
-            if [ -f scripts/migrate-oficios-cartorio-fluxos.php ]; then
-              php scripts/migrate-oficios-cartorio-fluxos.php
-            fi
-
-            if [ -f scripts/migrate-task-movements.php ]; then
-              php scripts/migrate-task-movements.php
-              if [ -f scripts/migrate-task-movement-allocation.php ]; then
-                php scripts/migrate-task-movement-allocation.php
-              fi
+            if [ -f scripts/install-cron-task-movements.sh ]; then
               bash scripts/install-cron-task-movements.sh
             fi
-
-            if [ -f scripts/migrate-cartas-reinicio-historico.php ]; then
-              php scripts/migrate-cartas-reinicio-historico.php
-            fi
-
-            if [ -f scripts/migrate-processo-datajud-sync-queue.php ]; then
-              php scripts/migrate-processo-datajud-sync-queue.php
+            if [ -f scripts/install-cron-processos-datajud.sh ]; then
               bash scripts/install-cron-processos-datajud.sh
             fi
-
             bash scripts/install-cron-inactive-external-users.sh
 
             sudo systemctl reload nginx 2>/dev/null || true

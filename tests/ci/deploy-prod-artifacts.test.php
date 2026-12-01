@@ -22,7 +22,7 @@ foreach ([
     '--exclude "_hook_*.txt"',
     '--exclude ".env"',
     '--exclude "storage/"',
-    'scripts/migrate-cejusc.php',
+    'php scripts/schema-migrate.php --apply-deployed',
     'scripts/debug-glob.php',
     'scripts/patch-guias-legacy.php',
     'tools/patch-internal-head-styles.php',
