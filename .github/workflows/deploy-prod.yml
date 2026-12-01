@@ -409,6 +409,14 @@ jobs:
             --exclude ".config/" \
             --exclude ".githooks/" \
             --exclude "vendor/" \
+            --exclude "tests-mni/" \
+            --exclude "tools/" \
+            --exclude "bin/" \
+            --exclude "compose.auth-test.yml" \
+            --exclude "data/index.faiss" \
+            --exclude "data/docs.jsonl" \
+            --exclude "api/mni3/*.jar" \
+            --exclude "_hook_*.txt" \
             ./ "${DEPLOY_USER}@${DEPLOY_HOST}:${PROD_PATH}/"
 
       - name: Post-deploy (PROD)
@@ -506,7 +514,21 @@ jobs:
               scripts/agendar-cartorio-tarefas-automacao.sh \
               scripts/processar-cartorio-tarefas-automacao.php \
               scripts/check-cartorio-tarefas-automacao.php \
-              scripts/purge-cartorio-tarefas.php
+              scripts/purge-cartorio-tarefas.php \
+              scripts/debug-glob.php \
+              scripts/fix-registry.php \
+              scripts/patch-apis-mirror.php \
+              scripts/patch-guias-legacy.php \
+              scripts/patch-guias-legacy2.php \
+              scripts/patch-guias-legacy-cartorio.php \
+              scripts/patch-guias-service.php \
+              scripts/patch-guias2.php \
+              scripts/patch-helper-session.php \
+              scripts/patch-lancamentos-repo.php \
+              scripts/patch-service-final.php \
+              tools/_replace-width-classes.php \
+              tools/_revert-status-height-sm.php \
+              tools/patch-internal-head-styles.php
             rm -f app/views/internal/_fokuslaw-module-shell.php \
               app/views/internal/fokuslaw-tarefas.php \
               app/views/internal/fokuslaw-expedicoes.php \
