@@ -56,7 +56,7 @@ final class GestaoExpedicoesRepository
     public function cancelarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento","bloqueada")')->execute([':id'=>$id,':ator'=>$ator]);}
     public function tarefasAbertas(string $expedicaoId): int
     {
-        $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND status NOT IN ('concluida','cancelada')");
+        $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='executavel' AND status NOT IN ('concluida','cancelada')");
         $s->execute([':id'=>$expedicaoId]); return (int)$s->fetchColumn();
     }
     public function concluirExpedicao(string $id): void

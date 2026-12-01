@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0023
+
+**Data:** 2026-12-01 16:44:54 | **Commit:** `0e9b59bf` | **Tipo:** `patch`
+
+- feat(expedicoes): materializar estrutura hierarquica
+
 ## V. 1.91.0022
 
 **Data:** 2026-12-01 16:44:26 | **Commit:** `83bf98d1` | **Tipo:** `patch`
@@ -8695,6 +8701,7 @@
 
 
 \n
+
 
 
 
