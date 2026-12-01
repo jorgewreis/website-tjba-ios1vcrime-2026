@@ -1,0 +1,31 @@
+name: ESLint
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: eslint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  eslint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Conferir redeclaração e variável sem uso
+        run: >-
+          npx --yes eslint@9.15.0
+          --no-config-lookup
+          --config eslint.config.mjs
+          public/assets/js/dashboard-2.js
+          public/assets/js/modules/audiencias/atas-list.js
+          public/assets/js/modules/datajud/cnj.js
+          public/assets/js/modules/datajud/datajud-cycle-helper.js
+          public/assets/js/shared/cartorio-alocacao-direcionada-edit.js
+          public/assets/js/shared/consulta-partes-edit.js
+          public/assets/js/shared/processos-edit.js

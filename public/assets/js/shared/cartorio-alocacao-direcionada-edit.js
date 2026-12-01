@@ -32,19 +32,6 @@
         });
     }
 
-    function resolveToastMessageByKey(key, vars, fallbackMessage) {
-        const catalog = App.ToastCatalog;
-        if (!catalog || typeof catalog.resolve !== 'function') {
-            return Promise.resolve(fallbackMessage);
-        }
-        return catalog.resolve(key, vars || {}).then(function (toast) {
-            return (toast && toast.message) ? toast.message : fallbackMessage;
-        }).catch(function () {
-            return fallbackMessage;
-        });
-    }
-
-
     /**
      * @param {{ prefix: string, entityId: string, alocarEndpoint: string }} config
      */
