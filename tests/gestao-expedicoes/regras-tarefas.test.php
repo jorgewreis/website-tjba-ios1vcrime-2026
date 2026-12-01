@@ -202,4 +202,43 @@ rei427Check(
     'REI-427 a REI-431 devem registrar as mutações em histórico'
 );
 
+$prontidao = $service->validarProntidaoRegra((string) $regraExecutavel['id']);
+rei427Check($prontidao['pronta'] === false && count($prontidao['falhas']) === 1
+    && $prontidao['falhas'][0]['id'] === $etapaExecutavel
+    && in_array('verbo', $prontidao['falhas'][0]['componentes'], true),
+    'REI-433/435 devem identificar etapa e componente ausente');
+$snapshot = $service->obterSnapshotConfiguracao((string) $regraExecutavel['id']);
+$prazoSnapshot = $snapshot['etapas'][0]['prazo_dias'];
+$service->configurarPrazoEtapa($etapaExecutavel, 4, $ator, $admin);
+rei427Check($snapshot['etapas'][0]['prazo_dias'] === $prazoSnapshot
+    && (int) $service->consultarRegra((string) $regraExecutavel['id'])['etapas'][0]['prazo_dias'] === 4,
+    'REI-434 deve manter snapshot desvinculado da persistência');
+try {
+    $service->configurarPrazoEtapa($etapaExecutavel, 5, $ator, $operacional);
+    throw new RuntimeException('Perfil operacional alterou configuração.');
+} catch (GestaoExpedicoesRegrasForbidden) {
+}
+$incompleta = $service->criarRegra($categoria, 'Regra incompleta', 'plana', null, 0, $ator, $admin);
+$incompletaEtapa = 'EET-00000000000000000000000004';
+$pdo->prepare('INSERT INTO gestao_expedicoes_regra_etapas
+    (id, regra_id, ordem, prazo_dias, alocacao_regra_id, verbo_id, tipo_tarefa_id, destino_id, meio_id)
+    VALUES (?, ?, 1, NULL, NULL, NULL, NULL, NULL, NULL)')
+    ->execute([$incompletaEtapa, $incompleta['id']]);
+try {
+    $service->atualizarRegra((string) $incompleta['id'], 'Regra incompleta', 'plana', null, 1, $ator, $admin);
+    throw new RuntimeException('Regra incompleta foi ativada.');
+} catch (InvalidArgumentException $exception) {
+    rei427Check(str_contains($exception->getMessage(), 'incompleta'), 'REI-435 deve impedir ativação incompleta');
+}
+try {
+    $service->criarEtapa((string) $regraExecutavel['id'], [
+        'verbo_id' => 'EGV-99999999999999999999999999',
+        'tipo_tarefa_id' => 'EGT-00000000000000000000000001',
+        'destino_id' => 'EGD-00000000000000000000000001',
+        'meio_id' => 'EGM-00000000000000000000000001',
+    ], $ator, $operacional);
+    throw new RuntimeException('Perfil operacional criou etapa.');
+} catch (GestaoExpedicoesRegrasForbidden) {
+}
+
 echo "REI-427 a REI-431: regras, títulos, alocação e prazos validados em SQLite memória.\n";
