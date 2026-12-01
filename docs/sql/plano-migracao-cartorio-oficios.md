@@ -95,7 +95,7 @@ Este documento substitui a etapa “anexar dump” do plano genérico: o SQL com
 
 ### Script CLI dedicado
 
-- **Local sugerido:** `tools/migrate-cartorio-oficios.php` (ou `database/scripts/`) carregando `config/config.php`, `Conection`, `IdGenerator`, `ProcessosRepository`, `OficiosCartorioRepository`.
+- **REI-369:** o CLI `tools/migrate-cartorio-oficios.php` foi removido porque `database/migrations/20260330_cartorio_oficios_legacy_and_map.sql` não existe. O histórico Git preserva o script. Não executar migração de ofícios por esse caminho.
 - **Flags:** `--dry-run` (só lê legado, imprime contadores e erros, **sem** `INSERT`); `--limit=N` para testar com N linhas; `--batch-size=100` para transações; `--source=mysql:...` ou leitura do [`CartorioOficios.sql`](../../CartorioOficios.sql) já importado em tabela temporária `cartorio_oficios_legacy` no destino (evita parser PHP de SQL gigante).
 
 ### Idempotência e reexecução
