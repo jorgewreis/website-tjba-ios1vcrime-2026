@@ -11,6 +11,7 @@ foreach (['APP_ENV' => 'fixture', 'DB_HOST' => '127.0.0.1', 'DB_PORT' => '1', 'D
 }
 
 require_once __DIR__ . '/../../app/services/SalaAudienciasPautaService.php';
+UsuarioPerfisAutorizacao::$fonteDePerfisParaTeste = static fn (string $userId): array => [];
 
 // Real transactions in an in-memory SQLite database. MySQL-specific UPDATE
 // LIMIT and FOR UPDATE are removed and NOW/REGEXP_REPLACE are emulated for this test only.
@@ -24,13 +25,18 @@ final class PautaTestDatabase extends PDO
         $this->sqliteCreateFunction('REGEXP_REPLACE', static fn (string $s, string $p, string $r): string => preg_replace('/' . $p . '/', $r, $s), 3);
         $this->exec('CREATE TABLE classes (id TEXT PRIMARY KEY, codigo TEXT, nome TEXT, created_at TEXT, updated_at TEXT)');
         $this->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, classe_id TEXT, data_fato TEXT, sigiloso INTEGER, created_at TEXT, updated_at TEXT)');
-        $this->exec('CREATE TABLE sala_audiencias_pauta (id_pauta TEXT PRIMARY KEY, numero_sequencial INTEGER, ano INTEGER, processo TEXT, tipo_audiencia TEXT, data_audiencia TEXT, hora_audiencia TEXT, localizacao TEXT, status TEXT, observacoes TEXT, criado_por TEXT, atualizado_por TEXT, ativo INTEGER)');
+        $this->exec('CREATE TABLE sala_audiencias_pauta (id_pauta TEXT PRIMARY KEY, numero_sequencial INTEGER, ano INTEGER, processo TEXT, tipo_audiencia TEXT, data_audiencia TEXT, hora_audiencia TEXT, localizacao TEXT, status TEXT, observacoes TEXT, criado_por TEXT, atualizado_por TEXT, ativo INTEGER, link_audiencia TEXT)');
+        $this->exec('CREATE TABLE sala_audiencias_pauta_alocados (id TEXT PRIMARY KEY, pauta_id TEXT, usuario_id TEXT, tipo TEXT, created_at TEXT, UNIQUE (pauta_id, usuario_id))');
+        $this->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
+        $this->exec("INSERT INTO usuarios (id_usuario) VALUES ('USER-PAUTA')");
+        $this->exec('CREATE TABLE tarefa_movimentacoes (entidade_tipo TEXT, entidade_id TEXT, subtarefa_id TEXT, evento TEXT, etapa TEXT, status_anterior TEXT, status_novo TEXT, usuario_id TEXT, responsavel_usuario_id TEXT, responsavel_anterior_usuario_id TEXT, processo_id TEXT, origem_alocacao TEXT, regra_alocacao TEXT, ocorrido_em_utc TEXT, expires_at_utc TEXT, chave_idempotencia TEXT)');
         $this->exec("INSERT INTO processos VALUES ('PRC-TESTE', '0000001-69.2020.8.05.0001', 'CLASSE-ORIGINAL', NULL, 1, '', '')");
     }
 
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        $query = preg_replace("/\s+FOR UPDATE\s*$/i", "", $query);
+        $query = preg_replace('/\s+COLLATE\s+\w+/i', '', $query) ?? $query;
+        $query = preg_replace("/\s+FOR UPDATE\s*$/i", "", $query) ?? $query;
         if (preg_match('/^\s*UPDATE\b/i', $query)) {
             $query = preg_replace('/\s+LIMIT\s+1\s*$/i', '', $query);
         }
@@ -62,7 +68,7 @@ $payload = [
 $db = new PautaTestDatabase();
 $db->exec("INSERT INTO sala_audiencias_pauta (id_pauta, processo, ativo, status, data_audiencia, hora_audiencia) VALUES ('ANTERIOR', 'PRC-TESTE', 1, 'designada', '2000-01-01', '09:00:00')");
 try {
-    (new SalaAudienciasPautaService($db))->create($payload, null);
+    (new SalaAudienciasPautaService($db))->create($payload, 'USER-PAUTA');
     throw new RuntimeException('Pauta duplicada foi aceita.');
 } catch (InvalidArgumentException $e) {
     if (!str_contains($e->getMessage(), 'Já existe audiência ativa')) {
@@ -74,7 +80,7 @@ assertUnchanged($db, 1);
 $db = new PautaTestDatabase();
 $db->exec("CREATE TRIGGER falha_pauta AFTER INSERT ON sala_audiencias_pauta BEGIN SELECT RAISE(ABORT, 'falha induzida na pauta'); END");
 try {
-    (new SalaAudienciasPautaService($db))->create($payload, null);
+    (new SalaAudienciasPautaService($db))->create($payload, 'USER-PAUTA');
     throw new RuntimeException('Falha induzida não ocorreu.');
 } catch (PDOException $e) {
     if (!str_contains($e->getMessage(), 'falha induzida na pauta')) {
@@ -88,7 +94,7 @@ $db->exec("CREATE TRIGGER falha_pauta AFTER INSERT ON sala_audiencias_pauta BEGI
 $novoPayload = $payload;
 $novoPayload['numero_processo'] = '0000002-54.2020.8.05.0001';
 try {
-    (new SalaAudienciasPautaService($db))->create($novoPayload, null);
+    (new SalaAudienciasPautaService($db))->create($novoPayload, 'USER-PAUTA');
     throw new RuntimeException('Falha induzida para processo novo não ocorreu.');
 } catch (PDOException $e) {
     if (!str_contains($e->getMessage(), 'falha induzida na pauta')) {

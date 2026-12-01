@@ -10,7 +10,12 @@ function renderAcoes(string $etapa, string $actor, bool $privilegiado, bool $inc
     $canDelete = $privilegiado;
     $fluxoInconsistente = $inconsistente;
     $prioridadesPiloto = $prioridadesTexto = $historicoLinhas = [];
-    $row = ['EtapaEfetiva' => $etapa, 'CriadoPor' => 'autor'];
+    $classeValid = false;
+    $row = [
+        'EtapaEfetiva' => $etapa,
+        'CriadoPor' => 'autor',
+        'Alocados' => $semRegra ? [] : [['usuario_id' => 'fila', 'nome_completo' => 'Fila de envio']],
+    ];
     $responsavelRegraEnvio = $semRegra ? null : ['id' => 'fila'];
     $numero = $destino = $finalidade = $prazo = $prazoRestanteTexto = $nomeResponsavelEnvio = '';
     $subtarefaAtivaId = $abrirHref = $whatsappTexto = $statusVisivelTexto = $classeTexto = $assuntoTexto = '';
@@ -34,8 +39,8 @@ foreach ([
     ['envio', 'autor', false, false],
     ['envio', 'admin', true, true],
     ['envio', 'chefia', true, true],
-    ['devolucao', 'autor', false, true],
-    ['devolucao', 'fila', false, false],
+    ['devolucao', 'autor', false, false],
+    ['devolucao', 'fila', false, true],
     ['devolucao', 'terceiro', false, false],
     ['devolucao', 'chefia', true, true],
 ] as [$etapa, $actor, $privilegiado, $esperado]) {

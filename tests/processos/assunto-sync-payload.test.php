@@ -53,7 +53,8 @@ try {
 checkSyncPayload($snapshot() === $before, 'Lote vazio alterou assunto ou vínculo.');
 $overlap = $service->syncFromDataJud($cnj, [['codigo' => '1', 'descricao' => 'Manual']]);
 checkSyncPayload($overlap['stats']['inserted'] === 0, 'Assunto já vinculado manualmente foi contado como novo vínculo.');
-checkSyncPayload((string)$db->query("SELECT origem FROM processo_assuntos WHERE assunto_id='A1'")->fetchColumn() === 'manual', 'Sync DataJud reclassificou vínculo manual.');
+checkSyncPayload($overlap['stats']['promoted'] === 1, 'Vínculo manual confirmado pelo DataJud não foi promovido.');
+checkSyncPayload((string)$db->query("SELECT origem FROM processo_assuntos WHERE assunto_id='A1'")->fetchColumn() === 'datajud', 'Sync DataJud não promoveu o vínculo manual confirmado pelo payload.');
 $db->exec("INSERT INTO processo_assuntos VALUES ('D2','P','A2','datajud','','')");
 
 $db->exec("CREATE TRIGGER fail_datajud_delete BEFORE DELETE ON processo_assuntos WHEN OLD.origem='datajud' BEGIN SELECT RAISE(ABORT, 'synthetic delete failure'); END");

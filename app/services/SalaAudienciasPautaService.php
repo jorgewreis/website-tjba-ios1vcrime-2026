@@ -298,7 +298,7 @@ final class SalaAudienciasPautaService
                 // Audiências não usam regra global de alocação; o enum RULE é
                 // mantido por compatibilidade e precisa de código para o ledger.
                 if ($allocationSource === 'rule') throw new LogicException('Audiência não possui regra de alocação configurada.');
-                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $usuarioId, $assignedUserId, $processoId, 'create-alloc:' . $assignedUserId . ':' . $allocationType, $allocationSource);
+                $this->recordTaskMovement($id, null, 'assigned', 'alocacao', null, 'assigned', $usuarioId, $assignedUserId, $processoId, $allocationSource);
             }
             $this->connection->commit();
             $transactionStarted = false;

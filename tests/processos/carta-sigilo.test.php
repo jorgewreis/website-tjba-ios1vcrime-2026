@@ -5,8 +5,26 @@ declare(strict_types=1);
 // qualquer leitura de configuração/.env ou conexão fora desta fixture.
 require_once __DIR__ . '/sigilo-repository.test.php';
 class CartasExpedidasRepository { public function __construct(PDO $db) {} }
-class CartasExpedidasSubtarefasRepository { public function __construct(PDO $db) {} }
-class CartasExpedidasAlocadosRepository { public function __construct(PDO $db) {} }
+class CartasExpedidasSubtarefasRepository {
+    public const TIPO_CADASTRO = 'cadastro_expedicao';
+    public const ORDEM_CADASTRO = 0;
+    public const TIPO_ENVIO = 'aguardando_envio';
+    public const ORDEM_ENVIO = 1;
+    public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
+    public const ORDEM_JUNTADA_TERMO_ENVIO = 2;
+    public const TIPO_DEVOLUCAO = 'aguardando_devolucao';
+    public const ORDEM_DEVOLUCAO = 3;
+    public function __construct(PDO $db) {}
+    public function create(...$args): string { return 'SUB-SYNTHETIC'; }
+    public function findByCartaId(string $cartaId): array { return []; }
+}
+class CartasExpedidasAlocadosRepository {
+    public const TIPO_RULE = 'regra';
+    public function __construct(PDO $db) {}
+    public function findByCartaId(string $cartaId): array { return []; }
+    public function deleteRuleAlocadosByParentId(string $cartaId): void {}
+    public function addAlocado(string $cartaId, string $userId, string $tipo): void {}
+}
 class ClassesRepository { public function __construct(PDO $db) {} public function ensureClass(...$args): string { return 'CLA-SYNTHETIC'; } }
 class TribunaisRepository {
     private int $calls = 0;
@@ -25,12 +43,17 @@ class VarasRepository { public function __construct(PDO $db) {} public function 
 class DataJudService {}
 class TextFormatter { public static function formatProperName(string $value, int $max): string { return $value; } }
 class CentralMandadosCcm { public const MESSAGE = 'synthetic'; public static function contains(...$args): bool { return false; } }
+class TaskMovementEventRecorder { public function record(mixed ...$args): void {} }
+class CartasExpedidasConclusionTransaction { public static function requireInnoDb(PDO $pdo): void {} }
+class CartorioAlocacaoRegrasService { public function __construct(PDO $db) {} public function assignToTask(string $rule, callable $assign): bool { return false; } }
+class IdempotencySchemaUnavailableException extends RuntimeException {}
 
 $source = file_get_contents(__DIR__ . '/../../app/services/CartasExpedidasService.php');
 if ($source === false) { throw new RuntimeException('Serviço indisponível.'); }
-$source = preg_replace('/^require_once[^;]+;\s*$/m', '', $source);
+$source = preg_replace('/^\s*require_once[^;]+;\s*$/m', '', $source);
 if ($source === null || str_contains($source, 'require_once')) { throw new RuntimeException('Requires inesperados no serviço.'); }
-eval('?>' . $source);
+$source = preg_replace('/\A<\?php\s*declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;\s*/', '', $source);
+eval('declare(strict_types=1);' . $source);
 
 $db = new ProcessosSqlite();
 $repo = new ProcessosRepository($db);

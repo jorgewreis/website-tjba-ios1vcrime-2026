@@ -19,7 +19,7 @@ foreach (['garantirSubtarefasFluxo(', 'inferirStatusTarefaPrincipal(', '->update
     }
 }
 
-foreach (['fetchList(', 'findPendenteOuEmAndamentoByCartaId(', 'findByCartaId(', 'count('] as $readOperation) {
+foreach (['fetchList(', 'findByCartaIds(', 'findByCartaId(', 'count('] as $readOperation) {
     if (!str_contains($method, $readOperation)) {
         throw new RuntimeException('listCartas() perdeu operação de leitura esperada: ' . $readOperation);
     }

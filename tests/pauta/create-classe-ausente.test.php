@@ -8,14 +8,14 @@ foreach (['existente', 'novo', 'codigo'] as $cenario) {
     foreach (['data_hora_designacao TEXT', 'hora_inicio TEXT', 'hora_fim TEXT', 'duracao_estimada_minutos INTEGER'] as $column) {
         $db->exec('ALTER TABLE sala_audiencias_pauta ADD COLUMN ' . $column);
     }
-    $db->exec('CREATE TABLE sala_audiencias_pauta_parte (id_parte TEXT, pauta TEXT, ativo INTEGER)');
+    $db->exec('CREATE TABLE IF NOT EXISTS sala_audiencias_pauta_parte (id_parte TEXT, pauta TEXT, ativo INTEGER)');
     $entrada = $payload;
     $entrada['classe_codigo'] = $cenario === 'codigo' ? '123' : '';
     $entrada['classe_descricao'] = 'CLASSE NÃO INFORMADA';
     if ($cenario === 'novo') {
         $entrada['numero_processo'] = '0000002-54.2020.8.05.0001';
     }
-    (new SalaAudienciasPautaService($db))->create($entrada, null);
+    (new SalaAudienciasPautaService($db))->create($entrada, 'USER-PAUTA');
     $processo = $db->query($cenario === 'novo'
         ? "SELECT classe_id FROM processos WHERE id <> 'PRC-TESTE'"
         : "SELECT classe_id FROM processos WHERE id = 'PRC-TESTE'")->fetch(PDO::FETCH_ASSOC);
