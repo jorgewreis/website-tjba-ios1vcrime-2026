@@ -17,8 +17,11 @@ if (!in_array($prioridade, ['baixo', 'medio', 'alto', 'urgente', 'critico'], tru
 $actor = gestaoExpedicoesActorId();
 
 require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesService.php';
+require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesRecordAccess.php';
 gestaoExpedicoesRun(static function () use ($processoId, $categoriaId, $regraId, $prioridade, $actor): array {
-    $service = new GestaoExpedicoesService(gestaoExpedicoesConnection());
+    $connection = gestaoExpedicoesConnection();
+    GestaoExpedicoesRecordAccess::assertProcesso($connection, $actor, $processoId, gestaoExpedicoesProfiles($actor));
+    $service = new GestaoExpedicoesService($connection);
 
     return $service->criar($processoId, $categoriaId, $regraId, $prioridade, $actor);
 });

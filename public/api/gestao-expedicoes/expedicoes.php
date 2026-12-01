@@ -18,18 +18,25 @@ if ($id !== '') {
 }
 $limite = isset($_GET['limite']) ? (int) $_GET['limite'] : 50;
 $offset = isset($_GET['offset']) ? (int) $_GET['offset'] : 0;
+$actor = gestaoExpedicoesActorId();
 
 require_once dirname(__DIR__, 3) . '/app/repositories/GestaoExpedicoesRepository.php';
-gestaoExpedicoesRun(static function () use ($id, $processoId, $limite, $offset): array {
-    $repository = new GestaoExpedicoesRepository(gestaoExpedicoesConnection());
+require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesRecordAccess.php';
+gestaoExpedicoesRun(static function () use ($id, $processoId, $limite, $offset, $actor): array {
+    $connection = gestaoExpedicoesConnection();
+    $profiles = gestaoExpedicoesProfiles($actor);
+    $repository = new GestaoExpedicoesRepository($connection);
     if ($id !== '') {
         $row = $repository->expedicao($id);
         if ($row === null) {
             gestaoExpedicoesJson(404, ['error' => 'Expedição não encontrada.']);
         }
+        GestaoExpedicoesRecordAccess::assertProcesso($connection, $actor, (string) $row['processo_id'], $profiles);
 
         return $row;
     }
+
+    GestaoExpedicoesRecordAccess::assertProcesso($connection, $actor, $processoId, $profiles);
 
     return [
         'items' => $repository->listarPorProcesso($processoId, $limite, $offset),
