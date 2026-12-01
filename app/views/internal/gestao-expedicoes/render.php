@@ -568,3 +568,63 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
 </section>
     <?php
 }
+
+/**
+ * @param array<string, mixed>|null $regra
+ * @param array<string, string> $nomes
+ * @param list<array<string,mixed>> $alocacoes
+ */
+function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
+{
+    $etapas = is_array($regra) && is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
+    ?>
+<section id="ge-alocacao" class="container-full card-page" aria-labelledby="ge-alocacao-titulo">
+    <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
+        <h2 id="ge-alocacao-titulo">Alocação e duração</h2>
+    </div>
+    <?php if ($regra === null): ?>
+    <div class="display-flex row row-full padding-x-md padding-y-md">
+        <p>Abra uma regra pela listagem para configurar alocação e duração.</p>
+    </div>
+    <?php elseif ($etapas === []): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Nenhuma tarefa executável para configurar.</span>
+        </div>
+    </div>
+    <?php else: ?>
+        <?php foreach ($etapas as $etapa):
+            $etapaId = (string) ($etapa['id'] ?? '');
+            $prazo = $etapa['prazo_dias'] ?? null;
+            $alocacaoAtual = (string) ($etapa['alocacao_regra_id'] ?? '');
+            ?>
+        <form class="display-flex col col-full register border-bottom" data-ge-form="alocacao" data-ge-alocacao="/api/gestao-expedicoes/admin/etapas-alocacao.php" data-ge-prazo="/api/gestao-expedicoes/admin/etapas-prazo.php">
+            <input type="hidden" name="etapa_id" value="<?php echo geAdminH($etapaId); ?>">
+            <div class="display-flex row row-full padding-x-sm padding-y-sm flex-wrap gap-y-md align-center">
+                <div class="col width-500">
+                    <span class="minor-info">Tarefa executável</span>
+                    <span class="major-info"><?php echo (int) ($etapa['ordem'] ?? 0); ?>. <?php echo geAdminH(geAdminNome($nomes, $etapa['verbo_id'] ?? '') . ' — ' . geAdminNome($nomes, $etapa['tipo_tarefa_id'] ?? '')); ?></span>
+                </div>
+                <div class="col">
+                    <label for="ge-alocacao-<?php echo geAdminH($etapaId); ?>">Alocação</label>
+                    <select class="width-400 height-md" id="ge-alocacao-<?php echo geAdminH($etapaId); ?>" name="alocacao_regra_id">
+                        <option value="">Sem alocação</option>
+                        <?php foreach ($alocacoes as $alocacao):
+                            $alocacaoId = (string) ($alocacao['id'] ?? '');
+                            ?>
+                        <option value="<?php echo geAdminH($alocacaoId); ?>"<?php echo $alocacaoId === $alocacaoAtual ? ' selected' : ''; ?>><?php echo geAdminH(trim((string) ($alocacao['regra'] ?? '') . ' — ' . (string) ($alocacao['descricao'] ?? ''))); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col">
+                    <label for="ge-prazo-<?php echo geAdminH($etapaId); ?>">Duração em dias corridos</label>
+                    <input type="number" class="width-300 height-md" id="ge-prazo-<?php echo geAdminH($etapaId); ?>" name="prazo_dias" min="1" step="1" placeholder="Sem prazo" value="<?php echo $prazo === null || $prazo === '' ? '' : (int) $prazo; ?>">
+                </div>
+                <button type="submit" class="btn btn-primary height-md">Salvar</button>
+            </div>
+        </form>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</section>
+    <?php
+}

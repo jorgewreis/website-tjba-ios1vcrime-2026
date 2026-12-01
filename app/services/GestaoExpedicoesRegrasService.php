@@ -34,6 +34,12 @@ final class GestaoExpedicoesRegrasService
         return $this->listarRegrasPorCategoria($categoriaId, true);
     }
 
+    /** @return list<array{id:string,regra:string,descricao:string}> */
+    public function listarAlocacoesDisponiveis(): array
+    {
+        return $this->repository->listarAlocacoes();
+    }
+
     /** @return array<string, mixed>|null */
     public function consultarRegra(string $regraId): ?array
     {

@@ -37,14 +37,15 @@ function geAdminCarregar(string $pagina): array
         $pdo = Conection::getInstance()->getConnection();
         $catalogos = new GestaoExpedicoesCatalogosService($pdo);
         $regras = new GestaoExpedicoesRegrasService($pdo);
-                $contexto['verbos'] = $catalogos->listarVerbos();
+        $contexto['verbos'] = $catalogos->listarVerbos();
         $contexto['tipos'] = $catalogos->listarTiposTarefa();
         $contexto['categorias'] = $catalogos->listarTiposExpedicaoAtivos();
         $ativos = $catalogos->listarCatalogosAtivos();
         $contexto['destinos'] = $ativos['destinos'];
         $contexto['meios'] = $ativos['meios'];
+        $contexto['alocacoes'] = $regras->listarAlocacoesDisponiveis();
         $contexto['nomes'] = geAdminMapaNomes($contexto);
-        
+
         if ($pagina === 'gestaoexpedicoesregras') {
             $categoriaId = trim((string) ($_GET['categoria_id'] ?? ''));
             if ($categoriaId !== '' && geAdminIdValido($categoriaId, 'ECA') && geAdminIdNaLista($categoriaId, $contexto['categorias'])) {
@@ -52,7 +53,6 @@ function geAdminCarregar(string $pagina): array
                 $contexto['regras'] = $regras->listarRegrasPorCategoria($categoriaId, false);
             }
         }
-
         if ($pagina === 'gestaoexpedicoesregrasetapas') {
             $regraId = trim((string) ($_GET['regra_id'] ?? ''));
             if ($regraId !== '' && geAdminIdValido($regraId, 'EGR')) {
@@ -62,7 +62,6 @@ function geAdminCarregar(string $pagina): array
                 }
             }
         }
-
     } catch (Throwable $exception) {
         if (class_exists('ApiErrorReporter')) {
             ApiErrorReporter::logUnexpected($exception, 'app/views/internal/gestao-expedicoes');

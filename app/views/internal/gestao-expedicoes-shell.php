@@ -48,7 +48,6 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'itens' => $contexto['verbos'],
         'entidade' => 'verbo',
     ]);
-
     geAdminCatalogoForm([
         'legenda' => 'Nome do verbo',
         'placeholder' => 'Digite o nome do verbo',
@@ -65,7 +64,6 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'itens' => $contexto['tipos'],
         'entidade' => 'tipo',
     ]);
-
     geAdminCatalogoForm([
         'legenda' => 'Nome do tipo de tarefa',
         'placeholder' => 'Digite o nome do tipo de tarefa',
@@ -90,6 +88,7 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'alocacoes' => $contexto['alocacoes'],
     ];
     geAdminSequencia($contexto['regra'], $contexto['nomes'], $catalogosEtapa);
+    geAdminAlocacao($contexto['regra'], $contexto['nomes'], $contexto['alocacoes']);
 } else {
     geAdminPlaceholder($administrativa);
 }
