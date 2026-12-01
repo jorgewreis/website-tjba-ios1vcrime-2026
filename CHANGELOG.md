@@ -1,5 +1,53 @@
 # Changelog
 
+## V. 1.91.0023
+
+**Data:** 2026-12-01 16:44:54 | **Commit:** `0e9b59bf` | **Tipo:** `patch`
+
+- feat(expedicoes): materializar estrutura hierarquica
+
+## V. 1.91.0022
+
+**Data:** 2026-12-01 16:44:26 | **Commit:** `83bf98d1` | **Tipo:** `patch`
+
+- test(expedicoes): cobrir cancelamento auditável
+
+## V. 1.91.0021
+
+**Data:** 2026-12-01 16:43:53 | **Commit:** `843424f0` | **Tipo:** `patch`
+
+- feat(expedicoes): auditar cancelamento de tarefas
+
+## V. 1.91.0020
+
+**Data:** 2026-12-01 16:43:05 | **Commit:** `e45a4144` | **Tipo:** `patch`
+
+- fix(expedicoes): respeitar etapas iniciais resolvidas
+
+## V. 1.91.0019
+
+**Data:** 2026-12-01 16:42:26 | **Commit:** `58cc4cb5` | **Tipo:** `patch`
+
+- feat(expedicoes): validar prontidao antes do cadastro
+
+## V. 1.91.0018
+
+**Data:** 2026-12-01 16:41:53 | **Commit:** `592f0beb` | **Tipo:** `patch`
+
+- feat(expedicoes): congelar titulos dos snapshots
+
+## V. 1.91.0017
+
+**Data:** 2026-12-01 16:41:16 | **Commit:** `eb819d9f` | **Tipo:** `patch`
+
+- feat(expedicoes): avançar ciclo de tarefas
+
+## V. 1.91.0016
+
+**Data:** 2026-12-01 16:33:48 | **Commit:** `6b610f8e` | **Tipo:** `patch`
+
+- feat(expedicoes): iniciar fluxo de criação
+
 ## V. 1.91.0015
 
 **Data:** 2026-12-01 16:00:22 | **Commit:** `9ec4145d` | **Tipo:** `patch`
@@ -8653,6 +8701,14 @@
 
 
 \n
+
+
+
+
+
+
+
+
 
 
 

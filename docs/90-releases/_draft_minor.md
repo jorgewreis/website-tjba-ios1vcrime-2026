@@ -149,4 +149,12 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): adiciona estrutura persistente** `[09a3ece8]`
 - **feat(expedicoes): implementar regras e prazos** `[6a053226]`
 - **feat(expedicoes): gerenciar etapas e prontidao de regras** `[9ec4145d]`
+- **feat(expedicoes): iniciar fluxo de criação** `[6b610f8e]`
+- **feat(expedicoes): avançar ciclo de tarefas** `[eb819d9f]`
+- **feat(expedicoes): congelar titulos dos snapshots** `[592f0beb]`
+- **feat(expedicoes): validar prontidao antes do cadastro** `[58cc4cb5]`
+- **fix(expedicoes): respeitar etapas iniciais resolvidas** `[e45a4144]`
+- **feat(expedicoes): auditar cancelamento de tarefas** `[843424f0]`
+- **test(expedicoes): cobrir cancelamento auditável** `[83bf98d1]`
+- **feat(expedicoes): materializar estrutura hierarquica** `[0e9b59bf]`
 
