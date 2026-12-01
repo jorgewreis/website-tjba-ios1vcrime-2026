@@ -9,6 +9,66 @@ final class GestaoExpedicoesService
     private GestaoExpedicoesRepository $repository;
     public function __construct(private PDO $connection) {$this->repository=new GestaoExpedicoesRepository($connection);}
 
+    /**
+     * Prévia das tarefas e vencimentos estimados no cadastro, sem persistir.
+     *
+     * @return array{regra:array<string,mixed>,tarefas:list<array<string,mixed>>}
+     */
+    public function prever(string $categoriaId, string $regraId, ?DateTimeInterface $agora = null): array
+    {
+        foreach ([$categoriaId => 'ECA', $regraId => 'EGR'] as $id => $prefixo) {
+            if (!preg_match('/^' . preg_quote($prefixo, '/') . '-[A-Z0-9]{26}$/', $id)) {
+                throw new InvalidArgumentException('Referência inválida.');
+            }
+        }
+        $regra = $this->repository->regraAtiva($regraId, $categoriaId);
+        if ($regra === null) {
+            throw new InvalidArgumentException('Regra ativa não encontrada para a categoria.');
+        }
+        $etapas = $this->repository->etapas($regraId);
+        if ($etapas === []) {
+            throw new InvalidArgumentException('Regra sem etapas configuradas.');
+        }
+        if (!$this->repository->componentesAtivos($regraId)) {
+            throw new InvalidArgumentException('Regra possui componentes ausentes ou inativos.');
+        }
+        $inicio = DateTimeImmutable::createFromInterface($agora ?? new DateTimeImmutable('now'))
+            ->setTimezone(new DateTimeZone('America/Bahia'));
+        $tarefas = [];
+        if (($regra['estrutura'] ?? 'plana') === 'hierarquica') {
+            $tarefas[] = [
+                'natureza' => 'agrupadora',
+                'titulo' => (string) ($regra['titulo_tarefa_principal'] ?? $regra['nome']),
+                'prazo_dias' => null,
+                'vencimento_em' => null,
+                'estado_inicial' => 'pendente',
+            ];
+        }
+        $cursor = $inicio;
+        foreach ($etapas as $index => $etapa) {
+            $verbo = $this->repository->nomeComponente('gestao_expedicoes_verbos', $etapa['verbo_id']) ?? (string) $etapa['verbo_id'];
+            $tipo = $this->repository->nomeComponente('gestao_expedicoes_tipos_tarefa', $etapa['tipo_tarefa_id']) ?? (string) $etapa['tipo_tarefa_id'];
+            $destino = $this->repository->nomeComponente('gestao_expedicoes_destinos', $etapa['destino_id']) ?? (string) $etapa['destino_id'];
+            $meio = $this->repository->nomeComponente('gestao_expedicoes_meios', $etapa['meio_id']) ?? (string) $etapa['meio_id'];
+            $prazo = $etapa['prazo_dias'] === null || $etapa['prazo_dias'] === '' ? null : (int) $etapa['prazo_dias'];
+            $vencimento = $this->vencimento($prazo, $cursor);
+            $tarefas[] = [
+                'natureza' => 'executavel',
+                'ordem' => $index + 1,
+                'titulo' => GestaoExpedicoesTituloTarefa::compor(['verbo' => $verbo, 'tipo' => $tipo, 'destino' => $destino, 'meio' => $meio]),
+                'prazo_dias' => $prazo,
+                'vencimento_em' => $vencimento,
+                'estado_inicial' => (string) ($etapa['estado_inicial'] ?? 'pendente'),
+                'area' => (string) ($etapa['area'] ?? 'cartorio'),
+            ];
+            if ($vencimento !== null) {
+                $cursor = new DateTimeImmutable($vencimento, new DateTimeZone('America/Bahia'));
+            }
+        }
+
+        return ['regra' => $regra, 'tarefas' => $tarefas];
+    }
+
     /** @return array<string,mixed> */
     public function criar(string $processoId,string $categoriaId,string $regraId,string $prioridade,string $atorId): array
     {

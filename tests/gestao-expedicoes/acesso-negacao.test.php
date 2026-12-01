@@ -140,8 +140,12 @@ try {
         'app/access/GestaoExpedicoesRecordAccess.php',
         'app/services/GestaoExpedicoesCatalogosService.php',
         'app/services/GestaoExpedicoesRegrasService.php',
+        'app/services/GestaoExpedicoesService.php',
+        'app/services/GestaoExpedicoesTituloTarefa.php',
         'app/repositories/GestaoExpedicoesCatalogosRepository.php',
         'app/repositories/GestaoExpedicoesRegrasRepository.php',
+        'app/repositories/GestaoExpedicoesRepository.php',
+        'app/helpers/CnjValidator.php',
     ] as $path) {
         geNegacaoCopy($source . '/' . $path, $root . '/' . $path);
     }

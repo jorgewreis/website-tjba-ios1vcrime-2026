@@ -99,10 +99,13 @@ function geAdminFechar(): void
 {
     $js = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-admin.js';
     $jsV = @filemtime($js) ?: time();
+    $jsOp = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-operacao.js';
+    $jsOpV = @filemtime($jsOp) ?: time();
     ?>
 </main>
 </div>
 <script src="/assets/js/internal/gestao-expedicoes-admin.js?v=<?php echo (int) $jsV; ?>"></script>
+<script src="/assets/js/internal/gestao-expedicoes-operacao.js?v=<?php echo (int) $jsOpV; ?>"></script>
 </body>
 </html>
     <?php
@@ -625,6 +628,205 @@ function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
         </form>
         <?php endforeach; ?>
     <?php endif; ?>
+</section>
+    <?php
+}
+
+/**
+ * @param array{
+ *   itens:list<array<string,mixed>>,
+ *   total:int,
+ *   paginaAtual:int,
+ *   paginas:int,
+ *   filtros:array{situacao:string,processo:string,categoria_id:string,vencimento:string},
+ *   categorias:list<array<string,mixed>>
+ * } $config
+ */
+function geAdminListaExpedicoes(array $config): void
+{
+    $filtros = $config['filtros'];
+    $query = static function (array $extra) use ($filtros): string {
+        $params = ['page' => 'gestaoexpedicoes'] + $filtros + $extra;
+
+        return geAdminH(http_build_query(array_filter($params, static fn ($v) => $v !== '' && $v !== null)));
+    };
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-expedicoes-titulo">
+    <div class="card-title">
+        <div class="display-flex col col-fit justify-start">
+            <h2 id="ge-expedicoes-titulo" class="title-page">Expedições</h2>
+        </div>
+        <div class="display-flex row row-fit justify-end align-center">
+            <button type="button" class="btn btn-primary height-md" data-nav-href="/frame.php?page=gestaoexpedicoescreate">Nova expedição</button>
+        </div>
+    </div>
+    <div class="display-flex row row-full padding-x-lg padding-y-md border-bottom">
+        <p>Acompanhamento das expedições visíveis pela lotação do processo.</p>
+    </div>
+    <form class="display-flex row row-full padding-x-md padding-y-md border-bottom flex-wrap gap-y-md align-end" method="get" action="/frame.php">
+        <input type="hidden" name="page" value="gestaoexpedicoes">
+        <div class="col">
+            <label for="ge-filtro-situacao">Estado</label>
+            <select class="width-300 height-md" id="ge-filtro-situacao" name="situacao">
+                <option value="">Todos</option>
+                <?php foreach (['em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'] as $valor => $rotulo): ?>
+                <option value="<?php echo geAdminH($valor); ?>"<?php echo $filtros['situacao'] === $valor ? ' selected' : ''; ?>><?php echo geAdminH($rotulo); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col">
+            <label for="ge-filtro-processo">Processo</label>
+            <input type="text" class="width-400 height-md" id="ge-filtro-processo" name="processo" value="<?php echo geAdminH($filtros['processo']); ?>" placeholder="0000000-00.0000.0.00.0000">
+        </div>
+        <div class="col">
+            <label for="ge-filtro-tipo">Tipo</label>
+            <select class="width-400 height-md" id="ge-filtro-tipo" name="categoria_id">
+                <option value="">Todos</option>
+                <?php foreach ($config['categorias'] as $categoria): ?>
+                <option value="<?php echo geAdminH((string) ($categoria['id'] ?? '')); ?>"<?php echo (string) ($categoria['id'] ?? '') === $filtros['categoria_id'] ? ' selected' : ''; ?>><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col">
+            <label for="ge-filtro-vencimento">Vencimento até</label>
+            <input type="date" class="width-300 height-md" id="ge-filtro-vencimento" name="vencimento" value="<?php echo geAdminH($filtros['vencimento']); ?>">
+        </div>
+        <button type="submit" class="btn btn-secondary height-md">Filtrar</button>
+    </form>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info">Total: <?php echo (int) $config['total']; ?></span>
+        </div>
+    </div>
+    <?php if ($config['itens'] === []): ?>
+    <div class="display-flex col col-full register border-bottom">
+        <div class="display-flex row row-full padding-x-sm padding-y-sm">
+            <span class="padding-y-md major-info"><?php echo ($filtros['situacao'] !== '' || $filtros['processo'] !== '' || $filtros['categoria_id'] !== '' || $filtros['vencimento'] !== '')
+                ? 'Nenhuma expedição corresponde aos filtros.'
+                : 'Nenhuma expedição cadastrada para os processos da sua lotação.'; ?></span>
+        </div>
+    </div>
+    <?php else: ?>
+        <?php foreach ($config['itens'] as $item):
+            $id = (string) ($item['id'] ?? '');
+            $situacao = (string) ($item['situacao'] ?? '');
+            $rotuloSituacao = ['em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'][$situacao] ?? $situacao;
+            ?>
+        <div class="display-flex col col-full register border-bottom">
+            <div class="display-flex row row-full justify-between padding-x-sm padding-y-sm align-center flex-wrap gap-y-sm">
+                <div class="display-flex row row-fit justify-start gap-y-sm align-center flex-wrap">
+                    <div class="col width-400">
+                        <span class="minor-info">Processo</span>
+                        <span class="major-info"><?php echo geAdminH((string) ($item['numero_processo'] ?? '')); ?></span>
+                    </div>
+                    <div class="col width-400">
+                        <span class="minor-info">Tipo</span>
+                        <span class="major-info"><?php echo geAdminH((string) ($item['categoria_nome'] ?? '')); ?></span>
+                    </div>
+                    <div class="col width-400">
+                        <span class="minor-info">Regra</span>
+                        <span class="major-info"><?php echo geAdminH((string) ($item['regra_nome'] ?? '')); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Estado</span>
+                        <span class="major-info"><?php echo geAdminH($rotuloSituacao); ?></span>
+                    </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Vencimento</span>
+                        <span class="major-info"><?php echo geAdminH((string) ($item['proximo_vencimento'] ?? '—')); ?></span>
+                    </div>
+                </div>
+                <div class="display-flex row row-fit justify-end">
+                    <button type="button" class="btn btn-secondary-outline height-md" data-nav-href="/frame.php?page=gestaoexpedicoesdetalhe&amp;id=<?php echo geAdminH($id); ?>">Abrir</button>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
+    <?php if ((int) $config['paginas'] > 1):
+        $atual = (int) $config['paginaAtual'];
+        $totalPaginas = (int) $config['paginas'];
+        $inicio = max(1, min($atual - 2, $totalPaginas - 4));
+        $fim = min($totalPaginas, $inicio + 4);
+        ?>
+    <div class="display-flex row row-full justify-between padding-x-md padding-y-md">
+        <span class="pagination-info">Página <?php echo $atual; ?> de <?php echo $totalPaginas; ?></span>
+        <div class="pagination-controls">
+            <button type="button" class="pagination-symbol<?php echo $atual <= 1 ? ' disabled' : ''; ?>" <?php if ($atual > 1): ?>data-nav-href="/frame.php?<?php echo $query(['page_number' => $atual - 1]); ?>"<?php else: ?>disabled aria-disabled="true"<?php endif; ?>>‹</button>
+            <?php for ($n = $inicio; $n <= $fim; $n++): ?>
+            <button type="button" class="pagination-number<?php echo $n === $atual ? ' active' : ''; ?>" <?php if ($n !== $atual): ?>data-nav-href="/frame.php?<?php echo $query(['page_number' => $n]); ?>"<?php else: ?>disabled<?php endif; ?>><?php echo $n; ?></button>
+            <?php endfor; ?>
+            <button type="button" class="pagination-symbol<?php echo $atual >= $totalPaginas ? ' disabled' : ''; ?>" <?php if ($atual < $totalPaginas): ?>data-nav-href="/frame.php?<?php echo $query(['page_number' => $atual + 1]); ?>"<?php else: ?>disabled aria-disabled="true"<?php endif; ?>>›</button>
+        </div>
+    </div>
+    <?php endif; ?>
+</section>
+    <?php
+}
+
+/** @param list<array<string,mixed>> $categorias */
+function geAdminFormExpedicao(array $categorias): void
+{
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-nova-titulo" id="ge-card-nova">
+    <div class="card-title">
+        <div class="display-flex col col-fit justify-start">
+            <h2 id="ge-nova-titulo" class="title-page">Nova expedição</h2>
+        </div>
+    </div>
+    <div class="display-flex row row-full padding-x-lg padding-y-md border-bottom">
+        <p>O cadastro usa a regra ativa do tipo selecionado e cria as tarefas previstas.</p>
+    </div>
+    <form id="ge-form-expedicao" data-ge-form="expedicao" data-ge-criar="/api/gestao-expedicoes/expedicoes-criar.php" data-ge-processo="/api/gestao-expedicoes/processos.php" data-ge-regras="/api/gestao-expedicoes/regras.php" data-ge-previsao="/api/gestao-expedicoes/previsao.php">
+        <input type="hidden" name="processo_id" id="ge-processo-id" value="">
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom flex-wrap gap-y-md">
+            <div class="col">
+                <label for="ge-processo-numero">Número do processo <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <input type="text" class="width-400 height-md" id="ge-processo-numero" name="processo" placeholder="0000000-00.0000.0.00.0000" autocomplete="off">
+            </div>
+            <div class="col">
+                <label for="ge-expedicao-categoria">Tipo de expedição <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-400 height-md" id="ge-expedicao-categoria" name="categoria_id" required>
+                    <option value="">Selecione o tipo</option>
+                    <?php foreach ($categorias as $categoria): ?>
+                    <option value="<?php echo geAdminH((string) ($categoria['id'] ?? '')); ?>"><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-expedicao-regra">Regra <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-400 height-md" id="ge-expedicao-regra" name="regra_id" required disabled>
+                    <option value="">Selecione o tipo primeiro</option>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-expedicao-prioridade">Prioridade <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-300 height-md" id="ge-expedicao-prioridade" name="prioridade" required>
+                    <option value="baixo">Baixa</option>
+                    <option value="medio" selected>Média</option>
+                    <option value="alto">Alta</option>
+                    <option value="urgente">Urgente</option>
+                    <option value="critico">Crítica</option>
+                </select>
+            </div>
+        </div>
+        <div id="ge-previsao" class="display-flex col col-full border-bottom" hidden>
+            <div class="display-flex row row-full padding-x-md padding-y-md">
+                <h3>Prévia da sequência e dos vencimentos</h3>
+            </div>
+            <div id="ge-previsao-lista"></div>
+            <p class="minor-info padding-x-md padding-y-sm">O vencimento estimado de cada etapa seguinte começa na data da anterior. A materialização grava o vencimento ao liberar a tarefa.</p>
+        </div>
+        <div id="ge-confirmacao" class="display-none">
+            <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+                <p>Confirme o cadastro para criar a expedição e as tarefas previstas.</p>
+            </div>
+        </div>
+        <div class="display-flex row row-full justify-end gap-y-md padding-x-md padding-y-md border-top">
+            <button type="button" class="btn btn-secondary height-md" data-nav-href="/frame.php?page=gestaoexpedicoes">Voltar</button>
+            <button type="submit" class="btn btn-primary height-md" id="ge-expedicao-salvar" disabled>Revisar cadastro</button>
+        </div>
+    </form>
 </section>
     <?php
 }

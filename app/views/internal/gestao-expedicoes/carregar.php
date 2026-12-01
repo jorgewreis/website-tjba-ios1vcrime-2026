@@ -18,12 +18,22 @@ function geAdminCarregar(string $pagina): array
         'regra' => null,
         'nomes' => [],
         'categoriaId' => '',
+        'expedicoes' => [],
+        'total' => 0,
+        'paginaAtual' => 1,
+        'paginas' => 1,
+        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
     ];
     $paginas = [
         'gestaoexpedicoesverbos',
+        'gestaoexpedicoescategorias',
         'gestaoexpedicoestipos',
+        'gestaoexpedicoesdestinos',
+        'gestaoexpedicoesmeios',
         'gestaoexpedicoesregras',
         'gestaoexpedicoesregrasetapas',
+        'gestaoexpedicoes',
+        'gestaoexpedicoescreate',
     ];
     if (!in_array($pagina, $paginas, true)) {
         return $contexto;
@@ -34,15 +44,22 @@ function geAdminCarregar(string $pagina): array
         require_once dirname(__DIR__, 3) . '/helpers/ApiErrorReporter.php';
         require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesCatalogosService.php';
         require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesRegrasService.php';
+        require_once dirname(__DIR__, 3) . '/repositories/GestaoExpedicoesRepository.php';
         $pdo = Conection::getInstance()->getConnection();
         $catalogos = new GestaoExpedicoesCatalogosService($pdo);
         $regras = new GestaoExpedicoesRegrasService($pdo);
         $contexto['verbos'] = $catalogos->listarVerbos();
         $contexto['tipos'] = $catalogos->listarTiposTarefa();
-        $contexto['categorias'] = $catalogos->listarTiposExpedicaoAtivos();
+        $contexto['categorias'] = $pagina === 'gestaoexpedicoescategorias'
+            ? $catalogos->listarTiposExpedicao()
+            : $catalogos->listarTiposExpedicaoAtivos();
         $ativos = $catalogos->listarCatalogosAtivos();
-        $contexto['destinos'] = $ativos['destinos'];
-        $contexto['meios'] = $ativos['meios'];
+        $contexto['destinos'] = $pagina === 'gestaoexpedicoesdestinos'
+            ? $catalogos->listarDestinos()
+            : $ativos['destinos'];
+        $contexto['meios'] = $pagina === 'gestaoexpedicoesmeios'
+            ? $catalogos->listarMeios()
+            : $ativos['meios'];
         $contexto['alocacoes'] = $regras->listarAlocacoesDisponiveis();
         $contexto['nomes'] = geAdminMapaNomes($contexto);
 
@@ -52,6 +69,28 @@ function geAdminCarregar(string $pagina): array
                 $contexto['categoriaId'] = $categoriaId;
                 $contexto['regras'] = $regras->listarRegrasPorCategoria($categoriaId, false);
             }
+        }
+        if ($pagina === 'gestaoexpedicoes') {
+            $ator = trim((string) ($_SESSION['id_usuario'] ?? ''));
+            $contexto['filtros'] = [
+                'situacao' => trim((string) ($_GET['situacao'] ?? '')),
+                'processo' => trim((string) ($_GET['processo'] ?? '')),
+                'categoria_id' => trim((string) ($_GET['categoria_id'] ?? '')),
+                'vencimento' => trim((string) ($_GET['vencimento'] ?? '')),
+            ];
+            $paginaAtual = isset($_GET['page_number']) ? max(1, (int) $_GET['page_number']) : 1;
+            $limite = 20;
+            $offset = ($paginaAtual - 1) * $limite;
+            $repositorio = new GestaoExpedicoesRepository($pdo);
+            $contexto['total'] = $repositorio->contarVisiveis($ator, $contexto['filtros']);
+            $contexto['paginas'] = max(1, (int) ceil($contexto['total'] / $limite));
+            $contexto['paginaAtual'] = min($paginaAtual, $contexto['paginas']);
+            $contexto['expedicoes'] = $repositorio->listarVisiveis(
+                $ator,
+                $contexto['filtros'],
+                $limite,
+                ($contexto['paginaAtual'] - 1) * $limite
+            );
         }
         if ($pagina === 'gestaoexpedicoesregrasetapas') {
             $regraId = trim((string) ($_GET['regra_id'] ?? ''));
