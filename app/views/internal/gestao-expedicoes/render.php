@@ -315,3 +315,67 @@ function geAdminRegrasLista(array $config): void
 </section>
     <?php
 }
+
+/** @param list<array<string,mixed>> $categorias */
+function geAdminRegrasForm(array $categorias, string $categoriaId): void
+{
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-form-regra-titulo">
+    <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
+        <h2 id="ge-form-regra-titulo">Cadastro da regra</h2>
+    </div>
+    <form id="ge-form-regra" data-ge-form="regra" data-ge-criar="/api/gestao-expedicoes/admin/regras-criar.php" data-ge-atualizar="/api/gestao-expedicoes/admin/regras-atualizar.php" data-ge-desativar="/api/gestao-expedicoes/admin/regras-desativar.php">
+        <input type="hidden" name="id" value="">
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
+            <div class="col">
+                <label for="ge-regra-categoria">Tipo de expedição <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-400 height-md" id="ge-regra-categoria" name="categoria_id" required>
+                    <option value="">Selecione o tipo de expedição</option>
+                    <?php foreach ($categorias as $categoria):
+                        $id = (string) ($categoria['id'] ?? '');
+                        ?>
+                    <option value="<?php echo geAdminH($id); ?>"<?php echo $id === $categoriaId ? ' selected' : ''; ?>><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col">
+                <label for="ge-regra-nome">Nome <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <input type="text" class="width-500 height-md" id="ge-regra-nome" name="nome" maxlength="160" required placeholder="Digite o nome da regra">
+            </div>
+        </div>
+        <fieldset class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
+            <legend>Estrutura <span class="label-hint-obrigatorio">*obrigatório</span></legend>
+            <label class="inline display-flex align-center gap-y-sm" for="ge-estrutura-plana">
+                <input type="radio" name="estrutura" id="ge-estrutura-plana" value="plana" required>
+                <span>Lista plana de tarefas executáveis</span>
+            </label>
+            <label class="inline display-flex align-center gap-y-sm" for="ge-estrutura-hierarquica">
+                <input type="radio" name="estrutura" id="ge-estrutura-hierarquica" value="hierarquica">
+                <span>Hierarquia com uma tarefa agrupadora</span>
+            </label>
+        </fieldset>
+        <div id="ge-regra-titulo-bloco" class="display-none">
+            <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+                <div class="col">
+                    <label for="ge-regra-titulo">Título da tarefa agrupadora <span class="label-hint-obrigatorio">*obrigatório na hierarquia</span></label>
+                    <input type="text" class="width-700 height-md" id="ge-regra-titulo" name="titulo_tarefa_principal" maxlength="255" placeholder="Digite o título da tarefa agrupadora">
+                </div>
+            </div>
+        </div>
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+            <div class="col">
+                <label for="ge-regra-ativo">Situação <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <select class="width-300 height-md" id="ge-regra-ativo" name="ativo" required>
+                    <option value="0" selected>Inativa</option>
+                    <option value="1">Ativa</option>
+                </select>
+            </div>
+        </div>
+        <div class="display-flex row row-full justify-end gap-y-md padding-x-md padding-y-md border-top">
+            <button type="button" class="btn btn-secondary height-md" data-ge-limpar="1">Voltar</button>
+            <button type="submit" class="btn btn-primary height-md" disabled>Cadastrar</button>
+        </div>
+    </form>
+</section>
+    <?php
+}

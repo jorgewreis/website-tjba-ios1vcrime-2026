@@ -80,6 +80,7 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'categoriaId' => $contexto['categoriaId'],
         'regras' => $contexto['regras'],
     ]);
+    geAdminRegrasForm($contexto['categorias'], $contexto['categoriaId']);
 } else {
     geAdminPlaceholder($administrativa);
 }
