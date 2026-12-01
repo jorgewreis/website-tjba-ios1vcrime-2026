@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0010
+
+**Data:** 2026-11-30 22:11:51 | **Commit:** `7abf5097` | **Tipo:** `patch`
+
+- fix: fechar achados baixos da auditoria de 30/11 (REI-369, 373, 378, 379, 380)
+
 ## V. 1.91.0009
 
 **Data:** 2026-11-30 21:48:31 | **Commit:** `cd5603a8` | **Tipo:** `patch`
