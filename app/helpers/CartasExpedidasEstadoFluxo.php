@@ -11,12 +11,12 @@ final class CartasExpedidasEstadoFluxo
 
     public static function classificar(array $rows, string $statusPrincipal = ''): array
     {
-        $result = ['etapa'=>'indeterminada', 'diagnostico'=>null, 'subtarefa'=>null, 'envio_em'=>null];
+        $result = ['etapa'=>'indeterminada', 'diagnostico'=>null, 'subtarefa'=>null, 'envio_em'=>null, 'cobertura_cadastro'=>'indisponivel'];
         if (in_array(self::normalizar($statusPrincipal), ['concluida','cancelada','finalizada'], true)) {
             $result['etapa'] = 'encerrada';
             return $result;
         }
-        $steps = ['aguardando_envio'=>[], 'juntada_termo_envio'=>[], 'aguardando_devolucao'=>[]];
+        $steps = ['cadastro_expedicao'=>[], 'aguardando_envio'=>[], 'juntada_termo_envio'=>[], 'aguardando_devolucao'=>[]];
         foreach ($rows as $row) {
             $type = mb_strtolower(trim((string) ($row['tipo'] ?? '')), 'UTF-8');
             if (isset($steps[$type])) {
@@ -26,12 +26,13 @@ final class CartasExpedidasEstadoFluxo
                 $steps[$type][] = $row;
             }
         }
-        $envios = $steps['aguardando_envio']; $termos = $steps['juntada_termo_envio']; $devolucoes = $steps['aguardando_devolucao'];
-        if (count($envios)>1 || count($termos)>1 || count($devolucoes)>1) {
+        $cadastros = $steps['cadastro_expedicao']; $envios = $steps['aguardando_envio']; $termos = $steps['juntada_termo_envio']; $devolucoes = $steps['aguardando_devolucao'];
+        if (count($cadastros) === 1) $result['cobertura_cadastro'] = 'etapa_presente';
+        if (count($cadastros)>1 || count($envios)>1 || count($termos)>1 || count($devolucoes)>1) {
             $result['diagnostico']='etapas_duplicadas'; return $result;
         }
         $legacyDevolucao = $termos === [] && count($devolucoes) === 1 && (int) ($devolucoes[0]['ordem'] ?? 0) === 2;
-        foreach (['aguardando_envio'=>1,'juntada_termo_envio'=>2,'aguardando_devolucao'=>3] as $type=>$order) {
+        foreach (['cadastro_expedicao'=>0,'aguardando_envio'=>1,'juntada_termo_envio'=>2,'aguardando_devolucao'=>3] as $type=>$order) {
             foreach ($steps[$type] as $step) {
                 $legacyOrder = $type === 'aguardando_devolucao' && $legacyDevolucao && (int) ($step['ordem'] ?? 0) === 2;
                 if ((!$legacyOrder && (string)($step['ordem']??'') !== (string)$order) || !in_array(self::normalizar((string)($step['status']??'')), ['pendente','em_andamento','concluida'], true)) {
@@ -45,6 +46,15 @@ final class CartasExpedidasEstadoFluxo
         $termoConcluido=$termo!==null && self::normalizar((string)$termo['status'])==='concluida';
         $devolvido=$devolucao!==null && self::normalizar((string)$devolucao['status'])==='concluida';
         $result['envio_em']=$enviado ? ($envio['updated_at']??null) : null;
+        if ($cadastros !== [] && $cadastros[0]['status'] !== 'concluida') {
+            if ($envio['status'] !== 'pendente' || ($termo !== null && $termo['status'] !== 'pendente') || ($devolucao !== null && $devolucao['status'] !== 'pendente')) {
+                $result['diagnostico']='sequencia_invalida'; return $result;
+            }
+            if ($devolucao === null) { $result['diagnostico']='devolucao_ausente'; }
+            elseif (!$legacyDevolucao && $termo === null) { $result['diagnostico']='etapa_ausente'; }
+            $result['etapa']='cadastro_expedicao'; $result['subtarefa']=$cadastros[0];
+            return $result;
+        }
         if ((!$enviado && ($termoConcluido || $devolvido)) || (!$legacyDevolucao && !$termoConcluido && $devolvido)) { $result['diagnostico']='sequencia_invalida'; return $result; }
         if (!$enviado) {
             $result['etapa']='envio'; $result['subtarefa']=$envio;
@@ -76,7 +86,7 @@ final class CartasExpedidasEstadoFluxo
         }
         $status="REPLACE(LOWER(TRIM(COALESCE(s.status,''))),'concluída','concluida')";
         $type="LOWER(TRIM(s.tipo))";
-        $invalid="SUM(CASE WHEN {$type} IN ('aguardando_envio','juntada_termo_envio','aguardando_devolucao') AND ({$status} NOT IN ('pendente','em_andamento','concluida') OR s.ordem IS NULL OR ({$type}='aguardando_envio' AND s.ordem<>1) OR ({$type}='juntada_termo_envio' AND s.ordem<>2) OR ({$type}='aguardando_devolucao' AND s.ordem NOT IN (2,3))) THEN 1 ELSE 0 END)";
+        $invalid="SUM(CASE WHEN {$type} IN ('cadastro_expedicao','aguardando_envio','juntada_termo_envio','aguardando_devolucao') AND ({$status} NOT IN ('pendente','em_andamento','concluida') OR s.ordem IS NULL OR ({$type}='cadastro_expedicao' AND s.ordem<>0) OR ({$type}='aguardando_envio' AND s.ordem<>1) OR ({$type}='juntada_termo_envio' AND s.ordem<>2) OR ({$type}='aguardando_devolucao' AND s.ordem NOT IN (2,3))) THEN 1 ELSE 0 END)";
         $whereParts = [];
         if ($somenteAbertas) $whereParts[] = "REPLACE(LOWER(TRIM(COALESCE(p.status,''))),'concluída','concluida') NOT IN ('concluida','cancelada','finalizada')";
         if ($periodDays !== null) {
@@ -87,6 +97,8 @@ final class CartasExpedidasEstadoFluxo
         $createdAtSelect = $periodDays === null ? '' : ',p.created_at';
         $createdAtGroup = $periodDays === null ? '' : ',p.created_at';
         $aggregate="SELECT p.id,p.status,p.prazo_dias{$createdAtSelect},
+            SUM(CASE WHEN {$type}='cadastro_expedicao' THEN 1 ELSE 0 END) cadastros,
+            MAX(CASE WHEN {$type}='cadastro_expedicao' THEN {$status} END) cadastro_status,
             SUM(CASE WHEN {$type}='aguardando_envio' THEN 1 ELSE 0 END) envios,
             SUM(CASE WHEN {$type}='juntada_termo_envio' THEN 1 ELSE 0 END) termos,
             SUM(CASE WHEN {$type}='aguardando_devolucao' THEN 1 ELSE 0 END) devolucoes,
@@ -103,9 +115,11 @@ final class CartasExpedidasEstadoFluxo
             {$where}
             GROUP BY p.id,p.status,p.prazo_dias{$createdAtGroup}";
         $closed="REPLACE(LOWER(TRIM(COALESCE(f.status,''))),'concluída','concluida') IN ('concluida','cancelada','finalizada')";
-        return "SELECT f.*,CURRENT_DATE hoje,
+        return "SELECT f.*,CURRENT_DATE hoje, CASE WHEN cadastros=1 THEN 'etapa_presente' ELSE 'indisponivel' END cobertura_cadastro,
             CASE WHEN {$closed} THEN 'encerrada'
-              WHEN envios>1 OR termos>1 OR devolucoes>1 OR invalidos>0 OR envios=0 THEN 'indeterminada'
+              WHEN cadastros>1 OR envios>1 OR termos>1 OR devolucoes>1 OR invalidos>0 OR envios=0 THEN 'indeterminada'
+              WHEN cadastros=1 AND cadastro_status<>'concluida' AND (envio_status<>'pendente' OR (termo_status IS NOT NULL AND termo_status<>'pendente') OR (devolucao_status IS NOT NULL AND devolucao_status<>'pendente')) THEN 'indeterminada'
+              WHEN cadastros=1 AND cadastro_status<>'concluida' THEN 'cadastro_expedicao'
               WHEN envio_status<>'concluida' AND (termo_status='concluida' OR devolucao_status='concluida') THEN 'indeterminada'
               WHEN termos=0 AND devolucoes=1 AND devolucoes_legadas=1 AND envio_status<>'concluida' THEN 'envio'
               WHEN termos=0 AND devolucoes=1 AND devolucoes_legadas=1 THEN CASE WHEN devolucao_legada_status='concluida' THEN 'encerrada' ELSE 'devolucao' END
@@ -117,9 +131,10 @@ final class CartasExpedidasEstadoFluxo
               WHEN devolucao_status<>'concluida' THEN 'devolucao'
               ELSE 'encerrada' END etapa,
             CASE WHEN {$closed} THEN NULL
-              WHEN envios>1 OR termos>1 OR devolucoes>1 THEN 'etapas_duplicadas'
+              WHEN cadastros>1 OR envios>1 OR termos>1 OR devolucoes>1 THEN 'etapas_duplicadas'
               WHEN invalidos>0 THEN 'etapa_invalida'
               WHEN envios=0 THEN 'envio_ausente'
+              WHEN cadastros=1 AND cadastro_status<>'concluida' AND (envio_status<>'pendente' OR (termo_status IS NOT NULL AND termo_status<>'pendente') OR (devolucao_status IS NOT NULL AND devolucao_status<>'pendente')) THEN 'sequencia_invalida'
               WHEN envio_status<>'concluida' AND (termo_status='concluida' OR devolucao_status='concluida') THEN 'sequencia_invalida'
               WHEN termos=0 AND devolucoes=1 AND devolucoes_legadas=1 THEN NULL
               WHEN devolucoes=0 THEN 'devolucao_ausente'
@@ -133,7 +148,7 @@ final class CartasExpedidasEstadoFluxo
     public static function expressaoStatus(string $alias = 'fluxo'): string
     {
         if (!preg_match('/^[a-z_]+$/i', $alias)) throw new InvalidArgumentException('Alias inválido.');
-        return "CASE WHEN {$alias}.etapa='envio' THEN 'em_andamento'
+        return "CASE WHEN {$alias}.etapa IN ('cadastro_expedicao','envio') THEN 'em_andamento'
             WHEN {$alias}.etapa='juntada_termo_envio' THEN 'aguardando juntada do termo de envio'
             WHEN {$alias}.etapa='devolucao' THEN 'aguardando cumprimento'
             WHEN {$alias}.etapa='indeterminada' THEN 'indeterminada'
@@ -145,12 +160,13 @@ final class CartasExpedidasEstadoFluxo
     public static function resumir(array $rows, ?DateTimeImmutable $hoje = null): array
     {
         $hoje=($hoje??new DateTimeImmutable($rows[0]['hoje']??'today'))->setTime(0,0);
-        $result=['envios'=>0,'termos'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
+        $result=['cadastros'=>0,'envios'=>0,'termos'=>0,'devolucoes'=>0,'envio_mais_antigo'=>null,'proximos'=>0,'proximo_vencimento'=>null,'vencidos'=>0,'vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'maior_atraso'=>null,'inconsistencias'=>0];
         $filaIndeterminada=false; $prazoIndeterminado=false; $antiguidadeIndeterminada=false;
         foreach ($rows as $row) {
             if (($row['diagnostico']??null)!==null) $result['inconsistencias']++;
             $etapa=$row['etapa'];
             if ($etapa==='indeterminada') { $filaIndeterminada=true; $prazoIndeterminado=true; continue; }
+            if ($etapa==='cadastro_expedicao') $result['cadastros']++;
             if ($etapa==='envio') {
                 $result['envios']++;
                 $date=$row['envio_em']??null;
@@ -182,7 +198,7 @@ final class CartasExpedidasEstadoFluxo
                 if ($result['proximo_vencimento']===null || $iso<$result['proximo_vencimento']) $result['proximo_vencimento']=$iso;
             }
         }
-        if ($filaIndeterminada) foreach (['envios','termos','devolucoes','envio_mais_antigo'] as $key) $result[$key]=null;
+        if ($filaIndeterminada) foreach (['cadastros','envios','termos','devolucoes','envio_mais_antigo'] as $key) $result[$key]=null;
         if ($antiguidadeIndeterminada) $result['envio_mais_antigo']=null;
         if ($prazoIndeterminado) foreach (['proximos','proximo_vencimento','vencidos','vence_hoje','proximas_48_horas','apos_48_horas_ate_7_dias','maior_atraso'] as $key) $result[$key]=null;
         return $result;

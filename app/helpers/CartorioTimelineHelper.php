@@ -111,7 +111,7 @@ if (!function_exists('cartorioTimelineGetConfig')) {
                     $ordem = EditaisSubtarefasRepository::ORDEM_DECURSO;
                 }
             }
-            if ($ordem > 0) {
+            if ($ordem > 0 || ($module === 'cartas_expedidas' && $ordem === CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO)) {
                 $subtarefasPorOrdem[$ordem] = $subtarefa;
             }
         }
@@ -321,6 +321,9 @@ if (!function_exists('cartorioTimelineGetConfig')) {
         $user = cartorioTimelineResolveUser($dados, (array) ($options['usuarioNomesPorId'] ?? []));
 
         if ($module === 'cartas_expedidas') {
+            if ($ordem === CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO) {
+                return cartorioTimelineContent('Cadastro/Expedição concluído', 'Cadastro/Expedição realizado por ' . $user . ' em ' . $movementDate);
+            }
             if ($ordem === CartasExpedidasSubtarefasRepository::ORDEM_ENVIO) {
                 $tribunal = cartorioTimelineResolveTribunalDestino($task, $dados, $options['tribunaisRepo'] ?? null, 'destino');
                 $comarca = trim((string) ($dados['comarca_envio'] ?? $dados['cidade_destino'] ?? $task['cidade_destino'] ?? ''));

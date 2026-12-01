@@ -43,6 +43,7 @@ class Element {
   addEventListener() {}
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
+  after() {}
 }
 
 async function executeDashboard(payload, responseOk = true) {
@@ -59,6 +60,8 @@ async function executeDashboard(payload, responseOk = true) {
     '.dashboard2-flow .dashboard2-unavailable': 'd2-flow-unavailable',
     '.dashboard2-radar-scope': 'd2-radar-scope',
   };
+  getElementById('d2-radar-real').querySelector = selector => selector === '.dashboard2-radar-scope'
+    ? getElementById('d2-radar-scope') : null;
   getElementById('d2-agenda').textContent = 'Agenda de compromissos não disponível neste resumo.';
   getElementById('d2-radar-real').hidden = true;
   let onReady;
@@ -141,24 +144,24 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(weekly.get('d2-unit-letters-value').textContent, '7 / 4');
   assert.equal(weeklyCharts[0].spec.labels.length, 7, 'período de sete dias mantém uma observação por dia');
 
-  const monthlyProtection = { labels: ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], values: [1, 2, 3, 4, 5, 6], total: 21 };
   for (const days of [7, 30, 90]) {
     const values = Array.from({ length: days }, (_, index) => index % 3);
     const labels = values.map((_, index) => `D${index + 1}`);
     const total = values.reduce((sum, value) => sum + value, 0);
     const { elements, renderedCharts: charts } = await executeDashboard({ periodo_dias: days, geral: {
-      medidas_cejusc_cadastradas: { periodo: { labels, values, total }, ultimos_6_meses: monthlyProtection },
+      medidas_cejusc_cadastradas: { periodo: { labels, values, total, previous_total: total / 2 } },
     }, setor: {}, alertas: [] });
     const protection = charts.find(item => item.canvas.id === 'd2-unit-protection-chart');
     assert.ok(protection, `medidas deve renderizar para ${days} dias`);
-    assert.deepEqual(protection.spec.labels, monthlyProtection.labels, 'o gráfico de medidas mantém seis intervalos mensais');
-    assert.deepEqual(protection.spec.datasets[0].data, monthlyProtection.values, 'o gráfico de medidas usa a série mensal, não os dias agrupados');
+    assert.equal(protection.spec.labels.length, days === 7 ? 7 : days === 30 ? 6 : 9, 'o número de colunas acompanha o período selecionado');
+    assert.equal(protection.spec.datasets[0].data.reduce((sum, value) => sum + value, 0), total, 'as colunas agrupadas reconciliam com o total real do período');
+    assert.equal(elements.get('d2-unit-protection-delta').textContent, '↑ +100%', 'a variação compara janelas consecutivas iguais');
     assert.equal(elements.get('d2-unit-protection-value').textContent, String(total));
     const { elements: mismatchedElements, renderedCharts: mismatchedMonthly } = await executeDashboard({ periodo_dias: days, geral: {
-      medidas_cejusc_cadastradas: { periodo: { labels, values, total }, ultimos_6_meses: { ...monthlyProtection, total: 22 } },
+      medidas_cejusc_cadastradas: { periodo: { labels, values, total: total + 1 } },
     }, setor: {}, alertas: [] });
-    assert.equal(mismatchedMonthly.some(item => item.canvas.id === 'd2-unit-protection-chart'), false, 'série mensal divergente deve falhar fechada');
-    assert.equal(mismatchedElements.get('d2-unit-protection-value').textContent, String(total), 'total do período continua visível mesmo quando a tendência mensal está inconsistente');
+    assert.equal(mismatchedMonthly.some(item => item.canvas.id === 'd2-unit-protection-chart'), false, 'série divergente deve falhar fechada');
+    assert.equal(mismatchedElements.get('d2-unit-protection-value').textContent, 'Indisponível', 'total não conciliado não é apresentado como dado real');
   }
 
   const { elements: radarElements, renderedCharts: radarCharts } = await executeDashboard({ geral: { radar_prazos_cartas: {
@@ -170,6 +173,14 @@ async function executeDashboard(payload, responseOk = true) {
   assert.equal(radarElements.get('d2-radar-real').hidden, false);
   assert.equal(radarElements.get('d2-radar-unavailable').hidden, true);
   assert.equal(radarCharts[0].spec.type, 'doughnut', 'radar usa gráfico de rosca real');
+  const { elements: unitRadar, renderedCharts: unitRadarCharts } = await executeDashboard({ geral: { radar_prazos_unidade: {
+    disponivel: true, escopo: 'cartas_e_editais', granularidade: 'dia_calendario', vencidos: 5, vence_hoje: 2,
+    proximos_2_dias: 3, dias_3_a_7: 4, proximos_7_dias: 9, total_monitorado: 14,
+  } }, setor: {}, alertas: [] });
+  assert.equal(unitRadar.get('d2-radar-total').textContent, '14');
+  assert.equal(unitRadar.get('d2-radar-48h').textContent, '3');
+  assert.match(unitRadar.get('d2-radar-scope').textContent, /cartas e editais.*dias-calendário/);
+  assert.deepEqual(Array.from(unitRadarCharts[0].spec.labels), ['Vencidos', 'Vencendo hoje', 'Próx. 2 dias', 'Dias 3 a 7']);
   const { elements: outgoingRadar, renderedCharts: outgoingCharts } = await executeDashboard({ geral: {
     radar_prazos_cartas: { disponivel: false },
     radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 1, vence_hoje: 1, proximas_48_horas: 2, apos_48_horas_ate_7_dias: 1, proximos_7_dias: 4, total_monitorado: 5 },
@@ -200,17 +211,17 @@ async function executeDashboard(payload, responseOk = true) {
       disponivel: true,
       escopo: 'cartorio',
       escopo_prazos: 'cartas_expedidas_e_recebidas',
-      itens: { cartas_prazos_vencidos: 4, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3, oficios_envio: 2, oficios_juntada: 1 },
+    itens: { cartas_prazos_vencidos: 4, cartas_expedidas_cadastro: 0, cartas_expedidas_envio: 6, guias_expedicao: 9, guias_envio: 5, editais_publicacao: 3, oficios_envio: 2, oficios_juntada: 1 },
     },
     geral: { radar_prazos_cartas_expedidas: { disponivel: true, escopo: 'cartas_expedidas', vencidos: 4, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: 4 } },
     setor: { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' }, alertas: [],
   });
   const pendingRows = realPending.get('d2-pending-list').children;
-  assert.equal(pendingRows.length, 7, 'real pending card renders all seven configured categories');
+  assert.equal(pendingRows.length, 8, 'real pending card renders all eight configured categories');
   assert.equal(pendingRows[0].children[1].children[0].textContent, '4', 'usa o total confiável do serviço (expedidas e recebidas)');
-  assert.equal(pendingRows[1].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
-  assert.equal(pendingRows[5].children[1].children[0].textContent, '2', 'office dispatch queue uses its active subtask count');
-  assert.equal(pendingRows[6].children[1].children[0].textContent, '1', 'office term joining queue uses its active subtask count');
+  assert.equal(pendingRows[2].children[1].children[0].textContent, '6', 'letter dispatch queue uses the real pending count');
+  assert.equal(pendingRows[6].children[1].children[0].textContent, '2', 'office dispatch queue uses its active subtask count');
+  assert.equal(pendingRows[7].children[1].children[0].textContent, '1', 'office term joining queue uses its active subtask count');
 
   const pendingRadar = (scope, count) => ({ disponivel: true, escopo: scope, vencidos: count, vence_hoje: 0, proximas_48_horas: 0, apos_48_horas_ate_7_dias: 0, proximos_7_dias: 0, total_monitorado: count });
   const allowedSector = { conectado: true, areas: ['CARTORIO'], selecionado: 'CARTORIO' };
@@ -232,20 +243,20 @@ async function executeDashboard(payload, responseOk = true) {
     itens: { cartas_prazos_vencidos: null, cartas_expedidas_envio: 4, guias_expedicao: 0, guias_envio: null, editais_publicacao: 3 },
   }, setor: {}, alertas: [] });
   assert.deepEqual(partialPending.get('d2-pending-list').children.map(row => row.children[1].children[0].textContent),
-    ['Indisponível', '4', '0', 'Indisponível', '3', 'Indisponível', 'Indisponível'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
+    ['Indisponível', 'Indisponível', '4', '0', 'Indisponível', '3', 'Indisponível', 'Indisponível'], 'fontes disponíveis permanecem visíveis com cobertura parcial');
 
   const { elements: partialGuides } = await executeDashboard({ pendencias_cartorio: {
     escopo: 'cartorio', itens: { guias_expedicao: null, guias_envio: null },
     cobertura_guias: { completa: false, desconhecidas: 2, expedicao_minimo: 3, envio_minimo: 0 },
   }, setor: {}, alertas: [] });
   const guideRows = partialGuides.get('d2-pending-list').children;
-  assert.equal(guideRows[2].children[1].children[0].textContent, '≥ 3', 'contagem comprovada é identificada como mínimo');
-  assert.match(guideRows[2].children[1].children[0]['aria-label'], /2 guias com situação desconhecida/);
-  assert.equal(guideRows[2].children[1].children[1].textContent, 'dados parciais');
-  assert.equal(guideRows[2].children[0].children[0].children[1].children[1].textContent, 'Normal');
-  assert.match(guideRows[2].children[0].children[0].children[1].children[1].className, /--verde$/, 'a cor usa a urgência mínima comprovada pela quantidade conhecida');
-  assert.equal(guideRows[3].children[1].children[0].textContent, '≥ 0', 'mínimo zero não afirma ausência de pendências');
-  assert.equal(guideRows[3].children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
+  assert.equal(guideRows[3].children[1].children[0].textContent, '≥ 3', 'contagem comprovada é identificada como mínimo');
+  assert.match(guideRows[3].children[1].children[0]['aria-label'], /2 guias com situação desconhecida/);
+  assert.equal(guideRows[3].children[1].children[1].textContent, 'dados parciais');
+  assert.equal(guideRows[3].children[0].children[0].children[1].children[1].textContent, 'Normal');
+  assert.match(guideRows[3].children[0].children[0].children[1].children[1].className, /--verde$/, 'a cor usa a urgência mínima comprovada pela quantidade conhecida');
+  assert.equal(guideRows[4].children[1].children[0].textContent, '≥ 0', 'mínimo zero não afirma ausência de pendências');
+  assert.equal(guideRows[4].children[0].children[0].children[1].children[1].textContent, 'Urgência indisponível');
 
   const days30 = Array.from({ length: 30 }, (_, index) => `D${index + 1}`);
   const completeWidgets = await executeDashboard({ periodo_dias: 30, geral: {
@@ -324,34 +335,34 @@ async function executeDashboard(payload, responseOk = true) {
   }, setor: {}, alertas: [] });
   const urgencyRows = urgencyPending.get('d2-pending-list').children;
   const badge = row => row.children[0].children[0].children[1].children[1];
-  assert.equal(badge(urgencyRows[1]).textContent, 'Atenção', 'maior urgência considera tempo na fila');
-  assert.equal(badge(urgencyRows[2]).textContent, 'Alto', 'maior urgência considera prazo');
-  assert.equal(badge(urgencyRows[3]).textContent, 'Crítico', 'trinta dias na fila é vermelho');
-  assert.match(badge(urgencyRows[4]).textContent, /^Crítico/, 'dez pendências são vermelhas');
+  assert.equal(badge(urgencyRows[2]).textContent, 'Atenção', 'maior urgência considera tempo na fila');
+  assert.equal(badge(urgencyRows[3]).textContent, 'Alto', 'maior urgência considera prazo');
+  assert.equal(badge(urgencyRows[4]).textContent, 'Crítico', 'trinta dias na fila é vermelho');
+  assert.match(badge(urgencyRows[5]).textContent, /^Crítico/, 'dez pendências são vermelhas');
   assert.equal(urgencyRows[0].children[1].children[0].textContent, '1', 'total confiável de expedidas e recebidas é exibido');
   assert.match(urgencyRows[0].children[1].children[0].className, /dashboard2-pending-table-count--vermelho/, 'quantidade acompanha a cor do nível de urgência');
   assert.equal(badge(urgencyRows[0]).textContent, 'Crítico', 'carta vencida permanece em nível crítico');
   assert.equal(urgencyRows[0].children[3].children[0].children[1].textContent, 'Pessoa Vencidas');
   assert.equal(urgencyRows[0].children[3].children[0].children[2].textContent, 'Você');
-  assert.equal(urgencyRows[2].children[3].children[0].children[1].textContent, 'Maria Expedição');
-  assert.equal(urgencyRows[2].children[3].children[0].children[2].textContent, 'Você');
   assert.equal(urgencyRows[3].children[3].children[0].children[1].textContent, 'Maria Expedição');
   assert.equal(urgencyRows[3].children[3].children[0].children[2].textContent, 'Você');
-  assert.equal(urgencyRows[3].children[3].children[2].children[1].textContent, 'Pedro Envio');
-  assert.equal(urgencyRows[3].children[3].children[2].children.length, 2, 'não marca outro usuário como Você');
-  assert.equal(urgencyRows[1].children[3].children[0].children[1].textContent, 'Moacir Almeida');
-  assert.equal(urgencyRows[1].children[3].children[0].children[2].textContent, 'Você');
-  assert.equal(urgencyRows[1].children[3].children[0].children[0].textContent, 'MA');
-  assert.equal(urgencyRows[1].children[3].children[0].children[0]['aria-hidden'], 'true');
-  assert.equal(urgencyRows[1].children[3].children[2].children[1].textContent, 'Ana Silva');
-  assert.equal(urgencyRows[1].children[3].children[4].children[1].textContent, 'João');
+  assert.equal(urgencyRows[4].children[3].children[0].children[1].textContent, 'Maria Expedição');
+  assert.equal(urgencyRows[4].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[4].children[3].children[2].children[1].textContent, 'Pedro Envio');
+  assert.equal(urgencyRows[4].children[3].children[2].children.length, 2, 'não marca outro usuário como Você');
+  assert.equal(urgencyRows[2].children[3].children[0].children[1].textContent, 'Moacir Almeida');
+  assert.equal(urgencyRows[2].children[3].children[0].children[2].textContent, 'Você');
+  assert.equal(urgencyRows[2].children[3].children[0].children[0].textContent, 'MA');
+  assert.equal(urgencyRows[2].children[3].children[0].children[0]['aria-hidden'], 'true');
+  assert.equal(urgencyRows[2].children[3].children[2].children[1].textContent, 'Ana Silva');
+  assert.equal(urgencyRows[2].children[3].children[4].children[1].textContent, 'João');
   for (const [count, age, deadline, expected] of [
     [2, 0, 16, 'Baixo'], [3, 0, 16, 'Normal'], [5, 0, 16, 'Atenção'], [7, 0, 16, 'Alto'], [10, 0, 16, 'Crítico'],
     [1, 3, 16, 'Normal'], [1, 7, 16, 'Atenção'], [1, 15, 16, 'Alto'], [1, 30, 16, 'Crítico'],
     [1, 0, 15, 'Normal'], [1, 0, 7, 'Atenção'], [1, 0, 3, 'Alto'], [1, 0, -1, 'Crítico'],
   ]) {
     const { elements } = await executeDashboard({ pendencias_cartorio: { escopo: 'cartorio', itens: { guias_envio: count }, detalhes: { guias_envio: { tempo_fila_dias: age, tempo_fila_cobertura: 'completa', prazo_dias: deadline } } }, setor: {}, alertas: [] });
-    assert.equal(badge(elements.get('d2-pending-list').children[3]).textContent, expected, `faixas de urgência: quantidade ${count}, idade ${age}, prazo ${deadline}`);
+    assert.equal(badge(elements.get('d2-pending-list').children[4]).textContent, expected, `faixas de urgência: quantidade ${count}, idade ${age}, prazo ${deadline}`);
   }
 
   const realAgendaDays = Array.from({ length: 7 }, (_, index) => ({
@@ -383,7 +394,8 @@ async function executeDashboard(payload, responseOk = true) {
     labels: guideLabels, values: guideValues, total: 2, coverage_started_at: '2026-11-28T10:00:00-03:00', complete: false,
   } } }, setor: {}, alertas: [] });
   assert.equal(guideElements.get('d2-unit-guides-value').textContent, '2');
-  assert.match(guideElements.get('d2-unit-guides-delta').textContent, /Histórico desde/);
+  assert.equal(guideElements.get('d2-unit-guides-delta').textContent, 'Variação indisponível');
+  assert.match(guideElements.get('d2-unit-guides-delta').title, /desde/);
   const guideChart = guideCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart');
   assert.equal(guideChart.spec.type, 'area');
   assert.equal(guideChart.spec.datasets[0].data[0], null, 'days before tracking remain uncovered, never zero');
@@ -391,7 +403,7 @@ async function executeDashboard(payload, responseOk = true) {
   const identified = { labels: ['D1','D2','D3','D4','D5','D6','D7'], values: [null,2,null,null,null,1,null], total: 3, coverage_started_at: null, complete: false, identified_partial: true };
   const { elements: identifiedElements, renderedCharts: identifiedCharts } = await executeDashboard({ periodo_dias: 7, geral: { guias_expedidas: { periodo: identified } }, usuario: { dashboard2: { periodo_dias: 7, metricas: { guias_expedidas: identified, pessoas_cadastradas: identified } } }, setor: {}, alertas: [] });
   assert.equal(identifiedElements.get('d2-unit-guides-value').textContent, '≥ 3');
-  assert.match(identifiedElements.get('d2-unit-guides-delta').textContent, /histórico incompleto/i);
+  assert.match(identifiedElements.get('d2-unit-guides-delta').title, /histórico incompleto/i);
   assert.match(identifiedElements.get('d2-unit-guides-chart')['aria-label'], /pelo menos 3 movimentações/);
   assert.equal(identifiedCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart').spec.datasets[0].data[0], null);
   assert.equal(identifiedCharts.find(chart => chart.canvas.id === 'd2-unit-guides-chart').spec.datasets[0].data[1], 2);

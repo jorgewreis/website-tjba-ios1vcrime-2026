@@ -16,6 +16,13 @@ final class CartasExpedidasUiCopy
 
     /** @var array<string, array{ordem: int, label: string, task_title: string, button_title: string, pending_text: string}> */
     private const ETAPAS = [
+        CartasExpedidasSubtarefasRepository::TIPO_CADASTRO => [
+            'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO,
+            'label' => 'Cadastro/Expedição',
+            'task_title' => 'Aguardando cadastro/expedição',
+            'button_title' => 'Concluir cadastro/expedição',
+            'pending_text' => 'Aguardando cadastro/expedição',
+        ],
         CartasExpedidasSubtarefasRepository::TIPO_ENVIO => [
             'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
             'label' => 'Envio',
@@ -233,6 +240,7 @@ final class CartasExpedidasUiCopy
     {
         if ($subtarefaAtiva !== null) {
             $tipo = trim((string) ($subtarefaAtiva['tipo'] ?? ''));
+            if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) return 'Cadastro/Expedição';
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
                 return 'Aguardando envio';
             }

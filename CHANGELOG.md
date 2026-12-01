@@ -1,12 +1,50 @@
 # Changelog
 
+## V. 1.91.0007
+
+**Data:** 2026-11-30 21:00:10 | **Commit:** `f5924a7c` | **Tipo:** `patch`
+
+- merge: sync latest main before PR
+
+## V. 1.91.0006
+
+**Data:** 2026-11-30 20:55:36 | **Commit:** `bf25ff19` | **Tipo:** `patch`
+
+- test: align rollback retries with four letter stages
+
+## V. 1.91.0005
+
+**Data:** 2026-11-30 20:53:13 | **Commit:** `3ccb4fd2` | **Tipo:** `patch`
+
+- test: expect four subtasks in carta creation cases
+
+## V. 1.91.0004
+
+**Data:** 2026-11-30 20:50:28 | **Commit:** `1ed0c669` | **Tipo:** `patch`
+
+- test: align isolated fixtures with four-stage letter flow
+
+## V. 1.91.0003
+
+**Data:** 2026-11-30 20:42:42 | **Commit:** `ab28b960` | **Tipo:** `patch`
+
+- test: cover missing allocation rule table
+
 ## V. 1.91.0002
+
+**Data:** 2026-11-30 20:41:42 | **Commit:** `bb920850` | **Tipo:** `patch`
+
+- fix: allow optional allocation rules during transitions
 
 **Data:** 2026-11-30 20:38:10 | **Commit:** `3d8cc037` | **Tipo:** `patch`
 
 - fix: refine cartorio offices row actions
 
 ## V. 1.91.0001
+
+**Data:** 2026-11-30 20:30:27 | **Commit:** `d23db190` | **Tipo:** `patch`
+
+- docs(release): update current release note
 
 **Data:** 2026-11-30 20:21:55 | **Commit:** `b75e7687` | **Tipo:** `patch`
 
@@ -8563,6 +8601,7 @@
 
 
 \n
+
 
 
 

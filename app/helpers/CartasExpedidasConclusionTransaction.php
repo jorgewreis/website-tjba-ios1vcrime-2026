@@ -33,7 +33,10 @@ final class CartasExpedidasConclusionTransaction
         if (!ctype_digit((string) $previous) || (int) $previous < 1) throw new RuntimeException('Timeout de metadados desconhecido.');
         try {
             if ($pdo->exec('SET SESSION lock_wait_timeout = ' . min(2, (int) $previous)) === false) throw new RuntimeException('Timeout não confirmado.');
-            foreach (['cartas_expedidas', 'cartas_expedidas_subtarefas', 'dashboard_conclusoes'] as $table) {
+            // AlocacoesRegrasRepository is read-only during stage completion,
+            // and its service already treats a missing rules table as no owner.
+            $tables = ['cartas_expedidas', 'cartas_expedidas_subtarefas', 'dashboard_conclusoes', 'cartas_expedidas_alocados', 'tarefa_movimentacoes'];
+            foreach ($tables as $table) {
                 $query('SELECT 1 FROM `' . $table . '` LIMIT 0')->closeCursor();
             }
             $st = $query('SELECT @@lower_case_table_names');
@@ -42,7 +45,7 @@ final class CartasExpedidasConclusionTransaction
             $predicate = (string) $case === '0'
                 ? 'BINARY TABLE_SCHEMA = BINARY DATABASE() AND BINARY TABLE_NAME = BINARY ?'
                 : 'BINARY LOWER(TABLE_SCHEMA) = BINARY LOWER(DATABASE()) AND BINARY LOWER(TABLE_NAME) = BINARY LOWER(?)';
-            foreach (['cartas_expedidas', 'cartas_expedidas_subtarefas', 'dashboard_conclusoes'] as $table) {
+            foreach ($tables as $table) {
                 $st = $query('SELECT ENGINE FROM information_schema.TABLES WHERE ' . $predicate . ' AND TABLE_TYPE = ?', [$table, 'BASE TABLE']);
                 $engine = $st->fetchColumn(); $st->closeCursor();
                 if (!is_string($engine) || strcasecmp($engine, 'InnoDB') !== 0) throw new RuntimeException('Operação requer tabelas InnoDB disponíveis.');

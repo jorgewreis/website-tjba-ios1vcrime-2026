@@ -168,13 +168,15 @@ final class Dashboard2OperationalMetricsService
         if ($this->tableExists('cartas_expedidas') && $this->tableExists('cartas_expedidas_subtarefas')) {
             try {
                 $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(false, $periodDays))->fetchAll(PDO::FETCH_ASSOC);
-                $counts = ['envio'=>0,'devolucao'=>0,'finalizadas'=>0];
+                $counts = ['cadastro_expedicao'=>0,'envio'=>0,'juntada_termo_envio'=>0,'devolucao'=>0,'finalizadas'=>0];
                 $unknown = 0;
                 foreach ($states as $state) {
                     $status = CartasExpedidasEstadoFluxo::normalizar((string)($state['status'] ?? ''));
                     if ($status === 'cancelada' || $status === 'cancelado') continue;
                     $stage = (string)($state['etapa'] ?? 'indeterminada');
-                    if ($stage === 'envio') $counts['envio']++;
+                    if ($stage === 'cadastro_expedicao') $counts['cadastro_expedicao']++;
+                    elseif ($stage === 'envio') $counts['envio']++;
+                    elseif ($stage === 'juntada_termo_envio') $counts['juntada_termo_envio']++;
                     elseif ($stage === 'devolucao') $counts['devolucao']++;
                     elseif ($stage === 'encerrada' && in_array($status, ['concluida','finalizada'], true)) $counts['finalizadas']++;
                     else $unknown++;
@@ -183,7 +185,9 @@ final class Dashboard2OperationalMetricsService
                     'chave'=>'cartas_expedidas',
                     'titulo'=>'Cartas expedidas',
                     'etapas'=>[
+                        ['key'=>'cadastro_expedicao','label'=>'Cadastro/Expedição','count'=>$counts['cadastro_expedicao']],
                         ['key'=>'envio','label'=>'Aguardando envio','count'=>$counts['envio']],
+                        ['key'=>'juntada_termo_envio','label'=>'Juntada do termo de envio','count'=>$counts['juntada_termo_envio']],
                         ['key'=>'devolucao','label'=>'Aguardando juntada/devolução','count'=>$counts['devolucao']],
                         ['key'=>'finalizadas','label'=>'Finalizadas','count'=>$counts['finalizadas']],
                     ],
@@ -368,6 +372,7 @@ final class Dashboard2OperationalMetricsService
         return [
             'disponivel'=>$flows!==[],
             'escopo'=>'posicao_atual',
+            'periodo_dias'=>$periodDays,
             'fluxos'=>$flows,
             'fontes_nao_mapeadas'=>$unmapped,
         ];
@@ -452,6 +457,50 @@ final class Dashboard2OperationalMetricsService
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [datas comprovadas de expedição]: falha interna.');
+            return $empty;
+        }
+    }
+
+    /** Datas de decurso de editais são datas civis, sem horário de vencimento. */
+    public function editalDeadlineBuckets(bool $authorized): array
+    {
+        $empty = [
+            'disponivel'=>false, 'escopo'=>'editais', 'granularidade'=>'dia_calendario', 'cobertura'=>'indisponivel',
+            'vencidos'=>null, 'vence_hoje'=>null, 'proximos_2_dias'=>null, 'dias_3_a_7'=>null,
+            'proximos_7_dias'=>null, 'total_monitorado'=>null,
+        ];
+        if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || !$this->tableExists('editais') || !$this->tableExists('editais_subtarefas')
+            || !$this->columnExists('editais', 'data_decurso_prazo')) return $empty;
+
+        try {
+            $rows = $this->pdo->query("SELECT p.id,p.data_decurso_prazo,s.status etapa_status
+                FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id
+                WHERE s.tipo='certificacao_decurso_prazo' AND s.status='em_andamento'
+                  AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada')
+                ORDER BY p.id,s.id")->fetchAll(PDO::FETCH_ASSOC);
+            $counts = ['vencidos'=>0,'vence_hoje'=>0,'proximos_2_dias'=>0,'dias_3_a_7'=>0];
+            $seen = [];
+            $today = new DateTimeImmutable('today', $this->timezone);
+            foreach ($rows as $row) {
+                $id = trim((string)($row['id'] ?? ''));
+                $raw = trim((string)($row['data_decurso_prazo'] ?? ''));
+                if ($id === '' || isset($seen[$id]) || !in_array((string)($row['etapa_status'] ?? ''), ['em_andamento'], true)) return $empty;
+                $seen[$id] = true;
+                $due = DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $this->timezone);
+                if ($due === false || $due->format('Y-m-d') !== $raw) return $empty;
+                if ($due < $today) $counts['vencidos']++;
+                elseif ($due == $today) $counts['vence_hoje']++;
+                elseif ($due <= $today->modify('+2 days')) $counts['proximos_2_dias']++;
+                elseif ($due <= $today->modify('+6 days')) $counts['dias_3_a_7']++;
+            }
+            $upcoming = $counts['vence_hoje'] + $counts['proximos_2_dias'] + $counts['dias_3_a_7'];
+            return [
+                'disponivel'=>true, 'escopo'=>'editais', 'granularidade'=>'dia_calendario', 'cobertura'=>'completa',
+                ...$counts, 'proximos_7_dias'=>$upcoming, 'total_monitorado'=>$counts['vencidos'] + $upcoming,
+            ];
+        } catch (Throwable) {
+            error_log('dashboard resumo [datas civis de decurso de editais]: falha interna.');
             return $empty;
         }
     }
@@ -569,7 +618,7 @@ final class Dashboard2OperationalMetricsService
             ['key'=>'16_a_30_dias','label'=>'De 16 a 30 dias'],
             ['key'=>'mais_de_30_dias','label'=>'Mais de 30 dias'],
         ];
-        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
+        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_cadastro','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
         $unavailableDetails = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'indisponivel']);
         $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false,'detalhes'=>$unavailableDetails,'cobertura'=>'indisponivel'];
         if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
@@ -579,6 +628,7 @@ final class Dashboard2OperationalMetricsService
 
         $sources = [
             ['keys'=>['cartas_prazos_vencidos'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas','cartas_recebidas','cartas_recebidas_subtarefas']],
+            ['keys'=>['cartas_expedidas_cadastro'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas']],
             ['keys'=>['cartas_expedidas_envio'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas']],
             ['keys'=>['oficios_envio','oficios_juntada'],'tables'=>['oficios_cartorio','oficios_cartorio_subtarefas']],
             ['keys'=>['guias_expedicao','guias_envio'],'tables'=>['guias','guias_subtarefas']],
@@ -622,6 +672,7 @@ final class Dashboard2OperationalMetricsService
         $keyForTask = static function (array $task): ?string {
             return match ((string)($task['entity_type']??'') . ':' . (string)($task['stage']??'')) {
                 'carta_expedida:aguardando_devolucao', 'carta_recebida:cumprimento' => 'cartas_prazos_vencidos',
+                'carta_expedida:cadastro_expedicao' => 'cartas_expedidas_cadastro',
                 'carta_expedida:aguardando_envio' => 'cartas_expedidas_envio',
                 'oficio_cartorio:enviar_oficio' => 'oficios_envio',
                 'oficio_cartorio:juntar_termo_envio' => 'oficios_juntada',
@@ -703,6 +754,9 @@ final class Dashboard2OperationalMetricsService
         if ($expected['cartas_expedidas_envio'] > 0) {
             foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_envio' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'carta_expedida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'aguardando_envio'];
         }
+        if ($expected['cartas_expedidas_cadastro'] > 0) {
+            foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='cadastro_expedicao' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'carta_expedida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'cadastro_expedicao'];
+        }
         if ($expected['oficios_envio'] > 0 || $expected['oficios_juntada'] > 0) {
             foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id,s.tipo stage FROM oficios_cartorio p JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id AND s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'oficio_cartorio','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>(string)$row['stage']];
         }
@@ -778,6 +832,7 @@ final class Dashboard2OperationalMetricsService
         foreach ($resolved as $task) $countByType[$task['entity_type'].':'.$task['stage']] = ($countByType[$task['entity_type'].':'.$task['stage']] ?? 0) + 1;
         $expectedByKey = [
             'cartas_prazos_vencidos'=>($countByType['carta_expedida:aguardando_devolucao']??0)+($countByType['carta_recebida:cumprimento']??0),
+            'cartas_expedidas_cadastro'=>$countByType['carta_expedida:cadastro_expedicao']??0,
             'cartas_expedidas_envio'=>$countByType['carta_expedida:aguardando_envio']??0,
             'oficios_envio'=>$countByType['oficio_cartorio:enviar_oficio']??0,
             'oficios_juntada'=>$countByType['oficio_cartorio:juntar_termo_envio']??0,

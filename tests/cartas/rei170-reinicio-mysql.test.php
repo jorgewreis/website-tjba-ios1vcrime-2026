@@ -91,6 +91,26 @@ foreach ([['expedidas','EXP-1'],['recebidas','REC-1']] as [$module,$id]) {
     if (count(CartasReinicioService::historico($db,$module,$id)) !== 1) throw new RuntimeException('Retry idempotente criou rodada histórica duplicada.');
 }
 
+// Cartas novas têm uma etapa explícita Cadastro/Expedição na ordem zero e
+// devem reiniciar com a regra própria dessa etapa.
+$db->exec("INSERT INTO cartas_expedidas (id,processo_origem_id,status,atualizado_por) VALUES ('EXP-NEW','PROC-1','aguardando juntada do termo de envio','CREATOR')");
+$newStages = $db->prepare('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,dados_especificos) VALUES (?,?,?,?,?,?)');
+foreach ([
+    ['CADASTRO-NEW','cadastro_expedicao',0,'concluida'],
+    ['ENVIO-NEW','aguardando_envio',1,'concluida'],
+    ['TERMO-NEW','juntada_termo_envio',2,'em_andamento'],
+    ['DEVOLUCAO-NEW','aguardando_devolucao',3,'pendente'],
+] as [$id,$type,$order,$stageStatus]) $newStages->execute([$id,'EXP-NEW',$type,$order,$stageStatus,null]);
+CartasReinicioService::reiniciar($db,'expedidas','EXP-NEW','USER-RESTART');
+$newCurrent = $db->query("SELECT tipo,ordem,status FROM cartas_expedidas_subtarefas WHERE carta_expedida_id='EXP-NEW' ORDER BY ordem")->fetchAll();
+if (array_column($newCurrent,'tipo') !== ['cadastro_expedicao','aguardando_envio','juntada_termo_envio','aguardando_devolucao']
+    || array_column($newCurrent,'ordem') !== [0,1,2,3]
+    || array_column($newCurrent,'status') !== ['em_andamento','pendente','pendente','pendente']) {
+    throw new RuntimeException('Reinício de carta nova não restabeleceu Cadastro/Expedição, ordem e responsável por etapa.');
+}
+$newHistory = CartasReinicioService::historico($db,'expedidas','EXP-NEW');
+if (count($newHistory)!==1 || count($newHistory[0]['dados']['subtasks']??[])!==4) throw new RuntimeException('Snapshot de carta nova não preservou as quatro etapas.');
+
 foreach ([['expedidas','EXP-DELETE'],['recebidas','REC-DELETE']] as [$module,$id]) {
     $seed($db,$module,$id,$module === 'expedidas' ? 'aguardando_envio' : 'cumprimento',$module === 'expedidas' ? 'aguardando_devolucao' : 'devolucao',$module === 'expedidas' ? 'aguardando devolução' : 'aguardando devolução');
     CartasReinicioService::reiniciar($db,$module,$id,'USER-RESTART');

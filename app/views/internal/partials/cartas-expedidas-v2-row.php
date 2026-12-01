@@ -32,6 +32,7 @@ $isCancelada = $st === 'cancelada';
 $isTerminal = $isConcluida || $isCancelada;
 
 $modeloEnvio = false;
+$modeloCadastro = false;
 $modeloTermo = false;
 $modeloDevolucao = false;
 if (!$isTerminal && $subtarefaAtivaUi !== null) {
@@ -40,6 +41,8 @@ if (!$isTerminal && $subtarefaAtivaUi !== null) {
         $modeloDevolucao = true;
     } elseif ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) {
         $modeloTermo = true;
+    } elseif ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) {
+        $modeloCadastro = true;
     } else {
         $modeloEnvio = true;
     }
@@ -190,7 +193,7 @@ $historicoLinhas = RegistroMetadataHelper::linhasHistoricoV2CartasExpedidas($row
 $historicoRecente = $historicoLinhas !== [] ? $historicoLinhas[count($historicoLinhas) - 1] : null;
 $statusVisivelTexto = $isTerminal || $textoEtapa === '' ? $badgePrincipalTexto : $textoEtapa;
 $statusVisivelClasse = $isTerminal || $classeEtapa === '' ? $badgePrincipalClasse : $classeEtapa;
-$mostrarReiniciar = !$fluxoInconsistente && strcasecmp(trim($statusVisivelTexto),'Aguardando envio')!==0;
+$mostrarReiniciar = !$fluxoInconsistente && !$modeloCadastro && strcasecmp(trim($statusVisivelTexto),'Aguardando envio')!==0;
 
 $subtarefaAtivaId = $subtarefaAtivaUi !== null ? trim((string) ($subtarefaAtivaUi['id'] ?? '')) : '';
 
