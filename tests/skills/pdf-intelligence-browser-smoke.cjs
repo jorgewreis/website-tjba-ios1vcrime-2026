@@ -1110,7 +1110,7 @@ async function main() {
         if (zipDownload.suggestedFilename() !== 'pdf-markdown.zip' || !zipMarkdown.includes('PROCESSO 0000000-00.2026.8.05.0001')) {
             errors.push('A regressão da ferramenta original não preservou o Markdown no download ZIP.');
         }
-        if (!legacyServed.includes('/assets/js/modules/skills/pdf-markdown.js') || !legacyServed.includes('/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js')) {
+        if (!legacyServed.includes('/assets/js/modules/skills/pdf-markdown.js') || !legacyServed.includes('/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js')) {
             errors.push('O smoke não carregou o processador original e o worker PDF.js local.');
         }
         await legacyPage.close();

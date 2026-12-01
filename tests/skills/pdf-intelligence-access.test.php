@@ -116,8 +116,6 @@ if (hash_file('sha256', $pdfjsBuildModule) !== hash_file('sha256', $pdfjsBuildAl
     throw new RuntimeException('Os aliases .js devem preservar os módulos PDF.js e apontar para o build com MIME JavaScript padrão.');
 }
 foreach ([
-    '/public/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js',
-    '/public/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js',
     '/public/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js',
     '/public/assets/ocr/tesseract/7.0.0/tesseract.min.js',
     '/public/assets/ocr/tesseract/7.0.0/worker.min.js',
@@ -144,10 +142,13 @@ foreach (['pdfi-input', 'pdfi-dropzone', 'pdfi-cancel', 'pdfi-zip', 'pdfi-overal
 if (str_contains($view, '<iframe id="pdfi-original"') || str_contains($integrationSmoke, '<iframe id="pdfi-original"')) {
     throw new RuntimeException('A prévia original deve ser rasterizada em canvas local, sem viewer PDF nativo no iframe.');
 }
-if (!is_string($originalView) || str_contains($originalView, 'cdnjs.cloudflare.com') || !str_contains($originalView, '/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js') || !str_contains($originalView, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
-    throw new RuntimeException('A ferramenta PDF para Markdown atual deve manter dependências locais, sem CDN público.');
+if (is_dir($root . '/public/assets/pdf-intelligence/pdfjs/3.11.174')) {
+    throw new RuntimeException('A cópia antiga do PDF.js 3.11.174 deve sair do repositório.');
 }
-if (!is_string($originalProcessor) || !str_contains($originalProcessor, "'/assets/pdf-intelligence/pdfjs/3.11.174/pdf.worker.min.js'")) {
+if (!is_string($originalView) || str_contains($originalView, 'cdnjs.cloudflare.com') || str_contains($originalView, '3.11.174') || !str_contains($originalView, '/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1') || !str_contains($originalView, '/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js')) {
+    throw new RuntimeException('A ferramenta PDF para Markdown atual deve usar o PDF.js 6.5.438 local, sem CDN público.');
+}
+if (!is_string($originalProcessor) || str_contains($originalProcessor, '3.11.174') || !str_contains($originalProcessor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1'") || !str_contains($originalProcessor, 'isEvalSupported: false')) {
     throw new RuntimeException('A ferramenta atual deve carregar o worker PDF.js local.');
 }
 if (!is_string($originalProcessor) || !str_contains($originalProcessor, 'isEvalSupported: false') || str_contains($originalProcessor, 'enableScripting: false')) {

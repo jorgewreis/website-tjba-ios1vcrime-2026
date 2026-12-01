@@ -50,6 +50,8 @@ jobs:
         run: php tests/ci/disposable-rewrite-scripts.test.php
       - name: Confirmar decisão de permanecer no PHPMailer 6
         run: php tests/ci/phpmailer-major.test.php
+      - name: Confirmar PDF.js 6.5.438 na ferramenta de Markdown
+        run: php tests/skills/pdf-intelligence-access.test.php
       - name: Confirmar contratos dos testes da auditoria
         run: |
           php tests/cartas-expedidas/rei346-acoes-piloto.test.php
