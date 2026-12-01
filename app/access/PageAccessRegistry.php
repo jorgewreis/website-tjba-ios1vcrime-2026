@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/AccessAreas.php';
-require_once __DIR__ . '/GestaoExpedicoesPages.php';
 
 /**
  * Uma entrada por chave de página (parâmetro frame.php?page=).
@@ -130,15 +129,19 @@ final class PageAccessRegistry
             '503' => ['kind' => 'all_internal'],
         ];
 
-        $operacaoExpedicoes = [
-            'kind' => 'areas_a',
-            'areas' => [AccessAreas::CARTORIO, AccessAreas::GABINETE],
-        ];
-        foreach (GestaoExpedicoesPages::operationalKeys() as $gestaoPage) {
-            $map[$gestaoPage] = $operacaoExpedicoes;
-        }
-        foreach (GestaoExpedicoesPages::administrativeKeys() as $gestaoPage) {
-            $map[$gestaoPage] = ['kind' => 'gestao'];
+        $gestaoPagesFile = __DIR__ . '/GestaoExpedicoesPages.php';
+        if (is_file($gestaoPagesFile)) {
+            require_once $gestaoPagesFile;
+            $operacaoExpedicoes = [
+                'kind' => 'areas_a',
+                'areas' => [AccessAreas::CARTORIO, AccessAreas::GABINETE],
+            ];
+            foreach (GestaoExpedicoesPages::operationalKeys() as $gestaoPage) {
+                $map[$gestaoPage] = $operacaoExpedicoes;
+            }
+            foreach (GestaoExpedicoesPages::administrativeKeys() as $gestaoPage) {
+                $map[$gestaoPage] = ['kind' => 'gestao'];
+            }
         }
 
         return $map[$page] ?? ['kind' => 'deny'];

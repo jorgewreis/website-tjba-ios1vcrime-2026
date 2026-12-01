@@ -8,7 +8,6 @@ require_once __DIR__ . '/../app/models/Usuario.php';
 require_once __DIR__ . '/../app/helpers/Conection.php';
 require_once __DIR__ . '/../app/access/AccessEvaluator.php';
 require_once __DIR__ . '/../app/access/AccessPolicyVersion.php';
-require_once __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
 require_once __DIR__ . '/../app/helpers/UsuarioPerfisAutorizacao.php';
 
 // Página solicitada (padrão: dashboard).
@@ -109,8 +108,12 @@ $allowed_pages = [
     '503'=> $ERRORS . '/503.php'
 ];
 
-foreach (GestaoExpedicoesPages::viewPaths() as $gestaoPage => $gestaoView) {
-    $allowed_pages[$gestaoPage] = $PAGES . '/' . $gestaoView;
+$gestaoPagesFile = __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
+if (is_file($gestaoPagesFile)) {
+    require_once $gestaoPagesFile;
+    foreach (GestaoExpedicoesPages::viewPaths() as $gestaoPage => $gestaoView) {
+        $allowed_pages[$gestaoPage] = $PAGES . '/' . $gestaoView;
+    }
 }
 
 /**
