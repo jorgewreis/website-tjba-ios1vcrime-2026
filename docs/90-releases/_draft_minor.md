@@ -149,4 +149,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): adiciona estrutura persistente** `[09a3ece8]`
 - **feat(expedicoes): implementar regras e prazos** `[6a053226]`
 - **feat(expedicoes): gerenciar etapas e prontidao de regras** `[9ec4145d]`
+- **feat(expedicoes): iniciar fluxo de criação** `[6b610f8e]`
 
