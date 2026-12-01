@@ -6,6 +6,10 @@
 
 - fix(cartas-expedidas): remove regra de envio da lista
 
+**Data:** 2026-11-30 21:25:46 | **Commit:** `dd85fa7a` | **Tipo:** `patch`
+
+- fix(cartorio): organize office flow type settings
+
 ## V. 1.91.0007
 
 **Data:** 2026-11-30 21:00:10 | **Commit:** `f5924a7c` | **Tipo:** `patch`
