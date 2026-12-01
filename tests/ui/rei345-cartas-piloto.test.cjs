@@ -108,6 +108,7 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.match(body, /value="aguardando_cumprimento" selected/);
       assert.match(body, /page=cartasexpedidas&amp;status=aguardando_cumprimento/);
       assert.doesNotMatch(body, /Voltar à versão atual|carta-expedida-v2-row/);
+      assert.doesNotMatch(body, /Regra de envio/,'allocation settings are not exposed as a button on the letters list');
     }
     if (process.env.RENDER_ONLY === '1') {
       console.log('Renderização PHP de todos os níveis e das duas URLs compatíveis: OK');
@@ -369,18 +370,8 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
           : ()=>p.getByRole('button',{name:'Fechar painel'}).click();
         await expectOneRefresh(closeCreate,p.url());
       }
-      if (mayDelete) {
-        await p.getByRole('link',{name:'Regra de envio'}).click();
-        const rules=p.frameLocator('#ce-panel iframe');
-        assert.match(await rules.locator('.ce-rule-now').textContent(),/Lia Bastos Facundo de Martins/);
-        assert.equal(await rules.locator('[name=csrf_token]').count(),1);
-      } else {
-        assert.ok(await p.getByRole('button',{name:'Regra de envio'}).isDisabled());
-        assert.equal(await p.getByRole('link',{name:'Regra de envio'}).count(),0);
-        const refused=await p.goto('http://fixture.test/frame.php?page=cartasexpedidasrules&piloto=1');
-        assert.equal(refused.status(),403);
-        assert.equal(await p.locator('form').count(),0);
-      }
+      assert.equal(await p.getByRole('link',{name:'Regra de envio'}).count(),0,'allocation shortcut is not shown on the letters list');
+      assert.equal(await p.getByRole('button',{name:'Regra de envio'}).count(),0,'allocation shortcut is not rendered as a disabled button');
       await p.goto('http://fixture.test/frame.php?page=cartasexpedidasnova&status=aguardando_envio');
       assert.equal(await p.locator('.carta-expedida-v2-row').count(),0);
       assert.equal(await p.locator('.ce-entry').count(),1);

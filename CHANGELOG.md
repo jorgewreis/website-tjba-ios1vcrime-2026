@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0008
+
+**Data:** 2026-11-30 21:16:12 | **Commit:** `b6134d10` | **Tipo:** `patch`
+
+- fix(cartas-expedidas): remove regra de envio da lista
+
 ## V. 1.91.0007
 
 **Data:** 2026-11-30 21:00:10 | **Commit:** `f5924a7c` | **Tipo:** `patch`
@@ -8601,6 +8607,7 @@
 
 
 \n
+
 
 
 
