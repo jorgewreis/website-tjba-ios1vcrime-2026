@@ -24,7 +24,17 @@ $lista = geAdminCapturar(static function (): void {
     ]);
 });
 
+$form = geAdminCapturar(static function (): void {
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do verbo', 'placeholder' => 'Digite o nome do verbo', 'max' => 80,
+        'criar' => '/api/gestao-expedicoes/admin/verbos-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/verbos-desativar.php',
+    ]);
+});
+
 geAdminExige($lista, 'Expedir', 'REI-458 deve listar o verbo sintético');
 geAdminExige($lista, 'Inativo', 'REI-458 deve mostrar o verbo inativo');
 geAdminRecusa($lista, 'data-ge-desativar="EGV-00000000000000000000000002"', 'REI-458 não redesativa item inativo');
-echo "PASS etapa 1\n";
+geAdminExige($form, 'verbos-criar.php', 'REI-459 deve usar a API de verbos');
+echo "PASS etapa 2\n";

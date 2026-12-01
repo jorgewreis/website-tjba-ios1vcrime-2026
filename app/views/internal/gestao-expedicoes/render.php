@@ -191,3 +191,30 @@ function geAdminCatalogoLista(array $config): void
 </section>
     <?php
 }
+
+/**
+ * @param array{legenda:string,placeholder:string,max:int,criar:string,atualizar:string,desativar:string} $config
+ */
+function geAdminCatalogoForm(array $config): void
+{
+    ?>
+<section class="container-full card-page" aria-labelledby="ge-form-titulo">
+    <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
+        <h2 id="ge-form-titulo">Cadastro</h2>
+    </div>
+    <form id="ge-form-catalogo" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-desativar="<?php echo geAdminH($config['desativar']); ?>">
+        <input type="hidden" name="id" value="">
+        <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
+            <div class="col">
+                <label for="ge-nome"><?php echo geAdminH($config['legenda']); ?> <span class="label-hint-obrigatorio">*obrigatório</span></label>
+                <input type="text" class="width-500 height-md" id="ge-nome" name="nome" maxlength="<?php echo (int) $config['max']; ?>" required placeholder="<?php echo geAdminH($config['placeholder']); ?>">
+            </div>
+        </div>
+        <div class="display-flex row row-full justify-end gap-y-md padding-x-md padding-y-md border-top">
+            <button type="button" class="btn btn-secondary height-md" data-ge-limpar="1">Voltar</button>
+            <button type="submit" class="btn btn-primary height-md" data-ge-salvar="1" disabled>Cadastrar</button>
+        </div>
+    </form>
+</section>
+    <?php
+}

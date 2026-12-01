@@ -48,6 +48,15 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'itens' => $contexto['verbos'],
         'entidade' => 'verbo',
     ]);
+
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do verbo',
+        'placeholder' => 'Digite o nome do verbo',
+        'max' => 80,
+        'criar' => '/api/gestao-expedicoes/admin/verbos-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/verbos-desativar.php',
+    ]);
 } else {
     geAdminPlaceholder($administrativa);
 }
