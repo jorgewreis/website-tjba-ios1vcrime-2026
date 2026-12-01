@@ -63,6 +63,13 @@ final class GestaoExpedicoesRepository
     {
         $this->connection->prepare("UPDATE gestao_expedicoes SET situacao='concluida', concluida_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao='em_andamento'")->execute([':id'=>$id]);
     }
+    public function registrarCancelamento(string $expedicaoId,string $atorId,string $tarefaId): void
+    {
+        $this->connection->prepare("INSERT INTO gestao_expedicoes_historico (id,ator_id,entidade_tipo,entidade_id,evento,campos_anteriores,campos_novos,ocorrido_em) VALUES (:id,:ator,'tarefa',:entidade,'tarefa_cancelada',:anterior,:novo,NOW())")->execute([
+            ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_historico','id','GEH'),
+            ':ator'=>$atorId,':entidade'=>$tarefaId,':anterior'=>json_encode(['expedicao_id'=>$expedicaoId],JSON_THROW_ON_ERROR),':novo'=>json_encode(['status'=>'cancelada'],JSON_THROW_ON_ERROR)
+        ]);
+    }
     /** @return array<string,mixed>|null */
     public function expedicao(string $id): ?array
     {

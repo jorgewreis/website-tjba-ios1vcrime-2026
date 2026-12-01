@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0021
+
+**Data:** 2026-12-01 16:43:53 | **Commit:** `843424f0` | **Tipo:** `patch`
+
+- feat(expedicoes): auditar cancelamento de tarefas
+
 ## V. 1.91.0020
 
 **Data:** 2026-12-01 16:43:05 | **Commit:** `e45a4144` | **Tipo:** `patch`
@@ -8683,6 +8689,7 @@
 
 
 \n
+
 
 
 
