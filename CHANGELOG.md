@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0016
+
+**Data:** 2026-12-01 16:33:48 | **Commit:** `6b610f8e` | **Tipo:** `patch`
+
+- feat(expedicoes): iniciar fluxo de criação
+
 ## V. 1.91.0015
 
 **Data:** 2026-12-01 16:00:22 | **Commit:** `9ec4145d` | **Tipo:** `patch`
@@ -8653,6 +8659,7 @@
 
 
 \n
+
 
 
 

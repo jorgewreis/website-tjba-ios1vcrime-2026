@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+
+final class GestaoExpedicoesRepository
+{
+    public function __construct(private PDO $connection) {}
+
+    public function processoExiste(string $id): bool
+    {
+        $s=$this->connection->prepare('SELECT 1 FROM processos WHERE id=:id LIMIT 1'); $s->execute([':id'=>$id]); return $s->fetchColumn()!==false;
+    }
+    /** @return array<string,mixed>|null */
+    public function regraAtiva(string $id,string $categoriaId): ?array
+    {
+        $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_regras_tarefas WHERE id=:id AND categoria_id=:categoria AND ativo=1 LIMIT 1');
+        $s->execute([':id'=>$id,':categoria'=>$categoriaId]); $r=$s->fetch(PDO::FETCH_ASSOC); return $r===false?null:$r;
+    }
+    /** @return list<array<string,mixed>> */
+    public function etapas(string $regraId): array
+    {
+        $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_regra_etapas WHERE regra_id=:id ORDER BY ordem,id'); $s->execute([':id'=>$regraId]); return $s->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+    public function criarExpedicao(array $d): void
+    {
+        $this->connection->prepare('INSERT INTO gestao_expedicoes (id,processo_id,categoria_id,regra_id,situacao,prioridade,criado_por,iniciada_em,created_at,updated_at) VALUES (:id,:processo_id,:categoria_id,:regra_id,:situacao,:prioridade,:criado_por,NOW(),NOW(),NOW())')->execute($d);
+    }
+    public function criarTarefa(array $d): void
+    {
+        $this->connection->prepare('INSERT INTO gestao_expedicoes_tarefas (id,expedicao_id,regra_id,etapa_id,tarefa_pai_id,ordem,natureza,titulo,verbo_id,tipo_tarefa_id,destino_id,meio_id,area,prazo_dias,prioridade_minima,prioridade,alocacao_regra_id,status,concluida_em,concluida_por,created_at,updated_at) VALUES (:id,:expedicao_id,:regra_id,:etapa_id,:tarefa_pai_id,:ordem,:natureza,:titulo,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:area,:prazo_dias,:prioridade_minima,:prioridade,:alocacao_regra_id,:status,:concluida_em,:concluida_por,NOW(),NOW())')->execute($d);
+    }
+    /** @return array<string,mixed>|null */
+    public function tarefa(string $id): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
+    public function concluirTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="concluida",concluida_em=NOW(),concluida_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento")')->execute([':id'=>$id,':ator'=>$ator]);}
+    /** @return array<string,mixed>|null */
+    public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND ordem>:ordem AND status="bloqueada" ORDER BY ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
+    public function liberarTarefa(string $id,?string $vencimento): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="pendente",vencimento_em=:vencimento,updated_at=NOW() WHERE id=:id AND status="bloqueada"')->execute([':id'=>$id,':vencimento'=>$vencimento]);}
+    public function cancelarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento","bloqueada")')->execute([':id'=>$id,':ator'=>$ator]);}
+    /** @return array<string,mixed>|null */
+    public function expedicao(string $id): ?array
+    {
+        $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;
+    }
+}

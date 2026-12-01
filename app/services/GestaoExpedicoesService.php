@@ -1,0 +1,65 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../helpers/IdGenerator.php';
+require_once __DIR__ . '/../repositories/GestaoExpedicoesRepository.php';
+require_once __DIR__ . '/GestaoExpedicoesTituloTarefa.php';
+
+final class GestaoExpedicoesService
+{
+    private GestaoExpedicoesRepository $repository;
+    public function __construct(private PDO $connection) {$this->repository=new GestaoExpedicoesRepository($connection);}
+
+    /** @return array<string,mixed> */
+    public function criar(string $processoId,string $categoriaId,string $regraId,string $prioridade,string $atorId): array
+    {
+        foreach ([$processoId=>'PRC',$categoriaId=>'ECA',$regraId=>'EGR'] as $id=>$prefixo) if (!preg_match('/^'.preg_quote($prefixo,'/').'-[A-Z0-9]{26}$/',$id)) throw new InvalidArgumentException('Referência inválida.');
+        if (!$this->repository->processoExiste($processoId)) throw new InvalidArgumentException('Processo não encontrado.');
+        $regra=$this->repository->regraAtiva($regraId,$categoriaId); if($regra===null) throw new InvalidArgumentException('Regra ativa não encontrada para a categoria.');
+        if($this->repository->etapas($regraId)===[]) throw new InvalidArgumentException('Regra sem etapas configuradas.');
+        $id=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes','id','GEX');
+        $this->connection->beginTransaction();
+        try {
+            $this->repository->criarExpedicao([':id'=>$id,':processo_id'=>$processoId,':categoria_id'=>$categoriaId,':regra_id'=>$regraId,':situacao'=>'em_andamento',':prioridade'=>$prioridade,':criado_por'=>$atorId]);
+            foreach ($this->repository->etapas($regraId) as $index=>$etapa) {
+                $concluida=($etapa['estado_inicial'] ?? 'pendente')==='concluida';
+                $this->repository->criarTarefa([
+                    ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET'), ':expedicao_id'=>$id, ':regra_id'=>$regraId, ':etapa_id'=>$etapa['id'], ':tarefa_pai_id'=>null, ':ordem'=>$index+1, ':natureza'=>'executavel',
+                    ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$etapa['verbo_id'],'tipo'=>$etapa['tipo_tarefa_id'],'destino'=>$etapa['destino_id'],'meio'=>$etapa['meio_id']]),
+                    ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$etapa['destino_id'], ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
+                    ':status'=>$concluida?'concluida':($index===0?'pendente':'bloqueada'), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
+                ]);
+            }
+            $this->connection->commit();
+        } catch(Throwable $e){$this->connection->rollBack();throw $e;}
+        return $this->repository->expedicao($id) ?? throw new RuntimeException('Expedição criada não encontrada.');
+    }
+
+    public function concluirTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
+    {
+        $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
+        if (!in_array($tarefa['status'],['pendente','em_andamento'],true)) {
+            if ($tarefa['status']==='concluida') return;
+            throw new InvalidArgumentException('A tarefa não está elegível para conclusão.');
+        }
+        $this->connection->beginTransaction();
+        try {
+            $this->repository->concluirTarefa($tarefaId,$atorId);
+            $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
+            if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));
+            $this->connection->commit();
+        } catch(Throwable $e){$this->connection->rollBack();throw $e;}
+    }
+    public function cancelarTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
+    {
+        $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
+        if (in_array($tarefa['status'],['cancelada','concluida'],true)) return;
+        $this->connection->beginTransaction();
+        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));$this->connection->commit();} catch(Throwable $e){$this->connection->rollBack();throw $e;}
+    }
+    private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
+    {
+        if($prazo===null)return null;
+        $inicio=DateTimeImmutable::createFromInterface($agora ?? new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('America/Bahia'));
+        return $inicio->modify('+'.$prazo.' days')->setTime(23,59)->format('Y-m-d H:i:s');
+    }
+}
