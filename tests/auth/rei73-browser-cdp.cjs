@@ -1,9 +1,24 @@
 'use strict';
 // Runs only in the isolated browser container provisioned by run-isolated-auth-e2e.ps1.
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 const pdfFixtures = require('/tmp/pdf-intelligence-fixtures.js');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function chromeBinary() {
+  const preferred = '/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell';
+  if (fs.existsSync(preferred)) return preferred;
+  const rootDir = '/ms-playwright';
+  if (!fs.existsSync(rootDir)) return '';
+  for (const entry of fs.readdirSync(rootDir)) {
+    for (const relative of ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux64/chrome', 'chrome-linux/chrome']) {
+      const candidate = path.join(rootDir, entry, relative);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return '';
+}
 async function eventually(fn, message, attempts = 100) {
   for (let i = 0; i < attempts; i++) { try { const value = await fn(); if (value) return value; } catch {} await sleep(100); }
   throw new Error(message);
@@ -11,12 +26,15 @@ async function eventually(fn, message, attempts = 100) {
 let phase = 'init';
 let browserProcess;
 const watchdog = setTimeout(() => {
-  console.error('FAIL navegador etapa=timeout-global');
+  console.log('FAIL navegador etapa=timeout-global');
   if (browserProcess && browserProcess.exitCode === null && browserProcess.signalCode === null) browserProcess.kill('SIGKILL');
   process.exit(1);
 }, 90000);
 async function main() {
-  const browser = spawn('/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell', [
+  phase = 'browser-binary';
+  const binary = chromeBinary();
+  if (!binary) throw new Error('binary');
+  const browser = spawn(binary, [
     '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server',
     '--disable-features=NetworkServiceInProcess', '--no-first-run', '--no-default-browser-check',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE auth-sandbox.test, EXCLUDE localhost',
@@ -29,7 +47,7 @@ async function main() {
     phase = 'browser-start';
     const targets = await eventually(() => new Promise(resolve => {
       const request = http.get('http://127.0.0.1:9222/json/list', response => { let raw = ''; response.on('data', x => { raw += x; if (raw.length > 65536) request.destroy(); }); response.on('end', () => { try { resolve(JSON.parse(raw)); } catch { resolve(null); } }); response.on('error', () => resolve(null)); }); request.setTimeout(1000, () => request.destroy()); request.on('error', () => resolve(null));
-    }), 'Chromium nao iniciou');
+    }), 'Chromium nao iniciou', 200);
     const page = targets.find(x => x.type === 'page');
     if (!page || !page.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:9222/')) throw new Error('Alvo CDP invalido');
     phase = 'websocket';
@@ -218,4 +236,4 @@ async function main() {
     ws.close();
   } finally { if (browser.exitCode === null && browser.signalCode === null) { const exited = new Promise(resolve => browser.once('exit', resolve)); browser.kill('SIGTERM'); await Promise.race([exited, sleep(3000)]); if (browser.exitCode === null && browser.signalCode === null) { browser.kill('SIGKILL'); await Promise.race([exited, sleep(3000)]); } if (browser.exitCode === null && browser.signalCode === null) throw new Error('Chromium ainda ativo'); } }
 }
-main().then(() => { clearTimeout(watchdog); }, () => { clearTimeout(watchdog); console.error('FAIL navegador etapa=' + phase); process.exitCode = 1; });
+main().then(() => { clearTimeout(watchdog); }, () => { clearTimeout(watchdog); const etapa = /^[a-z0-9-]+$/.test(phase) ? phase : 'desconhecida'; console.log('FAIL navegador etapa=' + etapa); process.exitCode = 1; });
