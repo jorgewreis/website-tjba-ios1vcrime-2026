@@ -68,6 +68,8 @@ $formVerbo = geAdminCapturar(static function (): void {
 });
 geAdminExige($formVerbo, 'maxlength="80"', 'REI-459 deve limitar o nome ao contrato do verbo');
 geAdminExige($formVerbo, 'verbos-criar.php', 'REI-459 deve gravar pela API administrativa');
+geAdminExige($formVerbo, 'data-ge-url-desativar="/api/gestao-expedicoes/admin/verbos-desativar.php"', 'REI-459 deve guardar a URL de desativação fora do atributo dos botões');
+geAdminRecusa($formVerbo, 'data-ge-desativar=', 'REI-459 o formulário não pode reutilizar o atributo dos botões de desativar');
 geAdminExige($formVerbo, 'type="submit"', 'REI-459 deve usar submit explícito');
 geAdminExige($formVerbo, 'disabled', 'REI-459 deve iniciar o cadastro desabilitado');
 
@@ -225,6 +227,9 @@ geAdminExige($navegacao, 'data-csrf="csrf-sintetico"', 'As telas administrativas
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-admin.js');
 geAdminExige($js, 'payload.error', 'A interface deve exibir a mensagem de validação devolvida pelo servidor');
 geAdminExige($js, "toast('error'", 'A validação do servidor deve usar toast de erro');
+geAdminExige($js, 'button[data-ge-desativar]', 'A desativação do catálogo só pode partir do botão');
+geAdminExige($js, 'categoria_id.disabled = true', 'A edição da regra não oferece troca de categoria');
+geAdminRecusa($js, 'categoria_id: valor(formRegra', 'A atualização não envia uma categoria nova');
 $shell = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes-shell.php');
 geAdminExige($shell, "canAccessPage('gestaoexpedicoesverbos'", 'A visibilidade administrativa continua na política de acesso');
 

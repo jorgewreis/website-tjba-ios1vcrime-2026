@@ -92,7 +92,7 @@
             });
         });
         root.addEventListener('click', function (event) {
-            var alvo = event.target.closest('[data-ge-editar], [data-ge-desativar], [data-ge-novo], [data-ge-limpar]');
+            var alvo = event.target.closest('button[data-ge-editar], button[data-ge-desativar], button[data-ge-novo], button[data-ge-limpar]');
             if (!alvo || !formCatalogo) {
                 return;
             }
@@ -107,7 +107,7 @@
                 formCatalogo.scrollIntoView();
             }
             if (alvo.hasAttribute('data-ge-desativar')) {
-                postJson(formCatalogo.getAttribute('data-ge-desativar'), { id: alvo.getAttribute('data-ge-desativar') }).then(function (resultado) {
+                postJson(formCatalogo.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar') }).then(function (resultado) {
                     if (!resultado.ok) {
                         erroServidor(resultado.payload);
                         return;
@@ -183,14 +183,16 @@
         formRegra.addEventListener('submit', function (event) {
             event.preventDefault();
             var id = valor(formRegra, 'id');
+            var categoriaAtual = valor(formRegra, 'categoria_id');
             var body = {
-                categoria_id: valor(formRegra, 'categoria_id'),
                 nome: valor(formRegra, 'nome'),
                 estrutura: valor(formRegra, 'estrutura'),
                 titulo_tarefa_principal: valor(formRegra, 'titulo_tarefa_principal'),
                 ativo: valor(formRegra, 'ativo')
             };
-            if (id !== '') {
+            if (id === '') {
+                body.categoria_id = categoriaAtual;
+            } else {
                 body.id = id;
             }
             var url = id === '' ? formRegra.getAttribute('data-ge-criar') : formRegra.getAttribute('data-ge-atualizar');
@@ -201,7 +203,7 @@
                 }
                 var params = new URLSearchParams(window.location.search);
                 params.set('page', 'gestaoexpedicoesregras');
-                params.set('categoria_id', body.categoria_id);
+                params.set('categoria_id', categoriaAtual);
                 toast('success', 'Sucesso', id === '' ? 'Regra cadastrada.' : 'Regra salva.');
                 window.setTimeout(function () {
                     window.location.href = '/frame.php?' + params.toString();
@@ -209,7 +211,7 @@
             });
         });
         root.addEventListener('click', function (event) {
-            var alvo = event.target.closest('[data-ge-editar-regra], [data-ge-desativar-regra], [data-ge-novo], [data-ge-limpar]');
+            var alvo = event.target.closest('button[data-ge-editar-regra], button[data-ge-desativar-regra], button[data-ge-novo], button[data-ge-limpar]');
             if (!alvo) {
                 return;
             }
@@ -224,6 +226,7 @@
                 }
                 formRegra.elements.titulo_tarefa_principal.value = alvo.getAttribute('data-ge-titulo') || '';
                 formRegra.elements.ativo.value = alvo.getAttribute('data-ge-ativo') || '0';
+                formRegra.elements.categoria_id.disabled = true;
                 alternarTitulo(formRegra, 'ge-regra-titulo-bloco');
                 var botao = formRegra.querySelector('[type="submit"]');
                 if (botao) {
@@ -233,7 +236,7 @@
                 formRegra.scrollIntoView();
             }
             if (alvo.hasAttribute('data-ge-desativar-regra')) {
-                postJson(formRegra.getAttribute('data-ge-desativar'), { id: alvo.getAttribute('data-ge-desativar-regra') }).then(function (resultado) {
+                postJson(formRegra.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar-regra') }).then(function (resultado) {
                     if (!resultado.ok) {
                         erroServidor(resultado.payload);
                         return;
@@ -245,6 +248,7 @@
                 var categoria = formRegra.elements.categoria_id.value;
                 formRegra.reset();
                 formRegra.elements.id.value = '';
+                formRegra.elements.categoria_id.disabled = false;
                 formRegra.elements.categoria_id.value = categoria;
                 alternarTitulo(formRegra, 'ge-regra-titulo-bloco');
                 var limpo = formRegra.querySelector('[type="submit"]');

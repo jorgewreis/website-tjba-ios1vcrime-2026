@@ -202,7 +202,7 @@ function geAdminCatalogoForm(array $config): void
     <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
         <h2 id="ge-form-titulo">Cadastro</h2>
     </div>
-    <form id="ge-form-catalogo" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-desativar="<?php echo geAdminH($config['desativar']); ?>">
+    <form id="ge-form-catalogo" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-url-desativar="<?php echo geAdminH($config['desativar']); ?>">
         <input type="hidden" name="id" value="">
         <div class="display-flex row row-full padding-x-md padding-y-md border-bottom">
             <div class="col">
@@ -324,7 +324,7 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
     <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
         <h2 id="ge-form-regra-titulo">Cadastro da regra</h2>
     </div>
-    <form id="ge-form-regra" data-ge-form="regra" data-ge-criar="/api/gestao-expedicoes/admin/regras-criar.php" data-ge-atualizar="/api/gestao-expedicoes/admin/regras-atualizar.php" data-ge-desativar="/api/gestao-expedicoes/admin/regras-desativar.php">
+    <form id="ge-form-regra" data-ge-form="regra" data-ge-criar="/api/gestao-expedicoes/admin/regras-criar.php" data-ge-atualizar="/api/gestao-expedicoes/admin/regras-atualizar.php" data-ge-url-desativar="/api/gestao-expedicoes/admin/regras-desativar.php">
         <input type="hidden" name="id" value="">
         <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
             <div class="col">
