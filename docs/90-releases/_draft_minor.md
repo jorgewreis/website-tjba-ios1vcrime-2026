@@ -12,4 +12,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test: align rollback retries with four letter stages** `[bf25ff19]`
 - **merge: sync latest main before PR** `[f5924a7c]`
 - **fix(cartas-expedidas): remove regra de envio da lista** `[b6134d10]`
+- **fix(cartorio): organize office flow type settings** `[dd85fa7a]`
 
