@@ -156,4 +156,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(expedicoes): respeitar etapas iniciais resolvidas** `[e45a4144]`
 - **feat(expedicoes): auditar cancelamento de tarefas** `[843424f0]`
 - **test(expedicoes): cobrir cancelamento auditável** `[83bf98d1]`
+- **feat(expedicoes): materializar estrutura hierarquica** `[0e9b59bf]`
 
