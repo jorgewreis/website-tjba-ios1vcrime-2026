@@ -80,6 +80,14 @@ final class AccessEvaluator
                 $area = (string) ($rule['area'] ?? '');
                 return ProfileNormalizer::hasCompositeForArea($norm, $area);
 
+            case 'areas_a':
+                foreach ($rule['areas'] ?? [] as $area) {
+                    if (ProfileNormalizer::hasCompositeForArea($norm, (string) $area)) {
+                        return true;
+                    }
+                }
+                return false;
+
             case 'exact':
                 /** @var list<string> $profiles */
                 $profiles = $rule['profiles'] ?? [];

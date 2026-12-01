@@ -2,12 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/AccessAreas.php';
+require_once __DIR__ . '/GestaoExpedicoesPages.php';
 
 /**
  * Uma entrada por chave de página (parâmetro frame.php?page=).
  *
  * kind:
  * - area_a: modo A — qualquer *-{area} (ESTAGIARIO ou SERVIDOR)
+ * - areas_a: modo A em qualquer uma das áreas listadas
  * - exact: modo B — pelo menos um dos perfis listados (interseção exata)
  * - all_internal: usuário interno com pelo menos um composto OU elevado
  * - gestao: só ADMIN / CHEFIA
@@ -127,6 +129,17 @@ final class PageAccessRegistry
             '500' => ['kind' => 'all_internal'],
             '503' => ['kind' => 'all_internal'],
         ];
+
+        $operacaoExpedicoes = [
+            'kind' => 'areas_a',
+            'areas' => [AccessAreas::CARTORIO, AccessAreas::GABINETE],
+        ];
+        foreach (GestaoExpedicoesPages::operationalKeys() as $gestaoPage) {
+            $map[$gestaoPage] = $operacaoExpedicoes;
+        }
+        foreach (GestaoExpedicoesPages::administrativeKeys() as $gestaoPage) {
+            $map[$gestaoPage] = ['kind' => 'gestao'];
+        }
 
         return $map[$page] ?? ['kind' => 'deny'];
     }
