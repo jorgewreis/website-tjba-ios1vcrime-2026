@@ -33,18 +33,28 @@ $pdo->exec("INSERT INTO gestao_expedicoes_meios VALUES ('EME-0000000000000000000
 $pdo->exec("INSERT INTO gestao_expedicoes_meios VALUES ('EME-00000000000000000000000002', 'Antigo', 2, 0, NULL, NULL)");
 
 $service = new GestaoExpedicoesCatalogosService($pdo);
+$ator = 'USR-00000000000000000000000001';
+$admin = ['ADMIN'];
+$operacional = ['SERVIDOR-CARTORIO'];
 
 $verbos = $service->listarVerbos();
 rei417Check(array_column($verbos, 'nome') === ['Assinar', 'Arquivado'], 'consulta de verbos deve manter ativos e inativos ordenados');
 rei417Check(array_column($verbos, 'ativo') === [1, 0], 'consulta de verbos deve expor o estado ativo');
 
-$novo = $service->criarVerbo('  Comunicar  ');
+try {
+    $service->criarVerbo('Proibido', $ator, $operacional);
+    throw new RuntimeException('Perfil operacional criou verbo diretamente pelo serviço.');
+} catch (GestaoExpedicoesCatalogosForbidden) {
+}
+rei417Check((int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_verbos')->fetchColumn() === 2, 'mutação negada não pode criar verbo');
+
+$novo = $service->criarVerbo('  Comunicar  ', $ator, $admin);
 rei417Check(preg_match('/^EGV-[A-F0-9]{26}$/', $novo['id']) === 1, 'novo verbo deve receber ID EGV padrão');
 rei417Check($novo['nome'] === 'Comunicar' && (int) $novo['ordem'] === 3 && (int) $novo['ativo'] === 1, 'novo verbo deve ser normalizado e ativo ao fim do catálogo');
 
 foreach (['', ' assinar '] as $nomeInvalido) {
     try {
-        $service->criarVerbo($nomeInvalido);
+        $service->criarVerbo($nomeInvalido, $ator, $admin);
         throw new RuntimeException('Criação inválida foi aceita: ' . $nomeInvalido);
     } catch (InvalidArgumentException) {
     }
@@ -64,12 +74,13 @@ rei417Check((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_destinos W
 $atualizado = $service->atualizarVerbo(
     'EGV-00000000000000000000000001',
     '  Assinar eletronicamente ',
-    'USR-00000000000000000000000001'
+    $ator,
+    $admin
 );
 rei417Check($atualizado['nome'] === 'Assinar eletronicamente', 'alteração do verbo deve ser persistida');
-$auditoria = $pdo->query("SELECT ator_id, entidade_tipo, entidade_id, evento, campos_anteriores, campos_novos FROM gestao_expedicoes_historico")->fetch(PDO::FETCH_ASSOC);
+$auditoria = $pdo->query("SELECT ator_id, entidade_tipo, entidade_id, evento, campos_anteriores, campos_novos FROM gestao_expedicoes_historico WHERE evento = 'verbo_atualizado'")->fetch(PDO::FETCH_ASSOC);
 rei417Check($auditoria !== false, 'alteração do verbo deve registrar histórico');
-rei417Check($auditoria['ator_id'] === 'USR-00000000000000000000000001'
+rei417Check($auditoria['ator_id'] === $ator
     && $auditoria['entidade_tipo'] === 'catalogo'
     && $auditoria['entidade_id'] === 'EGV-00000000000000000000000001'
     && $auditoria['evento'] === 'verbo_atualizado', 'evento de auditoria do verbo incorreto');
@@ -81,7 +92,8 @@ try {
     $service->atualizarVerbo(
         'EGV-00000000000000000000000001',
         'Assinar digitalmente',
-        'USR-00000000000000000000000001'
+        $ator,
+        $admin
     );
     throw new RuntimeException('Alteração sem auditoria foi aceita.');
 } catch (PDOException $exception) {
@@ -97,11 +109,48 @@ try {
     $service->atualizarVerbo(
         'EGV-00000000000000000000000001',
         'Comunicar',
-        'USR-00000000000000000000000001'
+        $ator,
+        $admin
     );
     throw new RuntimeException('Alteração para nome duplicado foi aceita.');
 } catch (InvalidArgumentException) {
 }
-rei417Check((int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_historico')->fetchColumn() === 1, 'alteração recusada não pode auditar nem alterar o catálogo');
+rei417Check((int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_historico')->fetchColumn() === 2, 'alteração recusada não pode auditar nem alterar o catálogo');
 
-echo "REI-417 a REI-421: catálogos de expedições validados em SQLite memória.\n";
+$tipoNovo = $service->criarTipoTarefa('  Ofício  ', $ator, ['CHEFIA']);
+rei417Check(preg_match('/^ETP-[A-F0-9]{26}$/', $tipoNovo['id']) === 1 && $tipoNovo['nome'] === 'Ofício', 'criação de tipo deve persistir ID e nome normalizado');
+$tipoAtualizado = $service->atualizarTipoTarefa($tipoNovo['id'], 'Ofício judicial', $ator, $admin);
+rei417Check($tipoAtualizado['nome'] === 'Ofício judicial', 'alteração de tipo deve persistir');
+
+$pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (id TEXT PRIMARY KEY, tipo_tarefa_id TEXT NOT NULL)');
+$pdo->prepare('INSERT INTO gestao_expedicoes_regra_etapas VALUES (?, ?)')->execute(['EET-00000000000000000000000001', $tipoNovo['id']]);
+$tipoInativo = $service->desativarTipoTarefa($tipoNovo['id'], $ator, $admin);
+rei417Check((int) $tipoInativo['ativo'] === 0, 'desativação de tipo deve persistir ativo=0');
+rei417Check(
+    $pdo->query("SELECT tipo_tarefa_id FROM gestao_expedicoes_regra_etapas WHERE id = 'EET-00000000000000000000000001'")->fetchColumn() === $tipoNovo['id'],
+    'desativação não pode apagar referências históricas ao tipo'
+);
+rei417Check(
+    !in_array($tipoNovo['id'], array_column($service->listarTiposTarefaAtivos(), 'id'), true),
+    'tipo inativo não pode ser selecionável em novas regras'
+);
+
+try {
+    $service->desativarVerbo('EGV-00000000000000000000000001', $ator, $operacional);
+    throw new RuntimeException('Perfil operacional desativou verbo diretamente pelo serviço.');
+} catch (GestaoExpedicoesCatalogosForbidden) {
+}
+rei417Check(
+    (int) $pdo->query("SELECT ativo FROM gestao_expedicoes_verbos WHERE id = 'EGV-00000000000000000000000001'")->fetchColumn() === 1,
+    'mutação negada não pode alterar o verbo'
+);
+
+$verboInativo = $service->desativarVerbo('EGV-00000000000000000000000001', $ator, ['CHEFIA']);
+rei417Check((int) $verboInativo['ativo'] === 0, 'desativação de verbo deve persistir ativo=0');
+rei417Check(
+    !in_array('EGV-00000000000000000000000001', array_column(array_filter($service->listarVerbos(), static fn (array $verbo): bool => (int) $verbo['ativo'] === 1), 'id'), true),
+    'verbo inativo não pode ser selecionável em novas regras'
+);
+rei417Check((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento IN ('tipo_criado', 'tipo_atualizado', 'tipo_desativado', 'verbo_desativado')")->fetchColumn() === 4, 'mutações de tipos e desativações devem ser auditadas');
+
+echo "REI-417 a REI-426: catálogos de expedições validados em SQLite memória.\n";

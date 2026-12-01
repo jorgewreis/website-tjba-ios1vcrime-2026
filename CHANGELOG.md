@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0012
+
+**Data:** 2026-12-01 15:21:04 | **Commit:** `744f771e` | **Tipo:** `patch`
+
+- feat(expedicoes): protege e mantém catálogos
+
 ## V. 1.91.0011
 
 **Data:** 2026-12-01 15:15:54 | **Commit:** `38cd5250` | **Tipo:** `patch`
@@ -8629,6 +8635,7 @@
 
 
 \n
+
 
 
 

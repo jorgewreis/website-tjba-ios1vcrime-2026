@@ -60,45 +60,51 @@ final class GestaoExpedicoesCatalogosRepository
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
     public function encontrarVerboPorNome(string $nome): ?array
     {
-        $statement = $this->connection->prepare(
-            'SELECT `id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`
-             FROM `' . self::TABELA_VERBOS . '`
-             WHERE LOWER(TRIM(`nome`)) = LOWER(:nome) LIMIT 1'
-        );
-        $statement->execute([':nome' => $nome]);
-        $row = $statement->fetch(PDO::FETCH_ASSOC);
-
-        return $row === false ? null : $row;
+        return $this->encontrarPorNome(self::TABELA_VERBOS, $nome);
     }
 
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarVerbo(string $id, string $nome): array
     {
-        $ordem = $this->proximaOrdem(self::TABELA_VERBOS);
-        $statement = $this->connection->prepare(
-            'INSERT INTO `' . self::TABELA_VERBOS . '` (`id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`)
-             VALUES (:id, :nome, :ordem, 1, NOW(), NOW())'
-        );
-        $statement->bindValue(':id', $id);
-        $statement->bindValue(':nome', $nome);
-        $statement->bindValue(':ordem', $ordem, PDO::PARAM_INT);
-        $statement->execute();
-
-        return $this->encontrarVerboPorId($id)
-            ?? throw new RuntimeException('Verbo recém-criado não encontrado.');
+        return $this->criar(self::TABELA_VERBOS, $id, $nome, 'Verbo recém-criado não encontrado.');
     }
 
     public function atualizarNomeVerbo(string $id, string $nome): void
     {
-        $statement = $this->connection->prepare(
-            'UPDATE `' . self::TABELA_VERBOS . '`
-             SET `nome` = :nome, `updated_at` = NOW()
-             WHERE `id` = :id'
-        );
-        $statement->execute([':id' => $id, ':nome' => $nome]);
-        if ($statement->rowCount() !== 1) {
-            throw new RuntimeException('Verbo não foi atualizado.');
-        }
+        $this->atualizarNome(self::TABELA_VERBOS, $id, $nome, 'Verbo não foi atualizado.');
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarTipoTarefaPorId(string $id): ?array
+    {
+        return $this->encontrarPorId(self::TABELA_TIPOS_TAREFA, $id);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarTipoTarefaPorNome(string $nome): ?array
+    {
+        return $this->encontrarPorNome(self::TABELA_TIPOS_TAREFA, $nome);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
+    public function criarTipoTarefa(string $id, string $nome): array
+    {
+        return $this->criar(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Tipo recém-criado não encontrado.');
+    }
+
+    public function atualizarNomeTipoTarefa(string $id, string $nome): void
+    {
+        $this->atualizarNome(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Tipo não foi atualizado.');
+    }
+
+    public function desativarVerbo(string $id): void
+    {
+        $this->desativar(self::TABELA_VERBOS, $id, 'Verbo não foi desativado.');
+    }
+
+    public function desativarTipoTarefa(string $id): void
+    {
+        $this->desativar(self::TABELA_TIPOS_TAREFA, $id, 'Tipo não foi desativado.');
     }
 
     public function registrarHistorico(
@@ -143,5 +149,75 @@ final class GestaoExpedicoesCatalogosRepository
         $statement = $this->connection->query('SELECT COALESCE(MAX(`ordem`), 0) + 1 FROM `' . $tabela . '`');
 
         return max(1, (int) ($statement === false ? 1 : $statement->fetchColumn()));
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    private function encontrarPorId(string $tabela, string $id): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`
+             FROM `' . $tabela . '` WHERE `id` = :id LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    private function encontrarPorNome(string $tabela, string $nome): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`
+             FROM `' . $tabela . '`
+             WHERE LOWER(TRIM(`nome`)) = LOWER(:nome) LIMIT 1'
+        );
+        $statement->execute([':nome' => $nome]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
+    private function criar(string $tabela, string $id, string $nome, string $notFoundMessage): array
+    {
+        $ordem = $this->proximaOrdem($tabela);
+        $statement = $this->connection->prepare(
+            'INSERT INTO `' . $tabela . '` (`id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`)
+             VALUES (:id, :nome, :ordem, 1, NOW(), NOW())'
+        );
+        $statement->bindValue(':id', $id);
+        $statement->bindValue(':nome', $nome);
+        $statement->bindValue(':ordem', $ordem, PDO::PARAM_INT);
+        $statement->execute();
+
+        return $this->encontrarPorId($tabela, $id)
+            ?? throw new RuntimeException($notFoundMessage);
+    }
+
+    private function atualizarNome(string $tabela, string $id, string $nome, string $errorMessage): void
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . $tabela . '`
+             SET `nome` = :nome, `updated_at` = NOW()
+             WHERE `id` = :id'
+        );
+        $statement->execute([':id' => $id, ':nome' => $nome]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException($errorMessage);
+        }
+    }
+
+    private function desativar(string $tabela, string $id, string $errorMessage): void
+    {
+        $statement = $this->connection->prepare(
+            'UPDATE `' . $tabela . '`
+             SET `ativo` = 0, `updated_at` = NOW()
+             WHERE `id` = :id AND `ativo` = 1'
+        );
+        $statement->execute([':id' => $id]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException($errorMessage);
+        }
     }
 }
