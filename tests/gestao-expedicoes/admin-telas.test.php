@@ -37,4 +37,4 @@ geAdminExige($lista, 'Expedir', 'REI-458 deve listar o verbo sintético');
 geAdminExige($lista, 'Inativo', 'REI-458 deve mostrar o verbo inativo');
 geAdminRecusa($lista, 'data-ge-desativar="EGV-00000000000000000000000002"', 'REI-458 não redesativa item inativo');
 geAdminExige($form, 'verbos-criar.php', 'REI-459 deve usar a API de verbos');
-echo "PASS etapa 2\n";
+echo "PASS etapa 3\n";

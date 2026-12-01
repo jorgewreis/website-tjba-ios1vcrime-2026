@@ -57,6 +57,14 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/verbos-desativar.php',
     ]);
+} elseif ($pagina === 'gestaoexpedicoestipos') {
+    geAdminCatalogoLista([
+        'titulo' => 'Tipos de tarefa',
+        'descricao' => 'Catálogo de tipos usados na composição das tarefas. Itens desativados permanecem nos vínculos já gravados.',
+        'vazio' => 'Nenhum tipo de tarefa cadastrado.',
+        'itens' => $contexto['tipos'],
+        'entidade' => 'tipo',
+    ]);
 } else {
     geAdminPlaceholder($administrativa);
 }

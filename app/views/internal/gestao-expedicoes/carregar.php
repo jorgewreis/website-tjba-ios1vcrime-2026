@@ -38,6 +38,7 @@ function geAdminCarregar(string $pagina): array
         $catalogos = new GestaoExpedicoesCatalogosService($pdo);
         
                 $contexto['verbos'] = $catalogos->listarVerbos();
+        $contexto['tipos'] = $catalogos->listarTiposTarefa();
         
     } catch (Throwable $exception) {
         if (class_exists('ApiErrorReporter')) {
