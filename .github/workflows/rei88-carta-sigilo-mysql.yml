@@ -1,5 +1,11 @@
 name: REI-88 carta e sigilo — MySQL sintético
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: rei88-carta-sigilo-mysql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
