@@ -181,8 +181,6 @@ Arquivos de exemplo:
 ### app/middlewares/
 
 Arquivos de exemplo:
-- `app/middlewares/AuthMiddleware.php`  
-  **Por quê:** bloqueia área interna sem sessão válida.
 - `app/middlewares/CsrfMiddleware.php`  
   **Por quê:** proteção contra CSRF em formulários.
 - `app/middlewares/RbacMiddleware.php`  
