@@ -186,7 +186,7 @@ throw new RuntimeException('A fixture não permite abrir conexão pela configura
     $ready = $false
     for ($i = 0; $i -lt 90; $i++) {
         try {
-            Invoke-DockerSafe @('exec', $mysqlId, 'mysql', '--protocol=socket', '--socket=/var/run/mysqld/mysqld.sock', '-uroot', 'rei152_test', '-N', '-B', '-e', 'SELECT 1') | Out-Null
+            $null = Invoke-DockerSafe @('exec', $mysqlId, 'mysql', '--protocol=socket', '--socket=/var/run/mysqld/mysqld.sock', '-uroot', 'rei152_test', '-N', '-B', '-e', 'SELECT 1')
             $ready = $true
             break
         } catch { Start-Sleep -Seconds 1 }
