@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0011
+
+**Data:** 2026-12-01 15:15:54 | **Commit:** `38cd5250` | **Tipo:** `patch`
+
+- feat(expedicoes): implementa serviços de catálogo
+
 ## V. 1.91.0010
 
 **Data:** 2026-11-30 22:11:51 | **Commit:** `7abf5097` | **Tipo:** `patch`
@@ -8623,6 +8629,7 @@
 
 
 \n
+
 
 
 
