@@ -1,5 +1,21 @@
 # Configuração do servidor para deploy (DEV e PROD)
 
+## Cabeçalhos HTTP e `.htaccess`
+
+O deploy recarrega o nginx. O document root planejado é `public/`. O
+`.htaccess` que ficava na raiz do repositório usava sintaxe do Apache 2.2
+(`Order allow,deny`), bloqueava um diretório `bd/` que não existe e enviava
+`X-XSS-Protection`, cabeçalho obsoleto. Esse arquivo não é lido pelo nginx e
+não estava em `public/`, então não aplicava HTTPS, `X-Frame-Options` nem
+`nosniff`.
+
+Ele foi retirado do Git para não parecer uma proteção vigente. O rsync de
+deploy não usa `--delete`: a cópia antiga, se ainda estiver no servidor, não
+sai sozinha e também não passa a valer. Não há `.htaccess` em `public/`.
+Cabeçalhos de segurança, quando forem exigidos, precisam entrar na
+configuração do nginx do site, fora deste repositório, com revisão própria.
+Este documento não altera essa configuração.
+
 ## Proteção da conexão SSH
 
 O deploy aceita o secret `DEPLOY_HOST_KEY_SHA256` com a impressão digital

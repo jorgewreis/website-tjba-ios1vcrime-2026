@@ -36,6 +36,8 @@ jobs:
         run: composer validate --no-check-publish
       - name: Validar plataforma real contra o lock
         run: composer check-platform-reqs --lock --no-dev
+      - name: Confirmar ausência do htaccess obsoleto
+        run: php tests/htaccess-document-root.test.php
       - name: Verificar testes isolados do escopo
         env:
           DB_HOST: 127.0.0.1
