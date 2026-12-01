@@ -22,9 +22,13 @@ final class GestaoExpedicoesService
             $this->repository->criarExpedicao([':id'=>$id,':processo_id'=>$processoId,':categoria_id'=>$categoriaId,':regra_id'=>$regraId,':situacao'=>'em_andamento',':prioridade'=>$prioridade,':criado_por'=>$atorId]);
             foreach ($this->repository->etapas($regraId) as $index=>$etapa) {
                 $concluida=($etapa['estado_inicial'] ?? 'pendente')==='concluida';
+                $verbo=$this->repository->nomeComponente('gestao_expedicoes_verbos',$etapa['verbo_id']) ?? (string)$etapa['verbo_id'];
+                $tipo=$this->repository->nomeComponente('gestao_expedicoes_tipos_tarefa',$etapa['tipo_tarefa_id']) ?? (string)$etapa['tipo_tarefa_id'];
+                $destino=$this->repository->nomeComponente('gestao_expedicoes_destinos',$etapa['destino_id']) ?? (string)$etapa['destino_id'];
+                $meio=$this->repository->nomeComponente('gestao_expedicoes_meios',$etapa['meio_id']) ?? (string)$etapa['meio_id'];
                 $this->repository->criarTarefa([
                     ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET'), ':expedicao_id'=>$id, ':regra_id'=>$regraId, ':etapa_id'=>$etapa['id'], ':tarefa_pai_id'=>null, ':ordem'=>$index+1, ':natureza'=>'executavel',
-                    ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$etapa['verbo_id'],'tipo'=>$etapa['tipo_tarefa_id'],'destino'=>$etapa['destino_id'],'meio'=>$etapa['meio_id']]),
+                    ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$verbo,'tipo'=>$tipo,'destino'=>$destino,'meio'=>$meio]),
                     ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$etapa['destino_id'], ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
                     ':status'=>$concluida?'concluida':($index===0?'pendente':'bloqueada'), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
                 ]);

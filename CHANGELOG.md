@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0018
+
+**Data:** 2026-12-01 16:41:53 | **Commit:** `592f0beb` | **Tipo:** `patch`
+
+- feat(expedicoes): congelar titulos dos snapshots
+
 ## V. 1.91.0017
 
 **Data:** 2026-12-01 16:41:16 | **Commit:** `eb819d9f` | **Tipo:** `patch`
@@ -8665,6 +8671,7 @@
 
 
 \n
+
 
 
 

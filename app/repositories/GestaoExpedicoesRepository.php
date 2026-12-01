@@ -20,6 +20,15 @@ final class GestaoExpedicoesRepository
     {
         $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_regra_etapas WHERE regra_id=:id ORDER BY ordem,id'); $s->execute([':id'=>$regraId]); return $s->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
+    public function nomeComponente(string $tabela, ?string $id): ?string
+    {
+        if ($id === null || $id === '') return null;
+        $permitidas=['gestao_expedicoes_verbos','gestao_expedicoes_tipos_tarefa','gestao_expedicoes_destinos','gestao_expedicoes_meios'];
+        if (!in_array($tabela,$permitidas,true)) throw new InvalidArgumentException('Catálogo inválido.');
+        $s=$this->connection->prepare('SELECT nome FROM `'.$tabela.'` WHERE id=:id LIMIT 1');
+        $s->execute([':id'=>$id]); $nome=$s->fetchColumn();
+        return $nome===false?null:(string)$nome;
+    }
     public function criarExpedicao(array $d): void
     {
         $this->connection->prepare('INSERT INTO gestao_expedicoes (id,processo_id,categoria_id,regra_id,situacao,prioridade,criado_por,iniciada_em,created_at,updated_at) VALUES (:id,:processo_id,:categoria_id,:regra_id,:situacao,:prioridade,:criado_por,NOW(),NOW(),NOW())')->execute($d);
