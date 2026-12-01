@@ -28,6 +28,10 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (
     created_at TEXT, updated_at TEXT
 )');
 $pdo->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_verbos (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_tipos_tarefa (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_destinos (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_meios (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_historico (
     id TEXT PRIMARY KEY, ator_id TEXT NOT NULL, entidade_tipo TEXT NOT NULL, entidade_id TEXT NOT NULL,
     evento TEXT NOT NULL, estado_anterior TEXT NULL, estado_novo TEXT NULL,
@@ -41,6 +45,12 @@ $alocacao = 'ALR-00000000000000000000000001';
 $pdo->prepare('INSERT INTO usuarios VALUES (?)')->execute([$ator]);
 $pdo->prepare('INSERT INTO gestao_expedicoes_categorias VALUES (?, ?, 1)')->execute([$categoria, 'Carta']);
 $pdo->prepare('INSERT INTO alocacoes_regras VALUES (?, ?, ?)')->execute([$alocacao, 'ALOCAR-CARTA', 'Regra sintética']);
+foreach ([
+    ['gestao_expedicoes_verbos', 'EGV-00000000000000000000000001', 'Expedir'],
+    ['gestao_expedicoes_tipos_tarefa', 'EGT-00000000000000000000000001', 'Ofício'],
+    ['gestao_expedicoes_destinos', 'EGD-00000000000000000000000001', 'Vara'],
+    ['gestao_expedicoes_meios', 'EGM-00000000000000000000000001', 'PJe'],
+] as [$tabela, $id, $nome]) $pdo->prepare("INSERT INTO $tabela VALUES (?, ?, 1)")->execute([$id, $nome]);
 
 $service = new GestaoExpedicoesRegrasService($pdo);
 $admin = ['ADMIN'];
@@ -61,7 +71,21 @@ rei427Check(
     && (int) $regra['ativo'] === 1,
     'REI-427 deve criar regra com nome e estado normalizados'
 );
-rei427Check(count($service->listarRegrasPorCategoria($categoria)) === 1, 'REI-427 deve consultar a regra por categoria');
+
+$regraEtapas = $service->criarRegra($categoria, 'Etapas ordenadas', 'plana', null, 0, $ator, $admin);
+$dadosEtapa = ['verbo_id'=>'EGV-00000000000000000000000001','tipo_tarefa_id'=>'EGT-00000000000000000000000001','destino_id'=>'EGD-00000000000000000000000001','meio_id'=>'EGM-00000000000000000000000001'];
+$primeira = $service->criarEtapa($regraEtapas['id'], $dadosEtapa, $ator, $admin);
+$segunda = $service->criarEtapa($regraEtapas['id'], $dadosEtapa, $ator, $admin);
+$ordenadas = $service->reordenarEtapas($regraEtapas['id'], [$segunda['id'], $primeira['id']], $ator, $admin);
+rei427Check((int)$ordenadas[0]['ordem'] === 1 && $ordenadas[0]['id'] === $segunda['id'], 'REI-432 deve reordenar etapas');
+$service->excluirEtapa($segunda['id'], $ator, $admin);
+rei427Check((int)$service->consultarRegra($regraEtapas['id'])['etapas'][0]['ordem'] === 1, 'REI-432 deve renumerar após exclusão');
+rei427Check($service->validarProntidaoRegra($regraEtapas['id'])['pronta'] === true, 'REI-433/435 deve validar componentes ativos');
+$snapshot = $service->obterSnapshotConfiguracao($regraEtapas['id']);
+$service->configurarPrazoEtapa($primeira['id'], 3, $ator, $admin);
+rei427Check($snapshot['etapas'][0]['prazo_dias'] === null, 'REI-434 deve devolver snapshot imutável');
+try { $service->criarEtapa($regraEtapas['id'], $dadosEtapa, $ator, $operacional); throw new RuntimeException('Perfil operacional alterou etapas.'); } catch (GestaoExpedicoesRegrasForbidden) {}
+rei427Check(count($service->listarRegrasPorCategoria($categoria)) >= 1, 'REI-427 deve consultar a regra por categoria');
 
 foreach (['x', 2, null] as $estadoInvalido) {
     try {
