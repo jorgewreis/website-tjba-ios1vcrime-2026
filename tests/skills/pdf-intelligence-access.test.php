@@ -5,7 +5,6 @@ $root = dirname(__DIR__, 2);
 require_once $root . '/app/access/PageAccessRegistry.php';
 
 $frame = file_get_contents($root . '/public/frame.php');
-$htaccess = file_get_contents($root . '/.htaccess');
 $view = file_get_contents($root . '/app/views/internal/skills-pdf-intelligence.php');
 $originalView = file_get_contents($root . '/app/views/internal/skills-pdf-markdown.php');
 $oxrAdapter = file_get_contents($root . '/public/assets/js/modules/skills/pdf-intelligence-oxr.js');
@@ -93,8 +92,8 @@ if (!is_string($view) || str_contains($view, 'cdnjs.cloudflare.com') || !str_con
 if (!is_string($processor) || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/build/pdf.worker.min.js?v=6.5.438.1'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/cmaps/'") || !str_contains($processor, "'/assets/pdf-intelligence/pdfjs/6.5.438/standard_fonts/'")) {
     throw new RuntimeException('Worker, CMaps e fontes do PDF.js experimental devem permanecer locais e versionados com a API.');
 }
-if (!is_string($htaccess) || !str_contains($htaccess, 'AddType application/wasm .wasm')) {
-    throw new RuntimeException('O servidor Apache deve declarar MIME para os decodificadores WASM do PDF.js.');
+if (is_file($root . '/.htaccess') || is_file($root . '/public/.htaccess')) {
+    throw new RuntimeException('O MIME do PDF.js não pode depender de .htaccess: o deploy recarrega nginx e o document root é public/.');
 }
 if (!is_string($processor) || !str_contains($processor, 'isEvalSupported: false') || str_contains($processor, 'enableScripting: false')) {
     throw new RuntimeException('O PDF.js experimental deve desabilitar avaliação dinâmica sem depender de opção de scripting não suportada.');
