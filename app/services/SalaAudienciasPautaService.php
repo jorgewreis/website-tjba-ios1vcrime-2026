@@ -686,7 +686,7 @@ final class SalaAudienciasPautaService
                 }
             }
 
-            $this->normalizeDefensorPayloadForSave($payload, $tipo);
+            $this->normalizeDefensorPayloadForSave($payload, $tipo, $usuarioId);
 
             $tipoDef = trim((string) ($payload['tipo_defensor'] ?? ''));
             if (($tipo === 'reu' || $tipo === 'vitima') && ($tipoDef === 'publico' || $tipoDef === 'privado')) {
@@ -810,7 +810,7 @@ final class SalaAudienciasPautaService
                 }
             }
 
-            $this->normalizeDefensorPayloadForSave($payload, $tipo);
+            $this->normalizeDefensorPayloadForSave($payload, $tipo, $usuarioId);
             $processoId = trim((string) ($parteAtual['processo'] ?? ''));
             $tipoDef = trim((string) ($payload['tipo_defensor'] ?? ''));
             if (($tipo === 'reu' || $tipo === 'vitima') && $processoId !== '' && ($tipoDef === 'publico' || $tipoDef === 'privado')) {
@@ -1002,7 +1002,7 @@ final class SalaAudienciasPautaService
      * Ajusta IDs de defensor (incl. opção "outro" → cadastro em `partes`) e zera campos não usados.
      * Defensor público/privado é sempre opcional: dados incompletos limpam o bloco em vez de exigir preenchimento.
      */
-    private function normalizeDefensorPayloadForSave(array &$payload, string $tipoParte): void
+    private function normalizeDefensorPayloadForSave(array &$payload, string $tipoParte, ?string $usuarioId): void
     {
         if ($tipoParte !== 'reu' && $tipoParte !== 'vitima') {
             $this->clearDefensorPayloadFields($payload);
