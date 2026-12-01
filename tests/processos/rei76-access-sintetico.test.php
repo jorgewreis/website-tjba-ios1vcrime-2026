@@ -18,6 +18,10 @@ try {
     foreach (['app/helpers/ApiAccessGuard.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/UserAccessHelper.php', 'app/access/AccessEvaluator.php', 'app/access/ProfileNormalizer.php', 'app/access/PageAccessRegistry.php', 'app/access/AccessAreas.php', 'app/access/AccessPolicyVersion.php'] as $path) {
         $put($path, file_get_contents($source . '/' . $path));
     }
+    $put('app/helpers/ApiErrorReporter.php', '<?php final class ApiErrorReporter { public static function register(string $source): void {} }');
+    $put('app/helpers/ProcessoFicha.php', '<?php');
+    $put('app/helpers/ProcessoSetorAuthorization.php', '<?php');
+    $put('app/DataJud/DataJudOrgaoMetadata.php', '<?php');
     $put('app/helpers/AutoloadHelper.php', '<?php');
     $put('app/helpers/Conection.php', '<?php function appIsHttpsRequest(): bool { return false; } final class Conection { public static function getInstance(): self { throw new RuntimeException("DB_SENTINEL"); } }');
     $put('config/security.php', '<?php final class Security { public static function isAuthenticated(): bool { return getenv("TEST_AUTH") === "1"; } }');

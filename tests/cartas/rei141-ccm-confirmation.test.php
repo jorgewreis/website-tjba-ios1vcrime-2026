@@ -12,13 +12,18 @@ class CartasExpedidasRepository
 }
 class CartasExpedidasSubtarefasRepository
 {
+    public const TIPO_CADASTRO = 'cadastro_expedicao';
+    public const ORDEM_CADASTRO = 0;
     public const TIPO_ENVIO = 'envio';
     public const ORDEM_ENVIO = 1;
+    public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
+    public const ORDEM_JUNTADA_TERMO_ENVIO = 2;
     public const TIPO_DEVOLUCAO = 'devolucao';
-    public const ORDEM_DEVOLUCAO = 2;
+    public const ORDEM_DEVOLUCAO = 3;
     public static array $creates = [];
     public function __construct(PDO $db) {}
     public function create(...$args): string { self::$creates[] = $args; return 'SUB-SYNTHETIC'; }
+    public function findByCartaId(string $cartaId): array { return []; }
 }
 class ProcessosRepository
 {
@@ -48,28 +53,51 @@ class VarasRepository
     public function __construct(PDO $db) {}
     public function ensureVara(...$args): string { return 'VARA-SYNTHETIC'; }
 }
-class CartasExpedidasAlocadosRepository { public function __construct(PDO $db) {} }
+class CartasExpedidasAlocadosRepository
+{
+    public const TIPO_RULE = 'regra';
+    public function __construct(PDO $db) {}
+    public function findByCartaId(string $cartaId): array { return []; }
+    public function deleteRuleAlocadosByParentId(string $cartaId): void {}
+    public function addAlocado(string $cartaId, string $userId, string $tipo): void {}
+}
+class CartorioAlocacaoRegrasService
+{
+    public function __construct(PDO $db) {}
+    public function assignToTask(string $ruleCode, callable $assign): bool { return false; }
+}
+class TextFormatter
+{
+    public static function formatProperName(string $value, int $limit): string { return $value; }
+}
 class DataJudService {}
 class IdGenerator
 {
     public static function generateUniquePrefixedId(...$args): string { return 'CPE-SYNTHETIC'; }
 }
-class TextFormatter
+class TaskMovementEventRecorder { public function __construct() {} public function record(mixed ...$args): void {} }
+class CartasExpedidasEstadoFluxo { public static function classificar(array $all, string $status): array { return ['subtarefa' => null, 'etapa' => '', 'diagnostico' => '']; } }
+class CartasExpedidasConclusionTransaction
 {
-    public static function formatProperName(string $value, int $maxLength): string { return $value; }
+    public static function requireInnoDb(PDO $pdo): void {}
+    public static function assertUsable(PDO $pdo): void {}
+    public static function markUnsafe(PDO $pdo): void {}
 }
+class IdempotencySchemaUnavailableException extends RuntimeException {}
+class CartorioSubtarefaUsuarioSessao {}
 
 $serviceSource = file_get_contents(__DIR__ . '/../../app/services/CartasExpedidasService.php');
 if ($serviceSource === false) {
     throw new RuntimeException('Serviço indisponível.');
 }
-$serviceSource = preg_replace('/^require_once[^;]+;\s*$/m', '', $serviceSource);
-if ($serviceSource === null || str_contains($serviceSource, 'require_once')) {
+$source = preg_replace('/^\s*require_once[^;]+;\s*$/m', '', $serviceSource);
+if ($source === null || str_contains($source, 'require_once')) {
     throw new RuntimeException('Requires inesperados no serviço.');
 }
-eval('?>' . $serviceSource);
+eval('?>' . $source);
 
 $db = new PDO('sqlite::memory:');
+$_SESSION['id_usuario'] = 'USER-CCM';
 $base = [
     'numero_processo' => '0000001-69.2020.8.05.0001',
     'estado' => 'BA',
@@ -134,7 +162,7 @@ foreach ([
         || ProcessosRepository::$ensureCalls !== 1
         || TribunaisRepository::$calls !== 2
         || count(CartasExpedidasRepository::$rows) !== 1
-        || count(CartasExpedidasSubtarefasRepository::$creates) !== 2) {
+        || count(CartasExpedidasSubtarefasRepository::$creates) !== 4) {
         throw new RuntimeException('Fluxo inválido antes da sentinela: ' . $scenario['label']);
     }
 }

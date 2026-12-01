@@ -33,14 +33,19 @@ final class CartasExpedidasRepository
 
 final class CartasExpedidasSubtarefasRepository
 {
+    public const TIPO_CADASTRO = 'cadastro_expedicao';
+    public const ORDEM_CADASTRO = 0;
     public const TIPO_ENVIO = 'envio';
     public const ORDEM_ENVIO = 1;
+    public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
+    public const ORDEM_JUNTADA_TERMO_ENVIO = 2;
     public const TIPO_DEVOLUCAO = 'devolucao';
-    public const ORDEM_DEVOLUCAO = 2;
+    public const ORDEM_DEVOLUCAO = 3;
     public static array $created = [];
 
     public function __construct(PDO $connection) {}
     public function create(...$args): string { self::$created[] = $args; return 'SUB-SYNTHETIC'; }
+    public function findByCartaId(string $cartaId): array { return []; }
 }
 
 final class ProcessosRepository
@@ -69,7 +74,19 @@ final class VarasRepository
     public function __construct(PDO $connection) {}
     public function ensureVara(...$args): string { return 'VARA-SYNTHETIC'; }
 }
-final class CartasExpedidasAlocadosRepository { public function __construct(PDO $connection) {} }
+final class CartasExpedidasAlocadosRepository
+{
+    public const TIPO_RULE = 'regra';
+    public function __construct(PDO $connection) {}
+    public function findByCartaId(string $cartaId): array { return []; }
+    public function deleteRuleAlocadosByParentId(string $cartaId): void {}
+    public function addAlocado(string $cartaId, string $userId, string $tipo): void {}
+}
+final class CartorioAlocacaoRegrasService
+{
+    public function __construct(PDO $connection) {}
+    public function assignToTask(string $ruleCode, callable $assign): bool { return false; }
+}
 final class DataJudService {}
 final class IdGenerator
 {
@@ -80,6 +97,16 @@ final class TextFormatter
 {
     public static function formatProperName(string $value, int $limit): string { return $value; }
 }
+class TaskMovementEventRecorder
+{
+    public function record(mixed ...$args): void {}
+}
+class CartasExpedidasConclusionTransaction
+{
+    public static function requireInnoDb(PDO $pdo): void {}
+}
+class IdempotencySchemaUnavailableException extends RuntimeException {}
+class CartorioSubtarefaUsuarioSessao {}
 final class Rei141TransactionConnection extends PDO
 {
     private bool $transaction = false;
@@ -95,13 +122,14 @@ $source = file_get_contents(__DIR__ . '/../../app/services/CartasExpedidasServic
 if ($source === false) {
     throw new RuntimeException('Serviço indisponível.');
 }
-$source = preg_replace('/^require_once[^;]+;\s*$/m', '', $source);
+$source = preg_replace('/^\s*require_once[^;]+;\s*$/m', '', $source);
 if ($source === null || str_contains($source, 'require_once')) {
     throw new RuntimeException('Requires inesperados no serviço.');
 }
 eval('?>' . $source);
 
 $connection = new Rei141TransactionConnection();
+$_SESSION['id_usuario'] = 'USER-REI141-REI78-TEST';
 $base = [
     'numero_processo' => '0000001-69.2020.8.05.0001',
     'estado' => 'BA',
@@ -119,8 +147,8 @@ $confirmedCcm = array_merge($base, ['confirmacao_ccm' => true]);
 $confirmedId = $service->create($confirmedCcm);
 $insertCountAfterCreate = count(CartasExpedidasRepository::$insertedRows);
 $subtaskCountAfterCreate = count(CartasExpedidasSubtarefasRepository::$created);
-if ($insertCountAfterCreate !== 1 || $subtaskCountAfterCreate !== 2) {
-    throw new RuntimeException('Criação CCM confirmada não persistiu exatamente uma carta e duas subtarefas sintéticas.');
+if ($insertCountAfterCreate !== 1 || $subtaskCountAfterCreate !== 4) {
+    throw new RuntimeException('Criação CCM confirmada não persistiu exatamente uma carta e as quatro etapas sintéticas.');
 }
 
 foreach ([

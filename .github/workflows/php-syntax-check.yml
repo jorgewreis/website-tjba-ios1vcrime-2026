@@ -44,6 +44,21 @@ jobs:
         run: php tests/htaccess-document-root.test.php
       - name: Confirmar restrição de PHP do Composer
         run: php tests/composer-platform.test.php
+      - name: Confirmar contratos dos testes da auditoria
+        run: |
+          php tests/cartas-expedidas/rei346-acoes-piloto.test.php
+          php tests/cartas/list-get-read-purity.test.php
+          php tests/cartas/rei130-persistencia-sqlite.test.php
+          php tests/cartas/rei130-sede-isolada.test.php
+          php tests/cartas/rei141-ccm-confirmation.test.php
+          php tests/processos/assunto-sync-payload.test.php
+          php tests/processos/carta-sigilo.test.php
+          php tests/processos/rei141-rei78-ccm-idempotency.test.php
+          php tests/processos/rei76-access-sintetico.test.php
+          php tests/processos/write-access-guard.test.php
+          php tests/processos/pauta-transaction.test.php
+          php tests/pauta/create-classe-ausente.test.php
+          php tests/pauta/rei131-rei334-integridade.test.php
       - name: Verificar testes isolados do escopo
         env:
           DB_HOST: 127.0.0.1
