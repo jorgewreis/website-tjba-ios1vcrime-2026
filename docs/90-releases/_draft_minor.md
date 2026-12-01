@@ -4,7 +4,6 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 
 ## Entradas Pendentes
 
-- **fix: fechar achados baixos da auditoria de 30/11 (REI-369, 373, 378, 379, 380)** `[367c4087]`r
 - **feat(processos): padronizar bloco nas listagens** `[eab869d1]`
 - **feat(cartorio): adicionar bloco de historico v2** `[aa9a2ca6]`
 - **feat(listagens): replicar bloco de historico** `[e16555d7]`
@@ -145,4 +144,7 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **fix(ci): resolve pinned Playwright image locally** `[4e927772]`
 - **feat(skills): add experimental PDF intelligence engine** `[d772fb86]`
 - **chore: tirar do Git residuos de teste de hook e o arquivo vazio** `[cd5603a8]`
+- **feat(expedicoes): implementa serviços de catálogo** `[38cd5250]`
+- **feat(expedicoes): protege e mantém catálogos** `[744f771e]`
+- **feat(expedicoes): adiciona estrutura persistente** `[09a3ece8]`
 
