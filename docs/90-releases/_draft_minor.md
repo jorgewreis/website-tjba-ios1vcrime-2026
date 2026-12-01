@@ -10,4 +10,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test: align isolated fixtures with four-stage letter flow** `[1ed0c669]`
 - **test: expect four subtasks in carta creation cases** `[3ccb4fd2]`
 - **test: align rollback retries with four letter stages** `[bf25ff19]`
+- **fix: refine cartorio offices row actions** `[3d8cc037]`
 

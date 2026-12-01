@@ -1,7 +1,7 @@
 .ofc2-page{--ofc2-line:var(--ce-border,#ddd5e9);--ofc2-primary:var(--ce-violet,#521389);--ofc2-muted:var(--ce-muted,#635b73)}
 .ofc2-columns,.ofc2-entry{grid-template-columns:minmax(120px,.85fr) minmax(180px,1.15fr) minmax(160px,1.1fr) minmax(100px,.62fr) minmax(145px,1fr) minmax(255px,1.5fr)}
 .ofc2-office{min-width:0;display:grid;gap:3px}.ofc2-office strong{font-variant-numeric:tabular-nums}.ofc2-office .ce-process-meta{white-space:normal}
-.ofc2-process-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere;color:var(--ce-violet);font-weight:650;text-decoration:none}.ofc2-process-link:hover{text-decoration:underline}
+.ofc2-process-number{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere;color:#2f1e45;font:650 12px ui-monospace,SFMono-Regular,Consolas,monospace}
 .ofc2-flow{min-width:0;display:grid;justify-items:start;gap:4px}.ofc2-flow .ce-process-meta{white-space:normal}
 .ofc2-created,.ofc2-owner{min-width:0;overflow-wrap:anywhere;color:var(--ce-muted)}
 .ofc2-page .ce-row-actions{justify-content:flex-end;flex-wrap:wrap}

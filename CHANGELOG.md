@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0007
+
+**Data:** 2026-11-30 21:00:10 | **Commit:** `f5924a7c` | **Tipo:** `patch`
+
+- merge: sync latest main before PR
+
 ## V. 1.91.0006
 
 **Data:** 2026-11-30 20:55:36 | **Commit:** `bf25ff19` | **Tipo:** `patch`
@@ -29,6 +35,10 @@
 **Data:** 2026-11-30 20:41:42 | **Commit:** `bb920850` | **Tipo:** `patch`
 
 - fix: allow optional allocation rules during transitions
+
+**Data:** 2026-11-30 20:38:10 | **Commit:** `3d8cc037` | **Tipo:** `patch`
+
+- fix: refine cartorio offices row actions
 
 ## V. 1.91.0001
 
@@ -8591,9 +8601,6 @@
 
 
 \n
-
-
-
 
 
 
