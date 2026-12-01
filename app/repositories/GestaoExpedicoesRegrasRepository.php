@@ -177,6 +177,16 @@ final class GestaoExpedicoesRegrasRepository
         return $statement->fetchColumn() !== false;
     }
 
+    /** @return array<string,mixed>|null */
+    public function componenteAtivo(string $tipo, string $id): ?array
+    {
+        $tabelas = ['verbo'=>'gestao_expedicoes_verbos', 'tipo'=>'gestao_expedicoes_tipos_tarefa', 'destino'=>'gestao_expedicoes_destinos', 'meio'=>'gestao_expedicoes_meios'];
+        if (!isset($tabelas[$tipo])) throw new InvalidArgumentException('Tipo de componente inválido.');
+        $statement=$this->connection->prepare('SELECT `id`,`nome`,`ativo` FROM `'.$tabelas[$tipo].'` WHERE `id`=:id AND `ativo`=1 LIMIT 1');
+        $statement->execute([':id'=>$id]); $row=$statement->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : $row;
+    }
+
     public function atualizarAlocacaoEtapa(string $etapaId, ?string $alocacaoRegraId): void
     {
         $statement = $this->connection->prepare(
@@ -199,6 +209,37 @@ final class GestaoExpedicoesRegrasRepository
         if ($statement->rowCount() !== 1) {
             throw new RuntimeException('Prazo da etapa não foi atualizado.');
         }
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function listarEtapas(string $regraId): array
+    {
+        return $this->listarEtapasDaRegra($regraId);
+    }
+
+    /** @param array<string,mixed> $dados */
+    public function criarEtapa(array $dados): array
+    {
+        $sql = 'INSERT INTO `' . self::TABELA_ETAPAS . '` (`id`,`regra_id`,`ordem`,`prazo_dias`,`alocacao_regra_id`,`verbo_id`,`tipo_tarefa_id`,`destino_id`,`meio_id`,`estado_inicial`,`prioridade_minima`,`area`,`created_at`,`updated_at`) VALUES (:id,:regra_id,:ordem,:prazo_dias,:alocacao_regra_id,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:estado_inicial,:prioridade_minima,:area,NOW(),NOW())';
+        $this->connection->prepare($sql)->execute($dados);
+        return $this->encontrarEtapaPorId((string)$dados[':id']) ?? throw new RuntimeException('Etapa recém-criada não encontrada.');
+    }
+
+    /** @param array<string,mixed> $dados */
+    public function atualizarEtapa(string $id, array $dados): void
+    {
+        $dados[':id'] = $id;
+        $this->connection->prepare('UPDATE `' . self::TABELA_ETAPAS . '` SET `prazo_dias`=:prazo_dias,`alocacao_regra_id`=:alocacao_regra_id,`verbo_id`=:verbo_id,`tipo_tarefa_id`=:tipo_tarefa_id,`destino_id`=:destino_id,`meio_id`=:meio_id,`estado_inicial`=:estado_inicial,`prioridade_minima`=:prioridade_minima,`area`=:area,`updated_at`=NOW() WHERE `id`=:id')->execute($dados);
+    }
+
+    public function excluirEtapa(string $id): void
+    {
+        $this->connection->prepare('DELETE FROM `' . self::TABELA_ETAPAS . '` WHERE `id`=:id')->execute([':id'=>$id]);
+    }
+
+    public function definirOrdemEtapa(string $id, int $ordem): void
+    {
+        $this->connection->prepare('UPDATE `' . self::TABELA_ETAPAS . '` SET `ordem`=:ordem, `updated_at`=NOW() WHERE `id`=:id')->execute([':id'=>$id, ':ordem'=>$ordem]);
     }
 
     public function registrarHistorico(

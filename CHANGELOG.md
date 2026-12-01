@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0015
+
+**Data:** 2026-12-01 16:00:22 | **Commit:** `9ec4145d` | **Tipo:** `patch`
+
+- feat(expedicoes): gerenciar etapas e prontidao de regras
+
 ## V. 1.91.0014
 
 **Data:** 2026-12-01 15:39:33 | **Commit:** `6a053226` | **Tipo:** `patch`
@@ -8647,6 +8653,7 @@
 
 
 \n
+
 
 
 

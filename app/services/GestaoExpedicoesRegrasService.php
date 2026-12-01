@@ -112,6 +112,12 @@ final class GestaoExpedicoesRegrasService
             if ($anterior === null) {
                 throw new InvalidArgumentException('Regra não encontrada.');
             }
+            if ($ativo === 1 && (int) $anterior['ativo'] === 0) {
+                $prontidao = $this->validarProntidaoRegra($regraId);
+                if (!$prontidao['pronta']) {
+                    throw new InvalidArgumentException('Não é possível ativar regra incompleta: ' . json_encode($prontidao['falhas'], JSON_UNESCAPED_UNICODE));
+                }
+            }
             $duplicada = $this->repository->encontrarRegraPorCategoriaENome((string) $anterior['categoria_id'], $nome);
             if ($duplicada !== null && (string) $duplicada['id'] !== $regraId) {
                 throw new InvalidArgumentException('Já existe uma regra com este nome para a categoria.');
@@ -239,6 +245,80 @@ final class GestaoExpedicoesRegrasService
         }
 
         return DateTimeImmutable::createFromInterface($inicio)->modify('+' . $prazoDias . ' days');
+    }
+
+    /** @param array<string,mixed> $dados @return array<string,mixed> */
+    public function criarEtapa(string $regraId, array $dados, string $atorId, array $effectiveProfiles): array
+    {
+        $regraId = $this->validarId($regraId, 'EGR', 'regra');
+        $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
+        return $this->emTransacao(function () use ($regraId, $dados, $atorId): array {
+            if ($this->repository->encontrarRegraPorId($regraId) === null) throw new InvalidArgumentException('Regra não encontrada.');
+            $etapas = $this->repository->listarEtapas($regraId);
+            $id = IdGenerator::generateUniquePrefixedId($this->connection, 'gestao_expedicoes_regra_etapas', 'id', 'EET');
+            $normalizada = $this->normalizarDadosEtapa($dados);
+            $this->validarComponentesEtapa($normalizada);
+            $nova = $this->repository->criarEtapa($normalizada + [':id'=>$id, ':regra_id'=>$regraId, ':ordem'=>count($etapas)+1]);
+            $this->registrarAuditoria($atorId, $id, 'etapa_criada', null, ['ordem'=>(int)$nova['ordem']]);
+            return $nova;
+        });
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function reordenarEtapas(string $regraId, array $ids, string $atorId, array $effectiveProfiles): array
+    {
+        $regraId=$this->validarId($regraId,'EGR','regra'); $atorId=$this->autorizarMutacao($atorId,$effectiveProfiles);
+        return $this->emTransacao(function() use($regraId,$ids,$atorId): array {
+            $atuais=$this->repository->listarEtapas($regraId); $esperados=array_column($atuais,'id');
+            if (count($ids)!==count($esperados) || array_diff($ids,$esperados)!==[] || count(array_unique($ids))!==count($ids)) throw new InvalidArgumentException('A sequência de etapas é inválida.');
+            foreach ($ids as $i=>$id) $this->repository->definirOrdemEtapa((string)$id,-($i+1));
+            foreach ($ids as $i=>$id) $this->repository->definirOrdemEtapa((string)$id,$i+1);
+            $this->registrarAuditoria($atorId,$regraId,'etapas_reordenadas',null,['etapas'=>$ids]);
+            return $this->repository->listarEtapas($regraId);
+        });
+    }
+
+    /** @return array<string,mixed> */
+    public function excluirEtapa(string $etapaId,string $atorId,array $effectiveProfiles): array
+    {
+        $etapaId=$this->validarId($etapaId,'EET','etapa'); $atorId=$this->autorizarMutacao($atorId,$effectiveProfiles);
+        return $this->emTransacao(function() use($etapaId,$atorId): array {
+            $etapa=$this->etapaExecutavel($etapaId); $regraId=(string)$etapa['regra_id']; $this->repository->excluirEtapa($etapaId);
+            $restantes=$this->repository->listarEtapas($regraId); foreach($restantes as $i=>$item)$this->repository->definirOrdemEtapa((string)$item['id'],-($i+1)); foreach($restantes as $i=>$item)$this->repository->definirOrdemEtapa((string)$item['id'],$i+1);
+            $this->registrarAuditoria($atorId,$etapaId,'etapa_excluida',['regra_id'=>$regraId],null);
+            return ['id'=>$etapaId,'regra_id'=>$regraId];
+        });
+    }
+
+    /** @return array<string,mixed> */
+    public function validarProntidaoRegra(string $regraId): array
+    {
+        $regra=$this->consultarRegra($regraId); if($regra===null) throw new InvalidArgumentException('Regra não encontrada.');
+        $falhas=[]; foreach($regra['etapas'] as $etapa){$ausentes=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$nome) if(trim((string)($etapa[$campo]??''))==='' || $this->repository->componenteAtivo($nome,(string)$etapa[$campo])===null)$ausentes[]=$nome; if($ausentes!==[])$falhas[]=['id'=>$etapa['id'],'ordem'=>(int)$etapa['ordem'],'componentes'=>$ausentes];}
+        return ['pronta'=>$falhas===[] && $regra['etapas']!==[],'falhas'=>$falhas];
+    }
+
+    /** @return array<string,mixed> */
+    public function obterSnapshotConfiguracao(string $regraId): array
+    {
+        $regra=$this->consultarRegra($regraId); if($regra===null) throw new InvalidArgumentException('Regra não encontrada.');
+        return json_decode(json_encode($regra, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** @param array<string,mixed> $dados @return array<string,mixed> */
+    private function normalizarDadosEtapa(array $dados): array
+    {
+        $campos=['prazo_dias','alocacao_regra_id','verbo_id','tipo_tarefa_id','destino_id','meio_id','estado_inicial','prioridade_minima','area']; $out=[];
+        foreach($campos as $campo)$out[':'.$campo]=$dados[$campo]??null; return $out;
+    }
+
+    /** @param array<string,mixed> $dados */
+    private function validarComponentesEtapa(array $dados): void
+    {
+        $falhas=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$tipo) {
+            $id=trim((string)($dados[':'.$campo]??'')); if($id==='' || $this->repository->componenteAtivo($tipo,$id)===null)$falhas[]=$tipo;
+        }
+        if($falhas!==[]) throw new InvalidArgumentException('Componentes ausentes ou inativos: '.implode(', ',$falhas).'.');
     }
 
     /** @return array<string, mixed> */
