@@ -39,6 +39,12 @@ final class GestaoExpedicoesCatalogosService
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
+    public function listarTiposTarefa(): array
+    {
+        return $this->repository->listarTiposTarefa();
+    }
+
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
     public function listarTiposTarefaAtivos(): array
     {
         return $this->repository->listarTiposTarefaAtivos();

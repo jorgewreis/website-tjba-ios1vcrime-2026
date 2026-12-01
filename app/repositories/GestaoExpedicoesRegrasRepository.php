@@ -167,6 +167,17 @@ final class GestaoExpedicoesRegrasRepository
         return $row === false ? null : $row;
     }
 
+    /** @return list<array{id:string,regra:string,descricao:string}> */
+    public function listarAlocacoes(): array
+    {
+        $statement = $this->connection->query(
+            'SELECT `id`, `regra`, `descricao` FROM `' . self::TABELA_ALOCACOES . '` ORDER BY `regra` ASC, `id` ASC'
+        );
+        $rows = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
     public function alocacaoExiste(string $id): bool
     {
         $statement = $this->connection->prepare(

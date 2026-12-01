@@ -109,6 +109,7 @@ jobs:
           php tests/gestao-expedicoes/catalogos.test.php
           php tests/gestao-expedicoes/acesso-registro.test.php
           php tests/gestao-expedicoes/acesso-negacao.test.php
+          php tests/gestao-expedicoes/admin-telas.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php
           node tests/dashboard/rei167-guide-counters.test.js
