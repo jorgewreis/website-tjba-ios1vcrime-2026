@@ -133,7 +133,7 @@ final class AccessEvaluator
         }
 
         if (ProfileNormalizer::isElevated($norm)) {
-            $com = ['Cartório', 'Gabinete', 'Sala de Audiências'];
+            $com = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências'];
             if (in_array('ADMIN', $norm, true)) {
                 $com[] = 'Estudantes';
             }
@@ -148,8 +148,10 @@ final class AccessEvaluator
             if (preg_match('/^(ESTAGIARIO|SERVIDOR)-(CARTORIO|GABINETE|AUDIENCIAS)$/', $p, $m) === 1) {
                 if ($m[2] === 'CARTORIO') {
                     $sections[] = 'Cartório';
+                    $sections[] = 'Gestão de Expedições';
                 } elseif ($m[2] === 'GABINETE') {
                     $sections[] = 'Gabinete';
+                    $sections[] = 'Gestão de Expedições';
                 } else {
                     $sections[] = 'Sala de Audiências';
                 }
@@ -161,7 +163,7 @@ final class AccessEvaluator
         }
 
         $unique = array_values(array_unique($sections));
-        $order = ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Admin'];
+        $order = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Admin'];
         $ordered = [];
         foreach ($order as $label) {
             if (in_array($label, $unique, true)) {

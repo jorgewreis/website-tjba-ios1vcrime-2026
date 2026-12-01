@@ -662,6 +662,12 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 ]
             },
             {
+                section: 'Gestão de Expedições',
+                items: [
+                    { icon: 'fi fi-rs-paper-plane', label: 'Expedições', target: 'gestaoexpedicoes' }
+                ]
+            },
+            {
                 section: 'Sala de Audiências',
                 items: [
                     { icon: 'fi fi-rs-clipboard-list-check', label: 'Pauta de Audiências', target: 'salapauta' },
@@ -817,7 +823,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 return ['Consultas'];
             }
             if (norm.includes('ADMIN') || norm.includes('CHEFIA')) {
-                const comAcessoAmplo = ['Cartório', 'Gabinete', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
+                const comAcessoAmplo = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
                 if (norm.includes('ADMIN')) {
                     comAcessoAmplo.push('Estudantes');
                 }
@@ -832,8 +838,10 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 if (m) {
                     if (m[2] === 'CARTORIO') {
                         sections.push('Cartório');
+                        sections.push('Gestão de Expedições');
                     } else if (m[2] === 'GABINETE') {
                         sections.push('Gabinete');
+                        sections.push('Gestão de Expedições');
                     } else {
                         sections.push('Sala de Audiências');
                     }
@@ -849,7 +857,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 sections.push('Consultas');
             }
             sections.push('Ferramentas');
-            const order = ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
+            const order = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
             const uniq = [...new Set(sections)];
             const ordered = [];
             order.forEach((label) => {
