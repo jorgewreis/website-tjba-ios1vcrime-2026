@@ -55,7 +55,7 @@ Security::requireAuthentication();
     </section>
 </main>
 
-<script src="/assets/pdf-intelligence/pdfjs/3.11.174/pdf.min.js" defer></script>
+<script type="module" src="/assets/pdf-intelligence/pdfjs/6.5.438/pdfjs-bootstrap.js?v=6.5.438.1"></script>
 <script src="/assets/pdf-intelligence/jszip/3.10.1/jszip.min.js" defer></script>
 <script src="/assets/js/modules/skills/pdf-markdown.js?v=<?php echo @filemtime(__DIR__ . '/../../../public/assets/js/modules/skills/pdf-markdown.js') ?: time(); ?>" defer></script>
 </body>

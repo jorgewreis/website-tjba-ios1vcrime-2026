@@ -26,6 +26,7 @@ foreach ([
     'scripts/debug-glob.php',
     'scripts/patch-guias-legacy.php',
     'tools/patch-internal-head-styles.php',
+    'rm -rf -- public/assets/pdf-intelligence/pdfjs/3.11.174',
 ] as $needle) {
     if (!str_contains($workflow, $needle)) {
         fwrite(STDERR, "Proteção ausente no deploy de produção: {$needle}\n");
