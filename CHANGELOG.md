@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0017
+
+**Data:** 2026-12-01 16:41:16 | **Commit:** `eb819d9f` | **Tipo:** `patch`
+
+- feat(expedicoes): avançar ciclo de tarefas
+
 ## V. 1.91.0016
 
 **Data:** 2026-12-01 16:33:48 | **Commit:** `6b610f8e` | **Tipo:** `patch`
@@ -8659,6 +8665,7 @@
 
 
 \n
+
 
 
 

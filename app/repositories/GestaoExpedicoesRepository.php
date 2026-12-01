@@ -35,6 +35,15 @@ final class GestaoExpedicoesRepository
     public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND ordem>:ordem AND status="bloqueada" ORDER BY ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
     public function liberarTarefa(string $id,?string $vencimento): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="pendente",vencimento_em=:vencimento,updated_at=NOW() WHERE id=:id AND status="bloqueada"')->execute([':id'=>$id,':vencimento'=>$vencimento]);}
     public function cancelarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento","bloqueada")')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function tarefasAbertas(string $expedicaoId): int
+    {
+        $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND status NOT IN ('concluida','cancelada')");
+        $s->execute([':id'=>$expedicaoId]); return (int)$s->fetchColumn();
+    }
+    public function concluirExpedicao(string $id): void
+    {
+        $this->connection->prepare("UPDATE gestao_expedicoes SET situacao='concluida', concluida_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao='em_andamento'")->execute([':id'=>$id]);
+    }
     /** @return array<string,mixed>|null */
     public function expedicao(string $id): ?array
     {

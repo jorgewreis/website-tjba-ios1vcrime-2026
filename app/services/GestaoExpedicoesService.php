@@ -46,6 +46,9 @@ final class GestaoExpedicoesService
             $this->repository->concluirTarefa($tarefaId,$atorId);
             $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
             if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));
+            if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
+                $this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);
+            }
             $this->connection->commit();
         } catch(Throwable $e){$this->connection->rollBack();throw $e;}
     }
@@ -54,7 +57,7 @@ final class GestaoExpedicoesService
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
         if (in_array($tarefa['status'],['cancelada','concluida'],true)) return;
         $this->connection->beginTransaction();
-        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));$this->connection->commit();} catch(Throwable $e){$this->connection->rollBack();throw $e;}
+        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);$this->connection->commit();} catch(Throwable $e){$this->connection->rollBack();throw $e;}
     }
     private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
     {
