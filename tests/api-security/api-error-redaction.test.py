@@ -83,6 +83,11 @@ final class DataJudService {
     config.write_text("""<?php
 function envValue(string $key, $default = '') { return $key === 'PJE_PUBLIC_TEST_PAGE_ENABLED' ? '1' : $default; }
 """, encoding="utf-8")
+    (root / "config/security.php").write_text(
+        "<?php final class Security { public static function isAuthenticated(): bool { return true; } }\n",
+        encoding="utf-8",
+    )
+    trusted = "$_SERVER['REQUEST_METHOD']='POST'; $_SERVER['HTTP_HOST']='127.0.0.1'; $_SERVER['HTTP_ORIGIN']='http://127.0.0.1'; "
     curl_stubs = """$_POST = ['numero' => '00000016920208050001'];
 define('CURLOPT_RETURNTRANSFER', 1);
 define('CURLOPT_HEADER', 2);
@@ -102,7 +107,7 @@ function curl_close($handle): void {}
         root,
         "pje-transport-driver.php",
         pje_route,
-        "$GLOBALS['pje_test_body'] = false; $GLOBALS['pje_test_curl_error'] = 'UPSTREAM_TRANSPORT_SENTINEL'; $GLOBALS['pje_test_status'] = 0; " + curl_stubs,
+        "$GLOBALS['pje_test_body'] = false; $GLOBALS['pje_test_curl_error'] = 'UPSTREAM_TRANSPORT_SENTINEL'; $GLOBALS['pje_test_status'] = 0; " + trusted + curl_stubs,
     )
     result = run_php(transport_driver, no_extensions=True)
     assert result.returncode == 0, (result.stdout, result.stderr)
@@ -115,7 +120,7 @@ function curl_close($handle): void {}
         root,
         "pje-upstream-driver.php",
         pje_route,
-        "$GLOBALS['pje_test_body'] = '{\"detail\":\"UPSTREAM_BODY_SENTINEL\"}'; $GLOBALS['pje_test_curl_error'] = ''; $GLOBALS['pje_test_status'] = 503; " + curl_stubs,
+        "$GLOBALS['pje_test_body'] = '{\"detail\":\"UPSTREAM_BODY_SENTINEL\"}'; $GLOBALS['pje_test_curl_error'] = ''; $GLOBALS['pje_test_status'] = 503; " + trusted + curl_stubs,
     )
     result = run_php(upstream_driver, no_extensions=True)
     assert result.returncode == 0, (result.stdout, result.stderr)

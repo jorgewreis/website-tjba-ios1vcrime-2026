@@ -72,31 +72,32 @@
         resultWrapper.hidden = false;
     }
 
-    async function consultar(cnjDigits, raw) {
-        var url = '/api/pje-publico/search-processo.php?numero=' + encodeURIComponent(cnjDigits);
-        if (raw) {
-            url += '&raw=1';
-        }
-
-        var response = await fetch(url, {
-            method: 'GET',
+    async function postPje(body, fallbackMessage) {
+        var response = await fetch('/api/pje-publico/search-processo.php', {
+            method: 'POST',
+            credentials: 'same-origin',
             headers: {
+                'Accept': 'application/json',
                 'Content-Type': 'application/json'
-            }
+            },
+            body: JSON.stringify(body)
         });
 
-        return parseApiResponse(response, 'Erro ao consultar processo no PJe público');
+        return parseApiResponse(response, fallbackMessage);
+    }
+
+    async function consultar(cnjDigits, raw) {
+        return postPje(
+            { numero: cnjDigits, raw: raw ? 1 : 0 },
+            'Erro ao consultar processo no PJe público'
+        );
     }
 
     async function healthcheck() {
-        var response = await fetch('/api/pje-publico/search-processo.php?healthcheck=1', {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        });
-
-        return parseApiResponse(response, 'Erro ao executar teste de conectividade PJe público');
+        return postPje(
+            { healthcheck: 1 },
+            'Erro ao executar teste de conectividade PJe público'
+        );
     }
 
     function bindForm() {

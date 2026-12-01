@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory(prefix='rei73-pje-disabled-') as tmp:
     endpoint = isolated / 'public/api/pje-publico/search-processo.php'
     endpoint.parent.mkdir(parents=True)
     shutil.copyfile(root / 'public/api/pje-publico/search-processo.php', endpoint)
+    (isolated / 'app/helpers').mkdir(parents=True)
+    shutil.copyfile(root / 'app/helpers/ApiErrorReporter.php', isolated / 'app/helpers/ApiErrorReporter.php')
     config = isolated / 'config/config.php'
     config.parent.mkdir(parents=True)
     config.write_text("<?php function envValue($name,$default='') { return $default; }", encoding='utf-8')
