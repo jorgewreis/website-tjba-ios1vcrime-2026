@@ -32,7 +32,7 @@ Não há subtarefas (`oficios_cartorio_subtarefas`) nesta carga — fluxo equiva
 | Artefato | Descrição |
 |----------|-----------|
 | [`database/migrations/20260330_cartorio_oficios_legacy_and_map.sql`](../../database/migrations/20260330_cartorio_oficios_legacy_and_map.sql) | DDL: `cartorio_oficios_legacy`, `oficios_cartorio_migracao_map`, `oficios_cartorio_migracao_rejects`. |
-| [`tools/migrate-cartorio-oficios.php`](../../tools/migrate-cartorio-oficios.php) | CLI: `--dry-run`, `--limit`, `--batch-size`; `IdGenerator`, `ensureProcess`, datas do legado, mapa e log. |
+| `tools/migrate-cartorio-oficios.php` | Removido na REI-369: a migração SQL exigida não existe no repositório. O histórico Git preserva o CLI. |
 | [`docs/sql/migracao-cartorio-oficios-validacao.sql`](migracao-cartorio-oficios-validacao.sql) | Consultas somente leitura pós-carga. |
 
 Importação do dump: ajustar o `CREATE TABLE` do export para `cartorio_oficios_legacy` ou renomear após import (`RENAME TABLE CartorioOficios TO cartorio_oficios_legacy`).

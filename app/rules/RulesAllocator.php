@@ -118,7 +118,7 @@ final class RulesAllocator
         return null;
     }
 
-    public function tableExists(string $tableName = null): bool
+    public function tableExists(?string $tableName = null): bool
     {
         $target    = $tableName ?? $this->rulesTable;
         $validated = IdGenerator::validateIdentifier($target);
