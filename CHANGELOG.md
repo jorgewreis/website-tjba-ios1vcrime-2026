@@ -1,10 +1,119 @@
 # Changelog
 
+## V. 1.91.0009
+
+**Data:** 2026-11-30 21:48:31 | **Commit:** `cd5603a8` | **Tipo:** `patch`
+
+- chore: tirar do Git residuos de teste de hook e o arquivo vazio
+
+## V. 1.91.0008
+
+**Data:** 2026-11-30 21:16:12 | **Commit:** `b6134d10` | **Tipo:** `patch`
+
+- fix(cartas-expedidas): remove regra de envio da lista
+
+**Data:** 2026-11-30 21:25:46 | **Commit:** `dd85fa7a` | **Tipo:** `patch`
+
+- fix(cartorio): organize office flow type settings
+
+## V. 1.91.0007
+
+**Data:** 2026-11-30 21:00:10 | **Commit:** `f5924a7c` | **Tipo:** `patch`
+
+- merge: sync latest main before PR
+
+## V. 1.91.0006
+
+**Data:** 2026-11-30 20:55:36 | **Commit:** `bf25ff19` | **Tipo:** `patch`
+
+- test: align rollback retries with four letter stages
+
+## V. 1.91.0005
+
+**Data:** 2026-11-30 20:53:13 | **Commit:** `3ccb4fd2` | **Tipo:** `patch`
+
+- test: expect four subtasks in carta creation cases
+
+## V. 1.91.0004
+
+**Data:** 2026-11-30 20:50:28 | **Commit:** `1ed0c669` | **Tipo:** `patch`
+
+- test: align isolated fixtures with four-stage letter flow
+
+## V. 1.91.0003
+
+**Data:** 2026-11-30 20:42:42 | **Commit:** `ab28b960` | **Tipo:** `patch`
+
+- test: cover missing allocation rule table
+
+## V. 1.91.0002
+
+**Data:** 2026-11-30 20:41:42 | **Commit:** `bb920850` | **Tipo:** `patch`
+
+- fix: allow optional allocation rules during transitions
+
+**Data:** 2026-11-30 20:38:10 | **Commit:** `3d8cc037` | **Tipo:** `patch`
+
+- fix: refine cartorio offices row actions
+
+## V. 1.91.0001
+
+**Data:** 2026-11-30 20:30:27 | **Commit:** `d23db190` | **Tipo:** `patch`
+
+- docs(release): update current release note
+
+**Data:** 2026-11-30 20:21:55 | **Commit:** `b75e7687` | **Tipo:** `patch`
+
+- fix: align cartorio offices with letters layout
+
+## V. 1.90.0041
+
+**Data:** 2026-11-30 17:43:24 | **Commit:** `41812581` | **Tipo:** `patch`
+
+- test: include outgoing term phase status
+
+## V. 1.90.0040
+
+**Data:** 2026-11-30 17:40:59 | **Commit:** `5bbc62f5` | **Tipo:** `patch`
+
+- test: expect outgoing term attachment phase
+
+## V. 1.90.0039
+
+**Data:** 2026-11-30 17:37:13 | **Commit:** `c557c91d` | **Tipo:** `patch`
+
+- merge: sync dashboard 2 with latest main
+
+## V. 1.90.0038
+
+**Data:** 2026-11-30 17:26:09 | **Commit:** `8489a4f6` | **Tipo:** `patch`
+
+- test: align dashboard productivity fixtures with task events
+
+## V. 1.90.0037
+
+**Data:** 2026-11-30 17:20:44 | **Commit:** `d1140a37` | **Tipo:** `patch`
+
+- merge: synchronize dashboard 2 with current main
+
+## V. 1.90.0036
+
+**Data:** 2026-11-30 17:15:59 | **Commit:** `6e098c01` | **Tipo:** `patch`
+
+- fix: apply dashboard 2 flow period to all mapped sources
+
+## V. 1.90.0035
+
+**Data:** 2026-11-30 16:25:47 | **Commit:** `9cf0b059` | **Tipo:** `patch`
+
+- fix(cartas): update tests for expanded workflow
+
 ## V. 1.90.0034
 
-**Data:** 2026-11-30 16:21:15 | **Commit:** `ec81525d` | **Tipo:** `patch`
+**Data:** 2026-11-30 16:03:14 | **Commit:** `c904d1ac` | **Tipo:** `patch`
 
-- fix(dashboard2): alinhar fontes operacionais e média dos colegas [patch]
+- fix(dashboard2): preserve all-card spacing and queue history integrity
+- fix(dashboard2): align operational sources and peer average (`ec81525d`)
 
 ## V. 1.90.0033
 
@@ -8508,6 +8617,11 @@
 
 
 \n
+
+
+
+
+
 
 
 

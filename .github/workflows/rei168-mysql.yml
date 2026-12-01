@@ -1,5 +1,11 @@
 name: Cartas expedidas REI168 — MySQL isolado
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: rei168-mysql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

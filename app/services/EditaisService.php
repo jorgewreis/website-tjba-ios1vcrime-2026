@@ -179,12 +179,12 @@ final class EditaisService
 
                 $attemptedNewEditalInsert = true;
                 $this->repository->insert($row);
-                $this->applyRuleAllocation('ALLOCATE-EDITAIS', $idEdital);
                 // The main record, both workflow stages and the derived status are
                 // committed together. The endpoint's later retry remains harmless.
                 $this->criarPrimeiraSubtarefa($idEdital, $actorId);
                 $this->subtarefasRepository->registrarEntradaPublicacao($idEdital);
                 $this->recordTaskMovement($idEdital, null, 'created', 'cadastro', null, 'pendente', $actorId, $this->responsibleUserId($idEdital), $processoId !== null ? (string) $processoId : null);
+                $this->applyRuleAllocation('ALLOCATE-EDITAIS', $idEdital, $actorId, $processoId !== null ? (string) $processoId : null);
             }
 
             if ($ownsTransaction) {
@@ -422,7 +422,7 @@ final class EditaisService
         if ($proximaEncontrada !== null) {
             $statusProximaAntes = strtolower(trim((string) ($proximaEncontrada['status'] ?? '')));
             $this->subtarefasRepository->atualizarStatus((string) $proximaEncontrada['id'], 'em_andamento');
-            $this->applyRuleAllocation('ALLOCATE-EDITAIS-CERTIFICACAO-DECURSO', $editalId);
+            $this->applyRuleAllocation('ALLOCATE-EDITAIS-CERTIFICACAO-DECURSO', $editalId, $actorId, isset($editalParaEvento['processo_id']) ? (string) $editalParaEvento['processo_id'] : null);
             if (!in_array($statusProximaAntes, ['em_andamento','concluida','concluída'], true)) {
                 $editalParaEvento = $this->repository->findById($editalId) ?? [];
                 $this->recordTaskMovement($editalId, (string) ($proximaEncontrada['id'] ?? ''), 'stage_started', (string) ($proximaEncontrada['tipo'] ?? 'decurso'), $statusProximaAntes, 'em_andamento', $actorId, $this->responsibleUserId($editalId), isset($editalParaEvento['processo_id']) ? (string) $editalParaEvento['processo_id'] : null);
@@ -540,7 +540,8 @@ final class EditaisService
             throw new InvalidArgumentException('Edital sem prazo definido. Não é possível certificar o decurso.');
         }
 
-        $subtarefas = $this->subtarefasRepository->findByEditalId($editalId, $usarLeituraAtual);
+        // A certificação já corre dentro da transação que bloqueou o edital.
+        $subtarefas = $this->subtarefasRepository->findByEditalId($editalId, true);
         $subPublicacao = null;
         foreach ($subtarefas as $st) {
             $tipo = trim((string) ($st['tipo'] ?? ''));
@@ -1167,7 +1168,7 @@ final class EditaisService
         return null;
     }
 
-    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId): void
+    private function recordTaskMovement(string $entityId, ?string $subtaskId, string $event, ?string $stage, ?string $from, ?string $to, ?string $actorId, ?string $responsibleId, ?string $processId, ?string $operationToken = null, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
     {
         $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
         $key = hash('sha256', implode('|', ['edital', $entityId, $subtaskId ?? '', $event, $stage ?? '', $from ?? '', $to ?? '', $actorId ?? '', $occurredAt]));
@@ -1175,16 +1176,30 @@ final class EditaisService
             'entity_type' => 'edital', 'entity_id' => $entityId, 'subtask_id' => $subtaskId,
             'event' => $event, 'stage' => $stage, 'from' => $from, 'to' => $to,
             'user_id' => trim((string) $actorId), 'responsible_user_id' => $responsibleId,
+            'previous_responsible_user_id' => $previousResponsibleId, 'allocation_source' => $allocationSource, 'allocation_rule' => $allocationRule,
             'process_id' => $processId, 'occurred_at_utc' => $occurredAt, 'idempotency_key' => $key,
         ]);
     }
 
-    private function applyRuleAllocation(string $ruleCode, string $editalId): void
+    private function applyRuleAllocation(string $ruleCode, string $editalId, ?string $actorId, ?string $processId): void
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-        (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($editalId): void {
+        $previous = null;
+        foreach ($this->alocadosRepository->findByEditalId($editalId) as $allocation) {
+            if (trim((string) ($allocation['tipo'] ?? '')) === EditaisAlocadosRepository::TIPO_RULE) { $previous = trim((string) ($allocation['usuario_id'] ?? '')) ?: null; break; }
+        }
+        $next = null;
+        $assigned = (new CartorioAlocacaoRegrasService($this->connection))->assignToTask($ruleCode, function (string $userId) use ($editalId, &$next): void {
             $this->alocadosRepository->deleteRuleAlocadosByParentId($editalId);
+            $next = $userId;
             $this->alocadosRepository->addAlocado($editalId, $userId, EditaisAlocadosRepository::TIPO_RULE);
         });
+        $actorId = trim((string) ($actorId ?? $_SESSION['id_usuario'] ?? ''));
+        if ($assigned && $next !== null && $next !== $previous) {
+            $this->recordTaskMovement($editalId, null, 'assigned', 'alocacao', $previous !== null ? 'assigned' : null, 'assigned', $actorId, $next, $processId, 'rule:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        } elseif (!$assigned && $previous !== null) {
+            $this->alocadosRepository->deleteRuleAlocadosByParentId($editalId);
+            $this->recordTaskMovement($editalId, null, 'assigned', 'alocacao', 'assigned', 'unassigned', $actorId, null, $processId, 'rule-clear:' . $ruleCode . ':' . bin2hex(random_bytes(8)), 'rule', $ruleCode, $previous);
+        }
     }
 }

@@ -279,7 +279,6 @@ async function prepare(page) {
     let officeTotal = 30;
     let edictTotal = 30;
     let protectionTotal = 30;
-    let monthlyProtectionTotal = 21;
     let hearingsTotal = 30;
     let lettersAvailable = true;
     let otherMetricsAvailable = true;
@@ -325,7 +324,7 @@ async function prepare(page) {
           cartas_cadastradas: { periodo: { labels, expedidas: lettersAvailable ? sent : Array(days).fill(null), recebidas: lettersAvailable ? Array(days).fill(2) : Array(days).fill(null) } },
           oficios_cadastrados: { periodo: { labels, cartorio: otherMetricsAvailable ? offices : Array(days).fill(null), gabinete: otherMetricsAvailable ? Array(days).fill(2) : Array(days).fill(null), totais: { cartorio: otherMetricsAvailable ? (days === 30 ? officeTotal : days) : null, gabinete: otherMetricsAvailable ? days * 2 : null } } },
           editais_cadastrados: { periodo: edicts },
-          medidas_cejusc_cadastradas: { periodo: protection, ultimos_6_meses: { labels: ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], values: [1, 2, 3, 4, 5, 6], total: monthlyProtectionTotal } },
+          medidas_cejusc_cadastradas: { periodo: protection },
           audiencias_cadastradas: { periodo: hearings },
         },
         usuario: { dashboard2: { periodo_dias: days, metricas: { pessoas_cadastradas: { labels, values: labels.map((_, i) => i === 0 ? 2 : null), total: 2, coverage_started_at: '2026-01-01T00:00:00Z', complete: false, identified_partial: true } } } },
@@ -377,17 +376,15 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-ageing-list .dashboard2-ageing-row').count(), 4, 'envelhecimento mostra as quatro faixas reais');
     assert.equal(await liveLike.locator('#d2-ageing-note').isVisible(), false, 'cobertura integral não exibe aviso parcial');
     assert.equal(await liveLike.locator('#d2-unit-guides-chart').isVisible(), false, 'sem fonte de expedição validada, o gráfico sintético de guias não aparece');
-    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas mostram seis totais mensais reais');
-    assert.deepEqual(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].map(cell => cell.textContent.trim()))), [
-      ['Jun/26', '1'], ['Jul/26', '2'], ['Ago/26', '3'], ['Set/26', '4'], ['Out/26', '5'], ['Nov/26', '6'],
-    ], 'a tabela acessível de medidas expõe os mesmos seis meses e valores do gráfico');
-    monthlyProtectionTotal = 22;
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 6, 'medidas agrupam os 30 dias selecionados em seis faixas');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.reduce((sum, row) => sum + Number(row.cells[1].textContent.trim()), 0)), 30, 'a tabela acessível reconcilia os agrupamentos com o período');
+    protectionTotal = 22;
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
-    assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '30', 'um total válido do período continua visível se a tendência mensal falhar na validação');
-    assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false, 'série mensal inconsistente não é desenhada');
+    assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), 'Indisponível', 'total não é apresentado quando não reconcilia com os pontos');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart').isVisible(), false, 'série inconsistente não é desenhada');
     assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table').count(), 0, 'tabela acessível inconsistente não permanece na tela');
-    monthlyProtectionTotal = 21;
+    protectionTotal = 30;
     await liveLike.reload();
     await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
     assert.equal(await liveLike.locator('#d2-unit-hearings-chart-data-table tbody tr').count(), 6, 'audiências agrupadas em seis faixas no formato aprovado');
@@ -397,7 +394,7 @@ async function prepare(page) {
     assert.equal(await liveLike.locator('#d2-unit-offices-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-offices-chart').getAttribute('aria-label'), /90 ofícios expedidos, 30 do cartório e 60 do gabinete/);
     assert.equal(await liveLike.locator('#d2-unit-offices-chart-data-table tbody tr').count(), 6, 'ofícios agrupados em seis faixas no formato aprovado');
-    assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas expedidas \/ recebidas/);
+    assert.match(await liveLike.locator('#d2-unit-letters-title').innerText(), /Cartas exp\. e rec\./);
     assert.equal(await liveLike.locator('#d2-unit-letters-delta').innerText(), 'Variação indisponível');
     assert.match(await liveLike.locator('#d2-unit-letters-chart').getAttribute('aria-label'), /30 cartas expedidas e 60 cartas recebidas cadastradas/);
     assert.equal(await liveLike.locator('#d2-pending-list tr').count(), 7);
@@ -445,8 +442,10 @@ async function prepare(page) {
       await Promise.all([liveLike.waitForResponse(response => response.url().includes('/api/dashboard/resumo-v2.php')), liveLike.getByRole('option', { name: label }).click()]);
       await liveLike.locator('#dashboard2[aria-busy="false"]').waitFor();
     };
+    assert.equal(await liveLike.locator('#d2-flow-sent').innerText(), '≥2', 'fluxo real carrega a série do período de 30 dias');
     readiness = { disponivel: false, escopo: 'partes_audiencias_futuras', total_partes: null, partes_cumpridas: null, partes_nao_concluidas: null, percentual_cumprido: null };
     await changePeriodForReadiness('Últimos 7 dias');
+    assert.equal(await liveLike.locator('#d2-flow-sent').innerText(), '≥1', 'fluxo operacional recarrega quando o seletor muda para 7 dias');
     assert.equal(await liveLike.locator('#d2-readiness-real').isVisible(), false);
     assert.match(await liveLike.locator('#d2-readiness-unavailable').innerText(), /indisponíveis/);
     assert.equal(await liveLike.locator('#d2-readiness-real-chart-data-table').count(), 0, 'transição elimina dados anteriores');
@@ -513,8 +512,8 @@ async function prepare(page) {
     assert.deepEqual(await liveLike.locator('#d2-work-real .dashboard2-work-demo-head > span').allTextContents(), ['Atividade', 'Resultado', 'Comparativo'], 'tabela mantém resultado do período selecionado e comparação');
     await liveLike.waitForFunction(() => document.querySelector('#d2-unit-letters-value')?.textContent === '7 / 14');
     assert.equal(await liveLike.locator('#d2-unit-protection-value').innerText(), '7', 'o valor de medidas acompanha o período global');
-    assert.deepEqual(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.map(row => row.cells[0].textContent.trim())),
-      ['Jun/26', 'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26'], 'a série CEJUSC continua mensal após trocar o período global');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').count(), 7, 'o gráfico CEJUSC acompanha o filtro de sete dias');
+    assert.equal(await liveLike.locator('#d2-unit-protection-chart-data-table tbody tr').evaluateAll(rows => rows.reduce((sum, row) => sum + Number(row.cells[1].textContent.trim()), 0)), 7, 'a série CEJUSC de sete dias reconcilia com o total');
     assert.equal(await liveLike.locator('#d2-radar-real').isVisible(), false);
     assert.equal(await liveLike.locator('#d2-radar-total').textContent(), 'Indisponível');
     assert.equal(await liveLike.locator('#d2-radar-real-chart').getAttribute('aria-label'), 'Dados de prazos indisponíveis.');

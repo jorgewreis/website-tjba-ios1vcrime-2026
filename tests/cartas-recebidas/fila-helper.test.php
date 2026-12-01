@@ -34,6 +34,21 @@ $flow = CartasRecebidasFilaHelper::resolver(['Status' => 'aguardando devolução
 receivedQueueAssert($flow['grupo'] === 'devolucao' && $flow['etapa'] === 'devolucao' && $flow['consistente'] === true, 'Etapa de devolução não resolvida.');
 receivedQueueAssert(CartasRecebidasFilaHelper::resolver(['Status' => 'em_andamento'], $devolucao)['grupo'] === 'devolucao', 'Status legado não mapeado.');
 
+$juntadaTermo = [
+    ['tipo' => 'cumprimento', 'ordem' => 1, 'status' => 'concluida'],
+    ['tipo' => 'devolucao', 'ordem' => 2, 'status' => 'concluida'],
+    ['tipo' => 'juntada_termo_devolucao', 'ordem' => 3, 'status' => 'em_andamento'],
+    ['tipo' => 'baixa', 'ordem' => 4, 'status' => 'pendente'],
+];
+$flow = CartasRecebidasFilaHelper::resolver(['Status' => 'aguardando juntada do termo de devolução'], $juntadaTermo);
+receivedQueueAssert($flow['grupo'] === 'juntada_termo_devolucao' && $flow['consistente'] === true, 'Juntada do termo não resolvida.');
+$baixa = $juntadaTermo;
+$baixa[2]['status'] = 'concluida'; $baixa[3]['status'] = 'em_andamento';
+$flow = CartasRecebidasFilaHelper::resolver(['Status' => 'aguardando baixa'], $baixa);
+receivedQueueAssert($flow['grupo'] === 'baixa' && $flow['consistente'] === true, 'Baixa não resolvida.');
+$baixa[3]['status'] = 'concluida';
+receivedQueueAssert(CartasRecebidasFilaHelper::resolver(['Status' => 'concluída'], $baixa)['grupo'] === 'encerrada', 'Fluxo completo não foi reconhecido.');
+
 $concluida = [
     ['tipo' => 'cumprimento', 'ordem' => 1, 'status' => 'concluída'],
     ['tipo' => 'devolucao', 'ordem' => 2, 'status' => 'concluida'],

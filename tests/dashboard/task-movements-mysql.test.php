@@ -240,7 +240,7 @@ $pdo->beginTransaction(); $repository->record($pdo,$letterSentEvent); $pdo->comm
 $letterStartEvent = $guideStartEvent;
 $letterStartEvent['entity_type']='carta_expedida'; $letterStartEvent['entity_id']='letter-overdue-1';
 $letterStartEvent['subtask_id']='shared-stage-id'; $letterStartEvent['stage']='aguardando_devolucao';
-$letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-20 days')->format('Y-m-d\\TH:i:s.u\\Z');
+$letterStartEvent['occurred_at_utc']=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-19 days')->format('Y-m-d\\TH:i:s.u\\Z');
 $letterStartEvent['idempotency_key']=hash('sha256','letter-overdue-stage-start');
 $pdo->beginTransaction(); $repository->record($pdo,$letterStartEvent); $pdo->commit();
 $pdo->prepare("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=? WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'")->execute([(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-2 days')->format('Y-m-d H:i:s.u')]);
@@ -252,7 +252,7 @@ $boundaryDates = $pdo->query("SELECT CURDATE(), DATE(CONVERT_TZ(UTC_TIMESTAMP(),
 if (!is_array($boundaryDates) || $boundaryDates[0] !== $bahiaToday->modify('+1 day')->format('Y-m-d') || $boundaryDates[1] !== $bahiaToday->format('Y-m-d')) {
     throw new RuntimeException('A fixture não isolou a diferença entre o fuso da sessão MySQL e o dia Bahia.');
 }
-$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+$aging = $operational->pendingAging(true,['cartas_prazos_vencidos'=>1,'cartas_expedidas_envio'=>0,'cartas_expedidas_cadastro'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
 $pdo->exec('SET TIMESTAMP = 0');
 $pdo->exec("SET time_zone = '-03:00'");
 if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $aging['rastreadas']!==2 || $aging['sem_data']!==0 || !$aging['completa']
@@ -263,7 +263,7 @@ if ($aging['faixas'][0]['count']!==1 || $aging['faixas'][2]['count']!==1 || $agi
 $assertCalendarAgeBucket = static function (int $days, string $expectedKey) use ($pdo, $operational): void {
     $pdo->exec("UPDATE tarefa_movimentacoes SET ocorrido_em_utc=UTC_TIMESTAMP(6)-INTERVAL {$days} DAY-INTERVAL 12 HOUR WHERE entidade_tipo='guia' AND entidade_id='guide-flow-1' AND evento='stage_started' AND etapa='expedicao_guia'");
     $pdo->exec("UPDATE guias_subtarefas SET updated_at=DATE_SUB(NOW(),INTERVAL {$days} DAY)-INTERVAL 12 HOUR WHERE guia_id='guide-flow-1' AND ordem=3");
-    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
+    $result = $operational->pendingAging(true,['cartas_prazos_vencidos'=>0,'cartas_expedidas_envio'=>0,'cartas_expedidas_cadastro'=>0,'oficios_envio'=>0,'oficios_juntada'=>0,'guias_expedicao'=>1,'guias_envio'=>0,'editais_publicacao'=>0]);
     $counts = array_column($result['faixas'], 'count', 'key');
     if (!$result['completa'] || $result['rastreadas'] !== 1 || ($counts[$expectedKey] ?? null) !== 1
         || array_sum(array_filter($counts, static fn(int $count, string $key): bool => $key !== $expectedKey, ARRAY_FILTER_USE_BOTH)) !== 0) {
@@ -282,6 +282,35 @@ $unknownFlow = $operational->guideFlow(true);
 if ($unknownFlow['cobertura'] !== 'parcial' || $unknownFlow['desconhecidas'] !== 1
     || $unknownFlow['total'] !== 1 || $unknownFlow['etapas']['aguardando_expedicao'] !== 1) {
     throw new RuntimeException('Status principal desconhecido de guia foi contado como ativo: '.var_export($unknownFlow,true));
+}
+
+$allocationEvent = $event;
+$allocationEvent['entity_id'] = 'synthetic-rule-allocation';
+$allocationEvent['event'] = 'assigned';
+$allocationEvent['stage'] = 'alocacao';
+$allocationEvent['from'] = null;
+$allocationEvent['to'] = 'assigned';
+$allocationEvent['allocation_source'] = 'rule';
+$allocationEvent['allocation_rule'] = 'ALLOCATE-GUIAS-EXPEDICAO';
+$allocationEvent['previous_responsible_user_id'] = 'synthetic-actor';
+$allocationEvent['idempotency_key'] = hash('sha256', 'synthetic-rule-allocation-event');
+$pdo->beginTransaction(); $repository->record($pdo, $allocationEvent); $pdo->commit();
+$allocationRow = $pdo->query("SELECT usuario_id,responsavel_usuario_id,responsavel_anterior_usuario_id,processo_id,origem_alocacao,regra_alocacao,ocorrido_em_utc FROM tarefa_movimentacoes WHERE entidade_id='synthetic-rule-allocation'")->fetch(PDO::FETCH_ASSOC);
+if (!$allocationRow || $allocationRow['usuario_id'] !== 'synthetic-actor' || $allocationRow['responsavel_usuario_id'] !== 'synthetic-owner'
+    || $allocationRow['responsavel_anterior_usuario_id'] !== 'synthetic-actor' || $allocationRow['processo_id'] !== 'synthetic-process-id'
+    || $allocationRow['origem_alocacao'] !== 'rule' || $allocationRow['regra_alocacao'] !== 'ALLOCATE-GUIAS-EXPEDICAO'
+    || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/D', (string) $allocationRow['ocorrido_em_utc'])) {
+    throw new RuntimeException('Evento de alocação não preservou regra, responsável anterior/novo, ator, processo e horário UTC.');
+}
+$cejuscEvent = $event;
+$cejuscEvent['entity_type'] = 'cejusc_registro';
+$cejuscEvent['entity_id'] = 'synthetic-cejusc-record';
+$cejuscEvent['event'] = 'created';
+$cejuscEvent['stage'] = 'cadastro';
+$cejuscEvent['idempotency_key'] = hash('sha256', 'synthetic-cejusc-movement-event');
+$pdo->beginTransaction(); $repository->record($pdo, $cejuscEvent); $pdo->commit();
+if ((int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='cejusc_registro' AND entidade_id='synthetic-cejusc-record' AND processo_id='synthetic-process-id'")->fetchColumn() !== 1) {
+    throw new RuntimeException('A trilha não aceitou o vínculo do registro CEJUSC com o processo.');
 }
 
 echo "PASS task-movements-mysql: migration InnoDB, checks, índices, transação, UTC + 1 ano, idempotência e expurgo.\n";

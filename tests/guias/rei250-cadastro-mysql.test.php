@@ -34,7 +34,7 @@ foreach ([
     'CREATE TABLE alocacoes_regras (id VARCHAR(40) PRIMARY KEY, regra VARCHAR(100), descricao VARCHAR(255), usuario_id VARCHAR(40), usuario_atualiza_id VARCHAR(40), created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB',
     'CREATE TABLE salario_minimo (vigencia_inicio DATE, valor DECIMAL(10,2)) ENGINE=InnoDB',
     'CREATE TABLE usuarios (id_usuario VARCHAR(40) PRIMARY KEY, nome VARCHAR(100), sobrenome VARCHAR(100)) ENGINE=InnoDB',
-    'CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32), entidade_id VARCHAR(64), subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24), etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128), responsavel_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, ocorrido_em_utc DATETIME(6), expires_at_utc DATETIME(6), chave_idempotencia CHAR(64) UNIQUE) ENGINE=InnoDB',
+    'CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, entidade_tipo VARCHAR(32), entidade_id VARCHAR(64), subtarefa_id VARCHAR(64) NULL, evento VARCHAR(24), etapa VARCHAR(64) NULL, status_anterior VARCHAR(48) NULL, status_novo VARCHAR(48) NULL, usuario_id VARCHAR(128), responsavel_usuario_id VARCHAR(128) NULL, responsavel_anterior_usuario_id VARCHAR(128) NULL, processo_id VARCHAR(128) NULL, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL, ocorrido_em_utc DATETIME(6), expires_at_utc DATETIME(6), chave_idempotencia CHAR(64) UNIQUE) ENGINE=InnoDB',
     'CREATE TABLE usuario_perfil (usuario VARCHAR(40), perfil VARCHAR(50)) ENGINE=InnoDB',
 ] as $sql) $db->exec($sql);
 // The deploy helper must refuse an incompatible pre-existing object, then

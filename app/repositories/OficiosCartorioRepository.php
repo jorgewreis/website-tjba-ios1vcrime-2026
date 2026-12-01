@@ -139,6 +139,27 @@ final class OficiosCartorioRepository
         return $st->rowCount() > 0;
     }
 
+    /** Atualiza os campos funcionais do novo editor; o número anual permanece imutável. */
+    public function updateEditableFields(string $id, array $fields): bool
+    {
+        $sql = sprintf(
+            'UPDATE `%s` SET `processo_id` = :processo_id, `numero_processo` = :numero_processo, `tipo_oficio` = :tipo_oficio, `forma_cumprimento` = :forma_cumprimento, `meio_envio` = :meio_envio, `status` = :status, `atualizado_por` = :atualizado_por, `updated_at` = NOW() WHERE `id` = :id LIMIT 1',
+            $this->table
+        );
+        $stmt = $this->connection->prepare($sql);
+        $stmt->execute([
+            ':processo_id' => $fields['processo_id'] ?? null,
+            ':numero_processo' => $fields['numero_processo'],
+            ':tipo_oficio' => $fields['tipo_oficio'],
+            ':forma_cumprimento' => $fields['forma_cumprimento'],
+            ':meio_envio' => $fields['meio_envio'] ?? null,
+            ':status' => $fields['status'],
+            ':atualizado_por' => $fields['atualizado_por'] ?? null,
+            ':id' => $id,
+        ]);
+        return $stmt->rowCount() > 0;
+    }
+
     public function delete(string $id): bool
     {
         $st = $this->connection->prepare(sprintf('DELETE FROM `%s` WHERE `id` = :id LIMIT 1', $this->table));

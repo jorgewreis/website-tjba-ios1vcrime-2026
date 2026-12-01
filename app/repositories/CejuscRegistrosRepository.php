@@ -82,11 +82,12 @@ final class CejuscRegistrosRepository
     {
         $id = IdGenerator::generateUniquePrefixedId($this->connection, $this->table, 'id', 'CJR');
         $stmt = $this->connection->prepare("INSERT INTO `{$this->table}`
-            (`id`, `numero_processo`, `classe_codigo`, `classe_descricao`, `nome_parte`, `data_envio_cejusc`, `criado_por`, `atualizado_por`)
-            VALUES (:id, :processo, :classe_codigo, :classe_descricao, :parte, :data, :criado_por, :atualizado_por)");
+            (`id`, `numero_processo`, `processo_id`, `classe_codigo`, `classe_descricao`, `nome_parte`, `data_envio_cejusc`, `criado_por`, `atualizado_por`)
+            VALUES (:id, :processo, :processo_id, :classe_codigo, :classe_descricao, :parte, :data, :criado_por, :atualizado_por)");
         $stmt->execute([
             ':id' => $id,
             ':processo' => $data['numero_processo'],
+            ':processo_id' => $data['processo_id'] ?? null,
             ':classe_codigo' => $data['classe_codigo'] ?? null,
             ':classe_descricao' => $data['classe_descricao'] ?? null,
             ':parte' => $data['nome_parte'],
@@ -102,10 +103,11 @@ final class CejuscRegistrosRepository
         $stmt = $this->connection->prepare("UPDATE `{$this->table}` SET
             `numero_processo` = :processo, `classe_codigo` = :classe_codigo, `classe_descricao` = :classe_descricao,
             `nome_parte` = :parte, `data_envio_cejusc` = :data,
-            `atualizado_por` = :usuario, `updated_at` = NOW() WHERE `id` = :id LIMIT 1");
+            `processo_id` = :processo_id, `atualizado_por` = :usuario, `updated_at` = NOW() WHERE `id` = :id LIMIT 1");
         return $stmt->execute([
             ':id' => $id,
             ':processo' => $data['numero_processo'],
+            ':processo_id' => $data['processo_id'] ?? null,
             ':classe_codigo' => $data['classe_codigo'] ?? null,
             ':classe_descricao' => $data['classe_descricao'] ?? null,
             ':parte' => $data['nome_parte'],

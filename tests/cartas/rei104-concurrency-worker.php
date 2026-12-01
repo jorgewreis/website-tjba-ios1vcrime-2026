@@ -32,7 +32,7 @@ if (fgets(STDIN) !== "GO\n") {
 fwrite(STDOUT, "LOCKING\n");
 fflush(STDOUT);
 try {
-    (new CartasRecebidasService($db))->concluirSubtarefa('DEV-CONCURRENT', '{"etapa":"devolucao"}');
+    (new CartasRecebidasService($db))->concluirSubtarefa('DEV-CONCURRENT', '{"etapa":"devolucao"}', 'qa-rei104');
     fwrite(STDOUT, "PASS|concurrent order-2\n");
     exit(0);
 } catch (Throwable $e) {

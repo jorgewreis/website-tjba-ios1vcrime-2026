@@ -61,8 +61,8 @@ $metadata = RegistroMetadataHelper::fromListRow($row, 'cartas_recebidas', $regis
 $showEdit = !empty($metadata['show_edit']) && !$isTerminal;
 $showCancel = !empty($metadata['show_cancel']) && !$isTerminal;
 $showReset = $status !== CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO;
-$showAdvance = !$isTerminal && !empty($flow['consistente']) && in_array($groupKey, ['cumprimento', 'devolucao'], true);
-$iconName = $groupKey === 'devolucao' ? 'Button-Next--Streamline-Ultimate.png' : 'Button-Play-1--Streamline-Ultimate.png';
+$showAdvance = !$isTerminal && !empty($flow['consistente']) && in_array($groupKey, ['cumprimento', 'devolucao', 'juntada_termo_devolucao', 'baixa'], true);
+$iconName = in_array($groupKey, ['devolucao', 'juntada_termo_devolucao', 'baixa'], true) ? 'Button-Next--Streamline-Ultimate.png' : 'Button-Play-1--Streamline-Ultimate.png';
 $timelineData = $row['TimelineFila'] ?? [];
 $detailId = 'cr-detail-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $idCarta);
 ?>
@@ -94,7 +94,7 @@ $detailId = 'cr-detail-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $idCarta);
         <?php else: ?><span class="ce-stage-missing" title="Tempo na etapa indisponível">—</span><?php endif; ?>
     </div>
     <div class="ce-row-actions cr-actions">
-        <?php if ($showAdvance): ?><button type="button" class="ce-button small" data-cr-action="continuar" data-id="<?= $e($idCarta) ?>"><?= $groupKey === 'devolucao' ? 'Devolver' : 'Cumprir' ?></button><?php endif; ?>
+        <?php if ($showAdvance): ?><button type="button" class="ce-button small" data-cr-action="continuar" data-id="<?= $e($idCarta) ?>"><?= $e(CartasRecebidasUiCopy::tituloBotaoPorTipo($groupKey)) ?></button><?php endif; ?>
         <details class="ce-dropdown"><summary aria-label="Ações da carta <?= $e($numero) ?>">⋯</summary><div>
             <button type="button" data-cr-details="<?= $e($detailId) ?>">Ver detalhes</button>
             <?php if (!$abrirDisabled && $abrirHref !== ''): ?><a href="<?= $e($abrirHref) ?>">Abrir processo</a><?php endif; ?>

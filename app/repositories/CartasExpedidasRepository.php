@@ -15,6 +15,7 @@ final class CartasExpedidasRepository
     private const STATUS_ORDER = [
         'em_andamento',
         'aguardando envio',
+        'aguardando juntada do termo de envio',
         'aguardando cumprimento',
         'concluída',
         'cancelada',
@@ -386,6 +387,7 @@ final class CartasExpedidasRepository
         if (isset($filters['status']) && $filters['status'] !== '') {
             $statusVal = trim($filters['status']);
             $mapped = ['aguardando_envio'=>'em_andamento','aguardando envio'=>'em_andamento',
+                'aguardando_termo_envio'=>'aguardando juntada do termo de envio',
                 'aguardando_cumprimento'=>'aguardando cumprimento','concluida'=>'concluída'];
             $states = CartasExpedidasEstadoFluxo::consultaEstados();
             $effectiveStatus = CartasExpedidasEstadoFluxo::expressaoStatus();

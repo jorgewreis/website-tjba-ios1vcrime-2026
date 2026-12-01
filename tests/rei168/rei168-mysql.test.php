@@ -8,6 +8,8 @@ if (!preg_match('/^[a-f0-9]{64}$/',$marker)) throw new RuntimeException('Invalid
 $pdo=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
 if ($pdo->query('SELECT DATABASE()')->fetchColumn()!=='rei168_test' || !str_starts_with((string)$pdo->query('SELECT VERSION()')->fetchColumn(),'8.4.')) throw new RuntimeException('Unexpected database');
 $worker=($argv[1]??'')==='--race-worker';
+// alocacoes_regras stays absent in this fixture: configured owners are optional,
+// and completing a stage must remain transactional when no allocation rule exists.
 $expectedTables=$worker ? ['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'] : ['rei168_test_guard'];
 if ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN)!==$expectedTables || !hash_equals($marker,(string)$pdo->query('SELECT marker FROM rei168_test_guard')->fetchColumn())) throw new RuntimeException('Sentinel/schema mismatch');
 if ((string)$pdo->query('SELECT @@lower_case_table_names')->fetchColumn()!==getenv('REI168_EXPECT_LOWER_CASE')) throw new RuntimeException('Wrong case mode');
@@ -35,7 +37,7 @@ $schema=[
 'cartas_expedidas_alocados (id VARCHAR(30) PRIMARY KEY,carta_expedida_id VARCHAR(30),usuario_id VARCHAR(128),tipo VARCHAR(24),created_at DATETIME,KEY idx_test_alocados_carta(carta_expedida_id))',
 'cartas_expedidas_subtarefas (id VARCHAR(30) PRIMARY KEY,carta_expedida_id VARCHAR(30),tipo VARCHAR(60),ordem INT,status VARCHAR(30),dados_especificos TEXT,created_at DATETIME,updated_at DATETIME, FOREIGN KEY(carta_expedida_id) REFERENCES cartas_expedidas(id))',
 'dashboard_conclusoes (id VARCHAR(36) PRIMARY KEY,usuario_id VARCHAR(128),modulo VARCHAR(80),area VARCHAR(30),referencia_interna VARCHAR(30),concluido_em DATETIME)',
-'tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32),entidade_id VARCHAR(64),subtarefa_id VARCHAR(64),evento VARCHAR(24),etapa VARCHAR(64),status_anterior VARCHAR(48),status_novo VARCHAR(48),usuario_id VARCHAR(128),responsavel_usuario_id VARCHAR(128),processo_id VARCHAR(128),ocorrido_em_utc DATETIME(6),expires_at_utc DATETIME(6),chave_idempotencia CHAR(64) UNIQUE)'];
+'tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32),entidade_id VARCHAR(64),subtarefa_id VARCHAR(64),evento VARCHAR(24),etapa VARCHAR(64),status_anterior VARCHAR(48),status_novo VARCHAR(48),usuario_id VARCHAR(128),responsavel_usuario_id VARCHAR(128),responsavel_anterior_usuario_id VARCHAR(128),processo_id VARCHAR(128),origem_alocacao VARCHAR(16),regra_alocacao VARCHAR(120),ocorrido_em_utc DATETIME(6),expires_at_utc DATETIME(6),chave_idempotencia CHAR(64) UNIQUE)'];
 foreach($schema as $ddl) $pdo->exec('CREATE TABLE '.$ddl.' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 $pdo->exec("INSERT INTO usuarios VALUES ('fixture','Synthetic','User','fixture@example.invalid')");
 $_SESSION=['id_usuario'=>'fixture'];
@@ -43,7 +45,9 @@ function seed168(PDO $pdo,string $id,string $send='em_andamento',?string $return
  $pdo->prepare('INSERT INTO cartas_expedidas (id,numero_processo_origem,finalidade,prazo_dias,cidade_destino,uf_destino,status,created_at,updated_at) VALUES (?, ?, ?,30, ?, ?, ?, ?, ?)')->execute([$id,'synthetic-'.$id,'teste','Cidade','BA',$parent,$date,$date]);
  $st=$pdo->prepare('INSERT INTO cartas_expedidas_subtarefas VALUES (?,?,?,?,?,NULL,?,?)');
  $st->execute([$id.'-s',$id,'aguardando_envio',1,$send,$date,$date]);
- if($return!==null) $st->execute([$id.'-r',$id,'aguardando_devolucao',2,$return,$date,$date]);
+ $termStatus=$send==='concluida'?'concluida':'pendente';
+ $st->execute([$id.'-term',$id,'juntada_termo_envio',2,$termStatus,$date,$date]);
+ if($return!==null) $st->execute([$id.'-r',$id,'aguardando_devolucao',3,$return,$date,$date]);
 }
 function snapshot168(PDO $pdo):array { return [$pdo->query('SELECT * FROM cartas_expedidas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM cartas_expedidas_subtarefas ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM dashboard_conclusoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),$pdo->query('SELECT * FROM tarefa_movimentacoes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)]; }
 seed168($pdo,'queued'); seed168($pdo,'near','concluida','pendente','2026-10-27 00:00:00','aguardando cumprimento');
@@ -56,6 +60,11 @@ foreach($rows as $row) { $php=CartasExpedidasEstadoFluxo::classificar($subs->fin
 $summary=CartasExpedidasEstadoFluxo::resumir($rows,new DateTimeImmutable('2026-11-24'));
 check168($summary['envios']===1 && $summary['devolucoes']===2,'Queue counters');
 check168($summary['proximos']===1 && $summary['vencidos']===1 && $summary['maior_atraso']===24,'Deadline counters');
+$legacy=CartasExpedidasEstadoFluxo::classificar([
+ ['tipo'=>'aguardando_envio','ordem'=>1,'status'=>'concluida','updated_at'=>'2026-11-20 00:00:00'],
+ ['tipo'=>'aguardando_devolucao','ordem'=>2,'status'=>'pendente'],
+]);
+check168($legacy['etapa']==='devolucao','Legacy two-stage cards remain readable');
 foreach(['aguardando_envio'=>['queued'],'aguardando_cumprimento'=>['late','near']] as $filter=>$expected) {
  $filters=['status'=>$filter]; $ids=array_column($repo->fetchList($filters,100,0),'IdCarta'); sort($ids);
  check168($ids===$expected,'Filtered list '.$filter); check168($repo->count($filters)===count($expected),'Filtered count '.$filter);
@@ -70,6 +79,7 @@ $afterSend=snapshot168($pdo); sleep(1);
 $r=$service->concluirSubtarefa('queued-s','{"test":"overwrite forbidden"}');
 check168($r['repeticao']===true && snapshot168($pdo)===$afterSend,'Send retry unchanged timestamp data parent events');
 check168((int)$pdo->query("SELECT COUNT(*) FROM dashboard_conclusoes WHERE referencia_interna='queued-s'")->fetchColumn()===1,'One send event');
+$r=$service->concluirSubtarefa('queued-term','{"test":"term attached"}'); check168(!$r['tarefa_principal_concluida'] && !$r['repeticao'],'Attach the sending proof before return');
 $r=$service->concluirSubtarefa('queued-r','{"test":"returned"}'); check168($r['tarefa_principal_concluida'] && !$r['repeticao'],'Complete return');
 $afterReturn=snapshot168($pdo); sleep(1); $r=$service->concluirSubtarefa('queued-r','{"overwrite":true}');
 check168($r['repeticao'] && snapshot168($pdo)===$afterReturn,'Return retry invariant');
@@ -83,8 +93,17 @@ foreach(['parent','event'] as $failure) {
  check168(!$pdo->inTransaction() && snapshot168($pdo)===$snap,'Atomic rollback '.$failure);
  $r=$service->concluirSubtarefa('fail-'.$failure.'-s'); check168(!$r['repeticao'],'Retry after known rollback '.$failure);
 }
-seed168($pdo,'missing-return','em_andamento',null); $r=$service->concluirSubtarefa('missing-return-s');
-check168(count($subs->findByCartaId('missing-return'))===2,'Missing future return created atomically');
+seed168($pdo,'missing-return','em_andamento',null); $service->concluirSubtarefa('missing-return-s'); $service->concluirSubtarefa('missing-return-term');
+check168(count($subs->findByCartaId('missing-return'))===3,'Missing future return created atomically after the term');
+seed168($pdo,'legacy');
+$pdo->exec("DELETE FROM cartas_expedidas_subtarefas WHERE id='legacy-term'");
+$pdo->exec("UPDATE cartas_expedidas_subtarefas SET ordem=2 WHERE id='legacy-r'");
+$service->concluirSubtarefa('legacy-s');
+$legacySteps=$subs->findByCartaId('legacy');
+check168(count($legacySteps)===3 && $legacySteps[1]['tipo']==='juntada_termo_envio' && (int)$legacySteps[1]['ordem']===2 && $legacySteps[2]['tipo']==='aguardando_devolucao' && (int)$legacySteps[2]['ordem']===3,'Legacy return order persisted when the sending term is inserted');
+$service->concluirSubtarefa((string)$legacySteps[1]['id']);
+$legacySteps=$subs->findByCartaId('legacy');
+check168(CartasExpedidasEstadoFluxo::classificar($legacySteps,'aguardando cumprimento')['etapa']==='devolucao','Legacy card continues after the term attachment');
 // Verify each connection again before exercising service writes in the disposable schema.
 $assertTarget168 = static function (PDO $connection) use ($marker): void {
     $expected=['cartas_expedidas','cartas_expedidas_alocados','cartas_expedidas_subtarefas','classes','comarcas','dashboard_conclusoes','processos','rei168_test_guard','tarefa_movimentacoes','tribunais','usuarios','varas'];
@@ -105,27 +124,33 @@ $assertTarget168($reload);
 $reloadService=new CartasExpedidasService($reload); $reloadSubs=new CartasExpedidasSubtarefasRepository($reload);
 check168($reloadService->find($created)!==null,'Actual create persisted same ID on reload');
 $createdSteps=$reloadSubs->findByCartaId($created);
-check168(count($createdSteps)===2 && $createdSteps[0]['status']==='em_andamento' && $createdSteps[1]['status']==='pendente','Actual create persisted initial steps');
+check168(count($createdSteps)===4 && $createdSteps[0]['tipo']==='cadastro_expedicao' && $createdSteps[0]['status']==='em_andamento' && $createdSteps[1]['tipo']==='aguardando_envio' && $createdSteps[1]['status']==='pendente' && $createdSteps[2]['tipo']==='juntada_termo_envio' && $createdSteps[2]['status']==='pendente' && $createdSteps[3]['tipo']==='aguardando_devolucao' && $createdSteps[3]['status']==='pendente','Actual create persisted all four workflow stages');
 $createdSummary=CartasExpedidasEstadoFluxo::resumir($reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($createdSummary['envios']===$baseline['envios']+1 && $createdSummary['devolucoes']===$baseline['devolucoes'],'Create increments only send queue');
+check168($createdSummary['cadastros']===$baseline['cadastros']+1 && $createdSummary['envios']===$baseline['envios'] && $createdSummary['devolucoes']===$baseline['devolucoes'],'Create increments only registration/dispatch queue');
+$registrationId=(string)$createdSteps[0]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($registrationId);
+$registeredSummary=CartasExpedidasEstadoFluxo::resumir($reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
+check168($registeredSummary['cadastros']===$baseline['cadastros'] && $registeredSummary['envios']===$baseline['envios']+1,'Registration advances the new card into the send queue');
 $createdList=$reloadService->listCartas(['status'=>'aguardando_envio'],100,0);
 check168(in_array($created,array_column($createdList['rows'],'IdCarta'),true),'Created ID belongs to send list');
-$sendId=(string)$createdSteps[0]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($sendId);
+$sendId=(string)$createdSteps[1]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($sendId);
 $sentSummary=CartasExpedidasEstadoFluxo::resumir($pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($sentSummary['envios']===$baseline['envios'] && $sentSummary['devolucoes']===$baseline['devolucoes']+1,'Send transfers once between counters');
-$sentList=$service->listCartas(['status'=>'aguardando_cumprimento'],100,0);
-check168(in_array($created,array_column($sentList['rows'],'IdCarta'),true),'Same created ID belongs to return list after reload');
+check168($sentSummary['envios']===$baseline['envios'] && $sentSummary['termos']===$baseline['termos']+1 && $sentSummary['devolucoes']===$baseline['devolucoes'],'Send transfers the new card from the send queue into term attachment');
+$sentList=$service->listCartas(['status'=>'aguardando juntada do termo de envio'],100,0);
+check168(in_array($created,array_column($sentList['rows'],'IdCarta'),true),'Same created ID belongs to the term-attachment queue after reload');
+$reloadService->concluirSubtarefa((string)$createdSteps[2]['id']);
+$returnList=$reloadService->listCartas(['status'=>'aguardando_cumprimento'],100,0);
+check168(in_array($created,array_column($returnList['rows'],'IdCarta'),true),'Completion of the sending term advances to return');
 $snapshot=snapshot168($pdo); $service->concluirSubtarefa($sendId);
 check168(snapshot168($pdo)===$snapshot,'Reload retry preserves complete state');
 // Real engine refusal must happen before the first write, restoring session timeout.
 $pdo->exec('SET SESSION lock_wait_timeout = 17');
 $pdo->exec('ALTER TABLE dashboard_conclusoes ENGINE=MyISAM');
 $snapshot=snapshot168($pdo); $rejected=false;
-try { $service->concluirSubtarefa((string)$createdSteps[1]['id']); } catch(RuntimeException $error) { $rejected=str_contains($error->getMessage(),'InnoDB'); }
+try { $service->concluirSubtarefa((string)$createdSteps[3]['id']); } catch(RuntimeException $error) { $rejected=str_contains($error->getMessage(),'InnoDB'); }
 check168($rejected && snapshot168($pdo)===$snapshot && !$pdo->inTransaction(),'Actual MyISAM rejected before writes');
 check168((int)$pdo->query('SELECT @@SESSION.lock_wait_timeout')->fetchColumn()===17,'Timeout restored after engine refusal');
 $pdo->exec('ALTER TABLE dashboard_conclusoes ENGINE=InnoDB');
-$service->concluirSubtarefa((string)$createdSteps[1]['id']);
+$service->concluirSubtarefa((string)$createdSteps[3]['id']);
 check168((int)$pdo->query('SELECT @@SESSION.lock_wait_timeout')->fetchColumn()===17,'Timeout restored after successful transition');
 // Two independent PHP/MySQL clients must both be observed waiting for the
 // same parent lock before release. Readiness alone is not concurrency proof.
@@ -203,7 +228,7 @@ try {
     }
 }
 check168((int)$pdo->query("SELECT COUNT(*) FROM dashboard_conclusoes WHERE referencia_interna='race-s'")->fetchColumn()===1,'Concurrent send emits exactly one event');
-check168($pdo->query("SELECT status FROM cartas_expedidas WHERE id='race'")->fetchColumn()==='aguardando cumprimento','Concurrent parent advances once');
+check168($pdo->query("SELECT status FROM cartas_expedidas WHERE id='race'")->fetchColumn()==='aguardando juntada do termo de envio','Concurrent send advances parent to the term attachment phase exactly once');
 $raceSnapshot=snapshot168($pdo); sleep(1); $retry=$service->concluirSubtarefa('race-s','{"overwrite":"forbidden"}');
 check168($retry['repeticao']===true && snapshot168($pdo)===$raceSnapshot,'Post-concurrency retry preserves timestamp data and single event');
 // Legacy ambiguity must not silently inflate totals or select an arbitrary step.
@@ -260,7 +285,7 @@ $checkClasseMethods = static function (array $filters, array $expectedIds, array
     check168($ids===$expectedIds,'Class filtered list');
     check168($repo->count($filters)===count($expectedIds),'Class filtered count');
     $status=$repo->countByStatus($filters);
-    $expectedStatus += ['em_andamento'=>0,'aguardando envio'=>0,'aguardando cumprimento'=>0,'concluída'=>0,'cancelada'=>0];
+    $expectedStatus += ['em_andamento'=>0,'aguardando envio'=>0,'aguardando juntada do termo de envio'=>0,'aguardando cumprimento'=>0,'concluída'=>0,'cancelada'=>0];
     ksort($status); ksort($expectedStatus); check168($status===$expectedStatus,'Class filtered complete status map');
     $classes=$repo->countByClasse($filters); ksort($classes); ksort($expectedClasses);
     check168($classes===$expectedClasses,'Class filtered grouping');

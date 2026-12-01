@@ -42,12 +42,12 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
     stub('helpers','ProcessoBlocoListagemHelper','static function appendBlocoData($db,$rows){return $rows;}');
     stub('helpers','RegistroMetadataHelper','static function viewerContextFromSession(){return [];} static function fromListRow(...$a){return ["show_edit"=>true,"edit_href"=>"/frame.php?page=cartasexpedidasedit"]; } static function linhasHistoricoV2CartasExpedidas(...$a){return [["rotulo"=>"Carta cadastrada","data_hora"=>"17/11/2026","autor"=>"Equipe sintética"]];}');
     stub('repositories','AlocacoesRegrasRepository','function findByRegra($key){return ["usuario_id"=>"T1"];}');
-    stub('repositories','CartasExpedidasSubtarefasRepository','const TIPO_ENVIO="aguardando_envio",TIPO_DEVOLUCAO="aguardando_devolucao",ORDEM_ENVIO=1,ORDEM_DEVOLUCAO=2; function findByCartaId($id){return [];} static function resolverSubtarefaAtivaPorLista($rows){return $rows[0]??null;}');
+    stub('repositories','CartasExpedidasSubtarefasRepository','const TIPO_CADASTRO="cadastro_expedicao",TIPO_ENVIO="aguardando_envio",TIPO_JUNTADA_TERMO_ENVIO="juntada_termo_envio",TIPO_DEVOLUCAO="aguardando_devolucao",ORDEM_CADASTRO=0,ORDEM_ENVIO=1,ORDEM_JUNTADA_TERMO_ENVIO=2,ORDEM_DEVOLUCAO=3; function findByCartaId($id){return [];} static function resolverSubtarefaAtivaPorLista($rows){return $rows[0]??null;}');
     stub('repositories','TribunaisRepository','');
     put('app/helpers/CartorioTimelineHelper.php','<?php function cartorioTimelineBuildViewData(...$a){return ["statusLabel"=>"Aguardando envio","cadastro"=>["minorText"=>"Carta cadastrada"]];}');
     stub('services','CartasExpedidasService',`function find($id){return $id === "C1" ? ["processo_origem_id"=>"P1","finalidade"=>"Intimação de Decisão Interlocutória","cidade_destino"=>"Una","uf_destino"=>"BA","comarca_destino_id"=>"COMARCA-SINTETICA","prazo_dias"=>30,"status"=>"aguardando envio","prioridade_tarefa"=>"critico"] : null;} function listCartas($f,$limit,$offset){$rows=[
-       ["IdCarta"=>"C1","Data"=>date("Y-m-d H:i:s", time()-10*60-5),"bloco_processo_prioridades"=>[["codigo"=>"preso","label"=>"Réu preso"],["codigo"=>"idoso","label"=>"Pessoa idosa"],["codigo"=>"medida","label"=>"Medida protetiva de urgência"]],"numero_processo"=>"0000041-00.2026.0.00.0000","Status"=>"aguardando envio","EtapaEfetiva"=>"envio","Comarca"=>"Una","Estado"=>"BA","Finalidade"=>"Intimação de Decisão Interlocutória","Prazo"=>30,"bloco_processo_abrir_href"=>"/frame.php?page=consultaprocessosedit","SubtarefasAll"=>[["id"=>"S1","tipo"=>"aguardando_envio"]]],
-       ["IdCarta"=>"C2","processo_sigiloso"=>true,"processo_nivel_sigilo"=>$GLOBALS["nivelFixture"]??null,"bloco_processo_prioridades"=>[["codigo"=>"violencia","label"=>"Violência doméstica"]],"Data"=>date("Y-m-d H:i:s", time()-90*86400),"CriadoPor"=>"T2","CriadoPorNome"=>"Noa Silva de Teste","numero_processo"=>"0000042-00.2026.0.00.0000","Status"=>"aguardando cumprimento","EtapaEfetiva"=>"devolucao","Comarca"=>"Uruçuca","Estado"=>"BA","Finalidade"=>"Intimação","Prazo"=>20,"SubtarefasAll"=>[["id"=>"S2","tipo"=>"aguardando_devolucao"],["id"=>"S1B","tipo"=>"aguardando_envio","status"=>"concluida","updated_at"=>date("Y-m-d H:i:s", time()-8*86400-60)]]]
+       ["IdCarta"=>"C1","Data"=>date("Y-m-d H:i:s", time()-10*60-5),"bloco_processo_prioridades"=>[["codigo"=>"preso","label"=>"Réu preso"],["codigo"=>"idoso","label"=>"Pessoa idosa"],["codigo"=>"medida","label"=>"Medida protetiva de urgência"]],"numero_processo"=>"0000041-00.2026.0.00.0000","Status"=>"aguardando envio","EtapaEfetiva"=>"envio","Comarca"=>"Una","Estado"=>"BA","Finalidade"=>"Intimação de Decisão Interlocutória","Prazo"=>30,"bloco_processo_abrir_href"=>"/frame.php?page=consultaprocessosedit","Alocados"=>[["usuario_id"=>"T1","nome_completo"=>"Lia Martins"]],"SubtarefasAll"=>[["id"=>"S1","tipo"=>"aguardando_envio"]]],
+       ["IdCarta"=>"C2","processo_sigiloso"=>true,"processo_nivel_sigilo"=>$GLOBALS["nivelFixture"]??null,"bloco_processo_prioridades"=>[["codigo"=>"violencia","label"=>"Violência doméstica"]],"Data"=>date("Y-m-d H:i:s", time()-90*86400),"CriadoPor"=>"T2","CriadoPorNome"=>"Noa Silva de Teste","Alocados"=>[["usuario_id"=>"T2","nome_completo"=>"Noa Silva de Teste"]],"numero_processo"=>"0000042-00.2026.0.00.0000","Status"=>"aguardando cumprimento","EtapaEfetiva"=>"devolucao","Comarca"=>"Uruçuca","Estado"=>"BA","Finalidade"=>"Intimação","Prazo"=>20,"SubtarefasAll"=>[["id"=>"S2","tipo"=>"aguardando_devolucao"],["id"=>"S1B","tipo"=>"aguardando_envio","status"=>"concluida","updated_at"=>date("Y-m-d H:i:s", time()-8*86400-60)]]]
     ];
     if (($f["processo"]??"") === "fixture-paginacao") {
       $original=$rows; $rows=[];
@@ -108,6 +108,7 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.match(body, /value="aguardando_cumprimento" selected/);
       assert.match(body, /page=cartasexpedidas&amp;status=aguardando_cumprimento/);
       assert.doesNotMatch(body, /Voltar à versão atual|carta-expedida-v2-row/);
+      assert.doesNotMatch(body, /Regra de envio/,'allocation settings are not exposed as a button on the letters list');
     }
     if (process.env.RENDER_ONLY === '1') {
       console.log('Renderização PHP de todos os níveis e das duas URLs compatíveis: OK');
@@ -237,7 +238,7 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.equal(await finalidade.getAttribute('title'),'Intimação de Decisão Interlocutória');
       assert.equal(await finalidade.textContent(),'Finalidade: Intimação de Decisão Interlocutória');
       assert.equal(await p.locator('.ce-entry').first().locator('.ce-assignee').textContent(),'Responsável pelo envio: Lia Martins');
-      assert.equal(await p.locator('.ce-entry').last().locator('.ce-assignee').textContent(),'Responsável pelo cumprimento: Noa Teste');
+      assert.equal(await p.locator('.ce-entry').last().locator('.ce-assignee').textContent(),'Responsável pela juntada/devolução: Noa Teste');
       assert.equal(await p.locator('.ce-entry').first().locator('.ce-priority').getAttribute('aria-label'),'Crítico');
       assert.equal(await p.locator('.ce-entry').last().locator('.ce-priority').getAttribute('aria-label'),'Sem prioridade definida');
       await p.locator('.ce-cnj').first().click();
@@ -315,7 +316,7 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
         assert.match(confirmation,/preservados no histórico/);
         assert.equal(await p.getByRole('button',{name:'Reiniciar envio'}).isEnabled(),true);
       }
-      assert.match(await p.getByRole('tabpanel',{name:'Resumo'}).textContent(),/Responsável pelo cumprimentoNoa Teste/);
+      assert.match(await p.getByRole('tabpanel',{name:'Resumo'}).textContent(),/Responsável pela juntada\/devoluçãoNoa Teste/);
       assert.deepEqual(await p.locator('#ce-panel .ce-process-secrecy span').allTextContents(),['Sigilo','Segredo de Justiça']);
       assert.equal(await p.getByRole('link',{name:'Editar',exact:true}).count(),0);
       await p.getByRole('button',{name:'Fechar painel'}).click();
@@ -369,18 +370,8 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
           : ()=>p.getByRole('button',{name:'Fechar painel'}).click();
         await expectOneRefresh(closeCreate,p.url());
       }
-      if (mayDelete) {
-        await p.getByRole('link',{name:'Regra de envio'}).click();
-        const rules=p.frameLocator('#ce-panel iframe');
-        assert.match(await rules.locator('.ce-rule-now').textContent(),/Lia Bastos Facundo de Martins/);
-        assert.equal(await rules.locator('[name=csrf_token]').count(),1);
-      } else {
-        assert.ok(await p.getByRole('button',{name:'Regra de envio'}).isDisabled());
-        assert.equal(await p.getByRole('link',{name:'Regra de envio'}).count(),0);
-        const refused=await p.goto('http://fixture.test/frame.php?page=cartasexpedidasrules&piloto=1');
-        assert.equal(refused.status(),403);
-        assert.equal(await p.locator('form').count(),0);
-      }
+      assert.equal(await p.getByRole('link',{name:'Regra de envio'}).count(),0,'allocation shortcut is not shown on the letters list');
+      assert.equal(await p.getByRole('button',{name:'Regra de envio'}).count(),0,'allocation shortcut is not rendered as a disabled button');
       await p.goto('http://fixture.test/frame.php?page=cartasexpedidasnova&status=aguardando_envio');
       assert.equal(await p.locator('.carta-expedida-v2-row').count(),0);
       assert.equal(await p.locator('.ce-entry').count(),1);

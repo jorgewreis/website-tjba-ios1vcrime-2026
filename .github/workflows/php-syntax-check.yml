@@ -1,5 +1,11 @@
 name: Verificação de Sintaxe PHP
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: php-syntax-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   php-lint:
@@ -63,6 +69,7 @@ jobs:
           php tests/instituicoes-publicas/access-policy.test.php
           php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php
+          php tests/editais/rei353-decurso-conclusao.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php
           node tests/dashboard/rei167-guide-counters.test.js

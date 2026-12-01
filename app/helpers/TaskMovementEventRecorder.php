@@ -15,7 +15,7 @@ final class TaskMovementEventRecorder
 
     public function record(PDO $pdo, array $event): void
     {
-        $allowed = ['entity_type','entity_id','subtask_id','event','stage','from','to','user_id','responsible_user_id','process_id','occurred_at_utc','idempotency_key'];
+        $allowed = ['entity_type','entity_id','subtask_id','event','stage','from','to','user_id','responsible_user_id','previous_responsible_user_id','process_id','allocation_source','allocation_rule','occurred_at_utc','idempotency_key'];
         if (array_diff(array_keys($event), $allowed) !== []) {
             throw new InvalidArgumentException('Campo não permitido no evento operacional.');
         }
@@ -35,7 +35,7 @@ final class TaskMovementEventRecorder
         foreach (['entity_type','event','stage','from','to'] as $key) {
             if (isset($event[$key])) $event[$key] = $this->code((string) $event[$key]);
         }
-        foreach (['entity_id','subtask_id','user_id','responsible_user_id','process_id'] as $key) {
+        foreach (['entity_id','subtask_id','user_id','responsible_user_id','previous_responsible_user_id','process_id','allocation_source','allocation_rule'] as $key) {
             if (isset($event[$key])) $event[$key] = trim((string) $event[$key]);
         }
         if (!isset($event['occurred_at_utc'])) {

@@ -7,6 +7,15 @@ final class CartasExpedidasTempoEtapa
     public static function inicio(string $etapa, mixed $cadastro, array $subtarefas): ?int
     {
         if ($etapa === 'envio') return self::timestamp($cadastro);
+        if ($etapa === 'juntada_termo_envio') {
+            foreach ($subtarefas as $item) {
+                if (is_array($item) && ($item['tipo'] ?? '') === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO
+                    && CartasExpedidasEstadoFluxo::normalizar((string) ($item['status'] ?? '')) === 'em_andamento') {
+                    return self::timestamp($item['updated_at'] ?? $item['created_at'] ?? null);
+                }
+            }
+            return null;
+        }
         if ($etapa !== 'devolucao') return null;
 
         $envios = array_values(array_filter($subtarefas, static fn ($item): bool =>

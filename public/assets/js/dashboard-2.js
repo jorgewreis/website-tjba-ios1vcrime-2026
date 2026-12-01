@@ -117,7 +117,7 @@
   const unitDemoMetrics = {
     offices: { value: '148', delta: '↑ +18%', negative: false, chart: { type: 'bar', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Ofícios expedidos', data: [12, 17, 21, 25, 31, 42], color: '#7b20e8' }], options: { hideAxes: true } } },
     letters: { value: '86 / 73', delta: '↑ +12%', negative: false, chart: { type: 'barline', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ type: 'bar', label: 'Expedidas', data: [10, 15, 12, 21, 20, 28], color: '#7b20e8' }, { type: 'bar', label: 'Recebidas', data: [7, 11, 10, 15, 18, 22], color: '#38bd63' }], options: { hideAxes: true, groupedBars: true, barPercentage: .7, categoryPercentage: .72 } } },
-    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais cadastrados', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
+    edicts: { value: '12', delta: '↓ −5%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26', '30'], datasets: [{ label: 'Editais expedidos', data: [1, 3, 2, 5, 3, 6, 4], color: '#7b20e8', tension: 0, pointRadius: 0 }], options: { hideAxes: true } } },
     protection: { value: '7', delta: '↑ +8%', negative: false, chart: { type: 'bar', labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun'], datasets: [{ label: 'Medidas protetivas cadastradas', data: [1, 1, 2, 1, 1, 1], color: '#6726e5' }], options: { hideAxes: true } } },
     guides: { value: '52', delta: '↑ +14%', negative: false, chart: { type: 'area', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Guias expedidas', data: [6, 11, 9, 15, 14, 21], color: '#7b20e8', fill: true, pointRadius: 0 }], options: { hideAxes: true } } },
     hearings: { value: '39', delta: '↓ −8%', negative: true, chart: { type: 'line', labels: ['1', '6', '11', '16', '21', '26'], datasets: [{ label: 'Audiências cadastradas', data: [7, 9, 8, 12, 10, 15], color: '#7b20e8', stepped: true, pointRadius: 0 }], options: { hideAxes: true } } },
@@ -858,7 +858,7 @@
     const personalList = shell.querySelector('.dashboard2-work-unavailable');
     const personalFootnote = shell.querySelector('.dashboard2-work-footnote');
     if (personalList) personalList.hidden = demo;
-    if (personalFootnote) personalFootnote.hidden = demo;
+    if (personalFootnote) { personalFootnote.hidden = true; personalFootnote.textContent = ''; }
     if (!demo) return;
 
     const table = document.getElementById('d2-work-demo');
@@ -896,7 +896,7 @@
     shell.querySelectorAll('.dashboard2-flow-stages > span > strong').forEach((node, index) => { node.textContent = format(unitDemoPanels.flow[index]); });
     shell.querySelectorAll('.dashboard2-flow-progress > span').forEach((node, index) => { node.style.flexBasis = `${unitDemoPanels.flowShares[index]}%`; });
     const donut = document.getElementById('d2-radar-chart');
-    if (donut) window.Dashboard2Charts?.render(donut, { type: 'doughnut', labels: ['Vencidos', 'Vencendo hoje', 'Próx. 48 horas', 'Próx. 7 dias'], datasets: [{ label: 'Prazos', data: unitDemoPanels.deadlines, color: '#7b20e8' }], options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'] } });
+    if (donut) window.Dashboard2Charts?.render(donut, { type: 'doughnut', labels: ['Vencidos', 'Vencendo hoje', 'Próx. 2 dias', 'Dias 3 a 7'], datasets: [{ label: 'Prazos', data: unitDemoPanels.deadlines, color: '#7b20e8' }], options: { segmentColors: ['#ef4d4d', '#f5ad32', '#168df0', '#7827de'] } });
 
     const queueCanvas = document.getElementById('d2-queue-evolution-chart');
     if (queueCanvas) window.Dashboard2Charts?.render(queueCanvas, { type: 'barline', labels: unitDemoPanels.queue.labels, datasets: unitDemoPanels.queue.datasets, options: { ...unitDemoPanels.queue.options, yMin: 0, yMax: 80, yStep: 20, maxTicks: 7 } });
@@ -968,7 +968,7 @@
     const rows = [
       ['cartas_expedidas', 'Cartas expedidas'],
       ['oficios_expedidos', 'Ofícios expedidos'],
-      ['editais_expedidos', 'Editais expedidos'],
+      ['editais_cadastrados', 'Editais expedidos'],
       ['medidas_cejusc_cadastradas', 'Medidas protetivas cadastradas'],
       ['guias_expedidas', 'Guias expedidas'],
       ['pessoas_cadastradas', 'Pessoas cadastradas'],
@@ -996,12 +996,6 @@
     const peopleCoverage = work.metricas.pessoas_cadastradas;
     const partialGuideCoverage = partialCoverageFor('guias_expedidas');
     const partialPeopleCoverage = partialCoverageFor('pessoas_cadastradas');
-    const partialConsultCoverage = partialCoverageFor('consultas_realizadas');
-    const partialOperationalCoverage = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
-      .some(partialCoverageFor);
-    const operationalCoverageStartedAt = ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos']
-      .map(key => work.metricas[key]?.coverage_started_at)
-      .find(value => typeof value === 'string' && !Number.isNaN(new Date(value).getTime()));
     const sourceDescriptions = {
       cartas_expedidas: 'Cartas: envio concluído, atribuído a quem confirmou a etapa.',
       oficios_expedidos: 'Ofícios: envio concluído no Cartório ou emissão concluída no Gabinete.',
@@ -1053,7 +1047,7 @@
       const value = document.createElement('strong');
       value.title = sourceDescriptions[key] || label;
       const identifiedPartial = available && series.identified_partial === true && series.complete === false;
-      const partialCoverage = available && (['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key))
+      const partialCoverage = available && ['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         && series.complete === false && (identifiedPartial || (typeof series.coverage_started_at === 'string'
           && !Number.isNaN(new Date(series.coverage_started_at).getTime())));
       value.textContent = available ? `${identifiedPartial || partialCoverage ? '≥ ' : ''}${format(series.total)}` : unavailable;
@@ -1067,7 +1061,7 @@
       row.append(value);
 
       const comparison = work.comparativo_unidade?.[key];
-      const comparisonCoverageComplete = !['cartas_expedidas', 'oficios_expedidos', 'editais_expedidos', 'guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
+      const comparisonCoverageComplete = !['guias_expedidas', 'pessoas_cadastradas', 'consultas_realizadas'].includes(key)
         || series?.complete === true;
       const comparisonAvailable = comparisonCoverageComplete && comparison?.disponivel === true
         && Number.isInteger(comparison.percentual);
@@ -1098,17 +1092,7 @@
     });
     container.hidden = false;
     if (fallback) fallback.hidden = true;
-    if (footnote) {
-      const partialNotes = [
-        partialGuideCoverage ? (guideCoverage.identified_partial === true ? 'Guias: mínimo de movimentações identificadas; histórico incompleto' : `Guias: histórico disponível desde ${formatCoverageDate(guideCoverage.coverage_started_at)}`) : '',
-        partialPeopleCoverage ? (peopleCoverage.identified_partial === true ? 'Pessoas: mínimo de cadastros identificados; cadastros sem autoria e registros excluídos não são contabilizados' : `Pessoas: autoria rastreável desde ${formatCoverageDate(peopleCoverage.coverage_started_at)}`) : '',
-        partialConsultCoverage ? (typeof work.metricas.consultas_realizadas.coverage_started_at === 'string' && !Number.isNaN(new Date(work.metricas.consultas_realizadas.coverage_started_at).getTime()) ? `Consultas e buscas registradas desde ${formatCoverageDate(work.metricas.consultas_realizadas.coverage_started_at)}; pode haver falhas de registro` : 'Consultas: mínimo identificado; pode haver falhas de registro') : '',
-        partialOperationalCoverage ? `Cartas, ofícios e editais: conclusões operacionais registradas desde ${operationalCoverageStartedAt ? formatCoverageDate(operationalCoverageStartedAt) : 'o início da trilha'}; período anterior sem cobertura.` : '',
-      ].filter(Boolean);
-      const coverageText = partialNotes.length ? ` ${partialNotes.join('. ')}; dias anteriores sem cobertura.` : '';
-      footnote.textContent = `Cada linha usa a fonte que corresponde à atividade: cadastro identificado ou etapa operacional concluída.${coverageText} Comparativo percentual com a média dos colegas ativos da mesma instituição que compartilham setor e função compatíveis e registraram a atividade no período. O cálculo usa apenas percentuais agregados; fontes incompletas permanecem indisponíveis.`;
-      footnote.hidden = false;
-    }
+    if (footnote) { footnote.textContent = ''; footnote.hidden = true; }
   }
 
   function renderUnitMetrics(data) {
@@ -1120,7 +1104,7 @@
     }
     const lettersTitle = document.getElementById('d2-unit-letters-title');
     if (lettersTitle && !demo) {
-      lettersTitle.textContent = 'Cartas expedidas / recebidas';
+      lettersTitle.textContent = 'Cartas exp. e rec.';
       lettersTitle.setAttribute('aria-label', 'Cartas expedidas e recebidas cadastradas');
       lettersTitle.title = 'Cartas expedidas e recebidas cadastradas';
     }
@@ -1160,6 +1144,23 @@
         setText(`d2-unit-${key}-value`, valueText);
       }
     });
+  }
+
+  function renderUnitDelta(key, current, previous, historyComplete = true) {
+    const delta = document.getElementById(`d2-unit-${key}-delta`);
+    if (!delta) return;
+    if (!historyComplete || !Number.isSafeInteger(current) || current < 0
+      || !Number.isSafeInteger(previous) || previous <= 0) {
+      delta.textContent = 'Variação indisponível';
+      delta.dataset.unavailable = 'true';
+      delete delta.dataset.negative;
+      return;
+    }
+    const percentage = Math.round(((current - previous) / previous) * 100);
+    delta.textContent = `${percentage > 0 ? '↑ +' : percentage < 0 ? '↓ ' : ''}${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }).format(percentage)}%`;
+    delete delta.dataset.unavailable;
+    if (percentage < 0) delta.dataset.negative = 'true';
+    else delete delta.dataset.negative;
   }
 
   function addRow(container, label, value) {
@@ -1202,6 +1203,7 @@
       : 'Escopo: cartório; prazos de cartas indisponíveis.';
     const rows = [
       ['cartas_prazos_vencidos', 'Cartas com prazo vencido', 'mail'],
+      ['cartas_expedidas_cadastro', 'Cartas aguardando cadastro/expedição', 'mail'],
       ['cartas_expedidas_envio', 'Cartas aguardando envio', 'mail'],
       ['guias_expedicao', 'Guias aguardando expedição', 'guide'],
       ['guias_envio', 'Guias aguardando envio', 'guide'],
@@ -1234,12 +1236,10 @@
       if (count !== 0 && deadline !== null) scores.push(deadlineRank(deadline));
       if (key === 'cartas_prazos_vencidos' && count > 0) scores.push(4);
       const priority = scores.length ? Math.max(...scores) : null;
-      const coverage = count !== null && !partialCount && age !== null && detail.tempo_fila_cobertura === 'completa' && deadline !== null;
       const row = document.createElement('tr');
       // Use the highest urgency level proven by any available criterion; missing
       // age/deadline data makes the level a lower bound, not an unknown color.
       const knownPriority = priority !== null;
-      const priorityIsPartial = knownPriority && !coverage && priority < 4;
       row.className = `dashboard2-pending-row dashboard2-pending-row--${knownPriority ? levels[priority] : 'unknown'}`;
       const nameCell = document.createElement('td');
       const nameWrap = document.createElement('div');
@@ -1253,14 +1253,14 @@
       name.textContent = label;
       const badge = document.createElement('span');
       badge.className = `dashboard2-pending-priority dashboard2-pending-priority--${knownPriority ? levels[priority] : 'unknown'}`;
-      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityIsPartial ? `No mínimo ${priorityLabels[priority].toLocaleLowerCase('pt-BR')} · dados parciais` : priorityLabels[priority];
+      badge.textContent = count === 0 && !partialCount ? 'Sem pendências' : priority === null ? 'Urgência indisponível' : priorityLabels[priority];
       nameText.append(name, badge);
       nameWrap.append(pictogram, nameText);
       nameCell.append(nameWrap);
       const countCell = document.createElement('td');
       countCell.setAttribute('data-label', 'Quantidade');
       const value = document.createElement('strong');
-      value.className = count === null ? 'dashboard2-pending-unavailable' : 'dashboard2-pending-table-count';
+      value.className = count === null ? 'dashboard2-pending-unavailable' : `dashboard2-pending-table-count dashboard2-pending-table-count--${knownPriority ? levels[priority] : 'unknown'}`;
       value.textContent = count === null ? unavailable : partialCount ? `≥ ${format(count)}` : format(count);
       if (partialCount) value.setAttribute('aria-label', `Pelo menos ${format(count)}; ${format(unknownGuides)} guias com situação desconhecida`);
       countCell.append(value);
@@ -1363,6 +1363,7 @@
     const recebidasEmBalde = bucketSeries(labels, received, bucketCount);
     if (!expedidas || !recebidasEmBalde) return;
     setText('d2-unit-letters-value', `${format(sum(sent))} / ${format(sum(received))}`);
+    renderUnitDelta('letters', sum(sent) + sum(received), safeCount(series.previous_total));
     canvas.hidden = false;
     canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(sum(sent))} cartas expedidas e ${format(sum(received))} cartas recebidas cadastradas`);
     window.Dashboard2Charts.render(canvas, { type: 'barline', labels: expedidas.labels, datasets: [
@@ -1390,6 +1391,7 @@
     const total = totals.cartorio + totals.gabinete;
     if (!buckets || safeCount(total) === null || daily.some(value => safeCount(value) === null)) return;
     setText('d2-unit-offices-value', format(total));
+    renderUnitDelta('offices', total, safeCount(series.previous_total));
     canvas.hidden = false;
     canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(total)} ofícios expedidos, ${format(totals.cartorio)} do cartório e ${format(totals.gabinete)} do gabinete`);
     window.Dashboard2Charts.render(canvas, { type: 'bar', labels: buckets.labels, datasets: [
@@ -1412,6 +1414,7 @@
     const buckets = bucketSeries(labels, values, bucketCount || (periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9));
     if (!buckets) return;
     setText(`d2-unit-${key}-value`, format(total));
+    renderUnitDelta(key, total, safeCount(series.previous_total));
     canvas.hidden = false;
     canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(total)} ${label.toLowerCase()}, agrupados em ${buckets.labels.length} faixas sequenciais`);
     window.Dashboard2Charts.render(canvas, { type, labels: buckets.labels, datasets: [
@@ -1425,34 +1428,28 @@
     const value = document.getElementById('d2-unit-protection-value');
     const metric = data.geral?.medidas_cejusc_cadastradas;
     const recent = metric?.periodo;
-    const monthly = metric?.ultimos_6_meses;
     const periodDays = data.periodo_dias;
     const validPeriod = [7, 30, 90].includes(periodDays) && Array.isArray(recent?.labels) && recent.labels.length === periodDays
       && Array.isArray(recent?.values) && recent.values.length === periodDays
       && recent.values.every(value => safeCount(value) !== null)
       && safeCount(recent?.total) !== null
       && recent.values.reduce((sum, value) => sum + value, 0) === recent.total;
-    const validMonthly = Array.isArray(monthly?.labels) && monthly.labels.length === 6
-      && monthly.labels.every(label => typeof label === 'string' && label.length > 0)
-      && Array.isArray(monthly?.values) && monthly.values.length === 6
-      && monthly.values.every(value => safeCount(value) !== null)
-      && safeCount(monthly?.total) !== null
-      && monthly.values.reduce((sum, value) => sum + value, 0) === monthly.total;
     if (!canvas || !window.Dashboard2Charts) return;
     window.Dashboard2Charts.destroyAll(canvas);
     canvas.hidden = true;
     document.getElementById('d2-unit-protection-chart-data-table')?.remove?.();
     if (value) setText('d2-unit-protection-value', validPeriod ? format(recent.total) : null);
-    if (!validPeriod || !validMonthly) {
-      canvas.setAttribute('aria-label', !validPeriod
-        ? 'Dados de medidas protetivas indisponíveis para o período selecionado.'
-        : 'Evolução mensal indisponível: a série histórica não passou na validação.');
+    if (!validPeriod) {
+      canvas.setAttribute('aria-label', 'Dados de medidas protetivas indisponíveis para o período selecionado.');
       return;
     }
+    const buckets = bucketSeries(recent.labels, recent.values, periodDays === 7 ? 7 : periodDays === 30 ? 6 : 9);
+    if (!buckets) return;
+    renderUnitDelta('protection', recent.total, safeCount(recent.previous_total));
     canvas.hidden = false;
-    canvas.setAttribute('aria-label', `Evolução mensal nos últimos seis meses: ${format(monthly.total)} medidas protetivas cadastradas no CEJUSC. O total do card corresponde aos últimos ${periodDays} dias.`);
-    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: monthly.labels, datasets: [
-      { label: 'Medidas protetivas cadastradas no CEJUSC', data: monthly.values, color: '#22a875' },
+    canvas.setAttribute('aria-label', `Últimos ${periodDays} dias: ${format(recent.total)} medidas protetivas cadastradas no CEJUSC, agrupadas em ${buckets.labels.length} faixas sequenciais.`);
+    window.Dashboard2Charts.render(canvas, { type: 'bar', labels: buckets.labels, datasets: [
+      { label: 'Medidas protetivas cadastradas no CEJUSC', data: buckets.values, color: '#22a875' },
     ], options: { hideAxes: true } });
   }
 
@@ -1473,12 +1470,15 @@
 
     const geral = data.geral || {};
     const candidates = [
+      geral.radar_prazos_unidade,
       geral.radar_prazos_cartas,
       geral.radar_prazos_cartas_expedidas,
     ];
     const metric = candidates.find(item => {
-      if (item?.disponivel !== true || !['cartas_expedidas_e_recebidas', 'cartas_expedidas'].includes(item?.escopo)) return false;
-      const counts = [item.vencidos, item.vence_hoje, item.proximas_48_horas, item.apos_48_horas_ate_7_dias];
+      if (item?.disponivel !== true || !['cartas_e_editais', 'cartas_expedidas_e_recebidas', 'cartas_expedidas'].includes(item?.escopo)) return false;
+      const counts = item.escopo === 'cartas_e_editais'
+        ? [item.vencidos, item.vence_hoje, item.proximos_2_dias, item.dias_3_a_7]
+        : [item.vencidos, item.vence_hoje, item.proximas_48_horas, item.apos_48_horas_ate_7_dias];
       const total = safeCount(item.total_monitorado);
       const upcoming = safeCount(item.proximos_7_dias);
       const sum = counts.every(value => safeCount(value) !== null) ? counts.reduce((value, count) => value + count, 0) : null;
@@ -1519,7 +1519,10 @@
       return;
     }
 
-    const counts = [metric.vencidos, metric.vence_hoje, metric.proximas_48_horas, metric.apos_48_horas_ate_7_dias];
+    const calendarBuckets = metric.escopo === 'cartas_e_editais';
+    const counts = calendarBuckets
+      ? [metric.vencidos, metric.vence_hoje, metric.proximos_2_dias, metric.dias_3_a_7]
+      : [metric.vencidos, metric.vence_hoje, metric.proximas_48_horas, metric.apos_48_horas_ate_7_dias];
     const total = safeCount(metric.total_monitorado);
     const upcoming = safeCount(metric.proximos_7_dias);
     const sum = counts.every(value => safeCount(value) !== null) ? counts.reduce((value, count) => value + count, 0) : null;
@@ -1531,7 +1534,9 @@
       return;
     }
 
-    const names = ['Vencidos', 'Vencendo hoje', 'Próximas 48 horas', 'Após 48 horas até 7 dias'];
+    const names = calendarBuckets
+      ? ['Vencidos', 'Vencendo hoje', 'Próx. 2 dias', 'Dias 3 a 7']
+      : ['Vencidos', 'Vencendo hoje', 'Próx. 2 dias', 'Dias 3 a 7'];
     const ids = ['d2-radar-overdue', 'd2-radar-today', 'd2-radar-48h', 'd2-radar-week'];
     counts.forEach((count, index) => {
       const target = document.getElementById(ids[index]);
@@ -1543,7 +1548,9 @@
     });
     setText('d2-radar-total', format(total));
     const scope = body.querySelector?.('.dashboard2-radar-scope');
-    if (scope) scope.textContent = metric.escopo === 'cartas_expedidas'
+    if (scope) scope.textContent = metric.escopo === 'cartas_e_editais'
+      ? 'Prazos de cartas e editais · dias-calendário'
+      : metric.escopo === 'cartas_expedidas'
       ? 'Prazos de cartas expedidas'
       : 'Prazos de cartas expedidas e recebidas';
     const deadlineCounts = data.setor?.prazos_vencidos;
@@ -1566,7 +1573,7 @@
       maxDelayNode.hidden = false;
     }
     staleCanvas.hidden = false;
-    staleCanvas.setAttribute('aria-label', `${format(total)} prazos de cartas: ${counts.map((count, index) => `${names[index]} ${format(count)}`).join(', ')}.`);
+    staleCanvas.setAttribute('aria-label', `${format(total)} prazos de ${metric.escopo === 'cartas_e_editais' ? 'cartas e editais' : 'cartas'}: ${counts.map((count, index) => `${names[index]} ${format(count)}`).join(', ')}.`);
     unavailableNode.hidden = true;
     body.hidden = false;
     window.Dashboard2Charts.render(staleCanvas, {
@@ -1972,8 +1979,8 @@
     setText('d2-unit-guides-value', `${identifiedPartial ? '≥ ' : ''}${format(series.total)}`);
     const delta = document.getElementById('d2-unit-guides-delta');
     if (delta) {
-      delta.textContent = identifiedPartial ? 'Mínimo identificado · histórico incompleto' : series.complete === true ? 'Variação indisponível' : `Histórico desde ${startedAt}`;
-      delta.dataset.unavailable = 'true';
+      renderUnitDelta('guides', series.total, safeCount(series.previous_total), series.complete === true && series.previous_complete === true);
+      delta.title = identifiedPartial ? `Mínimo identificado; histórico incompleto${startedAt ? ` desde ${startedAt}` : ''}` : `Histórico de expedição desde ${startedAt}`;
     }
     canvas.hidden = false;
     canvas.setAttribute('aria-label', identifiedPartial
@@ -2000,7 +2007,7 @@
       renderWorkMetrics(data);
       renderVolumeChart(data);
       renderOfficesChart(data);
-      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais cadastrados', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
+      renderDailyUnitChart(data, { metric: 'editais_cadastrados', key: 'edicts', label: 'Editais expedidos', type: 'line', color: '#ef4d4d', bucketCount: 7, datasetOptions: { tension: 0, pointRadius: 2 } });
       renderProtectionMonthlyChart(data);
       renderGuideExpeditionChart(data);
       renderDailyUnitChart(data, { metric: 'audiencias_cadastradas', key: 'hearings', label: 'Audiências cadastradas', type: 'line', color: '#168df0', datasetOptions: { stepped: true, pointRadius: 0 } });

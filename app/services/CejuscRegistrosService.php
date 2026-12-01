@@ -8,6 +8,7 @@ require_once __DIR__ . '/../repositories/ProcessosPartesRepository.php';
 require_once __DIR__ . '/../repositories/ProcessosRepository.php';
 require_once __DIR__ . '/ProcessoPrioridadesService.php';
 require_once __DIR__ . '/../helpers/CnjValidator.php';
+require_once __DIR__ . '/../helpers/TaskMovementEventRecorder.php';
 
 final class CejuscRegistroDuplicadoException extends RuntimeException
 {
@@ -27,9 +28,11 @@ final class CejuscRegistrosService
     public function __construct(private PDO $connection)
     {
         $this->repository = new CejuscRegistrosRepository($connection);
+        $this->movementEvents = new TaskMovementEventRecorder();
     }
 
     private CejuscRegistrosRepository $repository;
+    private TaskMovementEventRecorder $movementEvents;
 
     public function list(array $filters, int $limit, int $offset): array
     {
@@ -71,13 +74,16 @@ final class CejuscRegistrosService
         }
         $this->connection->beginTransaction();
         try {
-            $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
+            [$data['nome_parte'], $data['processo_id']] = $this->ensureParteVinculada($data, true, $actorId);
             $id = $this->repository->insert($data);
             require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
-            $responsavelId = (new CartorioAlocacaoRegrasService($this->connection))->assignedUser('ALLOCATE-MEDIDAS-PROTETIVAS');
+            $ruleCode = 'ALLOCATE-MEDIDAS-PROTETIVAS';
+            $responsavelId = (new CartorioAlocacaoRegrasService($this->connection))->assignedUser($ruleCode);
             if ($responsavelId !== null) {
                 (new CejuscRegistrosAlocadosRepository($this->connection))->addAlocado($id, $responsavelId, 'rule');
             }
+            $this->recordMovement($id, 'created', 'cadastro', null, 'pendente', $actorId, $responsavelId, $data['processo_id']);
+            if ($responsavelId !== null) $this->recordMovement($id, 'assigned', 'alocacao', null, 'assigned', $actorId, $responsavelId, $data['processo_id'], 'rule', $ruleCode);
             $this->connection->commit();
             return $id;
         } catch (Throwable $error) {
@@ -101,16 +107,21 @@ final class CejuscRegistrosService
         $data['usuario_id'] = $actorId;
         $this->connection->beginTransaction();
         try {
-            if ($this->repository->findForUpdate($id) === null) {
+            $before = $this->repository->findForUpdate($id);
+            if ($before === null) {
                 $this->connection->rollBack();
                 return false;
             }
             // Preserve a prioridade histórica no processo anterior: a origem pode representar
             // outras causas que o esquema atual não consegue distinguir. Garanta a do destino.
-            $data['nome_parte'] = $this->ensureParteVinculada($data, true, $actorId);
+            [$data['nome_parte'], $data['processo_id']] = $this->ensureParteVinculada($data, true, $actorId);
+            $oldOwner = $this->responsibleUserId($id);
             if (!$this->repository->update($id, $data)) {
                 throw new RuntimeException('Não foi possível atualizar a Medida Protetiva.');
             }
+            $newOwner = $this->responsibleUserId($id);
+            $this->recordMovement($id, 'updated', 'cadastro', null, null, $actorId, $newOwner, $data['processo_id']);
+            if ($oldOwner !== $newOwner) $this->recordMovement($id, 'assigned', 'alocacao', $oldOwner !== null ? 'assigned' : null, $newOwner !== null ? 'assigned' : 'unassigned', $actorId, $newOwner, $data['processo_id'], 'manual', null, $oldOwner);
             $this->connection->commit();
             return true;
         } catch (Throwable $error) {
@@ -121,12 +132,25 @@ final class CejuscRegistrosService
         }
     }
 
-    public function delete(string $id): bool
+    public function delete(string $id, string $actorId): bool
     {
         if (trim($id) === '') {
             throw new InvalidArgumentException('Identificador do registro é obrigatório.');
         }
-        return $this->repository->delete($id);
+        $actorId = trim($actorId);
+        if ($actorId === '') throw new InvalidArgumentException('Usuário autenticado obrigatório.');
+        $this->connection->beginTransaction();
+        try {
+            $row = $this->repository->findForUpdate($id);
+            if ($row === null) { $this->connection->rollBack(); return false; }
+            $this->recordMovement($id, 'deleted', 'cadastro', 'ativo', 'excluido', $actorId, $this->responsibleUserId($id), isset($row['processo_id']) ? (string) $row['processo_id'] : null);
+            $deleted = $this->repository->delete($id);
+            $this->connection->commit();
+            return $deleted;
+        } catch (Throwable $error) {
+            if ($this->connection->inTransaction()) $this->connection->rollBack();
+            throw $error;
+        }
     }
 
     private function validate(array $payload): array
@@ -153,7 +177,7 @@ final class CejuscRegistrosService
         return ['numero_processo' => $processo, 'classe_codigo' => $classeCodigo !== '' ? $classeCodigo : null, 'classe_descricao' => $classeDescricao !== '' ? $classeDescricao : null, 'nome_parte' => $parte, 'parte_id' => $parteId, 'data_envio_cejusc' => $data, 'force_duplicate' => $forceDuplicate];
     }
 
-    private function ensureParteVinculada(array $data, bool $garantirPrioridadeCejusc, ?string $actorId = null): string
+    private function ensureParteVinculada(array $data, bool $garantirPrioridadeCejusc, ?string $actorId = null): array
     {
         $processos = new ProcessosRepository($this->connection);
         $processoId = $processos->ensureProcess($data['numero_processo']);
@@ -183,7 +207,29 @@ final class CejuscRegistrosService
         if ($vinculoExistente === null) {
             $vinculos->addParte($processoId, $parteId, ProcessosPartesRepository::TIPO_REU, ProcessosPartesRepository::POLO_PASSIVO);
         }
-        return trim((string) ($parte['nome_completo'] ?? $data['nome_parte']));
+        return [trim((string) ($parte['nome_completo'] ?? $data['nome_parte'])), $processoId];
+    }
+
+    private function responsibleUserId(string $registroId): ?string
+    {
+        $stmt = $this->connection->prepare('SELECT usuario_id FROM cejusc_registros_alocados WHERE registro_id=? ORDER BY created_at,id LIMIT 1');
+        $stmt->execute([$registroId]);
+        $id = trim((string) ($stmt->fetchColumn() ?: ''));
+        return $id !== '' ? $id : null;
+    }
+
+    private function recordMovement(string $id, string $event, ?string $stage, ?string $from, ?string $to, string $actorId, ?string $responsibleId, ?string $processId, ?string $allocationSource = null, ?string $allocationRule = null, ?string $previousResponsibleId = null): void
+    {
+        if (!$this->connection->inTransaction()) throw new LogicException('Movimentação CEJUSC deve compartilhar a transação da tarefa.');
+        $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s.u\\Z');
+        $key = hash('sha256', implode('|', ['cejusc_registro', $id, $event, $stage ?? '', $from ?? '', $to ?? '', $actorId, $allocationRule ?? '', $occurredAt]));
+        $this->movementEvents->record($this->connection, [
+            'entity_type'=>'cejusc_registro', 'entity_id'=>$id, 'event'=>$event, 'stage'=>$stage,
+            'from'=>$from, 'to'=>$to, 'user_id'=>$actorId, 'responsible_user_id'=>$responsibleId,
+            'previous_responsible_user_id'=>$previousResponsibleId, 'process_id'=>$processId,
+            'allocation_source'=>$allocationSource, 'allocation_rule'=>$allocationRule,
+            'occurred_at_utc'=>$occurredAt, 'idempotency_key'=>$key,
+        ]);
     }
 
     private function normalizeFilters(array $filters): array

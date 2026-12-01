@@ -535,9 +535,15 @@ jobs:
             if [ -f scripts/migrate-dashboard-conclusoes.php ]; then
               php scripts/migrate-dashboard-conclusoes.php
             fi
+            if [ -f scripts/migrate-oficios-cartorio-fluxos.php ]; then
+              php scripts/migrate-oficios-cartorio-fluxos.php
+            fi
 
             if [ -f scripts/migrate-task-movements.php ]; then
               php scripts/migrate-task-movements.php
+              if [ -f scripts/migrate-task-movement-allocation.php ]; then
+                php scripts/migrate-task-movement-allocation.php
+              fi
               bash scripts/install-cron-task-movements.sh
             fi
 

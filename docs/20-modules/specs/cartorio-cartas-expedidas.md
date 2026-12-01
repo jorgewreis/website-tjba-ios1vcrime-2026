@@ -2,13 +2,14 @@
 
 ## 1. Visão geral
 
-Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (precatórias, rogatórias e de ordem expedidas pelo cartório). Fluxo de **duas etapas**: envio da carta e juntada da devolução.
+Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (precatórias, rogatórias e de ordem expedidas pelo cartório). Fluxo operacional: cadastro/expedição, envio, juntada do termo de envio e juntada/devolução.
 
 ## 2. Fluxo geral
 
-1. Cadastro no sistema  
-2. **Enviar** — método de envio (e-mail, malote, PJe, etc.)  
-3. **Juntar** — resultado da devolução da carta  
+1. **Cadastro/Expedição** — registro da carta e preparação do envio.
+2. **Envio** — método de envio (e-mail, malote, PJe, etc.).
+3. **Juntada de Termo de Envio** — confirmação do comprovante de envio; mantém o responsável da etapa Envio.
+4. **Juntada/Devolução** — resultado da devolução da carta; aplica a regra própria de devolução.
 
 ## 3. Entidade principal: Carta Expedida
 
@@ -21,20 +22,20 @@ Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (pr
 | Status (BD) | Exibição (UI) | Classe CSS |
 |-------------|---------------|------------|
 | `em_andamento` | Aguardando envio | status-current |
-| `aguardando envio` | Aguardando envio | status-current |
-| `aguardando cumprimento` | Aguardando cumprimento | status-pending |
+| `aguardando juntada do termo de envio` | Aguardando juntada do termo de envio | status-current |
+| `aguardando cumprimento` | Aguardando juntada/devolução | status-pending |
 | `concluída` | Finalizada | status-finished |
 | `cancelada` | Cancelada | status-cancelled |
 
 A UI **não** exibe o rótulo genérico «Em andamento» nem o valor bruto `em_andamento` ao usuário.
 
-Quando as duas subtarefas estão concluídas, a tarefa passa a **concluída**.
+Quando as três subtarefas estão concluídas, a tarefa passa a **concluída**.
 
-Quando o status visível é diferente de **Aguardando envio**, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. A ação reinicia o registro existente: principal em `em_andamento` (Aguardando envio), envio em `em_andamento` e devolução em `pendente`. O reinício é transacional e preserva os eventos de conclusão já registrados no dashboard.
+Quando o status visível é diferente de **Aguardando envio**, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. A ação reinicia o registro existente: principal em `em_andamento`, envio em `em_andamento`, termo de envio e juntada/devolução em `pendente`. O reinício é transacional e preserva os eventos de conclusão já registrados no dashboard.
 
-## 5. Subtarefas (2 etapas)
+## 5. Subtarefas (3 etapas)
 
-Tipos em `CartasExpedidasSubtarefasRepository`: `aguardando_envio` (ordem **1**), `aguardando_devolucao` (ordem **2**).
+Tipos em `CartasExpedidasSubtarefasRepository`: `aguardando_envio` (ordem **1**), `juntada_termo_envio` (ordem **2**), `aguardando_devolucao` (ordem **3**).
 
 O módulo **não** registra produtividade (`CartorioProdutividade`).
 
@@ -48,7 +49,14 @@ O módulo **não** registra produtividade (`CartorioProdutividade`).
 - **Timeline (pendente):** Aguardando envio de documentos  
 - **Timeline (concluída):** Carta enviada para [tribunal]… / Envio realizado por [usuario] em [data]  
 
-### 5.2 Devolução (ordem 2)
+### 5.2 Juntada de Termo de Envio (ordem 2)
+
+- **Status da subtarefa ativa:** `em_andamento` — confirmação do comprovante de envio.
+- **Responsável:** o mesmo usuário definido pela regra de Envio.
+- **Botão:** **Juntar termo de envio**.
+- **Complemento:** transição de estado; não introduz upload de arquivo.
+
+### 5.3 Juntada/Devolução (ordem 3)
 
 - **Status da subtarefa (ativa):** `pendente` — span «Aguardando cumprimento» (status-pending)  
 - **Status da tarefa:** `aguardando cumprimento` — badge «Aguardando cumprimento» (status-pending)  
@@ -57,6 +65,10 @@ O módulo **não** registra produtividade (`CartorioProdutividade`).
 - **Complemento:** Select — Não cumprida, Cumprida negativamente, Cumprida parcialmente, Cumprida integralmente  
 - **Timeline (pendente):** Aguardando cumprimento  
 - **Timeline (concluída):** Carta devolvida [resultado] / Juntada de carta devolvida realizada por [usuario] em [data]  
+
+### Dados legados
+
+Fluxos antigos de duas etapas permanecem identificáveis até serem migrados ou reiniciados; nenhuma etapa histórica é marcada como concluída sem evidência.
 
 ### 5.3 Valores de resultado de devolução (backend)
 

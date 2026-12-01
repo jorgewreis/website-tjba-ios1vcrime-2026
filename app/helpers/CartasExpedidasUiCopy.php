@@ -16,12 +16,26 @@ final class CartasExpedidasUiCopy
 
     /** @var array<string, array{ordem: int, label: string, task_title: string, button_title: string, pending_text: string}> */
     private const ETAPAS = [
+        CartasExpedidasSubtarefasRepository::TIPO_CADASTRO => [
+            'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO,
+            'label' => 'Cadastro/Expedição',
+            'task_title' => 'Aguardando cadastro/expedição',
+            'button_title' => 'Concluir cadastro/expedição',
+            'pending_text' => 'Aguardando cadastro/expedição',
+        ],
         CartasExpedidasSubtarefasRepository::TIPO_ENVIO => [
             'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
             'label' => 'Envio',
             'task_title' => 'Aguardando envio',
             'button_title' => 'Enviar',
             'pending_text' => 'Aguardando envio de documentos',
+        ],
+        CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO => [
+            'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_ENVIO,
+            'label' => 'Juntada de Termo de Envio',
+            'task_title' => 'Aguardando juntada do termo de envio',
+            'button_title' => 'Juntar termo de envio',
+            'pending_text' => 'Aguardando juntada do termo de envio',
         ],
         CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO => [
             'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO,
@@ -173,6 +187,7 @@ final class CartasExpedidasUiCopy
             return 'status-current';
         }
 
+        if ($st === 'aguardando juntada do termo de envio') return 'Aguardando juntada do termo de envio';
         if ($st === 'aguardando cumprimento') {
             return 'status-pending';
         }
@@ -184,7 +199,7 @@ final class CartasExpedidasUiCopy
     {
         $st = trim($statusDb);
 
-        return in_array($st, ['em_andamento', 'aguardando envio', 'aguardando cumprimento'], true);
+        return in_array($st, ['em_andamento', 'aguardando envio', 'aguardando cumprimento', 'aguardando juntada do termo de envio'], true);
     }
 
     /**
@@ -225,12 +240,14 @@ final class CartasExpedidasUiCopy
     {
         if ($subtarefaAtiva !== null) {
             $tipo = trim((string) ($subtarefaAtiva['tipo'] ?? ''));
+            if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) return 'Cadastro/Expedição';
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
                 return 'Aguardando envio';
             }
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO) {
                 return 'Aguardando juntada/devolução';
             }
+            if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) return 'Aguardando juntada do termo de envio';
         }
 
         return self::rotuloBadgeStatusTarefa($statusTarefa, $subtarefaAtiva);

@@ -88,6 +88,7 @@ $endItem = $displayedCount > 0 ? $offset + $displayedCount : 0;
 $rawStatusCounts = $service->getStatusCounts($filters);
 $statusCounts = [
     'aguardando_envio' => (array_key_exists('em_andamento', $rawStatusCounts) && $rawStatusCounts['em_andamento'] === null) ? null : (int) ($rawStatusCounts['em_andamento'] ?? 0) + (int) ($rawStatusCounts['aguardando envio'] ?? 0),
+    'aguardando_termo_envio' => $rawStatusCounts['aguardando juntada do termo de envio'] ?? 0,
     'aguardando_cumprimento' => (array_key_exists('aguardando cumprimento', $rawStatusCounts) && $rawStatusCounts['aguardando cumprimento'] === null) ? null : (int) ($rawStatusCounts['aguardando cumprimento'] ?? 0),
     'concluída' => (int) ($rawStatusCounts['concluída'] ?? 0),
     'cancelada' => (int) ($rawStatusCounts['cancelada'] ?? 0),

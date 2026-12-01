@@ -11,19 +11,27 @@ final class CartasRecebidasSubtarefasRepository
 
     public const TIPO_CUMPRIMENTO = 'cumprimento';
     public const TIPO_DEVOLUCAO = 'devolucao';
+    public const TIPO_JUNTADA_TERMO_DEVOLUCAO = 'juntada_termo_devolucao';
+    public const TIPO_BAIXA = 'baixa';
 
     public const ORDEM_CUMPRIMENTO = 1;
     public const ORDEM_DEVOLUCAO = 2;
+    public const ORDEM_JUNTADA_TERMO_DEVOLUCAO = 3;
+    public const ORDEM_BAIXA = 4;
 
-    public const ORDENS_ATIVAS = [self::ORDEM_CUMPRIMENTO, self::ORDEM_DEVOLUCAO];
+    public const ORDENS_ATIVAS = [self::ORDEM_CUMPRIMENTO, self::ORDEM_DEVOLUCAO, self::ORDEM_JUNTADA_TERMO_DEVOLUCAO, self::ORDEM_BAIXA];
 
     private const ORDEM_POR_TIPO = [
         self::TIPO_CUMPRIMENTO => self::ORDEM_CUMPRIMENTO,
         self::TIPO_DEVOLUCAO => self::ORDEM_DEVOLUCAO,
+        self::TIPO_JUNTADA_TERMO_DEVOLUCAO => self::ORDEM_JUNTADA_TERMO_DEVOLUCAO,
+        self::TIPO_BAIXA => self::ORDEM_BAIXA,
     ];
 
     private const PROXIMA_ORDEM = [
         self::ORDEM_CUMPRIMENTO => self::ORDEM_DEVOLUCAO,
+        self::ORDEM_DEVOLUCAO => self::ORDEM_JUNTADA_TERMO_DEVOLUCAO,
+        self::ORDEM_JUNTADA_TERMO_DEVOLUCAO => self::ORDEM_BAIXA,
     ];
 
     private const STATUS_EM_ANDAMENTO = 'em_andamento';
@@ -54,7 +62,7 @@ final class CartasRecebidasSubtarefasRepository
         $cartaId = trim($cartaId);
         $tipo = trim($tipo);
         if ($cartaId === '' || $tipo === '' || !self::isOrdemAtiva($ordem)) {
-            throw new InvalidArgumentException('carta_recebida_id, tipo e ordem ativa (1 ou 2) são obrigatórios.');
+            throw new InvalidArgumentException('carta_recebida_id, tipo e ordem ativa (1 a 4) são obrigatórios.');
         }
         if (!isset(self::ORDEM_POR_TIPO[$tipo]) || self::ORDEM_POR_TIPO[$tipo] !== $ordem) {
             throw new InvalidArgumentException('Tipo e ordem inválidos.');
@@ -100,6 +108,25 @@ final class CartasRecebidasSubtarefasRepository
         }
 
         return $rows;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function findByCartaIdForUpdate(string $cartaId): array
+    {
+        $cartaId = trim($cartaId);
+        if ($cartaId === '') return [];
+        if (!$this->connection->inTransaction()) {
+            throw new LogicException('A leitura bloqueante das etapas exige uma transação ativa.');
+        }
+
+        $statement = $this->connection->prepare(sprintf(
+            'SELECT `id`, `carta_recebida_id`, `tipo`, `ordem`, `status`, `dados_especificos`, `created_at`, `updated_at` FROM `%s` WHERE `carta_recebida_id` = :carta_id ORDER BY `ordem` ASC FOR UPDATE',
+            $this->table
+        ));
+        $statement->bindValue(':carta_id', $cartaId);
+        $statement->execute();
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**
