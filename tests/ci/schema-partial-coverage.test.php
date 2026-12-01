@@ -23,6 +23,16 @@ $tables = [
     'cejusc_registros',
     'guia_criacao_idempotencia',
     'processo_datajud_sync_queue',
+    'gestao_expedicoes_verbos',
+    'gestao_expedicoes_categorias',
+    'gestao_expedicoes_tipos_tarefa',
+    'gestao_expedicoes_destinos',
+    'gestao_expedicoes_meios',
+    'gestao_expedicoes_regras_tarefas',
+    'gestao_expedicoes_regra_etapas',
+    'gestao_expedicoes',
+    'gestao_expedicoes_tarefas',
+    'gestao_expedicoes_historico',
 ];
 foreach ($tables as $table) {
     $pattern = '/CREATE TABLE IF NOT EXISTS `?' . preg_quote($table, '/') . '`?\s*\(/i';

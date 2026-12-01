@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0013
+
+**Data:** 2026-12-01 15:24:17 | **Commit:** `09a3ece8` | **Tipo:** `patch`
+
+- feat(expedicoes): adiciona estrutura persistente
+
 ## V. 1.91.0012
 
 **Data:** 2026-12-01 15:21:04 | **Commit:** `744f771e` | **Tipo:** `patch`
@@ -8635,6 +8641,7 @@
 
 
 \n
+
 
 
 
