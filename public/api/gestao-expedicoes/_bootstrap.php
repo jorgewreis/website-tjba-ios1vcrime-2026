@@ -79,9 +79,13 @@ function gestaoExpedicoesRequireId(string $value, string $prefix): string
 
 function gestaoExpedicoesRun(callable $operation): void
 {
+    require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesCatalogosService.php';
+    require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesRegrasService.php';
     try {
         $result = $operation();
         gestaoExpedicoesJson(200, ['data' => $result]);
+    } catch (GestaoExpedicoesCatalogosForbidden | GestaoExpedicoesRegrasForbidden $exception) {
+        gestaoExpedicoesJson(403, ['error' => 'Acesso negado.']);
     } catch (InvalidArgumentException $exception) {
         gestaoExpedicoesJson(400, ['error' => $exception->getMessage()]);
     } catch (Throwable $exception) {
