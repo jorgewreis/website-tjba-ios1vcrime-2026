@@ -540,7 +540,8 @@ final class EditaisService
             throw new InvalidArgumentException('Edital sem prazo definido. Não é possível certificar o decurso.');
         }
 
-        $subtarefas = $this->subtarefasRepository->findByEditalId($editalId, $usarLeituraAtual);
+        // A certificação já corre dentro da transação que bloqueou o edital.
+        $subtarefas = $this->subtarefasRepository->findByEditalId($editalId, true);
         $subPublicacao = null;
         foreach ($subtarefas as $st) {
             $tipo = trim((string) ($st['tipo'] ?? ''));
