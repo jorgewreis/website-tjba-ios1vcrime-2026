@@ -16,6 +16,22 @@ function gestaoExpedicoesJson(int $status, array $payload): void
 function gestaoExpedicoesGuard(array $pages, bool $write): void
 {
     ApiAccessGuard::requireAccess($pages, $write);
+    if ($write) {
+        gestaoExpedicoesRequireCsrf();
+    }
+}
+
+function gestaoExpedicoesRequireCsrf(): void
+{
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+    if (!is_string($token) || trim($token) === '') {
+        $body = gestaoExpedicoesParsedBody();
+        $candidate = $body['csrf_token'] ?? null;
+        $token = is_string($candidate) ? $candidate : null;
+    }
+    if (!is_string($token) || !Security::verifyCSRFToken(trim($token))) {
+        gestaoExpedicoesJson(403, ['error' => 'Requisição inválida. Atualize a página e tente novamente.']);
+    }
 }
 
 function gestaoExpedicoesRequireMethod(string $method): void
