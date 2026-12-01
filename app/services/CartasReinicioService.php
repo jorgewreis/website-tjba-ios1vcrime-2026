@@ -94,7 +94,8 @@ final class CartasReinicioService
             $st->execute([$meta['status'], $userId, $cartaId]);
             $processId = trim((string) ($carta['process_id'] ?? ''));
             $processId = $processId !== '' ? $processId : null;
-            self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'updated', 'reinicio', null, 'reiniciado', $userId, $newRuleOwnerId ?? self::responsibleUserId($pdo, $meta, $cartaId), $processId);
+            $responsibleId = $newRuleOwnerId ?? self::responsibleUserId($pdo, $meta, $cartaId);
+            self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'updated', 'reinicio', null, 'reiniciado', $userId, $responsibleId, $processId);
             if ($newRuleOwnerId !== null && ($module === 'expedidas' || $newRuleOwnerId !== $previousRuleOwnerId)) {
                 self::recordMovement($pdo, $meta, $historyId, $cartaId, null, 'assigned', $module === 'expedidas' ? $meta['stages'][0] : 'alocacao', $previousRuleOwnerId !== null ? 'assigned' : null, 'assigned', $userId, $newRuleOwnerId, $processId, 'rule', (string) $meta['initial_rule'], $previousRuleOwnerId);
             } elseif ($module === 'expedidas' && $previousRuleOwnerId !== null && $newRuleOwnerId === null) {

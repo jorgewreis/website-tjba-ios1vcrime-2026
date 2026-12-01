@@ -2,9 +2,12 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/IdGenerator.php';
+require_once __DIR__ . '/RepositoryRowById.php';
 
 final class CartasRecebidasRepository
 {
+    use RepositoryRowById;
+
     private PDO $connection;
     private string $table;
 
@@ -185,54 +188,20 @@ final class CartasRecebidasRepository
 
     public function update(string $id, array $payload): bool
     {
-        $allowed = [
+        return $this->updateAllowedColumns($id, $payload, [
             'finalidade', 'prazo_dias', 'comarca_origem_id', 'cidade_origem', 'uf_origem',
             'data_recebimento', 'numero_processo_destino', 'vara_destino_id', 'vara_destino_nome', 'status', 'observacoes',
-        ];
-        $set = [];
-        $params = [':id' => $id];
-        foreach ($allowed as $col) {
-            if (!array_key_exists($col, $payload)) {
-                continue;
-            }
-            $set[] = "`{$col}` = :{$col}";
-            $params[":{$col}"] = $payload[$col];
-        }
-        if (empty($set)) {
-            return false;
-        }
-        $set[] = '`updated_at` = NOW()';
-
-        $sql = sprintf('UPDATE `%s` SET %s WHERE `id` = :id LIMIT 1', $this->table, implode(', ', $set));
-        $statement = $this->connection->prepare($sql);
-        foreach ($params as $k => $v) {
-            $statement->bindValue($k, $v);
-        }
-        $statement->execute();
-
-        return $statement->rowCount() > 0;
+        ]);
     }
 
     public function delete(string $id): bool
     {
-        $sql = sprintf('DELETE FROM `%s` WHERE `id` = :id LIMIT 1', $this->table);
-        $statement = $this->connection->prepare($sql);
-        $statement->bindValue(':id', $id);
-        $statement->execute();
-
-        return $statement->rowCount() > 0;
+        return $this->deleteByPrimaryId($id);
     }
 
     public function find(string $id): ?array
     {
-        $sql = sprintf('SELECT * FROM `%s` WHERE `id` = :id LIMIT 1', $this->table);
-        $statement = $this->connection->prepare($sql);
-        $statement->bindValue(':id', $id);
-        $statement->execute();
-
-        $result = $statement->fetch(PDO::FETCH_ASSOC);
-
-        return $result === false ? null : $result;
+        return $this->findByPrimaryId($id);
     }
 
     /**

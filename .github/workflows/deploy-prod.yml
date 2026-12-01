@@ -72,7 +72,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6.0.1
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
       - name: Validar sintaxe PHP antes do deploy
         run: git ls-files -z '*.php' | xargs -0 -r -n1 php -l
@@ -606,3 +606,17 @@ jobs:
           sudo -n wg-quick down "$config" >/dev/null 2>&1 || true
           sudo -n rm -f -- "$config" >/dev/null 2>&1 || true
           rm -f -- "$tmp_config"
+
+  release:
+    needs: deploy
+    if: ${{ success() && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.1
+      - name: Publicar tag e GitHub Release da versão implantada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-prod-release.sh

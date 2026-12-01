@@ -131,4 +131,12 @@ CartasReinicioService::excluirHistorico($db,'expedidas','EXP-1');
 $db->rollBack();
 if (count(CartasReinicioService::historico($db,'expedidas','EXP-1')) !== 1) throw new RuntimeException('Operação externa alterou inesperadamente o histórico durante rollback.');
 
-echo "PASS REI-170: histórico, autoria, nova rodada vazia, falha atômica, idempotência e rollback no MySQL/InnoDB descartável.\n";
+$seed($db,'expedidas','EXP-RESP','aguardando_envio','aguardando_devolucao','aguardando devolução');
+$db->exec("INSERT INTO cartas_expedidas_alocados (id,carta_expedida_id,usuario_id,tipo,created_at) VALUES ('ALOC-RESP','EXP-RESP','USER-1','manual',NOW())");
+CartasReinicioService::reiniciar($db,'expedidas','EXP-RESP','USER-RESTART');
+$missingResponsible = (int) $db->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_id='EXP-RESP' AND evento IN ('stage_started','status_changed') AND (responsavel_usuario_id IS NULL OR responsavel_usuario_id <> 'USER-1')")->fetchColumn();
+if ($missingResponsible !== 0) {
+    throw new RuntimeException('Reinício gravou movimentação de etapa sem o responsável já alocado na carta.');
+}
+
+echo "PASS REI-170: histórico, autoria, nova rodada vazia, falha atômica, idempotência, responsável e rollback no MySQL/InnoDB descartável.\n";

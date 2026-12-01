@@ -62,7 +62,7 @@ Objetivo: padronizar a organização, facilitar manutenção, revisão e automa�
 - `.github/workflows/version.yml`  
   **Por quê:** pipeline principal de versionamento/tags/releases.
 
-O bump de versão não passa por workflow. O hook `.githooks/post-commit` atualiza `VERSION` e `CHANGELOG.md` em cada commit, exceto quando a mensagem traz `[skip version]`. O arquivo `version-bump.yml` só disparava em push na `develop` e foi removido.
+O bump de versão não passa por workflow. O hook `.githooks/post-commit` atualiza `VERSION` e `CHANGELOG.md` em cada commit, exceto quando a mensagem traz `[skip version]`. O arquivo `version-bump.yml` só disparava em push na `develop` e foi removido. O número canônico é o de `VERSION`; o primeiro cabeçalho de `CHANGELOG.md` tem de ser o mesmo. No fim de um deploy de produção que publicou código, o workflow cria a tag `v` seguida desse número (sem o prefixo `V.`) e a GitHub Release correspondente. As tags `v26.00.0001`–`v26.00.0005` ficam só como histórico.
 
 - `.github/workflows/ci.yml` (exemplo recomendado)  
   **Por quê:** separar CI (lint/test/build) do processo de versionamento.  
