@@ -529,6 +529,7 @@ jobs:
               tools/_replace-width-classes.php \
               tools/_revert-status-height-sm.php \
               tools/patch-internal-head-styles.php
+            rm -rf -- public/assets/pdf-intelligence/pdfjs/3.11.174
             rm -f app/views/internal/_fokuslaw-module-shell.php \
               app/views/internal/fokuslaw-tarefas.php \
               app/views/internal/fokuslaw-expedicoes.php \
