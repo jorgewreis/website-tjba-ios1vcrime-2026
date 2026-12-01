@@ -2,6 +2,7 @@ name: Autenticação — E2E isolado confiável
 on:
   push:
     branches: [main]
+  pull_request:
 
 concurrency:
   group: auth-e2e-trusted-${{ github.ref }}
