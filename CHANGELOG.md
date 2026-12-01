@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0019
+
+**Data:** 2026-12-01 16:42:26 | **Commit:** `58cc4cb5` | **Tipo:** `patch`
+
+- feat(expedicoes): validar prontidao antes do cadastro
+
 ## V. 1.91.0018
 
 **Data:** 2026-12-01 16:41:53 | **Commit:** `592f0beb` | **Tipo:** `patch`
@@ -8671,6 +8677,7 @@
 
 
 \n
+
 
 
 

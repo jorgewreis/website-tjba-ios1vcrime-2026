@@ -16,6 +16,7 @@ final class GestaoExpedicoesService
         if (!$this->repository->processoExiste($processoId)) throw new InvalidArgumentException('Processo não encontrado.');
         $regra=$this->repository->regraAtiva($regraId,$categoriaId); if($regra===null) throw new InvalidArgumentException('Regra ativa não encontrada para a categoria.');
         if($this->repository->etapas($regraId)===[]) throw new InvalidArgumentException('Regra sem etapas configuradas.');
+        if(!$this->repository->componentesAtivos($regraId)) throw new InvalidArgumentException('Regra possui componentes ausentes ou inativos.');
         $id=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes','id','GEX');
         $this->connection->beginTransaction();
         try {

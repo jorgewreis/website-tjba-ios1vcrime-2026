@@ -29,6 +29,16 @@ final class GestaoExpedicoesRepository
         $s->execute([':id'=>$id]); $nome=$s->fetchColumn();
         return $nome===false?null:(string)$nome;
     }
+    public function componentesAtivos(string $regraId): bool
+    {
+        $sql="SELECT COUNT(*) FROM gestao_expedicoes_regra_etapas e
+            LEFT JOIN gestao_expedicoes_verbos v ON v.id=e.verbo_id AND v.ativo=1
+            LEFT JOIN gestao_expedicoes_tipos_tarefa t ON t.id=e.tipo_tarefa_id AND t.ativo=1
+            LEFT JOIN gestao_expedicoes_destinos d ON d.id=e.destino_id AND d.ativo=1
+            LEFT JOIN gestao_expedicoes_meios m ON m.id=e.meio_id AND m.ativo=1
+            WHERE e.regra_id=:id AND (v.id IS NULL OR t.id IS NULL OR d.id IS NULL OR m.id IS NULL)";
+        $s=$this->connection->prepare($sql);$s->execute([':id'=>$regraId]);return (int)$s->fetchColumn()===0;
+    }
     public function criarExpedicao(array $d): void
     {
         $this->connection->prepare('INSERT INTO gestao_expedicoes (id,processo_id,categoria_id,regra_id,situacao,prioridade,criado_por,iniciada_em,created_at,updated_at) VALUES (:id,:processo_id,:categoria_id,:regra_id,:situacao,:prioridade,:criado_por,NOW(),NOW(),NOW())')->execute($d);
