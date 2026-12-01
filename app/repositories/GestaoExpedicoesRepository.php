@@ -117,7 +117,7 @@ final class GestaoExpedicoesRepository
     public function listarHistorico(string $entidadeTipo, string $entidadeId): array
     {
         $statement = $this->connection->prepare(
-            'SELECT id, ator_id, entidade_tipo, entidade_id, evento, estado_anterior, estado_novo, ocorrido_em
+            'SELECT id, ator_id, entidade_tipo, entidade_id, evento, estado_anterior, estado_novo, campos_anteriores, campos_novos, ocorrido_em
              FROM gestao_expedicoes_historico
              WHERE entidade_tipo = :tipo AND entidade_id = :id
              ORDER BY ocorrido_em, id

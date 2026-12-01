@@ -16,23 +16,31 @@ require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesRecordAccess.php
 gestaoExpedicoesRun(static function () use ($tarefaId, $actor): array {
     $connection = gestaoExpedicoesConnection();
     $repository = new GestaoExpedicoesRepository($connection);
-    $tarefa = $repository->tarefa($tarefaId);
-    if ($tarefa === null) {
-        gestaoExpedicoesJson(404, ['error' => 'Tarefa não encontrada.']);
-    }
-    $expedicao = $repository->expedicao((string) $tarefa['expedicao_id']);
-    if ($expedicao === null) {
-        gestaoExpedicoesJson(404, ['error' => 'Expedição não encontrada.']);
-    }
-    GestaoExpedicoesRecordAccess::assertExecucaoTarefa(
-        $connection,
-        $actor,
-        (string) $expedicao['processo_id'],
-        isset($tarefa['area']) ? (string) $tarefa['area'] : null,
-        gestaoExpedicoesProfiles($actor)
-    );
     $service = new GestaoExpedicoesService($connection);
-    $service->cancelarTarefa($tarefaId, $actor);
 
-    return ['id' => $tarefaId, 'status' => 'cancelada'];
+    return gestaoExpedicoesMutate($connection, static function () use ($connection, $repository, $service, $tarefaId, $actor): array {
+        $tarefa = $repository->tarefa($tarefaId);
+        if ($tarefa === null) {
+            gestaoExpedicoesJson(404, ['error' => 'Tarefa não encontrada.']);
+        }
+        $expedicao = $repository->expedicao((string) $tarefa['expedicao_id']);
+        if ($expedicao === null) {
+            gestaoExpedicoesJson(404, ['error' => 'Expedição não encontrada.']);
+        }
+        GestaoExpedicoesRecordAccess::assertExecucaoTarefa(
+            $connection,
+            $actor,
+            (string) $expedicao['processo_id'],
+            isset($tarefa['area']) ? (string) $tarefa['area'] : null,
+            gestaoExpedicoesProfiles($actor),
+            true
+        );
+        $service->cancelarTarefa($tarefaId, $actor);
+        $atual = $repository->tarefa($tarefaId);
+        if ($atual === null) {
+            gestaoExpedicoesJson(404, ['error' => 'Tarefa não encontrada.']);
+        }
+
+        return ['id' => $tarefaId, 'status' => (string) $atual['status']];
+    });
 });

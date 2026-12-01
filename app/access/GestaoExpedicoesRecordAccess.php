@@ -17,13 +17,17 @@ final class GestaoExpedicoesRecordForbidden extends RuntimeException
  */
 final class GestaoExpedicoesRecordAccess
 {
-    /** @param list<string> $profiles */
-    public static function assertProcesso(PDO $connection, string $userId, string $processoId, array $profiles): void
+    /**
+     * @param list<string> $profiles
+     * Escritas usam $bloquear=true dentro da transação da mutação, para a lotação
+     * permanecer estável até o commit. Consultas permanecem sem bloqueio.
+     */
+    public static function assertProcesso(PDO $connection, string $userId, string $processoId, array $profiles, bool $bloquear = false): void
     {
         if (!AccessEvaluator::canAccessPage('gestaoexpedicoes', $profiles)) {
             throw new GestaoExpedicoesRecordForbidden('Acesso negado.');
         }
-        if (!ProcessoSetorAuthorization::canAccessProcess($connection, $userId, $processoId, false)) {
+        if (!ProcessoSetorAuthorization::canAccessProcess($connection, $userId, $processoId, $bloquear)) {
             throw new GestaoExpedicoesRecordForbidden('Acesso negado.');
         }
     }
@@ -34,9 +38,10 @@ final class GestaoExpedicoesRecordAccess
         string $userId,
         string $processoId,
         ?string $areaTarefa,
-        array $profiles
+        array $profiles,
+        bool $bloquear = false
     ): void {
-        self::assertProcesso($connection, $userId, $processoId, $profiles);
+        self::assertProcesso($connection, $userId, $processoId, $profiles, $bloquear);
         $normalizados = ProfileNormalizer::normalize($profiles);
         if (ProfileNormalizer::isElevated($normalizados)) {
             return;

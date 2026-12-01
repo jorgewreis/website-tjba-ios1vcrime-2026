@@ -20,8 +20,11 @@ require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesService.php';
 require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesRecordAccess.php';
 gestaoExpedicoesRun(static function () use ($processoId, $categoriaId, $regraId, $prioridade, $actor): array {
     $connection = gestaoExpedicoesConnection();
-    GestaoExpedicoesRecordAccess::assertProcesso($connection, $actor, $processoId, gestaoExpedicoesProfiles($actor));
     $service = new GestaoExpedicoesService($connection);
 
-    return $service->criar($processoId, $categoriaId, $regraId, $prioridade, $actor);
+    return gestaoExpedicoesMutate($connection, static function () use ($connection, $service, $processoId, $categoriaId, $regraId, $prioridade, $actor): array {
+        GestaoExpedicoesRecordAccess::assertProcesso($connection, $actor, $processoId, gestaoExpedicoesProfiles($actor), true);
+
+        return $service->criar($processoId, $categoriaId, $regraId, $prioridade, $actor);
+    });
 });

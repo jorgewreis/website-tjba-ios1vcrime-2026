@@ -96,4 +96,15 @@ geRegistroNegado(
     'Chefia fora da lotação não executa tarefa'
 );
 
+$pdo->beginTransaction();
+GestaoExpedicoesRecordAccess::assertProcesso($pdo, 'USR-CARTORIO', 'PRC-PADRAO', $cartorio, true);
+$pdo->commit();
+try {
+    GestaoExpedicoesRecordAccess::assertProcesso($pdo, 'USR-CARTORIO', 'PRC-PADRAO', $cartorio, true);
+    throw new RuntimeException('Bloqueio de lotação sem transação foi aceito.');
+} catch (LogicException) {
+}
+$historicoSql = (string) file_get_contents(dirname(__DIR__, 2) . '/app/repositories/GestaoExpedicoesRepository.php');
+geRegistroCheck(str_contains($historicoSql, 'campos_anteriores, campos_novos'), 'O histórico deve devolver os campos alterados.');
+
 echo "PASS acesso por registro da Gestão de Expedições (dados sintéticos)\n";

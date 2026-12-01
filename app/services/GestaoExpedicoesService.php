@@ -18,7 +18,10 @@ final class GestaoExpedicoesService
         if($this->repository->etapas($regraId)===[]) throw new InvalidArgumentException('Regra sem etapas configuradas.');
         if(!$this->repository->componentesAtivos($regraId)) throw new InvalidArgumentException('Regra possui componentes ausentes ou inativos.');
         $id=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes','id','GEX');
-        $this->connection->beginTransaction();
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction && !$this->connection->beginTransaction()) {
+            throw new RuntimeException('Não foi possível iniciar a transação da expedição.');
+        }
         try {
             $this->repository->criarExpedicao([':id'=>$id,':processo_id'=>$processoId,':categoria_id'=>$categoriaId,':regra_id'=>$regraId,':situacao'=>'em_andamento',':prioridade'=>$prioridade,':criado_por'=>$atorId]);
             $tarefaPaiId=null;
@@ -47,9 +50,17 @@ final class GestaoExpedicoesService
             if ($this->repository->tarefasAbertas($id) === 0) {
                 $this->repository->concluirExpedicao($id);
             }
-            $this->connection->commit();
-        } catch(Throwable $e){$this->connection->rollBack();throw $e;}
-        return $this->repository->expedicao($id) ?? throw new RuntimeException('Expedição criada não encontrada.');
+            $criada = $this->repository->expedicao($id) ?? throw new RuntimeException('Expedição criada não encontrada.');
+            if ($ownsTransaction && !$this->connection->commit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação da expedição.');
+            }
+            return $criada;
+        } catch(Throwable $e){
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function concluirTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
@@ -59,7 +70,10 @@ final class GestaoExpedicoesService
             if ($tarefa['status']==='concluida') return;
             throw new InvalidArgumentException('A tarefa não está elegível para conclusão.');
         }
-        $this->connection->beginTransaction();
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction && !$this->connection->beginTransaction()) {
+            throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
+        }
         try {
             $this->repository->concluirTarefa($tarefaId,$atorId);
             $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
@@ -67,15 +81,25 @@ final class GestaoExpedicoesService
             if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
                 $this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);
             }
-            $this->connection->commit();
-        } catch(Throwable $e){$this->connection->rollBack();throw $e;}
+            if ($ownsTransaction && !$this->connection->commit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');
+            }
+        } catch(Throwable $e){
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
     }
     public function cancelarTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
     {
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
         if (in_array($tarefa['status'],['cancelada','concluida'],true)) return;
-        $this->connection->beginTransaction();
-        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$this->repository->registrarCancelamento((string)$tarefa['expedicao_id'],$atorId,$tarefaId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);$this->connection->commit();} catch(Throwable $e){$this->connection->rollBack();throw $e;}
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction && !$this->connection->beginTransaction()) {
+            throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
+        }
+        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$this->repository->registrarCancelamento((string)$tarefa['expedicao_id'],$atorId,$tarefaId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);if($ownsTransaction && !$this->connection->commit()){throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');}} catch(Throwable $e){if($ownsTransaction && $this->connection->inTransaction()){$this->connection->rollBack();}throw $e;}
     }
     private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
     {

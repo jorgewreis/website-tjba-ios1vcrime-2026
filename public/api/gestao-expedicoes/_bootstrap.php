@@ -93,6 +93,27 @@ function gestaoExpedicoesRequireId(string $value, string $prefix): string
     return $value;
 }
 
+function gestaoExpedicoesMutate(PDO $connection, callable $operation): mixed
+{
+    $ownsTransaction = !$connection->inTransaction();
+    if ($ownsTransaction && !$connection->beginTransaction()) {
+        throw new RuntimeException('Não foi possível iniciar a transação.');
+    }
+    try {
+        $result = $operation();
+        if ($ownsTransaction && !$connection->commit()) {
+            throw new RuntimeException('Não foi possível confirmar a transação.');
+        }
+
+        return $result;
+    } catch (Throwable $exception) {
+        if ($ownsTransaction && $connection->inTransaction()) {
+            $connection->rollBack();
+        }
+        throw $exception;
+    }
+}
+
 function gestaoExpedicoesRun(callable $operation): void
 {
     require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesCatalogosService.php';
