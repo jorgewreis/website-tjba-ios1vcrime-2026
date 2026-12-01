@@ -126,7 +126,8 @@ $source = preg_replace('/^\s*require_once[^;]+;\s*$/m', '', $source);
 if ($source === null || str_contains($source, 'require_once')) {
     throw new RuntimeException('Requires inesperados no serviço.');
 }
-eval('?>' . $source);
+$source = preg_replace('/\A<\?php\s*declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;\s*/', '', $source);
+eval('declare(strict_types=1);' . $source);
 
 $connection = new Rei141TransactionConnection();
 $_SESSION['id_usuario'] = 'USER-REI141-REI78-TEST';
