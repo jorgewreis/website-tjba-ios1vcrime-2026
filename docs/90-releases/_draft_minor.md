@@ -153,4 +153,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): avançar ciclo de tarefas** `[eb819d9f]`
 - **feat(expedicoes): congelar titulos dos snapshots** `[592f0beb]`
 - **feat(expedicoes): validar prontidao antes do cadastro** `[58cc4cb5]`
+- **fix(expedicoes): respeitar etapas iniciais resolvidas** `[e45a4144]`
 
