@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0009
+
+**Data:** 2026-11-30 21:48:31 | **Commit:** `cd5603a8` | **Tipo:** `patch`
+
+- chore: tirar do Git residuos de teste de hook e o arquivo vazio
+
 ## V. 1.91.0008
 
 **Data:** 2026-11-30 21:16:12 | **Commit:** `b6134d10` | **Tipo:** `patch`
@@ -8611,6 +8617,7 @@
 
 
 \n
+
 
 
 
