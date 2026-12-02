@@ -31,13 +31,7 @@ if ($podeOperar) {
     $atalhos['gestaoexpedicoescreate'] = 'Nova expedição';
 }
 if ($podeAdministrar) {
-    $atalhos['gestaoexpedicoesverbos'] = 'Ações';
-    $atalhos['gestaoexpedicoescategorias'] = 'Tipos de expedição';
-    $atalhos['gestaoexpedicoestipos'] = 'Documentos';
-    $atalhos['gestaoexpedicoesdestinos'] = 'Destinos';
-    $atalhos['gestaoexpedicoesmeios'] = 'Sistemas';
     $atalhos['gestaoexpedicoesregras'] = 'Regras de tarefas';
-    $atalhos['gestaoexpedicoesregrasetapas'] = 'Etapas da regra';
 }
 $contexto = geAdminCarregar($pagina);
 if ($pagina === 'gestaoexpedicoesdetalhe' && is_array($contexto['detalhe'] ?? null)) {

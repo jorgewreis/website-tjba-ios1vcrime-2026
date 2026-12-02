@@ -99,10 +99,20 @@ foreach (GestaoExpedicoesPages::viewPaths() as $view) {
         geNegacaoFail('View ausente: ' . $view);
     }
 }
-foreach (GestaoExpedicoesPages::administrativeKeys() as $page) {
+$geMenuAdminVisivel = ['gestaoexpedicoesregras'];
+foreach ($geMenuAdminVisivel as $page) {
     if (!preg_match("/target: '" . preg_quote($page, '/') . "', allowedPerfis: \['ADMIN', 'CHEFIA'\]/", $home)) {
-        geNegacaoFail('Menu administrativo sem recorte: ' . $page);
+        geNegacaoFail('Menu administrativo visível ausente: ' . $page);
     }
+}
+$geMenuAdminOculto = array_values(array_diff(GestaoExpedicoesPages::administrativeKeys(), $geMenuAdminVisivel));
+foreach ($geMenuAdminOculto as $page) {
+    if (preg_match("/target: '" . preg_quote($page, '/') . "'/", $home)) {
+        geNegacaoFail('Catálogo administrativo ainda no menu lateral: ' . $page);
+    }
+}
+if (preg_match("/icon:\\s*'[^']*',\\s*label:\\s*'Expedições'/", $home) || preg_match("/icon:\\s*'[^']*',\\s*label:\\s*'Regras de tarefas'/", $home)) {
+    geNegacaoFail('Itens visíveis da Gestão de Expedições não devem exibir ícone no menu lateral.');
 }
 if (!str_contains($home, "target: 'gestaoexpedicoes'")) {
     geNegacaoFail('Atalho operacional ausente no menu.');
