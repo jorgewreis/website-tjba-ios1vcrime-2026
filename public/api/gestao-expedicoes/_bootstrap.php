@@ -86,7 +86,7 @@ function gestaoExpedicoesParsedBody(): array
 
 function gestaoExpedicoesRequireId(string $value, string $prefix): string
 {
-    $value = trim($value);
+    $value = strtoupper(trim($value));
     if (preg_match('/^' . preg_quote($prefix, '/') . '-[A-Z0-9]{26}$/', $value) !== 1) {
         gestaoExpedicoesJson(400, ['error' => 'Identificador inválido.']);
     }

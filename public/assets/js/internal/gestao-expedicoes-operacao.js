@@ -57,8 +57,16 @@
     }
 
     function prioridadeAtual() {
+        if (!form) {
+            return '';
+        }
         var selecionada = form.querySelector('input[name="prioridade"]:checked');
         return selecionada ? selecionada.value : '';
+    }
+
+    function idGeValido(valor, prefixo) {
+        var re = new RegExp('^' + prefixo + '-[A-Z0-9]{26}$');
+        return re.test(String(valor || '').trim().toUpperCase());
     }
 
     function dataVencimento(valor) {
@@ -136,7 +144,7 @@
     }
 
     function pronto() {
-        if (!salvar) {
+        if (!salvar || !processoId || !categoria || !regra) {
             return;
         }
         var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
@@ -200,25 +208,43 @@
     }
 
     function resolverProcesso() {
+        resolverProcessoAsync().catch(function () {});
+    }
+
+    function resolverProcessoAsync() {
+        if (!form || !processoNumero || !processoId) {
+            return Promise.resolve(false);
+        }
         var numero = String(processoNumero.value || '').trim();
+        if (numero === '') {
+            processoId.value = '';
+            pronto();
+            return Promise.resolve(false);
+        }
+        if (idGeValido(processoId.value, 'PRC')) {
+            pronto();
+            return Promise.resolve(true);
+        }
         var pedido = ++pedidoProcesso;
         processoId.value = '';
         pronto();
-        if (numero === '') {
-            return;
-        }
-        getJson(form.getAttribute('data-ge-processo') + '?numero=' + encodeURIComponent(numero)).then(function (result) {
+        return getJson(form.getAttribute('data-ge-processo') + '?numero=' + encodeURIComponent(numero)).then(function (result) {
             if (pedido !== pedidoProcesso) {
-                return;
+                return false;
             }
             if (!result.ok || !result.payload.data) {
                 erro(result.payload);
-                return;
+                pronto();
+                return false;
             }
-            processoId.value = String(result.payload.data.id || '');
+            processoId.value = String(result.payload.data.id || '').trim().toUpperCase();
             processoNumero.value = String(result.payload.data.numero_processo || numero);
-            document.getElementById('ge-processo-ajuda').textContent = result.payload.data.vara_nome || 'Processo localizado no cadastro.';
+            var ajuda = document.getElementById('ge-processo-ajuda');
+            if (ajuda) {
+                ajuda.textContent = result.payload.data.vara_nome || 'Processo localizado no cadastro.';
+            }
             pronto();
+            return idGeValido(processoId.value, 'PRC');
         });
     }
 
@@ -346,10 +372,6 @@
                 window.location.href = '/frame.php?page=gestaoexpedicoes';
             });
         }
-        var abrir = document.getElementById('ge-open-create');
-        var abrirVazio = document.getElementById('ge-empty-create');
-        if (abrir) abrir.addEventListener('click', function () { abrirPainelCadastro(abrir); });
-        if (abrirVazio) abrirVazio.addEventListener('click', function () { abrirPainelCadastro(abrirVazio); });
         if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
             Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
                 botao.addEventListener('click', function () {
@@ -368,6 +390,15 @@
             abrirDrawer(drawer, null);
         }
     }
+
+    root.addEventListener('click', function (event) {
+        var criar = event.target.closest('#ge-open-create, #ge-empty-create');
+        if (!criar || !root.contains(criar) || !drawer) {
+            return;
+        }
+        event.preventDefault();
+        abrirPainelCadastro(criar);
+    });
 
     if (form && processoNumero && processoId && categoria && regra && salvar) {
         processoNumero.addEventListener('change', resolverProcesso);
@@ -395,19 +426,36 @@
             }
             enviando = true;
             salvar.disabled = true;
-            postJson(form.getAttribute('data-ge-criar'), {
-                processo_id: processoId.value,
-                categoria_id: categoria.value,
-                regra_id: regra.value,
-                prioridade: prioridadeAtual()
-            }).then(function (result) {
-                if (!result.ok) {
+            resolverProcessoAsync().then(function (processoOk) {
+                var procId = String(processoId.value || '').trim().toUpperCase();
+                var catId = String(categoria.value || '').trim().toUpperCase();
+                var regId = String(regra.value || '').trim().toUpperCase();
+                if (!processoOk || !idGeValido(procId, 'PRC')) {
                     enviando = false;
-                    erro(result.payload);
+                    avisar('error', 'Erro', 'Localize o processo pelo número antes de cadastrar.');
                     pronto();
                     return;
                 }
-                recarregarPagina('Expedição cadastrada.', '/frame.php?page=gestaoexpedicoes');
+                if (!idGeValido(catId, 'ECA') || !idGeValido(regId, 'EGR')) {
+                    enviando = false;
+                    avisar('error', 'Erro', 'Selecione tipo e regra válidos antes de cadastrar.');
+                    pronto();
+                    return;
+                }
+                postJson(form.getAttribute('data-ge-criar'), {
+                    processo_id: procId,
+                    categoria_id: catId,
+                    regra_id: regId,
+                    prioridade: prioridadeAtual()
+                }).then(function (result) {
+                    if (!result.ok) {
+                        enviando = false;
+                        erro(result.payload);
+                        pronto();
+                        return;
+                    }
+                    recarregarPagina('Expedição cadastrada.', '/frame.php?page=gestaoexpedicoes');
+                });
             });
         });
     }
@@ -425,6 +473,41 @@
         return detalheConteudo ? (detalheConteudo.getAttribute(atributo) || '') : '';
     }
 
+    function atualizarProgressoLinha(expedicaoId, tarefas) {
+        if (!expedicaoId) {
+            return;
+        }
+        var linha = root.querySelector('tr[data-ge-expedicao-id="' + expedicaoId + '"]');
+        if (!linha) {
+            var abrir = root.querySelector('button[data-ge-abrir-detalhe="' + expedicaoId + '"]');
+            linha = abrir ? abrir.closest('tr') : null;
+        }
+        if (!linha) {
+            return;
+        }
+        var executaveis = (tarefas || []).filter(function (tarefa) {
+            return String((tarefa && tarefa.natureza) || '') === 'executavel';
+        });
+        var total = executaveis.length;
+        var concluidas = executaveis.filter(function (tarefa) {
+            return String((tarefa && tarefa.status) || '') === 'concluida';
+        }).length;
+        var percentual = total > 0 ? Math.min(100, Math.round((concluidas / total) * 100)) : 0;
+        var progress = linha.querySelector('.ge-progress');
+        if (!progress) {
+            return;
+        }
+        var count = progress.querySelector('.ge-progress-count');
+        var fill = progress.querySelector('.ge-progress-fill');
+        if (count) {
+            count.textContent = concluidas + '/' + total;
+        }
+        if (fill) {
+            fill.style.width = percentual + '%';
+        }
+        progress.setAttribute('aria-label', concluidas + ' de ' + total + ' etapas concluídas');
+    }
+
     function recarregarDetalhe() {
         if (detalheDrawer && detalheDrawer.open && detalheAtualId && detalheConteudo) {
             avisar('success', 'Sucesso', 'Atualizado.');
@@ -434,6 +517,7 @@
                     return;
                 }
                 montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+                atualizarProgressoLinha(detalheAtualId, result.payload.data.tarefas || []);
             });
             return;
         }
@@ -654,7 +738,8 @@
     ligarAcoesDetalhe(document.getElementById('ge-detalhe-pagina-root') || document.getElementById('ge-detalhe-pagina'));
 
     if (root.getAttribute('data-page') === 'gestaoexpedicoes') {
-        var filtroForm = document.querySelector('form.ge-filters[method="get"]');
+        var filtroForm = document.querySelector('form.ge-filters[data-ge-filtros-operacao="1"]')
+            || document.querySelector('form.ge-filters[method="get"][action="/frame.php"]');
         if (filtroForm) {
             var filtroTimer = null;
             function aplicarFiltros() {
