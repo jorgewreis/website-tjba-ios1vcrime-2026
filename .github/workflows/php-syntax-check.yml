@@ -111,6 +111,8 @@ jobs:
           php tests/gestao-expedicoes/acesso-negacao.test.php
           php tests/gestao-expedicoes/admin-telas.test.php
           php tests/gestao-expedicoes/operacao-telas.test.php
+          php tests/gestao-expedicoes/regras-tarefas.test.php
+          php tests/gestao-expedicoes/fluxo-expedicao.test.php
           php tests/gestao-expedicoes/migracao-runner.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php

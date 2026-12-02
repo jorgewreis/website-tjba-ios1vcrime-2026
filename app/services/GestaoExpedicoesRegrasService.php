@@ -41,10 +41,16 @@ final class GestaoExpedicoesRegrasService
         return $this->listarRegrasPorCategoria($categoriaId, true);
     }
 
-    /** @return list<array{id:string,regra:string,descricao:string}> */
-    public function listarAlocacoesDisponiveis(): array
+    /** @return list<array<string, mixed>> */
+    public function listarRegrasAtivas(): array
     {
-        return $this->repository->listarAlocacoes();
+        return $this->repository->listarRegras(null, true);
+    }
+
+    /** @return list<array{id:string,nome:string,areas:list<string>}> */
+    public function listarTitularesDisponiveis(): array
+    {
+        return $this->repository->listarTitulares();
     }
 
     /** @return array<string, mixed>|null */
@@ -189,32 +195,31 @@ final class GestaoExpedicoesRegrasService
     /** @return array<string, mixed> */
     public function configurarAlocacaoEtapa(
         string $etapaId,
-        ?string $alocacaoRegraId,
+        ?string $responsavelId,
         string $atorId,
         array $effectiveProfiles
     ): array {
         $etapaId = $this->validarId($etapaId, 'EET', 'etapa');
-        $alocacaoRegraId = $alocacaoRegraId === null || trim($alocacaoRegraId) === ''
-            ? null
-            : $this->validarId($alocacaoRegraId, 'ALR', 'regra de alocação');
+        $responsavelId = $this->normalizarTitularId($responsavelId);
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
 
-        return $this->emTransacao(function () use ($etapaId, $alocacaoRegraId, $atorId): array {
+        return $this->emTransacao(function () use ($etapaId, $responsavelId, $atorId): array {
             $anterior = $this->etapaExecutavel($etapaId);
-            if ($alocacaoRegraId !== null && !$this->repository->alocacaoExiste($alocacaoRegraId)) {
-                throw new InvalidArgumentException('Regra de alocação não encontrada.');
+            $area = (string) ($anterior['area'] ?? 'cartorio');
+            if ($responsavelId !== null && !$this->repository->usuarioElegivelComoTitular($responsavelId, $area)) {
+                throw new InvalidArgumentException('Titular inválido para a área da etapa.');
             }
-            if ((string) ($anterior['alocacao_regra_id'] ?? '') === (string) ($alocacaoRegraId ?? '')) {
+            if ((string) ($anterior['responsavel_id'] ?? '') === (string) ($responsavelId ?? '')) {
                 return $anterior;
             }
-            $this->repository->atualizarAlocacaoEtapa($etapaId, $alocacaoRegraId);
+            $this->repository->atualizarTitularEtapa($etapaId, $responsavelId);
             $atual = $this->etapaExecutavel($etapaId);
             $this->registrarAuditoria(
                 $atorId,
                 $etapaId,
                 'etapa_alocacao_configurada',
-                ['alocacao_regra_id' => $anterior['alocacao_regra_id']],
-                ['alocacao_regra_id' => $atual['alocacao_regra_id']]
+                ['responsavel_id' => $anterior['responsavel_id'] ?? null],
+                ['responsavel_id' => $atual['responsavel_id'] ?? null]
             );
 
             return $atual;
@@ -321,7 +326,7 @@ final class GestaoExpedicoesRegrasService
     /** @param array<string,mixed> $dados @return array<string,mixed> */
     private function normalizarDadosEtapa(array $dados): array
     {
-        $campos=['prazo_dias','alocacao_regra_id','verbo_id','tipo_tarefa_id','destino_id','meio_id','estado_inicial','prioridade_minima','area']; $out=[];
+        $campos=['prazo_dias','alocacao_regra_id','responsavel_id','verbo_id','tipo_tarefa_id','destino_id','meio_id','estado_inicial','prioridade_minima','area']; $out=[];
         foreach($campos as $campo){
             $valor=$dados[$campo]??null;
             if(is_string($valor)){
@@ -331,6 +336,14 @@ final class GestaoExpedicoesRegrasService
             $out[':'.$campo]=$valor;
         }
         $out[':estado_inicial']=GestaoExpedicoesEstados::normalizarInicial($out[':estado_inicial']??null);
+        $out[':alocacao_regra_id']=null;
+        $area=strtolower(trim((string)($out[':area']??'cartorio')));
+        $out[':area']=$area==='gabinete'?'gabinete':'cartorio';
+        $titular=$this->normalizarTitularId($out[':responsavel_id']??null);
+        if($titular!==null && !$this->repository->usuarioElegivelComoTitular($titular,(string)$out[':area'])){
+            throw new InvalidArgumentException('Titular inválido para a área da etapa.');
+        }
+        $out[':responsavel_id']=$titular;
         return $out;
     }
 
@@ -421,6 +434,19 @@ final class GestaoExpedicoesRegrasService
         }
 
         return $valor;
+    }
+
+    private function normalizarTitularId(mixed $valor): ?string
+    {
+        if ($valor === null || (is_string($valor) && trim($valor) === '')) {
+            return null;
+        }
+        $id = trim((string) $valor);
+        if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $id) !== 1) {
+            throw new InvalidArgumentException('Identificador de titular inválido.');
+        }
+
+        return $id;
     }
 
     private function validarId(string $id, string $prefixo, string $entidade): string

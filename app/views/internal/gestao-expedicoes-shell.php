@@ -130,6 +130,8 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'paginas' => $contexto['paginas'],
         'filtros' => $contexto['filtros'],
         'categorias' => $contexto['categorias'],
+        'regras' => $contexto['regras'],
+        'filas' => $contexto['filas'],
     ]);
     geAdminFormExpedicao($contexto['categorias'], true);
 } elseif ($pagina === 'gestaoexpedicoescreate') {
@@ -147,10 +149,10 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'tipos' => geAdminSomenteAtivos($contexto['tipos']),
         'destinos' => $contexto['destinos'],
         'meios' => $contexto['meios'],
-        'alocacoes' => $contexto['alocacoes'],
+        'titulares' => $contexto['titulares'],
     ];
     geAdminSequencia($contexto['regra'], $contexto['nomes'], $catalogosEtapa);
-    geAdminAlocacao($contexto['regra'], $contexto['nomes'], $contexto['alocacoes']);
+    geAdminAlocacao($contexto['regra'], $contexto['nomes'], $contexto['titulares']);
 } else {
     geAdminPlaceholder($administrativa);
 }

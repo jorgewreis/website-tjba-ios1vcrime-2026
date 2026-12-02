@@ -91,7 +91,7 @@ final class GestaoExpedicoesService
                 $tarefaPaiId=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET');
                 $this->repository->criarTarefa([
                     ':id'=>$tarefaPaiId,':expedicao_id'=>$id,':regra_id'=>$regraId,':etapa_id'=>null,':tarefa_pai_id'=>null,':ordem'=>0,':natureza'=>'agrupadora',
-                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':status'=>'pendente',':concluida_em'=>null,':concluida_por'=>null
+                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':responsavel_id'=>null,':status'=>'pendente',':concluida_em'=>null,':concluida_por'=>null
                 ]);
             }
             $aguardaEtapaAnterior=false;
@@ -106,7 +106,7 @@ final class GestaoExpedicoesService
                 $this->repository->criarTarefa([
                     ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET'), ':expedicao_id'=>$id, ':regra_id'=>$regraId, ':etapa_id'=>$etapa['id'], ':tarefa_pai_id'=>$tarefaPaiId, ':ordem'=>$index+1, ':natureza'=>'executavel',
                     ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$verbo,'tipo'=>$tipo,'destino'=>$destino,'meio'=>$meio]),
-                    ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$destinoId===''?null:$destinoId, ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
+                    ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$destinoId===''?null:$destinoId, ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>null, ':responsavel_id'=>trim((string)($etapa['responsavel_id']??''))===''?null:trim((string)$etapa['responsavel_id']),
                     ':status'=>GestaoExpedicoesEstados::statusMaterializado($estadoInicial,$aguardaEtapaAnterior), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
                 ]);
                 $aguardaEtapaAnterior=!$concluida;

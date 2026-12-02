@@ -23,11 +23,10 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_regras_tarefas (
 )');
 $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (
     id TEXT PRIMARY KEY, regra_id TEXT NULL, ordem INTEGER NOT NULL, prazo_dias INTEGER NULL,
-    alocacao_regra_id TEXT NULL, verbo_id TEXT NULL, tipo_tarefa_id TEXT NULL, destino_id TEXT NULL,
+    alocacao_regra_id TEXT NULL, responsavel_id TEXT NULL, verbo_id TEXT NULL, tipo_tarefa_id TEXT NULL, destino_id TEXT NULL,
     meio_id TEXT NULL, estado_inicial TEXT NULL, prioridade_minima TEXT NULL, area TEXT NULL,
     created_at TEXT, updated_at TEXT
 )');
-$pdo->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_verbos (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_tipos_tarefa (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_destinos (id TEXT PRIMARY KEY, nome TEXT, ativo INTEGER)');
@@ -41,10 +40,8 @@ $pdo->exec('CREATE TABLE gestao_expedicoes (id TEXT PRIMARY KEY, regra_id TEXT N
 
 $ator = 'USR-00000000000000000000000001';
 $categoria = 'ECA-00000000000000000000000001';
-$alocacao = 'ALR-00000000000000000000000001';
 $pdo->prepare('INSERT INTO usuarios VALUES (?)')->execute([$ator]);
 $pdo->prepare('INSERT INTO gestao_expedicoes_categorias VALUES (?, ?, 1)')->execute([$categoria, 'Carta']);
-$pdo->prepare('INSERT INTO alocacoes_regras VALUES (?, ?, ?)')->execute([$alocacao, 'ALOCAR-CARTA', 'Regra sintética']);
 foreach ([
     ['gestao_expedicoes_verbos', 'EGV-00000000000000000000000001', 'Expedir'],
     ['gestao_expedicoes_tipos_tarefa', 'EGT-00000000000000000000000001', 'Ofício'],
@@ -168,11 +165,11 @@ $pdo->prepare('INSERT INTO gestao_expedicoes_regra_etapas
     (id, regra_id, ordem, prazo_dias, alocacao_regra_id) VALUES (?, ?, 1, NULL, NULL)')
     ->execute([$etapaExecutavel, $regraExecutavel['id']]);
 
-$alocada = $service->configurarAlocacaoEtapa($etapaExecutavel, $alocacao, $ator, $admin);
-rei427Check($alocada['alocacao_regra_id'] === $alocacao, 'REI-430 deve configurar alocação por etapa');
+$alocada = $service->configurarAlocacaoEtapa($etapaExecutavel, $ator, $ator, $admin);
+rei427Check($alocada['responsavel_id'] === $ator, 'REI-430 deve configurar o titular por etapa');
 rei427Check(
-    $service->consultarRegra((string) $regraExecutavel['id'])['etapas'][0]['alocacao_regra_id'] === $alocacao,
-    'REI-430 deve exibir alocação na leitura da regra'
+    $service->consultarRegra((string) $regraExecutavel['id'])['etapas'][0]['responsavel_id'] === $ator,
+    'REI-430 deve exibir o titular na leitura da regra'
 );
 
 $semPrazo = $service->configurarPrazoEtapa($etapaExecutavel, '', $ator, $admin);

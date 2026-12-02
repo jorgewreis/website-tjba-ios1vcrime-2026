@@ -234,18 +234,40 @@ try {
     Assert-ActiveMount $mysqlId '/var/run/mysqld' '' 'mysql-start'
     $mysqlSocketIdentity = Get-SocketDirIdentity $mysqlId
 
-    $ready = $false
-    for ($i = 0; $i -lt 90; $i++) {
+    function Test-MysqlClientNotReady([string]$message) {
+        return $message -match 'ERROR 2002' -or $message -match 'ERROR 1049' -or $message -match 'ERROR 2013' -or $message -match "Can't connect" -or $message -match 'Unknown database' -or $message -match 'Lost connection'
+    }
+
+    function Test-MysqlSelect1 {
         $probe = $null
         try {
             $probe = Invoke-DockerSafe @(
                 'exec', $mysqlId, 'mysql', '--protocol=socket', '--socket=/var/run/mysqld/mysqld.sock',
                 '-uroot', 'rei168_test', '-N', '-e', 'SELECT 1'
             )
-        } catch { }
-        if ($LASTEXITCODE -eq 0 -and ($probe | Select-Object -Last 1).Trim() -eq '1') {
-            $ready = $true
-            break
+        } catch {
+            # Init ainda pode responder 2002 (socket) ou 1049 (banco ainda não criado).
+            if (Test-MysqlClientNotReady ([string]$_.Exception.Message)) {
+                return $false
+            }
+            throw
+        }
+        return ($LASTEXITCODE -eq 0 -and ($probe | Select-Object -Last 1).Trim() -eq '1')
+    }
+
+    # A imagem oficial encerra o mysqld de init após o primeiro SELECT 1; o socket some
+    # até o servidor definitivo subir. Exigir sondagens consecutivas evita essa janela.
+    $ready = $false
+    $readyStreak = 0
+    for ($i = 0; $i -lt 90; $i++) {
+        if (Test-MysqlSelect1) {
+            $readyStreak++
+            if ($readyStreak -ge 3) {
+                $ready = $true
+                break
+            }
+        } else {
+            $readyStreak = 0
         }
         Start-Sleep -Seconds 1
     }
@@ -258,7 +280,19 @@ try {
     Assert-ActiveMount $mysqlId '/var/lib/mysql' 'tmpfs' 'mysql-before-marker'
     Assert-ActiveMount $mysqlId '/var/run/mysqld' '' 'mysql-before-marker'
     $identitySql = "SELECT CONCAT(DATABASE(),'|',VERSION(),'|',@@datadir,'|',@@socket,'|',@@lower_case_table_names); SHOW TABLES;"
-    $identity = @(Invoke-DockerSafe @('exec', $mysqlId, 'mysql', '--protocol=socket', '--socket=/var/run/mysqld/mysqld.sock', '-uroot', 'rei168_test', '-N', '-B', '-e', $identitySql) | Where-Object { $_ })
+    $identity = $null
+    for ($i = 0; $i -lt 15; $i++) {
+        try {
+            $identity = @(Invoke-DockerSafe @('exec', $mysqlId, 'mysql', '--protocol=socket', '--socket=/var/run/mysqld/mysqld.sock', '-uroot', 'rei168_test', '-N', '-B', '-e', $identitySql) | Where-Object { $_ })
+            break
+        } catch {
+            $msg = [string]$_.Exception.Message
+            if ($i -eq 14 -or -not (Test-MysqlClientNotReady $msg)) {
+                throw
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
     if ($identity.Count -ne 1 -or $identity[0] -notmatch ("^rei168_test\|8\.4\.[^|]+\|/var/lib/mysql/\|/var/run/mysqld/mysqld\.sock\|" + $LowerCaseTableNames + '$')) { throw 'Identidade, versão ou schema vazio do MySQL não comprovados.' }
 
     $markerSql = "CREATE TABLE rei168_test_guard (marker CHAR(64) NOT NULL PRIMARY KEY) ENGINE=InnoDB; INSERT INTO rei168_test_guard (marker) VALUES ('$marker');"
