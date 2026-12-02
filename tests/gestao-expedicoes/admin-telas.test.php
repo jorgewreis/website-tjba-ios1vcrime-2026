@@ -365,6 +365,80 @@ geAdminExige($cssGe, 'border-color: #ffffff1f;', 'Os cards .ge-queues e .ge-queu
 geAdminExige($cssGe, ".ge-queues h2 {\n  margin: 0;\n  color: #ffffff;", 'O título .ge-queues h2 deve usar cor #ffffff');
 geAdminExige($cssGe, 'width: 22px;', 'Os ícones de status (.ge-status-cell img) devem ter 22px');
 geAdminExige($cssGe, 'width: 18px;', 'Os ícones de prioridade (.ge-priority-cell img) devem ter 18px');
+geAdminExige($cssGe, 'width: 500px;', 'Todos os drawers laterais (.ge-drawer) devem ter largura fixa de 500px');
+geAdminExige($cssGe, 'height: calc(100% - 110px);', 'Todos os drawers laterais (.ge-drawer) devem usar altura calc(100% - 110px)');
+geAdminExige($cssGe, 'margin-top: 95px;', 'Todos os drawers laterais (.ge-drawer) devem usar margin-top de 95px para não ficar sob a barra superior');
+geAdminExige($cssGe, 'transform: translateX(100%);', 'Os drawers devem partir de translateX(100%) para deslize real');
+geAdminExige($cssGe, 'transform: translateX(0);', 'Os drawers abertos devem deslizar para translateX(0)');
+geAdminExige($cssGe, ':is(#ge-admin, #ge-drawer-portal).ge-operational-root', 'Os estilos de controles/botões devem alcançar drawers montados no portal');
+geAdminExige($cssGe, '#ge-drawer-portal.ge-drawer-portal', 'O portal de drawers deve existir no CSS centralizado');
+geAdminRecusa($cssGe, '.ge-drawer-wide', 'Nenhum drawer deve usar override divergente de largura (.ge-drawer-wide)');
+$renderGe = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
+geAdminRecusa($renderGe, 'ge-drawer-wide', 'O drawer de detalhes deve usar o mesmo contrato visual (.ge-drawer) dos demais drawers');
+
+$exigeDrawerNoPortal = static function (string $html, string $drawerId, string $contexto): void {
+    $posMainFim = strrpos($html, '</main>');
+    $posPortal = strpos($html, 'id="ge-drawer-portal"');
+    $posDrawer = strpos($html, 'id="' . $drawerId . '"');
+    $posBodyFim = strpos($html, '</body>');
+    if ($posMainFim === false || $posPortal === false || $posDrawer === false || $posBodyFim === false) {
+        geAdminFail($contexto . ': estrutura esperada de main, #ge-drawer-portal e #' . $drawerId . ' ausente');
+    }
+    if (!($posMainFim < $posPortal && $posPortal < $posDrawer && $posDrawer < $posBodyFim)) {
+        geAdminFail($contexto . ': #' . $drawerId . ' deve ser renderizado dentro de #ge-drawer-portal fora de <main> e #ge-admin');
+    }
+    $dentroMain = substr($html, 0, $posMainFim);
+    if (str_contains($dentroMain, '<dialog')) {
+        geAdminFail($contexto . ': nenhum <dialog> pode ficar dentro do fluxo de <main>');
+    }
+};
+
+$paginaListaCompleta = geAdminCapturar(static function (): void {
+    geAdminAbrir('Expedições', 'gestaoexpedicoes', ['gestaoexpedicoes' => 'Expedições'], 'csrf-sintetico', null);
+    geAdminListaExpedicoes([
+        'itens' => [],
+        'total' => 0,
+        'paginaAtual' => 1,
+        'paginas' => 1,
+        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
+        'categorias' => [],
+    ]);
+    geAdminFormExpedicao([['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética']], true);
+    geAdminFechar();
+});
+$exigeDrawerNoPortal($paginaListaCompleta, 'ge-detalhe-drawer', 'Listagem de expedições');
+$exigeDrawerNoPortal($paginaListaCompleta, 'ge-expedicao-drawer', 'Listagem de expedições');
+
+$paginaCatalogoCompleta = geAdminCapturar(static function (): void {
+    geAdminAbrir('Ações', 'gestaoexpedicoesverbos', ['gestaoexpedicoesverbos' => 'Ações'], 'csrf-sintetico', null);
+    geAdminCatalogoLista(['titulo' => 'Ações', 'descricao' => 'Desc', 'vazio' => 'Vazio', 'itens' => [], 'entidade' => 'verbo']);
+    geAdminCatalogoForm(['legenda' => 'Nome', 'placeholder' => 'Nome', 'max' => 80, 'criar' => '/a', 'atualizar' => '/b', 'desativar' => '/c']);
+    geAdminFechar();
+});
+$exigeDrawerNoPortal($paginaCatalogoCompleta, 'ge-catalogo-drawer', 'Catálogo administrativo');
+
+$paginaRegrasCompleta = geAdminCapturar(static function () use ($categoria): void {
+    geAdminAbrir('Regras', 'gestaoexpedicoesregras', ['gestaoexpedicoesregras' => 'Regras'], 'csrf-sintetico', null);
+    geAdminRegrasLista(['categorias' => [['id' => $categoria, 'nome' => 'Carta']], 'categoriaId' => $categoria, 'regras' => []]);
+    geAdminRegrasForm([['id' => $categoria, 'nome' => 'Carta']], $categoria);
+    geAdminFechar();
+});
+$exigeDrawerNoPortal($paginaRegrasCompleta, 'ge-regra-drawer', 'Regras de tarefas');
+
+$paginaEtapasCompleta = geAdminCapturar(static function () use ($nomes, $catalogos, $etapaPendente): void {
+    geAdminAbrir('Etapas', 'gestaoexpedicoesregrasetapas', ['gestaoexpedicoesregrasetapas' => 'Etapas'], 'csrf-sintetico', null);
+    geAdminSequencia([
+        'id' => 'EGR-00000000000000000000000001',
+        'nome' => 'Fluxo plano',
+        'estrutura' => 'plana',
+        'titulo_tarefa_principal' => null,
+        'ativo' => 0,
+        'etapas' => [$etapaPendente],
+    ], $nomes, $catalogos);
+    geAdminFechar();
+});
+$exigeDrawerNoPortal($paginaEtapasCompleta, 'ge-etapa-drawer', 'Etapas da regra');
+
 $adminNav = geAdminCapturar(static function (): void {
     geAdminAbrir('Ações', 'gestaoexpedicoesverbos', ['gestaoexpedicoesverbos' => 'Ações'], 'csrf-sintetico', null);
     geAdminFechar();
@@ -378,6 +452,12 @@ geAdminExige($js, "toast('error'", 'A validação do servidor deve usar toast de
 geAdminExige($js, 'button[data-ge-desativar]', 'A desativação do catálogo só pode partir do botão');
 geAdminExige($js, 'categoria_id.disabled = true', 'A edição da regra não oferece troca de categoria');
 geAdminRecusa($js, 'categoria_id: valor(formRegra', 'A atualização não envia uma categoria nova');
+geAdminExige($js, 'window.GeDrawerPortal', 'O JS administrativo deve expor o controlador GeDrawerPortal');
+geAdminExige($js, 'document.body.appendChild(portal)', 'O portal de drawers deve ser anexado diretamente ao body');
+geAdminExige($js, 'data-ge-drawer-ready', 'O portal deve preparar os drawers para deslize real');
+geAdminExige($js, 'ge-drawer-open', 'O portal deve alternar a classe ge-drawer-open para deslizar o drawer');
+geAdminExige($js, 'prefers-reduced-motion: reduce', 'O portal deve respeitar prefers-reduced-motion');
+geAdminExige($js, "document.addEventListener('click'", 'Cliques de limpar/fechar nos drawers teleportados devem continuar funcionando fora de #ge-admin');
 $shell = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes-shell.php');
 geAdminExige($shell, "canAccessPage('gestaoexpedicoesverbos'", 'A visibilidade administrativa continua na política de acesso');
 
