@@ -139,7 +139,10 @@ final class GestaoExpedicoesService
             throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
         }
         try {
+            $this->assumirSeNecessario($tarefa, $atorId, 'tarefa_concluida');
             $this->repository->concluirTarefa($tarefaId,$atorId);
+            GestaoExpedicoesHistoricoSchema::garantir($this->connection);
+            $this->repository->registrarEvento($atorId,'tarefa',$tarefaId,'tarefa_concluida',['status'=>(string)$tarefa['status']],['status'=>'concluida'],(string)$tarefa['status'],'concluida');
             $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
             if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));
             if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
@@ -155,6 +158,116 @@ final class GestaoExpedicoesService
             throw $e;
         }
     }
+    public function iniciarTarefa(string $tarefaId, string $atorId): void
+    {
+        $tarefa = $this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
+        if ((string) ($tarefa['natureza'] ?? '') !== 'executavel') {
+            throw new InvalidArgumentException('Somente tarefas executáveis podem ser iniciadas.');
+        }
+        $status = (string) $tarefa['status'];
+        if ($status === 'em_andamento') {
+            return;
+        }
+        if (!in_array($status, ['pendente', 'planejada', 'a_fazer'], true)) {
+            throw new InvalidArgumentException('A tarefa não está elegível para início.');
+        }
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction && !$this->connection->beginTransaction()) {
+            throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
+        }
+        try {
+            GestaoExpedicoesHistoricoSchema::garantir($this->connection);
+            $this->assumirSeNecessario($tarefa, $atorId, 'tarefa_iniciada');
+            $this->repository->iniciarTarefa($tarefaId, $atorId);
+            $this->repository->registrarEvento($atorId, 'tarefa', $tarefaId, 'tarefa_iniciada', ['status' => $status], ['status' => 'em_andamento'], $status, 'em_andamento');
+            if ($ownsTransaction && !$this->connection->commit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function cancelarExpedicao(string $expedicaoId, string $atorId): void
+    {
+        $expedicao = $this->repository->expedicao($expedicaoId) ?? throw new InvalidArgumentException('Expedição não encontrada.');
+        if ((string) $expedicao['situacao'] === 'cancelada') {
+            return;
+        }
+        if ((string) $expedicao['situacao'] !== 'em_andamento') {
+            throw new InvalidArgumentException('Somente expedição em andamento pode ser cancelada.');
+        }
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction && !$this->connection->beginTransaction()) {
+            throw new RuntimeException('Não foi possível iniciar a transação da expedição.');
+        }
+        try {
+            $this->repository->cancelarTarefasAbertas($expedicaoId, $atorId);
+            $this->repository->cancelarExpedicao($expedicaoId);
+            $this->repository->registrarEvento($atorId, 'expedicao', $expedicaoId, 'expedicao_cancelada', ['situacao' => 'em_andamento'], ['situacao' => 'cancelada'], 'em_andamento', 'cancelada');
+            if ($ownsTransaction && !$this->connection->commit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação da expedição.');
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** @return array<string,mixed> */
+    public function detalhar(string $expedicaoId): array
+    {
+        $expedicao = $this->repository->expedicao($expedicaoId);
+        if ($expedicao === null) {
+            throw new InvalidArgumentException('Expedição não encontrada.');
+        }
+        $processo = $this->repository->processoPorId((string) $expedicao['processo_id']) ?? [
+            'id' => (string) $expedicao['processo_id'],
+            'numero_processo' => '',
+            'classe_nome' => '',
+        ];
+        $tarefas = $this->repository->listarTarefas($expedicaoId);
+        $historico = [];
+        try {
+            GestaoExpedicoesHistoricoSchema::garantir($this->connection);
+            $historico = $this->repository->listarHistoricoExpedicao($expedicaoId);
+        } catch (Throwable) {
+            $historico = [];
+        }
+
+        return [
+            'expedicao' => $expedicao,
+            'processo' => $processo,
+            'tarefas' => $tarefas,
+            'historico' => $historico,
+        ];
+    }
+
+    /** @param array<string,mixed> $tarefa */
+    private function assumirSeNecessario(array $tarefa, string $atorId, string $evento): void
+    {
+        $atual = trim((string) ($tarefa['responsavel_id'] ?? ''));
+        if ($atual === $atorId) {
+            return;
+        }
+        $this->repository->atribuirResponsavel((string) $tarefa['id'], $atorId);
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
+        $this->repository->registrarEvento(
+            $atorId,
+            'tarefa',
+            (string) $tarefa['id'],
+            $atual === '' ? 'tarefa_alocada' : 'tarefa_assumida',
+            ['responsavel_id' => $atual === '' ? null : $atual],
+            ['responsavel_id' => $atorId, 'origem' => $evento]
+        );
+    }
+
     public function cancelarTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
     {
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');

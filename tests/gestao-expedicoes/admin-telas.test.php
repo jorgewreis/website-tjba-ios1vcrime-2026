@@ -72,6 +72,8 @@ geAdminExige($formVerbo, 'data-ge-url-desativar="/api/gestao-expedicoes/admin/ve
 geAdminRecusa($formVerbo, 'data-ge-desativar=', 'REI-459 o formulário não pode reutilizar o atributo dos botões de desativar');
 geAdminExige($formVerbo, 'type="submit"', 'REI-459 deve usar submit explícito');
 geAdminExige($formVerbo, 'disabled', 'REI-459 deve iniciar o cadastro desabilitado');
+geAdminExige($formVerbo, 'ge-catalogo-drawer', 'O cadastro de catálogo usa o painel lateral');
+geAdminExige($lista, 'ge-page', 'A listagem administrativa usa o modelo operacional');
 
 $tipos = [
     ['id' => 'ETP-00000000000000000000000001', 'nome' => 'Ofício sintético', 'ordem' => 1, 'ativo' => 1],
@@ -149,6 +151,7 @@ geAdminExige($formRegra, 'value="plana"', 'REI-465 deve oferecer a lista plana')
 geAdminExige($formRegra, 'value="hierarquica"', 'REI-465 deve oferecer a hierarquia');
 geAdminExige($formRegra, 'regras-criar.php', 'REI-465 deve gravar pela API administrativa');
 geAdminExige($formRegra, 'Título da tarefa agrupadora', 'REI-465 deve pedir o título da agrupadora');
+geAdminExige($formRegra, 'ge-regra-drawer', 'O cadastro da regra usa o painel lateral');
 
 $nomes = [
     'EGV-00000000000000000000000001' => 'Expedir',
@@ -351,7 +354,7 @@ $adminNav = geAdminCapturar(static function (): void {
     geAdminFechar();
 });
 geAdminExige($adminNav, 'ge-expedicoes-app', 'As páginas administrativas compartilham o recuo do card flutuante');
-geAdminRecusa($adminNav, 'ge-expedicoes-operational', 'Catálogos não usam o layout operacional que esconde o espaçador');
+geAdminExige($adminNav, 'ge-expedicoes-operational', 'Catálogos, regras e etapas usam o mesmo modelo visual das expedições');
 
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-admin.js');
 geAdminExige($js, 'payload.error', 'A interface deve exibir a mensagem de validação devolvida pelo servidor');

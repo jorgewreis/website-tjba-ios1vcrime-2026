@@ -2,15 +2,14 @@
     'use strict';
 
     var root = document.getElementById('ge-admin');
-    var form = document.getElementById('ge-form-expedicao');
-    if (!root || !form) {
+    if (!root) {
         return;
     }
+    var form = document.getElementById('ge-form-expedicao');
     var csrf = root.getAttribute('data-csrf') || '';
     var processoId = document.getElementById('ge-processo-id');
     var processoNumero = document.getElementById('ge-processo-numero');
     var categoria = document.getElementById('ge-expedicao-categoria');
-    var regra = document.getElementById('ge-expedicao-regra');
     var regra = document.getElementById('ge-expedicao-regra');
     var salvar = document.getElementById('ge-expedicao-salvar');
     var previsao = document.getElementById('ge-previsao');
@@ -209,6 +208,7 @@
         });
     }
 
+    if (form) {
     processoNumero.addEventListener('change', resolverProcesso);
     processoNumero.addEventListener('blur', resolverProcesso);
     processoNumero.addEventListener('input', function () {
@@ -290,4 +290,113 @@
         });
         if (drawer.hasAttribute('data-ge-auto-open') && drawer.showModal) drawer.showModal();
     }
+    }
+
+    var detalheAtualId = '';
+
+    function recarregarDetalhe() {
+        toast('success', 'Sucesso', 'Atualizado.');
+        if (detalheDrawer && detalheDrawer.open && detalheAtualId && detalheConteudo) {
+            getJson(detalheConteudo.getAttribute('data-ge-detalhe-api') + '?id=' + encodeURIComponent(detalheAtualId)).then(function (result) {
+                if (!result.ok || !result.payload.data) {
+                    window.location.reload();
+                    return;
+                }
+                montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+            });
+            return;
+        }
+        window.setTimeout(function () { window.location.reload(); }, 400);
+    }
+
+    function acaoTarefa(url, body) {
+        return postJson(url, body).then(function (result) {
+            if (!result.ok) {
+                erro(result.payload);
+                return;
+            }
+            recarregarDetalhe();
+        });
+    }
+
+    function htmlEscape(valor) {
+        return String(valor || '').replace(/[&<>"']/g, function (ch) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+        });
+    }
+
+    function montarDetalhe(data, destino, podeCancelar) {
+        var tarefas = data.tarefas || [];
+        var historico = data.historico || [];
+        var processo = data.processo || {};
+        var expedicao = data.expedicao || {};
+        var linhas = tarefas.map(function (tarefa) {
+            var status = String(tarefa.status || '');
+            var id = htmlEscape(tarefa.id);
+            var acoes = '';
+            if (tarefa.natureza === 'executavel') {
+                if (['pendente', 'planejada', 'a_fazer'].indexOf(status) !== -1) {
+                    acoes += '<button type="button" class="ge-row-link" data-ge-iniciar-tarefa="' + id + '">Iniciar</button>';
+                }
+                if (['pendente', 'planejada', 'a_fazer', 'em_andamento'].indexOf(status) !== -1) {
+                    acoes += '<button type="button" class="ge-row-link" data-ge-concluir-tarefa="' + id + '">Concluir</button>';
+                }
+                if (podeCancelar && status !== 'concluida' && status !== 'cancelada') {
+                    acoes += '<button type="button" class="ge-row-link" data-ge-cancelar-tarefa="' + id + '">Cancelar</button>';
+                }
+            }
+            return '<tr><td>' + htmlEscape(tarefa.ordem) + '</td><td><strong>' + htmlEscape(tarefa.titulo) + '</strong><small>' + htmlEscape(tarefa.responsavel_nome || 'Não atribuído') + '</small></td><td>' + htmlEscape(status) + '</td><td>' + htmlEscape(tarefa.vencimento_em || 'Sem prazo') + '</td><td>' + acoes + '</td></tr>';
+        }).join('');
+        var hist = historico.map(function (item) {
+            return '<li class="ge-preview-step"><span class="ge-step-copy"><small>' + htmlEscape(item.ocorrido_em) + '</small><strong>' + htmlEscape(item.evento) + '</strong></span></li>';
+        }).join('');
+        destino.innerHTML = '<p><strong>' + htmlEscape(processo.numero_processo) + '</strong> · ' + htmlEscape(processo.classe_nome || 'Classe não informada') + '</p>'
+            + (podeCancelar && expedicao.situacao === 'em_andamento' ? '<p><button type="button" class="ge-primary" data-ge-cancelar-expedicao-id="' + htmlEscape(expedicao.id) + '">Cancelar expedição</button></p>' : '')
+            + '<div class="ge-table-scroll"><table class="ge-table"><thead><tr><th>Ordem</th><th>Tarefa</th><th>Estado</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div>'
+            + '<h3>Histórico</h3><ol class="ge-preview" style="list-style:none;padding:0">' + (hist || '<li>Nenhuma alteração registrada.</li>') + '</ol>';
+    }
+
+    function ligarAcoesDetalhe(escopo) {
+        if (!escopo) {
+            return;
+        }
+        escopo.addEventListener('click', function (event) {
+            var iniciar = event.target.closest('[data-ge-iniciar-tarefa]');
+            var concluir = event.target.closest('[data-ge-concluir-tarefa]');
+            var cancelarTarefa = event.target.closest('[data-ge-cancelar-tarefa]');
+            var cancelarExp = event.target.closest('[data-ge-cancelar-expedicao-id]');
+            if (iniciar) acaoTarefa(escopo.getAttribute('data-ge-iniciar') || document.getElementById('ge-detalhe-conteudo').getAttribute('data-ge-iniciar'), { tarefa_id: iniciar.getAttribute('data-ge-iniciar-tarefa') });
+            if (concluir) acaoTarefa(escopo.getAttribute('data-ge-concluir') || document.getElementById('ge-detalhe-conteudo').getAttribute('data-ge-concluir'), { tarefa_id: concluir.getAttribute('data-ge-concluir-tarefa') });
+            if (cancelarTarefa) acaoTarefa(escopo.getAttribute('data-ge-cancelar-tarefa') || document.getElementById('ge-detalhe-conteudo').getAttribute('data-ge-cancelar-tarefa'), { tarefa_id: cancelarTarefa.getAttribute('data-ge-cancelar-tarefa') });
+            if (cancelarExp) acaoTarefa(escopo.getAttribute('data-ge-cancelar-expedicao') || document.getElementById('ge-detalhe-conteudo').getAttribute('data-ge-cancelar-expedicao'), { expedicao_id: cancelarExp.getAttribute('data-ge-cancelar-expedicao-id') });
+        });
+    }
+
+    var detalheDrawer = document.getElementById('ge-detalhe-drawer');
+    var detalheConteudo = document.getElementById('ge-detalhe-conteudo');
+    if (detalheDrawer && detalheConteudo) {
+        ligarAcoesDetalhe(detalheConteudo);
+        Array.prototype.forEach.call(document.querySelectorAll('[data-ge-abrir-detalhe]'), function (botao) {
+            botao.addEventListener('click', function () {
+                var id = botao.getAttribute('data-ge-abrir-detalhe');
+                getJson(detalheConteudo.getAttribute('data-ge-detalhe-api') + '?id=' + encodeURIComponent(id)).then(function (result) {
+                    if (!result.ok || !result.payload.data) {
+                        window.location.href = '/frame.php?page=gestaoexpedicoesdetalhe&id=' + encodeURIComponent(id);
+                        return;
+                    }
+                    detalheAtualId = id;
+                    montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+                    if (detalheDrawer.showModal) {
+                        detalheDrawer.showModal();
+                        var primeiro = detalheDrawer.querySelector('button, a, input, select, textarea');
+                        if (primeiro) primeiro.focus();
+                    }
+                });
+            });
+        });
+        Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+            botao.addEventListener('click', function () { detalheDrawer.close(); });
+        });
+    }
+    ligarAcoesDetalhe(document.getElementById('ge-detalhe-pagina'));
 }());

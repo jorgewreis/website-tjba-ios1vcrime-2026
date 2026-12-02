@@ -15,8 +15,15 @@ body.ge-expedicoes-operational {
 }
 body.ge-expedicoes-app .spacing-top-page { height: 120px; }
 body.ge-expedicoes-operational .spacing-top-page,
-body.ge-expedicoes-operational > .header-page,
-#ge-admin.ge-operational-root > nav[aria-label="Páginas da Gestão de Expedições"] { display: none; }
+body.ge-expedicoes-operational > .header-page { display: none; }
+#ge-admin.ge-operational-root > .ge-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 30px 0;
+}
+#ge-admin.ge-operational-root > .ge-subnav .ge-primary,
+#ge-admin.ge-operational-root > .ge-subnav .ge-secondary { min-height: 32px; padding: 0 12px; font-size: 12px; }
 #ge-admin.ge-operational-root { min-height: 100vh; }
 #ge-admin.ge-operational-root :is(button, input, select) { font: inherit; }
 #ge-admin.ge-operational-root :focus-visible { outline: 2px solid #c5adff; outline-offset: 3px; }
@@ -78,7 +85,17 @@ body.ge-expedicoes-operational > .header-page,
 .ge-empty { padding: 56px 22px 60px; text-align: center; }
 .ge-empty h2 { margin: 0 0 8px; font-size: 16px; }
 .ge-empty p { margin: 0 auto 18px; color: var(--ge-muted); font-size: 13px; }
+.ge-header-actions { display: flex; gap: 8px; }
 .ge-drawer { width: min(510px, 100vw); height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; padding: 0; overflow: hidden; border: 1px solid var(--ge-border); border-right: 0; border-radius: 10px 0 0 10px; background: #171b26; color: var(--ge-text); box-shadow: -22px 0 70px #0009; }
+.ge-drawer-wide { width: min(920px, 100vw); }
+.ge-task-atrasada td { color: #ffb4b4; }
+@media (max-width: 720px) {
+  .ge-filters { grid-template-columns: 1fr; }
+  .ge-header { flex-direction: column; align-items: stretch; }
+  .ge-subnav { padding: 12px 16px 0; }
+  .ge-page { padding: 88px 16px 24px; }
+  .ge-table { min-width: 720px; }
+}
 .ge-drawer::backdrop { background: #080b12b8; }
 .ge-drawer[open] { animation: ge-slide-in .18s ease-out; }
 .ge-drawer-form { display: flex; height: 100%; flex-direction: column; }
