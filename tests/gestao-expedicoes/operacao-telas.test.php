@@ -152,7 +152,8 @@ $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/ge
 if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
     || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')
     || !str_contains($view, 'Filas por regra') || !str_contains($view, 'ge-filtro-regra')
-    || !str_contains($view, 'ge-classe-info') || !str_contains($view, 'ClasseProcessualListagemHelper')) {
+    || !str_contains($view, 'ge-classe-info') || !str_contains($view, 'ClasseProcessualListagemHelper')
+    || !str_contains($view, 'data-ge-abrir-detalhe') || !str_contains($view, 'ge-detalhe-drawer')) {
     geOpFail('REI-468 a REI-477 devem renderizar a lista e o cadastro no padrão visual operacional');
 }
 $filas = $repo->resumirFilasVisiveis($ator, $agora);

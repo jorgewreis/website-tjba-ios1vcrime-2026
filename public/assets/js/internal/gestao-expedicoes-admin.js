@@ -50,6 +50,43 @@
         }, 400);
     }
 
+    function abrirDialogo(id) {
+        var dialogo = document.getElementById(id);
+        if (dialogo && dialogo.showModal) {
+            dialogo.showModal();
+            var primeiro = dialogo.querySelector('input, select, textarea, button:not([data-ge-close-drawer])');
+            if (primeiro) {
+                primeiro.focus();
+            }
+        }
+    }
+
+    function fecharDialogo(dialogo) {
+        if (dialogo && dialogo.open) {
+            dialogo.close();
+        }
+    }
+
+    Array.prototype.forEach.call(root.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+        botao.addEventListener('click', function () {
+            fecharDialogo(botao.closest('dialog'));
+        });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('dialog.ge-drawer'), function (dialogo) {
+        dialogo.addEventListener('click', function (event) {
+            if (event.target === dialogo) {
+                fecharDialogo(dialogo);
+            }
+        });
+    });
+
+    var abrirEtapa = root.querySelector('[data-ge-open-etapa]');
+    if (abrirEtapa) {
+        abrirEtapa.addEventListener('click', function () {
+            abrirDialogo('ge-etapa-drawer');
+        });
+    }
+
     function valor(form, name) {
         var campo = form.elements[name];
         return campo ? String(campo.value || '').trim() : '';
@@ -104,7 +141,7 @@
                     salvar.textContent = 'Salvar';
                 }
                 catalogoPronto(formCatalogo);
-                formCatalogo.scrollIntoView();
+                abrirDialogo('ge-catalogo-drawer');
             }
             if (alvo.hasAttribute('data-ge-desativar')) {
                 postJson(formCatalogo.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar') }).then(function (resultado) {
@@ -124,7 +161,9 @@
                     salvarLimpo.disabled = true;
                 }
                 if (alvo.hasAttribute('data-ge-novo')) {
-                    formCatalogo.scrollIntoView();
+                    abrirDialogo('ge-catalogo-drawer');
+                } else {
+                    fecharDialogo(document.getElementById('ge-catalogo-drawer'));
                 }
             }
         });
@@ -233,7 +272,7 @@
                     botao.textContent = 'Salvar';
                 }
                 regraPronta(formRegra);
-                formRegra.scrollIntoView();
+                abrirDialogo('ge-regra-drawer');
             }
             if (alvo.hasAttribute('data-ge-desativar-regra')) {
                 postJson(formRegra.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar-regra') }).then(function (resultado) {
@@ -256,6 +295,11 @@
                     limpo.textContent = 'Cadastrar';
                 }
                 regraPronta(formRegra);
+                if (alvo.hasAttribute('data-ge-novo')) {
+                    abrirDialogo('ge-regra-drawer');
+                } else {
+                    fecharDialogo(document.getElementById('ge-regra-drawer'));
+                }
             }
         });
     }
@@ -391,10 +435,8 @@
                 return;
             }
             var areas = (opcao.getAttribute('data-areas') || '').split(',').filter(Boolean);
-            opcao.hidden = areas.length > 0 && areas.indexOf(area) === -1;
-            if (opcao.hidden && opcao.selected) {
-                selectTitular.value = '';
-            }
+            var esconder = areas.length > 0 && areas.indexOf(area) === -1;
+            opcao.hidden = esconder && !opcao.selected;
         });
     }
 

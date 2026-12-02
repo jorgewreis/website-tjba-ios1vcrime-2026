@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__, 3) . '/app/helpers/ApiErrorReporter.php';
 require_once dirname(__DIR__, 3) . '/app/helpers/ApiAccessGuard.php';
+require_once dirname(__DIR__, 3) . '/app/helpers/GestaoExpedicoesHistoricoSchema.php';
 
 function gestaoExpedicoesJson(int $status, array $payload): void
 {

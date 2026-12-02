@@ -19,6 +19,7 @@ function geAdminCarregar(string $pagina): array
         'regra' => null,
         'nomes' => [],
         'categoriaId' => '',
+        'detalhe' => null,
         'expedicoes' => [],
         'total' => 0,
         'paginaAtual' => 1,
@@ -35,6 +36,7 @@ function geAdminCarregar(string $pagina): array
         'gestaoexpedicoesregrasetapas',
         'gestaoexpedicoes',
         'gestaoexpedicoescreate',
+        'gestaoexpedicoesdetalhe',
     ];
     if (!in_array($pagina, $paginas, true)) {
         return $contexto;
@@ -46,6 +48,7 @@ function geAdminCarregar(string $pagina): array
         require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesCatalogosService.php';
         require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesRegrasService.php';
         require_once dirname(__DIR__, 3) . '/repositories/GestaoExpedicoesRepository.php';
+        require_once dirname(__DIR__, 3) . '/services/GestaoExpedicoesService.php';
         $pdo = Conection::getInstance()->getConnection();
         $catalogos = new GestaoExpedicoesCatalogosService($pdo);
         $regras = new GestaoExpedicoesRegrasService($pdo);
@@ -118,6 +121,14 @@ function geAdminCarregar(string $pagina): array
                 $filas[] = $fila;
             }
             $contexto['filas'] = $filas;
+        }
+        if ($pagina === 'gestaoexpedicoesdetalhe') {
+            $expedicaoId = trim((string) ($_GET['id'] ?? ''));
+            if ($expedicaoId !== '' && geAdminIdValido($expedicaoId, 'GEX')) {
+                $contexto['detalhe'] = (new GestaoExpedicoesService($pdo))->detalhar($expedicaoId);
+            } else {
+                $contexto['erro'] = 'Expedição não encontrada.';
+            }
         }
         if ($pagina === 'gestaoexpedicoesregrasetapas') {
             $regraId = trim((string) ($_GET['regra_id'] ?? ''));

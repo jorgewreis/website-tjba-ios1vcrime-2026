@@ -5,6 +5,7 @@ header('Content-Type: text/html; charset=UTF-8');
 Security::requireAuthentication();
 
 require_once __DIR__ . '/gestao-expedicoes/carregar.php';
+require_once dirname(__DIR__, 2) . '/access/ProfileNormalizer.php';
 
 $pagina = isset($page) && is_string($page) ? $page : trim((string) ($_GET['page'] ?? ''));
 $titulos = [
@@ -39,6 +40,21 @@ if ($podeAdministrar) {
     $atalhos['gestaoexpedicoesregrasetapas'] = 'Etapas da regra';
 }
 $contexto = geAdminCarregar($pagina);
+if ($pagina === 'gestaoexpedicoesdetalhe' && is_array($contexto['detalhe'] ?? null)) {
+    require_once dirname(__DIR__, 2) . '/access/GestaoExpedicoesRecordAccess.php';
+    require_once dirname(__DIR__, 2) . '/access/ProfileNormalizer.php';
+    try {
+        GestaoExpedicoesRecordAccess::assertProcesso(
+            Conection::getInstance()->getConnection(),
+            trim((string) ($_SESSION['id_usuario'] ?? '')),
+            (string) $contexto['detalhe']['expedicao']['processo_id'],
+            $perfisPagina
+        );
+    } catch (GestaoExpedicoesRecordForbidden) {
+        $contexto['detalhe'] = null;
+        $contexto['erro'] = 'Acesso negado.';
+    }
+}
 $csrf = Security::generateCSRFToken();
 geAdminAbrir($titulo, $pagina, $atalhos, $csrf, $contexto['erro']);
 
@@ -136,6 +152,12 @@ if ($pagina === 'gestaoexpedicoesverbos') {
     geAdminFormExpedicao($contexto['categorias'], true);
 } elseif ($pagina === 'gestaoexpedicoescreate') {
     geAdminFormExpedicao($contexto['categorias'], true, true);
+} elseif ($pagina === 'gestaoexpedicoesdetalhe') {
+    if (is_array($contexto['detalhe'] ?? null)) {
+        geAdminDetalheExpedicao($contexto['detalhe'], ProfileNormalizer::isElevated(ProfileNormalizer::normalize($perfisPagina)));
+    } else {
+        geAdminPlaceholder(false);
+    }
 } elseif ($pagina === 'gestaoexpedicoesregras') {
     geAdminRegrasLista([
         'categorias' => $contexto['categorias'],

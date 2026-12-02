@@ -56,6 +56,10 @@ final class GestaoExpedicoesRepository
     /** @return array<string,mixed>|null */
     public function tarefa(string $id): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
     public function concluirTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="concluida",concluida_em=NOW(),concluida_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("'.implode('","', GestaoExpedicoesEstados::CONCLUIVEIS).'")')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function iniciarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="em_andamento",iniciada_em=NOW(),iniciada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","planejada","a_fazer")')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function atribuirResponsavel(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET responsavel_id=:ator,updated_at=NOW() WHERE id=:id')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function cancelarExpedicao(string $id): void {$this->connection->prepare("UPDATE gestao_expedicoes SET situacao='cancelada', cancelada_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao='em_andamento'")->execute([':id'=>$id]);}
+    public function cancelarTarefasAbertas(string $expedicaoId,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE expedicao_id=:id AND status IN ("'.implode('","', array_merge(GestaoExpedicoesEstados::CONCLUIVEIS, ['bloqueada'])).'")')->execute([':id'=>$expedicaoId,':ator'=>$ator]);}
     /** @return array<string,mixed>|null */
     public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT t.*, e.estado_inicial FROM gestao_expedicoes_tarefas t LEFT JOIN gestao_expedicoes_regra_etapas e ON e.id=t.etapa_id WHERE t.expedicao_id=:id AND t.ordem>:ordem AND t.status="bloqueada" ORDER BY t.ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
     public function liberarTarefa(string $id,?string $vencimento,string $status='pendente'): void {$status=GestaoExpedicoesEstados::statusLiberacao($status); $this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status=:status,vencimento_em=:vencimento,updated_at=NOW() WHERE id=:id AND status="bloqueada"')->execute([':id'=>$id,':vencimento'=>$vencimento,':status'=>$status]);}
@@ -71,9 +75,26 @@ final class GestaoExpedicoesRepository
     }
     public function registrarCancelamento(string $expedicaoId,string $atorId,string $tarefaId): void
     {
-        $this->connection->prepare("INSERT INTO gestao_expedicoes_historico (id,ator_id,entidade_tipo,entidade_id,evento,campos_anteriores,campos_novos,ocorrido_em) VALUES (:id,:ator,'tarefa',:entidade,'tarefa_cancelada',:anterior,:novo,NOW())")->execute([
-            ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_historico','id','GEH'),
-            ':ator'=>$atorId,':entidade'=>$tarefaId,':anterior'=>json_encode(['expedicao_id'=>$expedicaoId],JSON_THROW_ON_ERROR),':novo'=>json_encode(['status'=>'cancelada'],JSON_THROW_ON_ERROR)
+        $this->registrarEvento($atorId, 'tarefa', $tarefaId, 'tarefa_cancelada', ['expedicao_id'=>$expedicaoId], ['status'=>'cancelada']);
+    }
+
+    /**
+     * @param array<string,mixed>|null $anterior
+     * @param array<string,mixed>|null $novo
+     */
+    public function registrarEvento(string $atorId, string $tipo, string $entidadeId, string $evento, ?array $anterior, ?array $novo, ?string $estadoAnterior = null, ?string $estadoNovo = null): void
+    {
+        require_once __DIR__ . '/../helpers/IdGenerator.php';
+        $this->connection->prepare('INSERT INTO gestao_expedicoes_historico (id,ator_id,entidade_tipo,entidade_id,evento,estado_anterior,estado_novo,campos_anteriores,campos_novos,ocorrido_em) VALUES (:id,:ator,:tipo,:entidade,:evento,:estado_anterior,:estado_novo,:anterior,:novo,NOW())')->execute([
+            ':id' => IdGenerator::generateUniquePrefixedId($this->connection, 'gestao_expedicoes_historico', 'id', 'GEH'),
+            ':ator' => $atorId,
+            ':tipo' => $tipo,
+            ':entidade' => $entidadeId,
+            ':evento' => $evento,
+            ':estado_anterior' => $estadoAnterior,
+            ':estado_novo' => $estadoNovo,
+            ':anterior' => $anterior === null ? null : json_encode($anterior, JSON_THROW_ON_ERROR),
+            ':novo' => $novo === null ? null : json_encode($novo, JSON_THROW_ON_ERROR),
         ]);
     }
     /** @return array<string,mixed>|null */
@@ -110,8 +131,13 @@ final class GestaoExpedicoesRepository
     public function listarTarefas(string $expedicaoId): array
     {
         $statement = $this->connection->prepare(
-            'SELECT id, expedicao_id, ordem, natureza, titulo, area, status, prazo_dias, vencimento_em, prioridade, prioridade_minima
-             FROM gestao_expedicoes_tarefas WHERE expedicao_id = :id ORDER BY ordem, id'
+            'SELECT t.id, t.expedicao_id, t.ordem, t.natureza, t.titulo, t.area, t.status, t.prazo_dias, t.vencimento_em,
+                    t.prioridade, t.prioridade_minima, t.responsavel_id, t.alocacao_regra_id, t.concluida_em, t.concluida_por,
+                    t.cancelada_em, t.cancelada_por, t.iniciada_em, t.iniciada_por,
+                    CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\')) AS responsavel_nome
+             FROM gestao_expedicoes_tarefas t
+             LEFT JOIN usuarios u ON u.`id_usuario` = t.`responsavel_id`
+             WHERE t.expedicao_id = :id ORDER BY t.ordem, t.id'
         );
         $statement->execute([':id' => $expedicaoId]);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -169,6 +195,41 @@ final class GestaoExpedicoesRepository
         return $rows[0];
     }
 
+    /** @return list<array<string,mixed>> */
+    public function listarHistoricoExpedicao(string $expedicaoId): array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT h.id, h.ator_id, h.entidade_tipo, h.entidade_id, h.evento, h.estado_anterior, h.estado_novo,
+                    h.campos_anteriores, h.campos_novos, h.ocorrido_em,
+                    CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\')) AS ator_nome
+             FROM gestao_expedicoes_historico h
+             LEFT JOIN usuarios u ON u.`id_usuario` = h.`ator_id`
+             WHERE (h.entidade_tipo = \'expedicao\' AND h.entidade_id = :id)
+                OR (h.entidade_tipo = \'tarefa\' AND h.entidade_id IN (SELECT t.id FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id = :id2))
+             ORDER BY h.ocorrido_em, h.id
+             LIMIT 200'
+        );
+        $statement->execute([':id' => $expedicaoId, ':id2' => $expedicaoId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** @return array{id:string,numero_processo:string,classe_nome:string}|null */
+    public function processoPorId(string $id): ?array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT p.`id`, p.`numero_processo`, COALESCE(NULLIF(TRIM(cl.`nome`), \'\'), \'\') AS `classe_nome`
+             FROM `processos` p
+             LEFT JOIN `classes` cl ON cl.`id` = p.`classe_id`
+             WHERE p.`id` = :id LIMIT 1'
+        );
+        $statement->execute([':id' => $id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
     /**
      * @param array{situacao?:string,processo?:string,categoria_id?:string,regra_id?:string,vencimento?:string} $filtros
      * @return list<array<string,mixed>>
@@ -196,7 +257,6 @@ final class GestaoExpedicoesRepository
         return (int) $statement->fetchColumn();
     }
 
-    /**
     /**
      * Carga operacional agrupada pela regra, sem filtrar por usuário titular.
      *
