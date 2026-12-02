@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__, 2) . '/app/helpers/GestaoExpedicoesEstados.php';
 require_once dirname(__DIR__, 2) . '/app/services/GestaoExpedicoesService.php';
 require_once dirname(__DIR__, 2) . '/app/services/GestaoExpedicoesCatalogosService.php';
 require_once dirname(__DIR__, 2) . '/app/services/GestaoExpedicoesRegrasService.php';
@@ -161,7 +162,25 @@ if (!str_contains($js, 'window.GeDrawerPortal') || !str_contains($js, 'ge-drawer
 if (!str_contains($js, 'abrirPainelCadastro') || !str_contains($js, 'ge-open-create')) {
     geOpFail('O cadastro operacional deve ligar Nova expedição mesmo com portal fora do fluxo');
 }
+if (!str_contains($js, 'abrirDetalheExpedicao') || !str_contains($js, "button[data-ge-abrir-detalhe]")) {
+    geOpFail('A listagem deve abrir o drawer de detalhe por delegação de clique');
+}
+if (!str_contains($js, 'requestAnimationFrame')) {
+    geOpFail('O fallback do drawer deve aplicar ge-drawer-open após showModal');
+}
+if (GestaoExpedicoesEstados::iconeListagemStatus('a_fazer') !== 'status-planejado.png') {
+    geOpFail('A fazer deve usar ícone planejado na listagem, não pendente');
+}
+if (GestaoExpedicoesEstados::iconeListagemStatus('pendente') !== 'status-pendente.png') {
+    geOpFail('Pendente deve manter ícone próprio na listagem');
+}
 $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
+if (!str_contains($view, 'GestaoExpedicoesEstados::iconeListagemStatus')) {
+    geOpFail('A listagem deve mapear ícones de etapa via GestaoExpedicoesEstados');
+}
+if (str_contains($view, "'a_fazer' => 'status-pendente.png'")) {
+    geOpFail('A fazer não pode reutilizar o ícone de pendente na listagem');
+}
 if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
     || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')
     || !str_contains($view, 'Filas por regra') || !str_contains($view, 'ge-filtro-regra')

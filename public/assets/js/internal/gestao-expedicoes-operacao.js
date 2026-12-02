@@ -136,6 +136,9 @@
     }
 
     function pronto() {
+        if (!salvar) {
+            return;
+        }
         var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
         salvar.disabled = enviando || !ok;
     }
@@ -410,6 +413,7 @@
     }
 
     var detalheAtualId = '';
+    var detalheCarregando = false;
     var detalheDrawer = document.getElementById('ge-detalhe-drawer');
     var detalheConteudo = document.getElementById('ge-detalhe-conteudo');
 
@@ -603,22 +607,43 @@
         });
     }
 
+    function abrirDetalheExpedicao(botao) {
+        if (!detalheDrawer || !detalheConteudo || detalheCarregando) {
+            return;
+        }
+        var id = String(botao.getAttribute('data-ge-abrir-detalhe') || '').trim();
+        if (id === '') {
+            return;
+        }
+        var api = detalheConteudo.getAttribute('data-ge-detalhe-api') || '';
+        if (api === '') {
+            return;
+        }
+        detalheCarregando = true;
+        botao.disabled = true;
+        getJson(api + '?id=' + encodeURIComponent(id)).then(function (result) {
+            detalheCarregando = false;
+            botao.disabled = false;
+            if (!result.ok || !result.payload.data) {
+                window.location.href = '/frame.php?page=gestaoexpedicoesdetalhe&id=' + encodeURIComponent(id);
+                return;
+            }
+            detalheAtualId = id;
+            montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+            abrirDrawer(detalheDrawer, botao);
+        });
+    }
+
     if (detalheDrawer && detalheConteudo) {
         garantirDrawerNoPortal(detalheDrawer);
         ligarAcoesDetalhe(detalheConteudo);
-        Array.prototype.forEach.call(document.querySelectorAll('[data-ge-abrir-detalhe]'), function (botao) {
-            botao.addEventListener('click', function () {
-                var id = botao.getAttribute('data-ge-abrir-detalhe');
-                getJson(detalheConteudo.getAttribute('data-ge-detalhe-api') + '?id=' + encodeURIComponent(id)).then(function (result) {
-                    if (!result.ok || !result.payload.data) {
-                        window.location.href = '/frame.php?page=gestaoexpedicoesdetalhe&id=' + encodeURIComponent(id);
-                        return;
-                    }
-                    detalheAtualId = id;
-                    montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
-                    abrirDrawer(detalheDrawer, botao);
-                });
-            });
+        root.addEventListener('click', function (event) {
+            var botao = event.target.closest('button[data-ge-abrir-detalhe]');
+            if (!botao || !root.contains(botao)) {
+                return;
+            }
+            event.preventDefault();
+            abrirDetalheExpedicao(botao);
         });
         if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
             Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
