@@ -8,6 +8,7 @@ final class GestaoExpedicoesCatalogosRepository
     private const TABELA_TIPOS_TAREFA = 'gestao_expedicoes_tipos_tarefa';
     private const TABELA_DESTINOS = 'gestao_expedicoes_destinos';
     private const TABELA_MEIOS = 'gestao_expedicoes_meios';
+    private const TABELA_TIPOS_CATEGORIAS = 'gestao_expedicoes_tipos_tarefa_categorias';
     private const TABELA_HISTORICO = 'gestao_expedicoes_historico';
 
     public function __construct(private PDO $connection)
@@ -42,6 +43,77 @@ final class GestaoExpedicoesCatalogosRepository
     public function listarTiposTarefaAtivos(): array
     {
         return $this->listar(self::TABELA_TIPOS_TAREFA, true);
+    }
+
+    /**
+     * Documentos ativos pertinentes à categoria: sem vínculo (global) ou vinculados à categoria.
+     *
+     * @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}>
+     */
+    public function listarTiposTarefaAtivosPorCategoria(string $categoriaId): array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT t.`id`, t.`nome`, t.`ordem`, t.`ativo`, t.`created_at`, t.`updated_at`
+             FROM `' . self::TABELA_TIPOS_TAREFA . '` t
+             WHERE t.`ativo` = 1
+               AND (
+                    NOT EXISTS (
+                        SELECT 1 FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` l
+                        WHERE l.`tipo_tarefa_id` = t.`id`
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` l
+                        WHERE l.`tipo_tarefa_id` = t.`id` AND l.`categoria_id` = :categoria_id
+                    )
+               )
+             ORDER BY t.`nome` ASC, t.`id` ASC'
+        );
+        $statement->execute([':categoria_id' => $categoriaId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** @return list<string> */
+    public function listarCategoriaIdsPorTipoTarefa(string $tipoTarefaId): array
+    {
+        if (!$this->tabelaTiposCategoriasExiste()) {
+            return [];
+        }
+        $statement = $this->connection->prepare(
+            'SELECT l.`categoria_id`
+             FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` l
+             WHERE l.`tipo_tarefa_id` = :tipo_tarefa_id
+             ORDER BY l.`categoria_id` ASC'
+        );
+        $statement->execute([':tipo_tarefa_id' => $tipoTarefaId]);
+        $rows = $statement->fetchAll(PDO::FETCH_COLUMN);
+
+        return is_array($rows) ? array_map('strval', $rows) : [];
+    }
+
+    /** @param list<string> $categoriaIds */
+    public function substituirCategoriasTipoTarefa(string $tipoTarefaId, array $categoriaIds): void
+    {
+        if (!$this->tabelaTiposCategoriasExiste()) {
+            return;
+        }
+        $this->connection->prepare(
+            'DELETE FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` WHERE `tipo_tarefa_id` = :tipo_tarefa_id'
+        )->execute([':tipo_tarefa_id' => $tipoTarefaId]);
+        if ($categoriaIds === []) {
+            return;
+        }
+        $insert = $this->connection->prepare(
+            'INSERT INTO `' . self::TABELA_TIPOS_CATEGORIAS . '` (`tipo_tarefa_id`, `categoria_id`, `created_at`)
+             VALUES (:tipo_tarefa_id, :categoria_id, NOW())'
+        );
+        foreach ($categoriaIds as $categoriaId) {
+            $insert->execute([
+                ':tipo_tarefa_id' => $tipoTarefaId,
+                ':categoria_id' => $categoriaId,
+            ]);
+        }
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
@@ -245,7 +317,7 @@ final class GestaoExpedicoesCatalogosRepository
         $where = $somenteAtivos ? ' WHERE `ativo` = 1' : '';
         $statement = $this->connection->query(
             'SELECT `id`, `nome`, `ordem`, `ativo`, `created_at`, `updated_at`
-             FROM `' . $tabela . '`' . $where . ' ORDER BY `ordem` ASC, `nome` ASC, `id` ASC'
+             FROM `' . $tabela . '`' . $where . ' ORDER BY `nome` ASC, `id` ASC'
         );
         $rows = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
 
@@ -314,6 +386,27 @@ final class GestaoExpedicoesCatalogosRepository
         $atual = $this->encontrarPorId($tabela, $id);
         if ($atual === null || (string) $atual['nome'] !== $nome) {
             throw new RuntimeException($errorMessage);
+        }
+    }
+
+    private function tabelaTiposCategoriasExiste(): bool
+    {
+        $driver = (string) $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            $statement = $this->connection->query(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'gestao_expedicoes_tipos_tarefa_categorias' LIMIT 1"
+            );
+
+            return $statement !== false && $statement->fetchColumn() !== false;
+        }
+        try {
+            $statement = $this->connection->query(
+                'SELECT 1 FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` LIMIT 1'
+            );
+
+            return $statement !== false;
+        } catch (PDOException) {
+            return false;
         }
     }
 

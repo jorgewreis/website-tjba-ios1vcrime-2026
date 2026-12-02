@@ -28,6 +28,7 @@ function gestaoExpedicoesMigrationFiles(): array
         $root . '/20261202_418_gestao_expedicoes_titular_etapa.sql',
         $root . '/20261202_419_gestao_expedicoes_estado_inicial_tarefa_pai.sql',
         $root . '/20261202_420_gestao_expedicoes_default_a_fazer_tarefa_pai.sql',
+        $root . '/20261202_421_gestao_expedicoes_tipos_tarefa_categorias.sql',
     ];
 }
 

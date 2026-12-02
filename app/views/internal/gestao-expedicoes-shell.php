@@ -105,6 +105,8 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'criar' => '/api/gestao-expedicoes/admin/tipos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/tipos-desativar.php',
+        'vinculo_categorias' => true,
+        'categorias' => $contexto['categorias'],
     ]);
 } elseif ($pagina === 'gestaoexpedicoesdestinos') {
     geAdminCatalogoLista([
@@ -166,9 +168,10 @@ if ($pagina === 'gestaoexpedicoesverbos') {
     ]);
     geAdminRegrasForm($contexto['categorias'], $contexto['categoriaId']);
 } elseif ($pagina === 'gestaoexpedicoesregrasetapas') {
+    $tiposEtapa = $contexto['tiposEtapa'] !== [] ? $contexto['tiposEtapa'] : geAdminSomenteAtivos($contexto['tipos']);
     $catalogosEtapa = [
         'verbos' => geAdminSomenteAtivos($contexto['verbos']),
-        'tipos' => geAdminSomenteAtivos($contexto['tipos']),
+        'tipos' => $tiposEtapa,
         'destinos' => $contexto['destinos'],
         'meios' => $contexto['meios'],
         'titulares' => $contexto['titulares'],

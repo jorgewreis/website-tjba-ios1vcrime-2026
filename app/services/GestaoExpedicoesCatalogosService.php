@@ -47,16 +47,24 @@ final class GestaoExpedicoesCatalogosService
         return $this->repository->listarCategoriasAtivas();
     }
 
-    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed,categoria_ids?:list<string>}> */
     public function listarTiposTarefa(): array
     {
-        return $this->repository->listarTiposTarefa();
+        return $this->enriquecerTiposTarefa($this->repository->listarTiposTarefa());
+    }
+
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed,categoria_ids?:list<string>}> */
+    public function listarTiposTarefaAtivos(): array
+    {
+        return $this->enriquecerTiposTarefa($this->repository->listarTiposTarefaAtivos());
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
-    public function listarTiposTarefaAtivos(): array
+    public function listarTiposTarefaAtivosPorCategoria(string $categoriaId): array
     {
-        return $this->repository->listarTiposTarefaAtivos();
+        $categoriaId = $this->validarIdCatalogo($categoriaId, 'ECA', 'categoria');
+
+        return $this->repository->listarTiposTarefaAtivosPorCategoria($categoriaId);
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
@@ -82,11 +90,16 @@ final class GestaoExpedicoesCatalogosService
      *   meios:list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}>
      * }
      */
-    public function listarCatalogosAtivos(): array
+    public function listarCatalogosAtivos(?string $categoriaId = null): array
     {
+        $categoriaId = $categoriaId !== null ? trim($categoriaId) : '';
+        $tiposTarefa = $categoriaId !== ''
+            ? $this->listarTiposTarefaAtivosPorCategoria($categoriaId)
+            : $this->listarTiposTarefaAtivos();
+
         return [
             'tipos_expedicao' => $this->listarTiposExpedicaoAtivos(),
-            'tipos_tarefa' => $this->listarTiposTarefaAtivos(),
+            'tipos_tarefa' => $tiposTarefa,
             'destinos' => $this->repository->listarDestinosAtivos(),
             'meios' => $this->repository->listarMeiosAtivos(),
         ];
@@ -203,13 +216,17 @@ final class GestaoExpedicoesCatalogosService
         });
     }
 
-    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
-    public function criarTipoTarefa(string $nome, string $atorId, array $effectiveProfiles): array
+    /**
+     * @param list<string> $categoriaIds
+     * @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed,categoria_ids:list<string>}
+     */
+    public function criarTipoTarefa(string $nome, string $atorId, array $effectiveProfiles, array $categoriaIds = []): array
     {
         $nome = $this->normalizarNomeTipo($nome);
+        $categoriaIds = $this->normalizarCategoriaIdsTipoTarefa($categoriaIds);
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
 
-        return $this->emTransacao(function () use ($nome, $atorId): array {
+        return $this->emTransacao(function () use ($nome, $atorId, $categoriaIds): array {
             if ($this->repository->encontrarTipoTarefaPorNome($nome) !== null) {
                 throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'));
             }
@@ -221,12 +238,18 @@ final class GestaoExpedicoesCatalogosService
             );
             try {
                 $tipo = $this->repository->criarTipoTarefa($id, $nome);
+                $this->repository->substituirCategoriasTipoTarefa($id, $categoriaIds);
+                $tipo['categoria_ids'] = $categoriaIds;
+                $camposNovos = ['nome' => $tipo['nome'], 'ativo' => (int) $tipo['ativo']];
+                if ($categoriaIds !== []) {
+                    $camposNovos['categoria_ids'] = $categoriaIds;
+                }
                 $this->registrarAuditoriaCatalogo(
                     $atorId,
                     $id,
                     'tipo_criado',
                     null,
-                    ['nome' => $tipo['nome'], 'ativo' => (int) $tipo['ativo']]
+                    $camposNovos
                 );
 
                 return $tipo;
@@ -239,41 +262,73 @@ final class GestaoExpedicoesCatalogosService
         });
     }
 
-    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
-    public function atualizarTipoTarefa(string $id, string $nome, string $atorId, array $effectiveProfiles): array
-    {
+    /**
+     * @param list<string>|null $categoriaIds null mantém vínculos; lista (mesmo vazia) substitui.
+     * @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed,categoria_ids:list<string>}
+     */
+    public function atualizarTipoTarefa(
+        string $id,
+        string $nome,
+        string $atorId,
+        array $effectiveProfiles,
+        ?array $categoriaIds = null
+    ): array {
         $id = $this->validarIdCatalogo($id, 'ETP', 'tipo');
         $nome = $this->normalizarNomeTipo($nome);
+        if ($categoriaIds !== null) {
+            $categoriaIds = $this->normalizarCategoriaIdsTipoTarefa($categoriaIds);
+        }
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
 
-        return $this->emTransacao(function () use ($id, $nome, $atorId): array {
+        return $this->emTransacao(function () use ($id, $nome, $atorId, $categoriaIds): array {
             $anterior = $this->repository->encontrarTipoTarefaPorId($id);
             if ($anterior === null) {
                 throw new InvalidArgumentException($this->mensagemNaoEncontrado('tipo'));
             }
+            $categoriasAnteriores = $this->repository->listarCategoriaIdsPorTipoTarefa($id);
             $existente = $this->repository->encontrarTipoTarefaPorNome($nome);
             if ($existente !== null && (string) $existente['id'] !== $id) {
                 throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'));
             }
-            if ((string) $anterior['nome'] === $nome) {
+            $nomeAlterado = (string) $anterior['nome'] !== $nome;
+            $categoriasAlteradas = $categoriaIds !== null && $categoriasAnteriores !== $categoriaIds;
+            if (!$nomeAlterado && !$categoriasAlteradas) {
+                $anterior['categoria_ids'] = $categoriasAnteriores;
+
                 return $anterior;
             }
-            try {
-                $this->repository->atualizarNomeTipoTarefa($id, $nome);
-            } catch (PDOException $exception) {
-                if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'), 0, $exception);
+            if ($nomeAlterado) {
+                try {
+                    $this->repository->atualizarNomeTipoTarefa($id, $nome);
+                } catch (PDOException $exception) {
+                    if ($this->isViolacaoUnicidade($exception)) {
+                        throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'), 0, $exception);
+                    }
+                    throw $exception;
                 }
-                throw $exception;
+            }
+            if ($categoriasAlteradas && $categoriaIds !== null) {
+                $this->repository->substituirCategoriasTipoTarefa($id, $categoriaIds);
             }
             $atual = $this->repository->encontrarTipoTarefaPorId($id)
                 ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado('tipo', 'atualizad'));
+            $atual['categoria_ids'] = $categoriaIds ?? $categoriasAnteriores;
+            $camposAnteriores = [];
+            $camposNovos = [];
+            if ($nomeAlterado) {
+                $camposAnteriores['nome'] = (string) $anterior['nome'];
+                $camposNovos['nome'] = (string) $atual['nome'];
+            }
+            if ($categoriasAlteradas) {
+                $camposAnteriores['categoria_ids'] = $categoriasAnteriores;
+                $camposNovos['categoria_ids'] = $categoriaIds ?? [];
+            }
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
                 'tipo_atualizado',
-                ['nome' => (string) $anterior['nome']],
-                ['nome' => (string) $atual['nome']]
+                $camposAnteriores === [] ? null : $camposAnteriores,
+                $camposNovos === [] ? null : $camposNovos
             );
 
             return $atual;
@@ -634,6 +689,46 @@ final class GestaoExpedicoesCatalogosService
     private function normalizarNomeTipo(string $nome): string
     {
         return $this->normalizarNome($nome, 160, 'tipo');
+    }
+
+    /**
+     * @param list<array<string,mixed>> $tipos
+     * @return list<array<string,mixed>>
+     */
+    private function enriquecerTiposTarefa(array $tipos): array
+    {
+        $enriquecidos = [];
+        foreach ($tipos as $tipo) {
+            if (!is_array($tipo) || !isset($tipo['id'])) {
+                continue;
+            }
+            $tipo['categoria_ids'] = $this->repository->listarCategoriaIdsPorTipoTarefa((string) $tipo['id']);
+            $enriquecidos[] = $tipo;
+        }
+
+        return $enriquecidos;
+    }
+
+    /**
+     * @param list<mixed> $categoriaIds
+     * @return list<string>
+     */
+    private function normalizarCategoriaIdsTipoTarefa(array $categoriaIds): array
+    {
+        $normalizados = [];
+        foreach ($categoriaIds as $categoriaId) {
+            $categoriaId = trim((string) $categoriaId);
+            if ($categoriaId === '') {
+                continue;
+            }
+            $categoriaId = $this->validarIdCatalogo($categoriaId, 'ECA', 'categoria');
+            if ($this->repository->encontrarCategoriaPorId($categoriaId) === null) {
+                throw new InvalidArgumentException('Tipo de expedição não encontrado.');
+            }
+            $normalizados[$categoriaId] = $categoriaId;
+        }
+
+        return array_values($normalizados);
     }
 
     private function normalizarNome(string $nome, int $limite, string $entidade): string
