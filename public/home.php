@@ -666,6 +666,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 items: [
                     { icon: 'fi fi-rs-paper-plane', label: 'Expedições', target: 'gestaoexpedicoes' },
                     { icon: 'fi fi-rs-document', label: 'Verbos', target: 'gestaoexpedicoesverbos', allowedPerfis: ['ADMIN', 'CHEFIA'] },
+                    { icon: 'fi fi-rs-folder', label: 'Tipos de expedição', target: 'gestaoexpedicoescategorias', allowedPerfis: ['ADMIN', 'CHEFIA'] },
                     { icon: 'fi fi-rs-clipboard-list-check', label: 'Tipos de tarefa', target: 'gestaoexpedicoestipos', allowedPerfis: ['ADMIN', 'CHEFIA'] },
                     { icon: 'fi fi-rs-building', label: 'Destinos', target: 'gestaoexpedicoesdestinos', allowedPerfis: ['ADMIN', 'CHEFIA'] },
                     { icon: 'fi fi-rs-folder-open', label: 'Meios', target: 'gestaoexpedicoesmeios', allowedPerfis: ['ADMIN', 'CHEFIA'] },

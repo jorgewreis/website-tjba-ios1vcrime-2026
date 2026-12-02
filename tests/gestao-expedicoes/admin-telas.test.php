@@ -101,6 +101,27 @@ $formTipo = geAdminCapturar(static function (): void {
 geAdminExige($formTipo, 'maxlength="160"', 'REI-461 deve limitar o nome ao contrato do tipo');
 geAdminExige($formTipo, 'tipos-criar.php', 'REI-461 deve gravar pela API administrativa');
 
+$listaCategorias = geAdminCapturar(static function (): void {
+    geAdminCatalogoLista([
+        'titulo' => 'Tipos de expedição',
+        'descricao' => 'Categorias.',
+        'vazio' => 'Nenhum tipo de expedição cadastrado.',
+        'itens' => [['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética', 'ordem' => 1, 'ativo' => 1]],
+        'entidade' => 'categoria',
+    ]);
+});
+geAdminExige($listaCategorias, 'Carta sintética', 'A listagem de tipos de expedição deve mostrar o item sintético');
+$listaDestinos = geAdminCapturar(static function (): void {
+    geAdminCatalogoLista([
+        'titulo' => 'Destinos',
+        'descricao' => 'Catálogo de destinos.',
+        'vazio' => 'Nenhum destino cadastrado.',
+        'itens' => [['id' => 'EDT-00000000000000000000000001', 'nome' => 'VEP', 'ordem' => 1, 'ativo' => 1]],
+        'entidade' => 'destino',
+    ]);
+});
+geAdminExige($listaDestinos, 'VEP', 'A listagem de destinos deve mostrar o seed sintético');
+
 $categoria = 'ECA-00000000000000000000000001';
 $regrasHtml = geAdminCapturar(static function () use ($categoria): void {
     geAdminRegrasLista([
@@ -216,9 +237,59 @@ geAdminExige($alocacao, 'etapas-prazo.php', 'REI-467 deve gravar a duração pel
 geAdminExige($alocacao, 'value="5"', 'REI-467 deve mostrar a duração já configurada');
 geAdminExige($alocacao, 'selected', 'REI-467 deve mostrar a alocação já configurada');
 
+$listaOperacional = geAdminCapturar(static function (): void {
+    geAdminListaExpedicoes([
+        'itens' => [[
+            'id' => 'GEX-00000000000000000000000001',
+            'numero_processo' => '0000000-00.0000.0.00.0001',
+            'categoria_nome' => 'Carta sintética',
+            'regra_nome' => 'Fluxo sintético',
+            'situacao' => 'em_andamento',
+            'proximo_vencimento' => '2026-12-10 23:59:00',
+        ]],
+        'total' => 1,
+        'paginaAtual' => 1,
+        'paginas' => 2,
+        'filtros' => ['situacao' => 'em_andamento', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
+        'categorias' => [['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética']],
+    ]);
+});
+geAdminExige($listaOperacional, '0000000-00.0000.0.00.0001', 'REI-475 deve listar o processo sintético');
+geAdminExige($listaOperacional, 'ge-filtro-situacao', 'REI-476 deve filtrar por estado');
+geAdminExige($listaOperacional, 'ge-filtro-processo', 'REI-476 deve filtrar por processo');
+geAdminExige($listaOperacional, 'ge-filtro-tipo', 'REI-476 deve filtrar por tipo');
+geAdminExige($listaOperacional, 'ge-filtro-vencimento', 'REI-476 deve filtrar por vencimento');
+geAdminExige($listaOperacional, 'pagination-number', 'REI-475 deve paginar a listagem');
+geAdminExige($listaOperacional, 'gestaoexpedicoescreate', 'REI-469 deve oferecer o card de nova expedição');
+$vazioOperacional = geAdminCapturar(static function (): void {
+    geAdminListaExpedicoes([
+        'itens' => [],
+        'total' => 0,
+        'paginaAtual' => 1,
+        'paginas' => 1,
+        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
+        'categorias' => [],
+    ]);
+});
+geAdminExige($vazioOperacional, 'Nenhuma expedição cadastrada', 'REI-477 deve mostrar estado vazio');
+$formExpedicao = geAdminCapturar(static function (): void {
+    geAdminFormExpedicao([['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética']]);
+});
+geAdminExige($formExpedicao, 'ge-card-nova', 'REI-468/469 devem estruturar o cadastro');
+geAdminExige($formExpedicao, 'expedicoes-criar.php', 'REI-474 deve gravar pela API operacional');
+geAdminExige($formExpedicao, 'ge-previsao', 'REI-472/473 devem reservar a prévia da sequência e dos vencimentos');
+geAdminExige($formExpedicao, 'Confirme o cadastro', 'REI-474 deve exigir confirmação do cadastro');
+
 $navegacao = geAdminCapturar(static function (): void {
     geAdminAbrir('Expedições', 'gestaoexpedicoes', ['gestaoexpedicoes' => 'Expedições'], 'csrf-sintetico', null);
-    geAdminPlaceholder(false);
+    geAdminListaExpedicoes([
+        'itens' => [],
+        'total' => 0,
+        'paginaAtual' => 1,
+        'paginas' => 1,
+        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
+        'categorias' => [],
+    ]);
     geAdminFechar();
 });
 geAdminRecusa($navegacao, 'gestaoexpedicoesverbos', 'A navegação operacional não deve exibir catálogos administrativos');

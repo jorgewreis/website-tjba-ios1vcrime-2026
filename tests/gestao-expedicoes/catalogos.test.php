@@ -153,4 +153,20 @@ rei417Check(
 );
 rei417Check((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento IN ('tipo_criado', 'tipo_atualizado', 'tipo_desativado', 'verbo_desativado')")->fetchColumn() === 4, 'mutações de tipos e desativações devem ser auditadas');
 
+$categoriaNova = $service->criarCategoria('  Expedição de carta sintética  ', $ator, $admin);
+rei417Check(preg_match('/^ECA-[A-F0-9]{26}$/', $categoriaNova['id']) === 1, 'categoria deve receber prefixo ECA');
+rei417Check($categoriaNova['nome'] === 'Expedição de carta sintética', 'categoria deve normalizar o nome');
+$destinoNovo = $service->criarDestino('Vara sintética', $ator, $admin);
+rei417Check(preg_match('/^EDT-[A-F0-9]{26}$/', $destinoNovo['id']) === 1, 'destino deve receber prefixo EDT');
+try {
+    $service->criarDestino('Outro', $ator, $admin);
+    throw new RuntimeException('Outro foi persistido no catálogo de destinos.');
+} catch (InvalidArgumentException) {
+}
+rei417Check((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_destinos WHERE nome = 'Outro'")->fetchColumn() === 0, 'Outro não pode ser cadastrado como destino');
+$meioNovo = $service->criarMeio('Malote sintético', $ator, ['CHEFIA']);
+rei417Check($meioNovo['nome'] === 'Malote sintético', 'meio sintético deve persistir');
+$service->desativarCategoria($categoriaNova['id'], $ator, $admin);
+rei417Check(!in_array($categoriaNova['id'], array_column($service->listarTiposExpedicaoAtivos(), 'id'), true), 'categoria inativa não pode ser selecionável');
+
 echo "REI-417 a REI-426: catálogos de expedições validados em SQLite memória.\n";

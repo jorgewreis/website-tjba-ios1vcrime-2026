@@ -11,9 +11,13 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes_regra_etapas` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_gestao_expedicoes_regra_etapas_ordem` (`ordem`),
-    KEY `idx_gestao_expedicoes_regra_etapas_alocacao` (`alocacao_regra_id`),
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_alocacao`
+    KEY `idx_gestao_expedicoes_regra_etapas_alocacao` (`alocacao_regra_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- FK fora do CREATE: no MariaDB 10.4 o índice + CONSTRAINT no mesmo
+-- CREATE TABLE gera errno 121 (Duplicate key on write or update).
+ALTER TABLE `gestao_expedicoes_regra_etapas`
+    ADD CONSTRAINT `fk_gestao_expedicoes_regra_etapas_alocacao`
         FOREIGN KEY (`alocacao_regra_id`) REFERENCES `alocacoes_regras` (`id`)
         ON DELETE RESTRICT
-        ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ON UPDATE RESTRICT;

@@ -12,6 +12,7 @@ $titulos = [
     'gestaoexpedicoescreate' => 'Nova expedição',
     'gestaoexpedicoesdetalhe' => 'Detalhe da expedição',
     'gestaoexpedicoesverbos' => 'Verbos',
+    'gestaoexpedicoescategorias' => 'Tipos de expedição',
     'gestaoexpedicoestipos' => 'Tipos de tarefa',
     'gestaoexpedicoesdestinos' => 'Destinos',
     'gestaoexpedicoesmeios' => 'Meios',
@@ -30,6 +31,7 @@ if ($podeOperar) {
 }
 if ($podeAdministrar) {
     $atalhos['gestaoexpedicoesverbos'] = 'Verbos';
+    $atalhos['gestaoexpedicoescategorias'] = 'Tipos de expedição';
     $atalhos['gestaoexpedicoestipos'] = 'Tipos de tarefa';
     $atalhos['gestaoexpedicoesdestinos'] = 'Destinos';
     $atalhos['gestaoexpedicoesmeios'] = 'Meios';
@@ -56,6 +58,22 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/verbos-desativar.php',
     ]);
+} elseif ($pagina === 'gestaoexpedicoescategorias') {
+    geAdminCatalogoLista([
+        'titulo' => 'Tipos de expedição',
+        'descricao' => 'Categorias administrativas do fluxo. Cadastre o tipo antes de configurar as regras.',
+        'vazio' => 'Nenhum tipo de expedição cadastrado.',
+        'itens' => $contexto['categorias'],
+        'entidade' => 'categoria',
+    ]);
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do tipo de expedição',
+        'placeholder' => 'Digite o nome do tipo de expedição',
+        'max' => 160,
+        'criar' => '/api/gestao-expedicoes/admin/categorias-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/categorias-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/categorias-desativar.php',
+    ]);
 } elseif ($pagina === 'gestaoexpedicoestipos') {
     geAdminCatalogoLista([
         'titulo' => 'Tipos de tarefa',
@@ -72,6 +90,49 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/tipos-desativar.php',
     ]);
+} elseif ($pagina === 'gestaoexpedicoesdestinos') {
+    geAdminCatalogoLista([
+        'titulo' => 'Destinos',
+        'descricao' => 'Catálogo de destinos das regras. Outro permanece opção da interface, fora desta lista.',
+        'vazio' => 'Nenhum destino cadastrado.',
+        'itens' => $contexto['destinos'],
+        'entidade' => 'destino',
+    ]);
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do destino',
+        'placeholder' => 'Digite o nome do destino',
+        'max' => 160,
+        'criar' => '/api/gestao-expedicoes/admin/destinos-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/destinos-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/destinos-desativar.php',
+    ]);
+} elseif ($pagina === 'gestaoexpedicoesmeios') {
+    geAdminCatalogoLista([
+        'titulo' => 'Meios',
+        'descricao' => 'Catálogo de meios das regras. Outro permanece opção da interface, fora desta lista.',
+        'vazio' => 'Nenhum meio cadastrado.',
+        'itens' => $contexto['meios'],
+        'entidade' => 'meio',
+    ]);
+    geAdminCatalogoForm([
+        'legenda' => 'Nome do meio',
+        'placeholder' => 'Digite o nome do meio',
+        'max' => 160,
+        'criar' => '/api/gestao-expedicoes/admin/meios-criar.php',
+        'atualizar' => '/api/gestao-expedicoes/admin/meios-atualizar.php',
+        'desativar' => '/api/gestao-expedicoes/admin/meios-desativar.php',
+    ]);
+} elseif ($pagina === 'gestaoexpedicoes') {
+    geAdminListaExpedicoes([
+        'itens' => $contexto['expedicoes'],
+        'total' => $contexto['total'],
+        'paginaAtual' => $contexto['paginaAtual'],
+        'paginas' => $contexto['paginas'],
+        'filtros' => $contexto['filtros'],
+        'categorias' => $contexto['categorias'],
+    ]);
+} elseif ($pagina === 'gestaoexpedicoescreate') {
+    geAdminFormExpedicao($contexto['categorias']);
 } elseif ($pagina === 'gestaoexpedicoesregras') {
     geAdminRegrasLista([
         'categorias' => $contexto['categorias'],

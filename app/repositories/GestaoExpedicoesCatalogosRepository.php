@@ -21,6 +21,12 @@ final class GestaoExpedicoesCatalogosRepository
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
+    public function listarCategorias(): array
+    {
+        return $this->listar(self::TABELA_CATEGORIAS, false);
+    }
+
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
     public function listarCategoriasAtivas(): array
     {
         return $this->listar(self::TABELA_CATEGORIAS, true);
@@ -39,9 +45,21 @@ final class GestaoExpedicoesCatalogosRepository
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
+    public function listarDestinos(): array
+    {
+        return $this->listar(self::TABELA_DESTINOS, false);
+    }
+
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
     public function listarDestinosAtivos(): array
     {
         return $this->listar(self::TABELA_DESTINOS, true);
+    }
+
+    /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
+    public function listarMeios(): array
+    {
+        return $this->listar(self::TABELA_MEIOS, false);
     }
 
     /** @return list<array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}> */
@@ -111,6 +129,90 @@ final class GestaoExpedicoesCatalogosRepository
     public function desativarTipoTarefa(string $id): void
     {
         $this->desativar(self::TABELA_TIPOS_TAREFA, $id, 'Tipo não foi desativado.');
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarCategoriaPorId(string $id): ?array
+    {
+        return $this->encontrarPorId(self::TABELA_CATEGORIAS, $id);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarCategoriaPorNome(string $nome): ?array
+    {
+        return $this->encontrarPorNome(self::TABELA_CATEGORIAS, $nome);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
+    public function criarCategoria(string $id, string $nome): array
+    {
+        return $this->criar(self::TABELA_CATEGORIAS, $id, $nome, 'Tipo de expedição recém-criado não encontrado.');
+    }
+
+    public function atualizarNomeCategoria(string $id, string $nome): void
+    {
+        $this->atualizarNome(self::TABELA_CATEGORIAS, $id, $nome, 'Tipo de expedição não foi atualizado.');
+    }
+
+    public function desativarCategoria(string $id): void
+    {
+        $this->desativar(self::TABELA_CATEGORIAS, $id, 'Tipo de expedição não foi desativado.');
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarDestinoPorId(string $id): ?array
+    {
+        return $this->encontrarPorId(self::TABELA_DESTINOS, $id);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarDestinoPorNome(string $nome): ?array
+    {
+        return $this->encontrarPorNome(self::TABELA_DESTINOS, $nome);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
+    public function criarDestino(string $id, string $nome): array
+    {
+        return $this->criar(self::TABELA_DESTINOS, $id, $nome, 'Destino recém-criado não encontrado.');
+    }
+
+    public function atualizarNomeDestino(string $id, string $nome): void
+    {
+        $this->atualizarNome(self::TABELA_DESTINOS, $id, $nome, 'Destino não foi atualizado.');
+    }
+
+    public function desativarDestino(string $id): void
+    {
+        $this->desativar(self::TABELA_DESTINOS, $id, 'Destino não foi desativado.');
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarMeioPorId(string $id): ?array
+    {
+        return $this->encontrarPorId(self::TABELA_MEIOS, $id);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
+    public function encontrarMeioPorNome(string $nome): ?array
+    {
+        return $this->encontrarPorNome(self::TABELA_MEIOS, $nome);
+    }
+
+    /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
+    public function criarMeio(string $id, string $nome): array
+    {
+        return $this->criar(self::TABELA_MEIOS, $id, $nome, 'Meio recém-criado não encontrado.');
+    }
+
+    public function atualizarNomeMeio(string $id, string $nome): void
+    {
+        $this->atualizarNome(self::TABELA_MEIOS, $id, $nome, 'Meio não foi atualizado.');
+    }
+
+    public function desativarMeio(string $id): void
+    {
+        $this->desativar(self::TABELA_MEIOS, $id, 'Meio não foi desativado.');
     }
 
     public function registrarHistorico(

@@ -31,6 +31,11 @@ final class GestaoExpedicoesRegrasService
     /** @return list<array<string, mixed>> */
     public function listarRegrasAtivasSelecionaveis(string $categoriaId): array
     {
+        $categoriaId = $this->validarId($categoriaId, 'ECA', 'categoria');
+        if (!$this->repository->categoriaAtivaExiste($categoriaId)) {
+            return [];
+        }
+
         return $this->listarRegrasPorCategoria($categoriaId, true);
     }
 

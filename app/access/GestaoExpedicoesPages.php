@@ -17,6 +17,7 @@ final class GestaoExpedicoesPages
     /** @var array<string, string> */
     public const ADMINISTRATIVE = [
         'gestaoexpedicoesverbos' => 'gestao-expedicoes-shell.php',
+        'gestaoexpedicoescategorias' => 'gestao-expedicoes-shell.php',
         'gestaoexpedicoestipos' => 'gestao-expedicoes-shell.php',
         'gestaoexpedicoesdestinos' => 'gestao-expedicoes-shell.php',
         'gestaoexpedicoesmeios' => 'gestao-expedicoes-shell.php',

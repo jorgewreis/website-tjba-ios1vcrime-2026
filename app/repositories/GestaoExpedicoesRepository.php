@@ -12,7 +12,11 @@ final class GestaoExpedicoesRepository
     /** @return array<string,mixed>|null */
     public function regraAtiva(string $id,string $categoriaId): ?array
     {
-        $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_regras_tarefas WHERE id=:id AND categoria_id=:categoria AND ativo=1 LIMIT 1');
+        $s=$this->connection->prepare(
+            'SELECT r.* FROM gestao_expedicoes_regras_tarefas r
+             INNER JOIN gestao_expedicoes_categorias c ON c.id = r.categoria_id AND c.ativo = 1
+             WHERE r.id=:id AND r.categoria_id=:categoria AND r.ativo=1 LIMIT 1'
+        );
         $s->execute([':id'=>$id,':categoria'=>$categoriaId]); $r=$s->fetch(PDO::FETCH_ASSOC); return $r===false?null:$r;
     }
     /** @return list<array<string,mixed>> */
@@ -127,5 +131,138 @@ final class GestaoExpedicoesRepository
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         return is_array($rows) ? $rows : [];
+    }
+
+    /** @return array{id:string,numero_processo:string}|null */
+    public function encontrarProcessoPorNumero(string $numero): ?array
+    {
+        require_once __DIR__ . '/../helpers/CnjValidator.php';
+        $numero = trim($numero);
+        if ($numero === '') {
+            return null;
+        }
+        $statement = $this->connection->prepare(
+            'SELECT `id`, `numero_processo` FROM `processos` WHERE `numero_processo` = :numero LIMIT 2'
+        );
+        $statement->execute([':numero' => $numero]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if (is_array($rows) && count($rows) === 1) {
+            return $rows[0];
+        }
+        $digits = CnjValidator::onlyDigits($numero);
+        if ($digits === '') {
+            return null;
+        }
+        $statement = $this->connection->prepare(
+            "SELECT `id`, `numero_processo` FROM `processos`
+             WHERE REPLACE(REPLACE(REPLACE(REPLACE(`numero_processo`, '.', ''), '-', ''), '/', ''), ' ', '') = :digits
+             LIMIT 2"
+        );
+        $statement->execute([':digits' => $digits]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if (!is_array($rows) || count($rows) !== 1) {
+            return null;
+        }
+
+        return $rows[0];
+    }
+
+    /**
+     * @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros
+     * @return list<array<string,mixed>>
+     */
+    public function listarVisiveis(string $usuarioId, array $filtros, int $limite, int $offset): array
+    {
+        [$sql, $params] = $this->sqlListagemVisivel($usuarioId, $filtros, false);
+        $limite = max(1, min(50, $limite));
+        $offset = max(0, $offset);
+        $sql .= ' ORDER BY e.`iniciada_em` DESC, e.`id` DESC LIMIT ' . $limite . ' OFFSET ' . $offset;
+        $statement = $this->connection->prepare($sql);
+        $statement->execute($params);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros */
+    public function contarVisiveis(string $usuarioId, array $filtros): int
+    {
+        [$sql, $params] = $this->sqlListagemVisivel($usuarioId, $filtros, true);
+        $statement = $this->connection->prepare($sql);
+        $statement->execute($params);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    /**
+     * @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros
+     * @return array{0:string,1:array<string,mixed>}
+     */
+    private function sqlListagemVisivel(string $usuarioId, array $filtros, bool $contar): array
+    {
+        require_once __DIR__ . '/../helpers/ProcessResponsibleSectorDefault.php';
+        require_once __DIR__ . '/../helpers/CnjValidator.php';
+        $default = ProcessResponsibleSectorDefault::resolve($this->connection);
+        $setorPadrao = is_array($default) ? trim((string) ($default['id_setor'] ?? '')) : '';
+        $select = $contar
+            ? 'SELECT COUNT(*) FROM `gestao_expedicoes` e'
+            : 'SELECT e.`id`, e.`processo_id`, p.`numero_processo`, e.`categoria_id`, c.`nome` AS `categoria_nome`,
+                      e.`regra_id`, r.`nome` AS `regra_nome`, e.`situacao`, e.`prioridade`, e.`iniciada_em`,
+                      e.`concluida_em`, e.`cancelada_em`,
+                      (SELECT MIN(t.`vencimento_em`) FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
+                          AND t.`status` IN (\'pendente\', \'em_andamento\', \'bloqueada\')
+                          AND t.`vencimento_em` IS NOT NULL) AS `proximo_vencimento`
+               FROM `gestao_expedicoes` e';
+        $sql = $select . '
+            INNER JOIN `processos` p ON p.`id` = e.`processo_id`
+            LEFT JOIN `gestao_expedicoes_categorias` c ON c.`id` = e.`categoria_id`
+            LEFT JOIN `gestao_expedicoes_regras_tarefas` r ON r.`id` = e.`regra_id`
+            WHERE EXISTS (
+                SELECT 1 FROM `usuario_setor` us
+                INNER JOIN `setores` s ON s.`id_setor` = us.`setor` AND s.`ativo` = 1
+                WHERE us.`usuario` = :usuario
+                  AND (
+                    (p.`id_setor_responsavel` IS NOT NULL AND TRIM(p.`id_setor_responsavel`) <> \'\' AND us.`setor` = p.`id_setor_responsavel`)
+                    OR
+                    ((p.`id_setor_responsavel` IS NULL OR TRIM(p.`id_setor_responsavel`) = \'\') AND :setor_padrao_ok <> \'\' AND us.`setor` = :setor_padrao_id)
+                  )
+            )';
+        $params = [
+            ':usuario' => $usuarioId,
+            ':setor_padrao_ok' => $setorPadrao,
+            ':setor_padrao_id' => $setorPadrao,
+        ];
+        $situacao = trim((string) ($filtros['situacao'] ?? ''));
+        if (in_array($situacao, ['em_andamento', 'concluida', 'cancelada'], true)) {
+            $sql .= ' AND e.`situacao` = :situacao';
+            $params[':situacao'] = $situacao;
+        }
+        $categoriaId = trim((string) ($filtros['categoria_id'] ?? ''));
+        if (preg_match('/^ECA-[A-Z0-9]{26}$/', $categoriaId) === 1) {
+            $sql .= ' AND e.`categoria_id` = :categoria_id';
+            $params[':categoria_id'] = $categoriaId;
+        }
+        $processo = trim((string) ($filtros['processo'] ?? ''));
+        if ($processo !== '') {
+            $digits = CnjValidator::onlyDigits($processo);
+            $sql .= ' AND (p.`numero_processo` = :processo OR REPLACE(REPLACE(REPLACE(REPLACE(p.`numero_processo`, \'.\', \'\'), \'-\', \'\'), \'/\', \'\'), \' \', \'\') = :processo_digits)';
+            $params[':processo'] = $processo;
+            $params[':processo_digits'] = $digits === '' ? $processo : $digits;
+        }
+        $vencimento = trim((string) ($filtros['vencimento'] ?? ''));
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $vencimento) === 1) {
+            $sql .= ' AND EXISTS (
+                SELECT 1 FROM `gestao_expedicoes_tarefas` tv
+                WHERE tv.`expedicao_id` = e.`id`
+                  AND tv.`natureza` = \'executavel\'
+                  AND tv.`status` IN (\'pendente\', \'em_andamento\', \'bloqueada\')
+                  AND tv.`vencimento_em` IS NOT NULL
+                  AND DATE(tv.`vencimento_em`) <= :vencimento
+            )';
+            $params[':vencimento'] = $vencimento;
+        }
+
+        return [$sql, $params];
     }
 }

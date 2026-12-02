@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+$dsn = getenv('DATAJUD_TEST_DSN') ?: '';
+if ($dsn !== 'mysql:host=127.0.0.1;port=3306;dbname=datajud_test;charset=utf8mb4') {
+    throw new RuntimeException('Este teste só pode rodar no MariaDB isolado do CI.');
+}
+
+$user = getenv('DATAJUD_TEST_USER') ?: 'root';
+$password = getenv('DATAJUD_TEST_PASSWORD') ?: '';
+$admin = new PDO(
+    'mysql:host=127.0.0.1;port=3306;charset=utf8mb4',
+    $user,
+    $password,
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+);
+$schema = 'ge_mig_' . bin2hex(random_bytes(6));
+$admin->exec('DROP DATABASE IF EXISTS `' . $schema . '`');
+$admin->exec(
+    'CREATE DATABASE `' . $schema . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+);
+
+$pdo = new PDO(
+    'mysql:host=127.0.0.1;port=3306;dbname=' . $schema . ';charset=utf8mb4',
+    $user,
+    $password,
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+);
+require_once dirname(__DIR__, 2) . '/scripts/migrate-gestao-expedicoes.php';
+
+try {
+    $pdo->exec('CREATE TABLE `usuarios` (`id_usuario` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    $pdo->exec('CREATE TABLE `processos` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    $pdo->exec('CREATE TABLE `alocacoes_regras` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+    gestaoExpedicoesApplyMigrations($pdo);
+    gestaoExpedicoesApplyMigrations($pdo);
+
+    $tabelas = [
+        'gestao_expedicoes_verbos',
+        'gestao_expedicoes_categorias',
+        'gestao_expedicoes_tipos_tarefa',
+        'gestao_expedicoes_destinos',
+        'gestao_expedicoes_meios',
+        'gestao_expedicoes_regras_tarefas',
+        'gestao_expedicoes_regra_etapas',
+        'gestao_expedicoes',
+        'gestao_expedicoes_tarefas',
+        'gestao_expedicoes_historico',
+    ];
+    foreach ($tabelas as $tabela) {
+        if (!gestaoExpedicoesSchemaHasTable($pdo, $tabela)) {
+            throw new RuntimeException('Tabela ausente após a migração: ' . $tabela);
+        }
+    }
+
+    $destinos = (int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_destinos')->fetchColumn();
+    $meios = (int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_meios')->fetchColumn();
+    $verbos = (int) $pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_verbos')->fetchColumn();
+    if ($destinos !== 6 || $meios !== 6 || $verbos !== 4) {
+        throw new RuntimeException('Seeds determinísticos ausentes após a migração.');
+    }
+    if ((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_destinos WHERE nome = 'Outro'")->fetchColumn() !== 0) {
+        throw new RuntimeException('Outro não pode ser semeado no catálogo de destinos.');
+    }
+    $fk = $pdo->prepare(
+        'SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = :tabela
+           AND CONSTRAINT_NAME = :fk
+           AND CONSTRAINT_TYPE = \'FOREIGN KEY\'
+         LIMIT 1'
+    );
+    $fk->execute([
+        ':tabela' => 'gestao_expedicoes_regra_etapas',
+        ':fk' => 'fk_gestao_expedicoes_regra_etapas_alocacao',
+    ]);
+    if ($fk->fetchColumn() === false) {
+        throw new RuntimeException('A FK de alocação das etapas precisa existir após a migração.');
+    }
+} finally {
+    $admin->exec('DROP DATABASE IF EXISTS `' . $schema . '`');
+}
+
+echo "PASS migração da Gestão de Expedições aplicada e idempotente no MariaDB\n";
