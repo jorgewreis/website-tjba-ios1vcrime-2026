@@ -5,6 +5,7 @@
     if (!root) {
         return;
     }
+    ligarFiltrosOperacao();
     var form = document.getElementById('ge-form-expedicao');
     var csrf = root.getAttribute('data-csrf') || '';
     var pageApi = window.App && window.App.Page ? window.App.Page : null;
@@ -37,6 +38,60 @@
     if (!root.dataset.geToastFlushed && pageApi && typeof pageApi.flushPostReloadToast === 'function') {
         root.dataset.geToastFlushed = '1';
         pageApi.flushPostReloadToast();
+    }
+
+    function ligarFiltrosOperacao() {
+        var filtroForm = document.querySelector('form[data-ge-filtros-operacao="1"]');
+        if (!filtroForm || filtroForm.getAttribute('data-ge-filtros-ligados') === '1') {
+            return;
+        }
+        filtroForm.setAttribute('data-ge-filtros-ligados', '1');
+        var filtroTimer = null;
+        function aplicarFiltros() {
+            filtroTimer = null;
+            if (typeof filtroForm.requestSubmit === 'function') {
+                try {
+                    filtroForm.requestSubmit();
+                    return;
+                } catch (erroSubmit) {
+                    filtroForm.submit();
+                    return;
+                }
+            }
+            filtroForm.submit();
+        }
+        function agendarFiltros() {
+            window.clearTimeout(filtroTimer);
+            filtroTimer = window.setTimeout(aplicarFiltros, 2000);
+        }
+        function campoDeFiltro(alvo) {
+            if (!alvo || !filtroForm.contains(alvo) || alvo.disabled) {
+                return false;
+            }
+            var tag = alvo.tagName;
+            if (tag === 'SELECT' || tag === 'TEXTAREA') {
+                return true;
+            }
+            if (tag !== 'INPUT') {
+                return false;
+            }
+            var tipo = String(alvo.getAttribute('type') || 'text').toLowerCase();
+            return tipo !== 'hidden' && tipo !== 'submit' && tipo !== 'button' && tipo !== 'reset' && tipo !== 'image';
+        }
+        filtroForm.addEventListener('change', function (event) {
+            if (campoDeFiltro(event.target)) {
+                agendarFiltros();
+            }
+        });
+        filtroForm.addEventListener('input', function (event) {
+            if (campoDeFiltro(event.target)) {
+                agendarFiltros();
+            }
+        });
+        filtroForm.addEventListener('submit', function () {
+            window.clearTimeout(filtroTimer);
+            filtroTimer = null;
+        });
     }
 
     function avisar(type, title, message) {
@@ -804,36 +859,4 @@
         }
     }
     ligarAcoesDetalhe(document.getElementById('ge-detalhe-pagina-root') || document.getElementById('ge-detalhe-pagina'));
-
-    if (root.getAttribute('data-page') === 'gestaoexpedicoes') {
-        var filtroForm = document.querySelector('form.ge-filters[data-ge-filtros-operacao="1"]')
-            || document.querySelector('form.ge-filters[method="get"][action="/frame.php"]');
-        if (filtroForm) {
-            var filtroTimer = null;
-            function aplicarFiltros() {
-                if (typeof filtroForm.requestSubmit === 'function') {
-                    filtroForm.requestSubmit();
-                } else {
-                    filtroForm.submit();
-                }
-            }
-            function agendarFiltros() {
-                window.clearTimeout(filtroTimer);
-                filtroTimer = window.setTimeout(aplicarFiltros, 2000);
-            }
-            Array.prototype.forEach.call(filtroForm.querySelectorAll('select'), function (campo) {
-                campo.addEventListener('change', agendarFiltros);
-            });
-            Array.prototype.forEach.call(filtroForm.querySelectorAll('input'), function (campo) {
-                campo.addEventListener('input', agendarFiltros);
-                campo.addEventListener('change', agendarFiltros);
-            });
-            var botaoFiltrar = filtroForm.querySelector('.ge-filter-submit');
-            if (botaoFiltrar) {
-                botaoFiltrar.addEventListener('click', function () {
-                    window.clearTimeout(filtroTimer);
-                });
-            }
-        }
-    }
 }());
