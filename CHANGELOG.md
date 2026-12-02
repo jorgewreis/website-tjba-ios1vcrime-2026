@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0026
+
+**Data:** 2026-12-01 22:49:30 | **Commit:** `36c6c363` | **Tipo:** `patch`
+
+- test(expedicoes): alinhar assertions ao layout operacional
+
 ## V. 1.91.0025
 
 **Data:** 2026-12-01 22:43:14 | **Commit:** `fc488e46` | **Tipo:** `patch`
@@ -8713,6 +8719,7 @@
 
 
 \n
+
 
 
 
