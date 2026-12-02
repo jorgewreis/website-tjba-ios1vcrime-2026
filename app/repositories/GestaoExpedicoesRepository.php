@@ -51,7 +51,7 @@ final class GestaoExpedicoesRepository
     }
     public function criarTarefa(array $d): void
     {
-        $this->connection->prepare('INSERT INTO gestao_expedicoes_tarefas (id,expedicao_id,regra_id,etapa_id,tarefa_pai_id,ordem,natureza,titulo,verbo_id,tipo_tarefa_id,destino_id,meio_id,area,prazo_dias,prioridade_minima,prioridade,alocacao_regra_id,status,concluida_em,concluida_por,created_at,updated_at) VALUES (:id,:expedicao_id,:regra_id,:etapa_id,:tarefa_pai_id,:ordem,:natureza,:titulo,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:area,:prazo_dias,:prioridade_minima,:prioridade,:alocacao_regra_id,:status,:concluida_em,:concluida_por,NOW(),NOW())')->execute($d);
+        $this->connection->prepare('INSERT INTO gestao_expedicoes_tarefas (id,expedicao_id,regra_id,etapa_id,tarefa_pai_id,ordem,natureza,titulo,verbo_id,tipo_tarefa_id,destino_id,meio_id,area,prazo_dias,prioridade_minima,prioridade,alocacao_regra_id,responsavel_id,status,concluida_em,concluida_por,created_at,updated_at) VALUES (:id,:expedicao_id,:regra_id,:etapa_id,:tarefa_pai_id,:ordem,:natureza,:titulo,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:area,:prazo_dias,:prioridade_minima,:prioridade,:alocacao_regra_id,:responsavel_id,:status,:concluida_em,:concluida_por,NOW(),NOW())')->execute($d);
     }
     /** @return array<string,mixed>|null */
     public function tarefa(string $id): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
@@ -170,7 +170,7 @@ final class GestaoExpedicoesRepository
     }
 
     /**
-     * @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros
+     * @param array{situacao?:string,processo?:string,categoria_id?:string,regra_id?:string,vencimento?:string} $filtros
      * @return list<array<string,mixed>>
      */
     public function listarVisiveis(string $usuarioId, array $filtros, int $limite, int $offset): array
@@ -186,7 +186,7 @@ final class GestaoExpedicoesRepository
         return is_array($rows) ? $rows : [];
     }
 
-    /** @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros */
+    /** @param array{situacao?:string,processo?:string,categoria_id?:string,regra_id?:string,vencimento?:string} $filtros */
     public function contarVisiveis(string $usuarioId, array $filtros): int
     {
         [$sql, $params] = $this->sqlListagemVisivel($usuarioId, $filtros, true);
@@ -197,7 +197,71 @@ final class GestaoExpedicoesRepository
     }
 
     /**
-     * @param array{situacao?:string,processo?:string,categoria_id?:string,vencimento?:string} $filtros
+    /**
+     * Carga operacional agrupada pela regra, sem filtrar por usuário titular.
+     *
+     * @return list<array{regra_id:string,regra_nome:string,processos_andamento:int,processos_vencidos:int}>
+     */
+    public function resumirFilasVisiveis(string $usuarioId, ?DateTimeInterface $agora = null): array
+    {
+        $agora = DateTimeImmutable::createFromInterface($agora ?? new DateTimeImmutable('now'))
+            ->setTimezone(new DateTimeZone('America/Bahia'))
+            ->format('Y-m-d H:i:s');
+        require_once __DIR__ . '/../helpers/ProcessResponsibleSectorDefault.php';
+        $default = ProcessResponsibleSectorDefault::resolve($this->connection);
+        $setorPadrao = is_array($default) ? trim((string) ($default['id_setor'] ?? '')) : '';
+        $abertos = GestaoExpedicoesEstados::sqlInAbertos();
+        $sql = 'SELECT e.`regra_id`, MAX(r.`nome`) AS `regra_nome`,
+                       COUNT(DISTINCT e.`id`) AS `processos_andamento`,
+                       COUNT(DISTINCT CASE
+                         WHEN EXISTS (
+                            SELECT 1 FROM `gestao_expedicoes_tarefas` tv
+                            WHERE tv.`expedicao_id` = e.`id`
+                              AND tv.`natureza` = \'executavel\'
+                              AND tv.`status` IN (' . $abertos . ')
+                              AND tv.`vencimento_em` IS NOT NULL
+                              AND tv.`vencimento_em` < :agora_fila
+                         ) THEN e.`id` END) AS `processos_vencidos`
+                FROM `gestao_expedicoes` e
+                INNER JOIN `processos` p ON p.`id` = e.`processo_id`
+                LEFT JOIN `gestao_expedicoes_regras_tarefas` r ON r.`id` = e.`regra_id`
+                WHERE EXISTS (
+                    SELECT 1 FROM `usuario_setor` us
+                    INNER JOIN `setores` s ON s.`id_setor` = us.`setor` AND s.`ativo` = 1
+                    WHERE us.`usuario` = :usuario
+                      AND (
+                        (p.`id_setor_responsavel` IS NOT NULL AND TRIM(p.`id_setor_responsavel`) <> \'\' AND us.`setor` = p.`id_setor_responsavel`)
+                        OR
+                        ((p.`id_setor_responsavel` IS NULL OR TRIM(p.`id_setor_responsavel`) = \'\') AND :setor_padrao_ok <> \'\' AND us.`setor` = :setor_padrao_id)
+                      )
+                )
+                  AND e.`situacao` = \'em_andamento\'
+                GROUP BY e.`regra_id`
+                ORDER BY `regra_nome` ASC, e.`regra_id` ASC';
+        $params = [
+            ':usuario' => $usuarioId,
+            ':setor_padrao_ok' => $setorPadrao,
+            ':setor_padrao_id' => $setorPadrao,
+            ':agora_fila' => $agora,
+        ];
+        $statement = $this->connection->prepare($sql);
+        $statement->execute($params);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $out[] = [
+                'regra_id' => (string) ($row['regra_id'] ?? ''),
+                'regra_nome' => (string) ($row['regra_nome'] ?? ''),
+                'processos_andamento' => (int) ($row['processos_andamento'] ?? 0),
+                'processos_vencidos' => (int) ($row['processos_vencidos'] ?? 0),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array{situacao?:string,processo?:string,categoria_id?:string,regra_id?:string,vencimento?:string} $filtros
      * @return array{0:string,1:array<string,mixed>}
      */
     private function sqlListagemVisivel(string $usuarioId, array $filtros, bool $contar): array
@@ -263,6 +327,11 @@ final class GestaoExpedicoesRepository
         if (preg_match('/^ECA-[A-Z0-9]{26}$/', $categoriaId) === 1) {
             $sql .= ' AND e.`categoria_id` = :categoria_id';
             $params[':categoria_id'] = $categoriaId;
+        }
+        $regraId = trim((string) ($filtros['regra_id'] ?? ''));
+        if (preg_match('/^EGR-[A-Z0-9]{26}$/', $regraId) === 1) {
+            $sql .= ' AND e.`regra_id` = :regra_id';
+            $params[':regra_id'] = $regraId;
         }
         $processo = trim((string) ($filtros['processo'] ?? ''));
         if ($processo !== '') {

@@ -56,6 +56,34 @@ function geAdminNome(array $mapa, mixed $id): string
 }
 
 /**
+ * @param list<array{id?:string,nome?:string,areas?:list<string>}> $titulares
+ */
+function geAdminOpcoesTitular(array $titulares, string $area, string $selecionado): void
+{
+    $area = $area === 'gabinete' ? 'gabinete' : 'cartorio';
+    echo '<option value="">Sem titular</option>';
+    foreach ($titulares as $titular) {
+        $id = (string) ($titular['id'] ?? '');
+        if ($id === '') {
+            continue;
+        }
+        $areas = is_array($titular['areas'] ?? null) ? $titular['areas'] : [];
+        $areasAttr = geAdminH(implode(',', array_map('strval', $areas)));
+        $compativel = $areas === [] || in_array($area, $areas, true);
+        if (!$compativel && $id !== $selecionado) {
+            continue;
+        }
+        $rotulo = (string) ($titular['nome'] ?? $id);
+        if (!$compativel) {
+            $rotulo .= ' (outra área)';
+        }
+        echo '<option value="' . geAdminH($id) . '" data-areas="' . $areasAttr . '"'
+            . ($id === $selecionado ? ' selected' : '') . '>'
+            . geAdminH($rotulo) . '</option>';
+    }
+}
+
+/**
  * @param array<string, string> $atalhos
  */
 function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $csrf, ?string $erro): void
@@ -392,7 +420,7 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
 /**
  * @param array<string, mixed>|null $regra
  * @param array<string, string> $nomes
- * @param array{verbos:list<array<string,mixed>>,tipos:list<array<string,mixed>>,destinos:list<array<string,mixed>>,meios:list<array<string,mixed>>,alocacoes:list<array<string,mixed>>} $catalogos
+ * @param array{verbos:list<array<string,mixed>>,tipos:list<array<string,mixed>>,destinos:list<array<string,mixed>>,meios:list<array<string,mixed>>,titulares:list<array<string,mixed>>} $catalogos
  */
 function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
 {
@@ -493,6 +521,10 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                         <span class="minor-info">Área</span>
                         <span class="major-info"><?php echo geAdminH(geAdminRotuloArea((string) ($etapa['area'] ?? 'cartorio'))); ?></span>
                     </div>
+                    <div class="col width-300">
+                        <span class="minor-info">Titular da etapa</span>
+                        <span class="major-info"><?php echo geAdminH(geAdminNome($nomes, $etapa['responsavel_id'] ?? '')); ?></span>
+                    </div>
                 </div>
                 <div class="display-flex row row-fit justify-end gap-y-sm align-center">
                     <button type="button" class="btn btn-secondary-outline height-sm" data-ge-mover="subir"<?php echo $indice === 0 ? ' disabled' : ''; ?>>Subir</button>
@@ -560,12 +592,9 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                 <input type="number" class="width-300 height-md" id="ge-etapa-prazo" name="prazo_dias" min="1" step="1" placeholder="Opcional">
             </div>
             <div class="col">
-                <label for="ge-etapa-alocacao">Alocação</label>
-                <select class="width-400 height-md" id="ge-etapa-alocacao" name="alocacao_regra_id">
-                    <option value="">Sem alocação</option>
-                    <?php foreach ($catalogos['alocacoes'] as $alocacao): ?>
-                    <option value="<?php echo geAdminH((string) ($alocacao['id'] ?? '')); ?>"><?php echo geAdminH(trim((string) ($alocacao['regra'] ?? '') . ' — ' . (string) ($alocacao['descricao'] ?? ''))); ?></option>
-                    <?php endforeach; ?>
+                <label for="ge-etapa-titular">Titular da etapa</label>
+                <select class="width-400 height-md" id="ge-etapa-titular" name="responsavel_id" data-ge-titular-area="ge-etapa-area">
+                    <?php geAdminOpcoesTitular($catalogos['titulares'] ?? [], 'cartorio', ''); ?>
                 </select>
             </div>
         </div>
@@ -582,9 +611,9 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
 /**
  * @param array<string, mixed>|null $regra
  * @param array<string, string> $nomes
- * @param list<array<string,mixed>> $alocacoes
+ * @param list<array<string,mixed>> $titulares
  */
-function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
+function geAdminAlocacao(?array $regra, array $nomes, array $titulares): void
 {
     $etapas = is_array($regra) && is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
     ?>
@@ -592,9 +621,12 @@ function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
     <div class="display-flex row row-full align-center padding-x-md padding-y-md border-bottom">
         <h2 id="ge-alocacao-titulo">Alocação e duração</h2>
     </div>
+    <div class="display-flex row row-full padding-x-md padding-y-sm">
+        <p>O titular vale para as próximas tarefas desta regra. Expedições já criadas mantêm o responsável gravado na tarefa.</p>
+    </div>
     <?php if ($regra === null): ?>
     <div class="display-flex row row-full padding-x-md padding-y-md">
-        <p>Abra uma regra pela listagem para configurar alocação e duração.</p>
+        <p>Abra uma regra pela listagem para configurar o titular e a duração.</p>
     </div>
     <?php elseif ($etapas === []): ?>
     <div class="display-flex col col-full register border-bottom">
@@ -606,7 +638,8 @@ function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
         <?php foreach ($etapas as $etapa):
             $etapaId = (string) ($etapa['id'] ?? '');
             $prazo = $etapa['prazo_dias'] ?? null;
-            $alocacaoAtual = (string) ($etapa['alocacao_regra_id'] ?? '');
+            $titularAtual = (string) ($etapa['responsavel_id'] ?? '');
+            $areaEtapa = (string) ($etapa['area'] ?? 'cartorio');
             ?>
         <form class="display-flex col col-full register border-bottom" data-ge-form="alocacao" data-ge-alocacao="/api/gestao-expedicoes/admin/etapas-alocacao.php" data-ge-prazo="/api/gestao-expedicoes/admin/etapas-prazo.php">
             <input type="hidden" name="etapa_id" value="<?php echo geAdminH($etapaId); ?>">
@@ -616,14 +649,9 @@ function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
                     <span class="major-info"><?php echo (int) ($etapa['ordem'] ?? 0); ?>. <?php echo geAdminH(geAdminNome($nomes, $etapa['verbo_id'] ?? '') . ' — ' . geAdminNome($nomes, $etapa['tipo_tarefa_id'] ?? '')); ?></span>
                 </div>
                 <div class="col">
-                    <label for="ge-alocacao-<?php echo geAdminH($etapaId); ?>">Alocação</label>
-                    <select class="width-400 height-md" id="ge-alocacao-<?php echo geAdminH($etapaId); ?>" name="alocacao_regra_id">
-                        <option value="">Sem alocação</option>
-                        <?php foreach ($alocacoes as $alocacao):
-                            $alocacaoId = (string) ($alocacao['id'] ?? '');
-                            ?>
-                        <option value="<?php echo geAdminH($alocacaoId); ?>"<?php echo $alocacaoId === $alocacaoAtual ? ' selected' : ''; ?>><?php echo geAdminH(trim((string) ($alocacao['regra'] ?? '') . ' — ' . (string) ($alocacao['descricao'] ?? ''))); ?></option>
-                        <?php endforeach; ?>
+                    <label for="ge-alocacao-<?php echo geAdminH($etapaId); ?>">Titular da etapa</label>
+                    <select class="width-400 height-md" id="ge-alocacao-<?php echo geAdminH($etapaId); ?>" name="responsavel_id">
+                        <?php geAdminOpcoesTitular($titulares, $areaEtapa, $titularAtual); ?>
                     </select>
                 </div>
                 <div class="col">
@@ -645,13 +673,23 @@ function geAdminAlocacao(?array $regra, array $nomes, array $alocacoes): void
  *   total:int,
  *   paginaAtual:int,
  *   paginas:int,
- *   filtros:array{situacao:string,processo:string,categoria_id:string,vencimento:string},
- *   categorias:list<array<string,mixed>>
+ *   filtros:array{situacao:string,processo:string,categoria_id:string,regra_id:string,vencimento:string},
+ *   categorias:list<array<string,mixed>>,
+ *   regras:list<array<string,mixed>>,
+ *   filas:list<array<string,mixed>>
  * } $config
  */
 function geAdminListaExpedicoes(array $config): void
 {
-    $filtros = $config['filtros'];
+    $filtros = $config['filtros'] + [
+        'situacao' => '',
+        'processo' => '',
+        'categoria_id' => '',
+        'regra_id' => '',
+        'vencimento' => '',
+    ];
+    $regrasFiltro = is_array($config['regras'] ?? null) ? $config['regras'] : [];
+    $filas = is_array($config['filas'] ?? null) ? $config['filas'] : [];
     $query = static function (array $extra) use ($filtros): string {
         $params = ['page' => 'gestaoexpedicoes'] + $filtros + $extra;
 
@@ -663,6 +701,30 @@ function geAdminListaExpedicoes(array $config): void
         <div><h1 id="ge-expedicoes-titulo">Gestão de Expedições</h1><p>Acompanhe e execute as expedições de atos e comunicações do TJBA.</p></div>
         <button type="button" class="ge-primary" id="ge-open-create">Nova expedição</button>
     </header>
+    <?php if ($filas !== []): ?>
+    <section class="ge-queues" aria-label="Carga por regra de tarefa">
+        <h2>Filas por regra</h2>
+        <p>Os totais usam a regra da tarefa, sem escolher um usuário. O titular vigente aparece só como referência.</p>
+        <div class="ge-queue-grid">
+            <?php foreach ($filas as $fila):
+                $regraFilaId = (string) ($fila['regra_id'] ?? '');
+                $titularesFila = is_array($fila['titulares'] ?? null) ? $fila['titulares'] : [];
+                ?>
+            <article class="ge-queue-card">
+                <h3><?php echo geAdminH((string) ($fila['regra_nome'] ?? '')); ?></h3>
+                <p><?php echo $titularesFila === [] ? 'Sem titular vigente' : geAdminH(implode(', ', array_map('strval', $titularesFila))); ?></p>
+                <dl>
+                    <div><dt>Em andamento</dt><dd><?php echo (int) ($fila['processos_andamento'] ?? 0); ?></dd></div>
+                    <div><dt>Prazo vencido</dt><dd><?php echo (int) ($fila['processos_vencidos'] ?? 0); ?></dd></div>
+                </dl>
+                <?php if ($regraFilaId !== ''): ?>
+                <button type="button" class="ge-secondary" data-nav-href="/frame.php?<?php echo $query(['regra_id' => $regraFilaId, 'page_number' => 1]); ?>">Ver processos da regra</button>
+                <?php endif; ?>
+            </article>
+            <?php endforeach; ?>
+        </div>
+    </section>
+    <?php endif; ?>
     <section class="ge-filter-panel" aria-label="Filtros de expedições">
     <form class="ge-filters" method="get" action="/frame.php">
         <input type="hidden" name="page" value="gestaoexpedicoes">
@@ -679,11 +741,21 @@ function geAdminListaExpedicoes(array $config): void
         <label for="ge-filtro-processo">Processo
             <input type="search" id="ge-filtro-processo" name="processo" value="<?php echo geAdminH($filtros['processo']); ?>" placeholder="Buscar por nº do processo">
         </label>
-        <label for="ge-filtro-tipo">Tipo / regra
+        <label for="ge-filtro-tipo">Tipo
             <select id="ge-filtro-tipo" name="categoria_id">
                 <option value="">Todos</option>
                 <?php foreach ($config['categorias'] as $categoria): ?>
                 <option value="<?php echo geAdminH((string) ($categoria['id'] ?? '')); ?>"<?php echo (string) ($categoria['id'] ?? '') === $filtros['categoria_id'] ? ' selected' : ''; ?>><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label for="ge-filtro-regra">Regra
+            <select id="ge-filtro-regra" name="regra_id">
+                <option value="">Todas</option>
+                <?php foreach ($regrasFiltro as $regraFiltro):
+                    $regraFiltroId = (string) ($regraFiltro['id'] ?? '');
+                    ?>
+                <option value="<?php echo geAdminH($regraFiltroId); ?>"<?php echo $regraFiltroId === $filtros['regra_id'] ? ' selected' : ''; ?>><?php echo geAdminH((string) ($regraFiltro['nome'] ?? '')); ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
@@ -698,7 +770,7 @@ function geAdminListaExpedicoes(array $config): void
     <?php if ($config['itens'] === []): ?>
     <div class="ge-empty">
         <h2>Nenhuma expedição encontrada</h2>
-        <p><?php echo ($filtros['situacao'] !== '' || $filtros['processo'] !== '' || $filtros['categoria_id'] !== '' || $filtros['vencimento'] !== '')
+        <p><?php echo ($filtros['situacao'] !== '' || $filtros['processo'] !== '' || $filtros['categoria_id'] !== '' || $filtros['regra_id'] !== '' || $filtros['vencimento'] !== '')
                 ? 'Nenhuma expedição corresponde aos filtros.'
                 : 'Nenhuma expedição cadastrada para os processos da sua lotação.'; ?></p>
         <button type="button" class="ge-primary" id="ge-empty-create">Nova expedição</button>

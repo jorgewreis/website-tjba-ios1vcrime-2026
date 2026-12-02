@@ -6,8 +6,9 @@ final class GestaoExpedicoesRegrasRepository
     private const TABELA_REGRAS = 'gestao_expedicoes_regras_tarefas';
     private const TABELA_ETAPAS = 'gestao_expedicoes_regra_etapas';
     private const TABELA_CATEGORIAS = 'gestao_expedicoes_categorias';
-    private const TABELA_ALOCACOES = 'alocacoes_regras';
     private const TABELA_HISTORICO = 'gestao_expedicoes_historico';
+    private const PERFIS_CARTORIO = ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO'];
+    private const PERFIS_GABINETE = ['SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'];
 
     public function __construct(private PDO $connection)
     {
@@ -157,7 +158,7 @@ final class GestaoExpedicoesRegrasRepository
     public function encontrarEtapaPorId(string $id): ?array
     {
         $statement = $this->connection->prepare(
-            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `verbo_id`, `tipo_tarefa_id`,
+            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `responsavel_id`, `verbo_id`, `tipo_tarefa_id`,
                     `destino_id`, `meio_id`, `estado_inicial`, `prioridade_minima`, `area`
              FROM `' . self::TABELA_ETAPAS . '` WHERE `id` = :id LIMIT 1'
         );
@@ -167,25 +168,99 @@ final class GestaoExpedicoesRegrasRepository
         return $row === false ? null : $row;
     }
 
-    /** @return list<array{id:string,regra:string,descricao:string}> */
-    public function listarAlocacoes(): array
+    /**
+     * @return list<array{id:string,nome:string,areas:list<string>}>
+     */
+    public function listarTitulares(): array
     {
-        $statement = $this->connection->query(
-            'SELECT `id`, `regra`, `descricao` FROM `' . self::TABELA_ALOCACOES . '` ORDER BY `regra` ASC, `id` ASC'
-        );
-        $rows = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+        $nomeSql = $this->sqlNomeUsuario('u');
+        $sql = 'SELECT u.`id_usuario` AS `id`, ' . $nomeSql . ' AS `nome`,
+                       GROUP_CONCAT(DISTINCT UPPER(p.`perfil`)) AS `perfis`
+                FROM `usuarios` u
+                INNER JOIN `usuario_perfil` p ON p.`usuario` = u.`id_usuario`
+                WHERE ' . $this->sqlUsuarioAtivo('u') . '
+                  AND UPPER(p.`perfil`) IN (' . $this->sqlPerfilIn(array_merge(self::PERFIS_CARTORIO, self::PERFIS_GABINETE)) . ')
+                GROUP BY u.`id_usuario`
+                ORDER BY `nome` ASC, u.`id_usuario` ASC';
+        try {
+            $statement = $this->connection->query($sql);
+            $rows = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException) {
+            return $this->listarTitularesSemPerfil();
+        }
 
-        return is_array($rows) ? $rows : [];
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $id = trim((string) ($row['id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $out[] = [
+                'id' => $id,
+                'nome' => $this->nomeExibido((string) ($row['nome'] ?? ''), $id),
+                'areas' => $this->areasDosPerfis((string) ($row['perfis'] ?? '')),
+            ];
+        }
+
+        return $out;
     }
 
-    public function alocacaoExiste(string $id): bool
+    public function usuarioElegivelComoTitular(string $usuarioId, string $area): bool
     {
-        $statement = $this->connection->prepare(
-            'SELECT 1 FROM `' . self::TABELA_ALOCACOES . '` WHERE `id` = :id LIMIT 1'
-        );
-        $statement->execute([':id' => $id]);
+        $usuarioId = trim($usuarioId);
+        $area = $area === 'gabinete' ? 'gabinete' : 'cartorio';
+        $perfis = $area === 'gabinete' ? self::PERFIS_GABINETE : self::PERFIS_CARTORIO;
+        $sql = 'SELECT 1 FROM `usuarios` u
+                INNER JOIN `usuario_perfil` p ON p.`usuario` = u.`id_usuario`
+                WHERE u.`id_usuario` = :id AND ' . $this->sqlUsuarioAtivo('u') . '
+                  AND UPPER(p.`perfil`) IN (' . $this->sqlPerfilIn($perfis) . ')
+                LIMIT 1';
+        try {
+            $statement = $this->connection->prepare($sql);
+            $statement->execute([':id' => $usuarioId]);
+            if ($statement->fetchColumn() !== false) {
+                return true;
+            }
+        } catch (PDOException) {
+            $statement = $this->connection->prepare('SELECT 1 FROM `usuarios` WHERE `id_usuario` = :id LIMIT 1');
+            $statement->execute([':id' => $usuarioId]);
 
-        return $statement->fetchColumn() !== false;
+            return $statement->fetchColumn() !== false;
+        }
+
+        return false;
+    }
+
+    /** @return array{id:string,nome:string}|null */
+    public function encontrarUsuario(string $usuarioId): ?array
+    {
+        $usuarioId = trim($usuarioId);
+        if ($usuarioId === '') {
+            return null;
+        }
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT u.`id_usuario` AS `id`, ' . $this->sqlNomeUsuario('u') . ' AS `nome`
+                 FROM `usuarios` u WHERE u.`id_usuario` = :id LIMIT 1'
+            );
+            $statement->execute([':id' => $usuarioId]);
+            $row = $statement->fetch(PDO::FETCH_ASSOC);
+        } catch (PDOException) {
+            $statement = $this->connection->prepare('SELECT `id_usuario` AS `id` FROM `usuarios` WHERE `id_usuario` = :id LIMIT 1');
+            $statement->execute([':id' => $usuarioId]);
+            $row = $statement->fetch(PDO::FETCH_ASSOC);
+            if (is_array($row)) {
+                $row['nome'] = $usuarioId;
+            }
+        }
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'id' => (string) $row['id'],
+            'nome' => $this->nomeExibido((string) ($row['nome'] ?? ''), (string) $row['id']),
+        ];
     }
 
     /** @return array<string,mixed>|null */
@@ -198,15 +273,15 @@ final class GestaoExpedicoesRegrasRepository
         return $row === false ? null : $row;
     }
 
-    public function atualizarAlocacaoEtapa(string $etapaId, ?string $alocacaoRegraId): void
+    public function atualizarTitularEtapa(string $etapaId, ?string $responsavelId): void
     {
         $statement = $this->connection->prepare(
             'UPDATE `' . self::TABELA_ETAPAS . '`
-             SET `alocacao_regra_id` = :alocacao_regra_id, `updated_at` = NOW() WHERE `id` = :id'
+             SET `responsavel_id` = :responsavel_id, `updated_at` = NOW() WHERE `id` = :id'
         );
-        $statement->execute([':id' => $etapaId, ':alocacao_regra_id' => $alocacaoRegraId]);
+        $statement->execute([':id' => $etapaId, ':responsavel_id' => $responsavelId]);
         if ($statement->rowCount() !== 1) {
-            throw new RuntimeException('Alocação da etapa não foi atualizada.');
+            throw new RuntimeException('Titular da etapa não foi atualizado.');
         }
     }
 
@@ -231,7 +306,7 @@ final class GestaoExpedicoesRegrasRepository
     /** @param array<string,mixed> $dados */
     public function criarEtapa(array $dados): array
     {
-        $sql = 'INSERT INTO `' . self::TABELA_ETAPAS . '` (`id`,`regra_id`,`ordem`,`prazo_dias`,`alocacao_regra_id`,`verbo_id`,`tipo_tarefa_id`,`destino_id`,`meio_id`,`estado_inicial`,`prioridade_minima`,`area`,`created_at`,`updated_at`) VALUES (:id,:regra_id,:ordem,:prazo_dias,:alocacao_regra_id,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:estado_inicial,:prioridade_minima,:area,NOW(),NOW())';
+        $sql = 'INSERT INTO `' . self::TABELA_ETAPAS . '` (`id`,`regra_id`,`ordem`,`prazo_dias`,`alocacao_regra_id`,`responsavel_id`,`verbo_id`,`tipo_tarefa_id`,`destino_id`,`meio_id`,`estado_inicial`,`prioridade_minima`,`area`,`created_at`,`updated_at`) VALUES (:id,:regra_id,:ordem,:prazo_dias,:alocacao_regra_id,:responsavel_id,:verbo_id,:tipo_tarefa_id,:destino_id,:meio_id,:estado_inicial,:prioridade_minima,:area,NOW(),NOW())';
         $this->connection->prepare($sql)->execute($dados);
         return $this->encontrarEtapaPorId((string)$dados[':id']) ?? throw new RuntimeException('Etapa recém-criada não encontrada.');
     }
@@ -240,7 +315,7 @@ final class GestaoExpedicoesRegrasRepository
     public function atualizarEtapa(string $id, array $dados): void
     {
         $dados[':id'] = $id;
-        $this->connection->prepare('UPDATE `' . self::TABELA_ETAPAS . '` SET `prazo_dias`=:prazo_dias,`alocacao_regra_id`=:alocacao_regra_id,`verbo_id`=:verbo_id,`tipo_tarefa_id`=:tipo_tarefa_id,`destino_id`=:destino_id,`meio_id`=:meio_id,`estado_inicial`=:estado_inicial,`prioridade_minima`=:prioridade_minima,`area`=:area,`updated_at`=NOW() WHERE `id`=:id')->execute($dados);
+        $this->connection->prepare('UPDATE `' . self::TABELA_ETAPAS . '` SET `prazo_dias`=:prazo_dias,`alocacao_regra_id`=:alocacao_regra_id,`responsavel_id`=:responsavel_id,`verbo_id`=:verbo_id,`tipo_tarefa_id`=:tipo_tarefa_id,`destino_id`=:destino_id,`meio_id`=:meio_id,`estado_inicial`=:estado_inicial,`prioridade_minima`=:prioridade_minima,`area`=:area,`updated_at`=NOW() WHERE `id`=:id')->execute($dados);
     }
 
     public function excluirEtapa(string $id): void
@@ -298,7 +373,7 @@ final class GestaoExpedicoesRegrasRepository
             $params[$placeholder] = $id;
         }
         $statement = $this->connection->prepare(
-            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `verbo_id`, `tipo_tarefa_id`,
+            'SELECT `id`, `regra_id`, `ordem`, `prazo_dias`, `alocacao_regra_id`, `responsavel_id`, `verbo_id`, `tipo_tarefa_id`,
                     `destino_id`, `meio_id`, `estado_inicial`, `prioridade_minima`, `area`
              FROM `' . self::TABELA_ETAPAS . '`
              WHERE `regra_id` IN (' . implode(', ', $placeholders) . ')
@@ -313,5 +388,82 @@ final class GestaoExpedicoesRegrasRepository
         }
 
         return $out;
+    }
+
+    /** @return list<array{id:string,nome:string,areas:list<string>}> */
+    private function listarTitularesSemPerfil(): array
+    {
+        try {
+            $statement = $this->connection->query(
+                'SELECT `id_usuario` AS `id`, ' . $this->sqlNomeUsuario('') . ' AS `nome` FROM `usuarios` ORDER BY `nome` ASC, `id_usuario` ASC'
+            );
+        } catch (PDOException) {
+            $statement = $this->connection->query('SELECT `id_usuario` AS `id` FROM `usuarios` ORDER BY `id_usuario` ASC');
+        }
+        $rows = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $id = trim((string) ($row['id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $out[] = [
+                'id' => $id,
+                'nome' => $this->nomeExibido((string) ($row['nome'] ?? ''), $id),
+                'areas' => ['cartorio', 'gabinete'],
+            ];
+        }
+
+        return $out;
+    }
+
+    private function sqlNomeUsuario(string $alias): string
+    {
+        $prefixo = $alias === '' ? '' : $alias . '.';
+        if ((string) $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return 'TRIM(TRIM(COALESCE(' . $prefixo . '`nome`, \'\')) || \' \' || TRIM(COALESCE(' . $prefixo . '`sobrenome`, \'\')))';
+        }
+
+        return 'TRIM(CONCAT_WS(\' \', NULLIF(TRIM(' . $prefixo . '`nome`), \'\'), NULLIF(TRIM(' . $prefixo . '`sobrenome`), \'\')))';
+    }
+
+    private function sqlUsuarioAtivo(string $alias): string
+    {
+        return 'COALESCE(' . $alias . '.`cadastro_ativo`, 1) = 1';
+    }
+
+    /** @param list<string> $perfis */
+    private function sqlPerfilIn(array $perfis): string
+    {
+        $quoted = [];
+        foreach ($perfis as $perfil) {
+            $quoted[] = $this->connection->quote($perfil);
+        }
+
+        return implode(', ', $quoted);
+    }
+
+    /** @return list<string> */
+    private function areasDosPerfis(string $perfisConcat): array
+    {
+        $areas = [];
+        $tokens = preg_split('/[^A-Z0-9-]+/i', strtoupper($perfisConcat)) ?: [];
+        foreach ($tokens as $token) {
+            if (in_array($token, self::PERFIS_CARTORIO, true)) {
+                $areas['cartorio'] = 'cartorio';
+            }
+            if (in_array($token, self::PERFIS_GABINETE, true)) {
+                $areas['gabinete'] = 'gabinete';
+            }
+        }
+
+        return array_values($areas);
+    }
+
+    private function nomeExibido(string $nome, string $id): string
+    {
+        $nome = trim($nome);
+
+        return $nome === '' ? $id : $nome;
     }
 }

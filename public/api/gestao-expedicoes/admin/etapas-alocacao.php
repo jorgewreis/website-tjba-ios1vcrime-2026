@@ -8,17 +8,20 @@ gestaoExpedicoesRequireMethod('POST');
 
 $body = gestaoExpedicoesParsedBody();
 $etapaId = gestaoExpedicoesRequireId((string) ($body['etapa_id'] ?? ''), 'EET');
-$alocacao = $body['alocacao_regra_id'] ?? null;
-if ($alocacao !== null && trim((string) $alocacao) !== '') {
-    $alocacao = gestaoExpedicoesRequireId((string) $alocacao, 'ALR');
+$titular = $body['responsavel_id'] ?? null;
+if ($titular !== null && trim((string) $titular) !== '') {
+    $titular = trim((string) $titular);
+    if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $titular) !== 1) {
+        gestaoExpedicoesJson(400, ['error' => 'Identificador inválido.']);
+    }
 } else {
-    $alocacao = null;
+    $titular = null;
 }
 $actor = gestaoExpedicoesActorId();
 
 require_once dirname(__DIR__, 4) . '/app/services/GestaoExpedicoesRegrasService.php';
-gestaoExpedicoesRun(static function () use ($etapaId, $alocacao, $actor): array {
+gestaoExpedicoesRun(static function () use ($etapaId, $titular, $actor): array {
     $service = new GestaoExpedicoesRegrasService(gestaoExpedicoesConnection());
 
-    return $service->configurarAlocacaoEtapa($etapaId, $alocacao, $actor, gestaoExpedicoesProfiles($actor));
+    return $service->configurarAlocacaoEtapa($etapaId, $titular, $actor, gestaoExpedicoesProfiles($actor));
 });

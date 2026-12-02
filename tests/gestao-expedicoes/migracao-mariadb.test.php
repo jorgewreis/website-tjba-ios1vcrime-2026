@@ -83,6 +83,17 @@ try {
     if ($fk->fetchColumn() === false) {
         throw new RuntimeException('A FK de alocação das etapas precisa existir após a migração.');
     }
+    $fk->execute([
+        ':tabela' => 'gestao_expedicoes_regra_etapas',
+        ':fk' => 'fk_gestao_expedicoes_regra_etapas_responsavel',
+    ]);
+    if ($fk->fetchColumn() === false) {
+        throw new RuntimeException('A FK do titular das etapas precisa existir após a migração.');
+    }
+    $coluna = $pdo->query("SHOW COLUMNS FROM `gestao_expedicoes_regra_etapas` LIKE 'responsavel_id'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($coluna)) {
+        throw new RuntimeException('A coluna responsavel_id precisa existir nas etapas após a migração.');
+    }
 
     $pdo->exec("INSERT INTO `usuarios` (`id_usuario`) VALUES ('USR-00000000000000000000000001')");
     $pdo->exec('DROP TABLE IF EXISTS `gestao_expedicoes_historico`');

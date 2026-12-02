@@ -328,7 +328,7 @@
         formEtapa.addEventListener('submit', function (event) {
             event.preventDefault();
             var prazo = valor(formEtapa, 'prazo_dias');
-            var alocacao = valor(formEtapa, 'alocacao_regra_id');
+            var titular = valor(formEtapa, 'responsavel_id');
             postJson(formEtapa.getAttribute('data-ge-criar'), {
                 regra_id: valor(formEtapa, 'regra_id'),
                 verbo_id: valor(formEtapa, 'verbo_id'),
@@ -339,7 +339,7 @@
                 prioridade_minima: valor(formEtapa, 'prioridade_minima'),
                 area: valor(formEtapa, 'area'),
                 prazo_dias: prazo === '' ? null : prazo,
-                alocacao_regra_id: alocacao === '' ? null : alocacao
+                responsavel_id: titular === '' ? null : titular
             }).then(function (resultado) {
                 if (!resultado.ok) {
                     erroServidor(resultado.payload);
@@ -354,11 +354,11 @@
         form.addEventListener('submit', function (event) {
             event.preventDefault();
             var etapaId = valor(form, 'etapa_id');
-            var alocacao = valor(form, 'alocacao_regra_id');
+            var titular = valor(form, 'responsavel_id');
             var prazo = valor(form, 'prazo_dias');
             postJson(form.getAttribute('data-ge-alocacao'), {
                 etapa_id: etapaId,
-                alocacao_regra_id: alocacao === '' ? null : alocacao
+                responsavel_id: titular === '' ? null : titular
             }).then(function (alocacaoResultado) {
                 if (!alocacaoResultado.ok) {
                     erroServidor(alocacaoResultado.payload);
@@ -376,8 +376,34 @@
                     erroServidor(prazoResultado.payload);
                     return;
                 }
-                recarregar('Alocação e duração salvas.');
+                recarregar('Titular e duração salvos.');
             });
         });
     });
+
+    function filtrarTitulares(selectTitular, area) {
+        if (!selectTitular) {
+            return;
+        }
+        Array.prototype.forEach.call(selectTitular.options, function (opcao) {
+            if (opcao.value === '') {
+                opcao.hidden = false;
+                return;
+            }
+            var areas = (opcao.getAttribute('data-areas') || '').split(',').filter(Boolean);
+            opcao.hidden = areas.length > 0 && areas.indexOf(area) === -1;
+            if (opcao.hidden && opcao.selected) {
+                selectTitular.value = '';
+            }
+        });
+    }
+
+    var areaNova = document.getElementById('ge-etapa-area');
+    var titularNova = document.getElementById('ge-etapa-titular');
+    if (areaNova && titularNova) {
+        filtrarTitulares(titularNova, areaNova.value || 'cartorio');
+        areaNova.addEventListener('change', function () {
+            filtrarTitulares(titularNova, areaNova.value || 'cartorio');
+        });
+    }
 }());

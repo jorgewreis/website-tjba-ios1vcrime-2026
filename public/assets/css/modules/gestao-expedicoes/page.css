@@ -30,7 +30,17 @@ body.ge-expedicoes-operational > .header-page,
 .ge-primary:disabled, .ge-secondary:disabled, .ge-pagination button:disabled { opacity: .52; cursor: not-allowed; }
 .ge-secondary:hover, .ge-filter-submit:hover, .ge-pagination button:not(:disabled):hover, .ge-row-link:hover { border-color: #586176; background: #292f3d; }
 .ge-filter-panel { padding: 15px 17px; border: 1px solid var(--ge-border); border-radius: 9px; background: var(--ge-surface); }
-.ge-filters { display: grid; grid-template-columns: minmax(165px, .95fr) minmax(230px, 1.4fr) minmax(180px, 1fr) minmax(165px, .9fr) auto; align-items: end; gap: 14px; }
+.ge-filters { display: grid; grid-template-columns: minmax(140px, .8fr) minmax(200px, 1.2fr) minmax(150px, .85fr) minmax(170px, 1fr) minmax(150px, .8fr) auto; align-items: end; gap: 14px; }
+.ge-queues { margin: 0 0 18px; padding: 16px 17px; border: 1px solid var(--ge-border); border-radius: 9px; background: var(--ge-surface); }
+.ge-queues h2 { margin: 0; font-size: 15px; font-weight: 680; }
+.ge-queues > p { margin: 6px 0 14px; color: var(--ge-muted); font-size: 12px; line-height: 1.45; }
+.ge-queue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.ge-queue-card { padding: 12px 14px; border: 1px solid var(--ge-border); border-radius: 8px; background: var(--ge-raised); }
+.ge-queue-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.ge-queue-card > p { margin: 6px 0 10px; color: var(--ge-muted); font-size: 12px; }
+.ge-queue-card dl { display: flex; gap: 16px; margin: 0 0 12px; }
+.ge-queue-card dt { color: var(--ge-muted); font-size: 11px; }
+.ge-queue-card dd { margin: 3px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ge-filters label, .ge-field { display: flex; min-width: 0; flex-direction: column; gap: 7px; color: #c5cad5; font-size: 12px; font-weight: 620; }
 .ge-filters input, .ge-filters select, .ge-field input, .ge-field select { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #40485a; border-radius: 6px; background: #121722; color: var(--ge-text); font-size: 13px; }
 .ge-filters input::placeholder, .ge-field input::placeholder { color: #818a9b; }

@@ -13,8 +13,9 @@ function geAdminCarregar(string $pagina): array
         'categorias' => [],
         'destinos' => [],
         'meios' => [],
-        'alocacoes' => [],
+        'titulares' => [],
         'regras' => [],
+        'filas' => [],
         'regra' => null,
         'nomes' => [],
         'categoriaId' => '',
@@ -22,7 +23,7 @@ function geAdminCarregar(string $pagina): array
         'total' => 0,
         'paginaAtual' => 1,
         'paginas' => 1,
-        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'vencimento' => ''],
+        'filtros' => ['situacao' => '', 'processo' => '', 'categoria_id' => '', 'regra_id' => '', 'vencimento' => ''],
     ];
     $paginas = [
         'gestaoexpedicoesverbos',
@@ -60,7 +61,7 @@ function geAdminCarregar(string $pagina): array
         $contexto['meios'] = $pagina === 'gestaoexpedicoesmeios'
             ? $catalogos->listarMeios()
             : $ativos['meios'];
-        $contexto['alocacoes'] = $regras->listarAlocacoesDisponiveis();
+        $contexto['titulares'] = $regras->listarTitularesDisponiveis();
         $contexto['nomes'] = geAdminMapaNomes($contexto);
 
         if ($pagina === 'gestaoexpedicoesregras') {
@@ -76,11 +77,12 @@ function geAdminCarregar(string $pagina): array
                 'situacao' => array_key_exists('situacao', $_GET) ? trim((string) $_GET['situacao']) : 'em_andamento',
                 'processo' => trim((string) ($_GET['processo'] ?? '')),
                 'categoria_id' => trim((string) ($_GET['categoria_id'] ?? '')),
+                'regra_id' => trim((string) ($_GET['regra_id'] ?? '')),
                 'vencimento' => trim((string) ($_GET['vencimento'] ?? '')),
             ];
+            $contexto['regras'] = $regras->listarRegrasAtivas();
             $paginaAtual = isset($_GET['page_number']) ? max(1, (int) $_GET['page_number']) : 1;
             $limite = 20;
-            $offset = ($paginaAtual - 1) * $limite;
             $repositorio = new GestaoExpedicoesRepository($pdo);
             $contexto['total'] = $repositorio->contarVisiveis($ator, $contexto['filtros']);
             $contexto['paginas'] = max(1, (int) ceil($contexto['total'] / $limite));
@@ -91,6 +93,31 @@ function geAdminCarregar(string $pagina): array
                 $limite,
                 ($contexto['paginaAtual'] - 1) * $limite
             );
+            $nomesTitular = [];
+            foreach ($contexto['titulares'] as $titular) {
+                if (is_array($titular) && isset($titular['id'], $titular['nome'])) {
+                    $nomesTitular[(string) $titular['id']] = (string) $titular['nome'];
+                }
+            }
+            $filas = [];
+            foreach ($repositorio->resumirFilasVisiveis($ator) as $fila) {
+                $titularesRegra = [];
+                foreach ($contexto['regras'] as $regraItem) {
+                    if ((string) ($regraItem['id'] ?? '') !== (string) ($fila['regra_id'] ?? '')) {
+                        continue;
+                    }
+                    foreach (is_array($regraItem['etapas'] ?? null) ? $regraItem['etapas'] : [] as $etapaFila) {
+                        $titularId = trim((string) ($etapaFila['responsavel_id'] ?? ''));
+                        if ($titularId === '') {
+                            continue;
+                        }
+                        $titularesRegra[$titularId] = $nomesTitular[$titularId] ?? $titularId;
+                    }
+                }
+                $fila['titulares'] = array_values($titularesRegra);
+                $filas[] = $fila;
+            }
+            $contexto['filas'] = $filas;
         }
         if ($pagina === 'gestaoexpedicoesregrasetapas') {
             $regraId = trim((string) ($_GET['regra_id'] ?? ''));
@@ -115,7 +142,7 @@ function geAdminCarregar(string $pagina): array
 function geAdminMapaNomes(array $contexto): array
 {
     $mapa = [];
-    foreach (['verbos', 'tipos', 'destinos', 'meios'] as $chave) {
+    foreach (['verbos', 'tipos', 'destinos', 'meios', 'titulares'] as $chave) {
         foreach ($contexto[$chave] as $item) {
             if (is_array($item) && isset($item['id'], $item['nome'])) {
                 $mapa[(string) $item['id']] = (string) $item['nome'];
