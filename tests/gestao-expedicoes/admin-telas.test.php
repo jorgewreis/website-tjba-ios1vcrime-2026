@@ -192,6 +192,10 @@ geAdminRecusa($plana, 'id="ge-agrupadora"', 'REI-466 não deve exibir agrupadora
 geAdminExige($plana, 'id="ge-modo-titulo-bloco" class="display-none"', 'REI-466 deve ocultar o título da agrupadora na lista plana');
 geAdminExige($plana, 'Pendente', 'REI-466 deve mostrar o estado inicial Pendente');
 geAdminExige($plana, 'Concluída', 'REI-466 deve mostrar o estado inicial Concluída');
+geAdminExige($plana, 'value="planejada"', 'O estado inicial deve oferecer Planejada');
+geAdminExige($plana, 'A fazer', 'O estado inicial deve oferecer A fazer');
+geAdminExige($plana, 'Em andamento', 'O estado inicial deve oferecer Em andamento');
+geAdminRecusa($plana, 'id="ge-etapa-destino_id" required', 'Destino não é obrigatório na tarefa da regra');
 geAdminExige($plana, 'Alta', 'REI-466 deve mostrar a prioridade mínima');
 geAdminExige($plana, 'etapas-criar.php', 'REI-466 deve incluir tarefas pela API administrativa');
 
@@ -398,6 +402,22 @@ try {
     geAdminExige($exception->getMessage(), 'Componentes ausentes', 'REI-466 deve mostrar a validação dos componentes');
 }
 $etapa = $regrasService->criarEtapa($regraHierarquica['id'], $dadosEtapa, $ator, $admin);
+$semDestino = $dadosEtapa;
+unset($semDestino['destino_id']);
+$semDestino['estado_inicial'] = 'planejada';
+$etapaSemDestino = $regrasService->criarEtapa($regraPlana['id'], $semDestino, $ator, $admin);
+if (($etapaSemDestino['destino_id'] ?? null) !== null && ($etapaSemDestino['destino_id'] ?? '') !== '') {
+    geAdminFail('A etapa da regra deve aceitar destino vazio.');
+}
+if (($etapaSemDestino['estado_inicial'] ?? '') !== 'planejada') {
+    geAdminFail('A etapa da regra deve gravar estado inicial Planejada.');
+}
+try {
+    $regrasService->criarEtapa($regraPlana['id'], array_merge($semDestino, ['estado_inicial' => 'arquivada']), $ator, $admin);
+    geAdminFail('Estado inicial inválido foi aceito.');
+} catch (InvalidArgumentException $exception) {
+    geAdminExige($exception->getMessage(), 'Estado inicial inválido', 'O cadastro da etapa deve recusar estado inicial fora da lista');
+}
 try {
     $regrasService->configurarPrazoEtapa($etapa['id'], 0, $ator, $admin);
     geAdminFail('REI-467 aceitou duração zero.');

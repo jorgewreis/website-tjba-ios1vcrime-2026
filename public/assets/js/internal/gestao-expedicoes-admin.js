@@ -333,7 +333,7 @@
                 regra_id: valor(formEtapa, 'regra_id'),
                 verbo_id: valor(formEtapa, 'verbo_id'),
                 tipo_tarefa_id: valor(formEtapa, 'tipo_tarefa_id'),
-                destino_id: valor(formEtapa, 'destino_id'),
+                destino_id: valor(formEtapa, 'destino_id') === '' ? null : valor(formEtapa, 'destino_id'),
                 meio_id: valor(formEtapa, 'meio_id'),
                 estado_inicial: valor(formEtapa, 'estado_inicial'),
                 prioridade_minima: valor(formEtapa, 'prioridade_minima'),

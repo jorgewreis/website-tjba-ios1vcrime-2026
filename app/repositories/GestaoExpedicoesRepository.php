@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../helpers/GestaoExpedicoesEstados.php';
+
 final class GestaoExpedicoesRepository
 {
     public function __construct(private PDO $connection) {}
@@ -40,7 +42,7 @@ final class GestaoExpedicoesRepository
             LEFT JOIN gestao_expedicoes_tipos_tarefa t ON t.id=e.tipo_tarefa_id AND t.ativo=1
             LEFT JOIN gestao_expedicoes_destinos d ON d.id=e.destino_id AND d.ativo=1
             LEFT JOIN gestao_expedicoes_meios m ON m.id=e.meio_id AND m.ativo=1
-            WHERE e.regra_id=:id AND (v.id IS NULL OR t.id IS NULL OR d.id IS NULL OR m.id IS NULL)";
+            WHERE e.regra_id=:id AND (v.id IS NULL OR t.id IS NULL OR (e.destino_id IS NOT NULL AND TRIM(e.destino_id) <> '' AND d.id IS NULL) OR m.id IS NULL)";
         $s=$this->connection->prepare($sql);$s->execute([':id'=>$regraId]);return (int)$s->fetchColumn()===0;
     }
     public function criarExpedicao(array $d): void
@@ -53,11 +55,11 @@ final class GestaoExpedicoesRepository
     }
     /** @return array<string,mixed>|null */
     public function tarefa(string $id): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE id=:id');$s->execute([':id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
-    public function concluirTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="concluida",concluida_em=NOW(),concluida_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento")')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function concluirTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="concluida",concluida_em=NOW(),concluida_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("'.implode('","', GestaoExpedicoesEstados::CONCLUIVEIS).'")')->execute([':id'=>$id,':ator'=>$ator]);}
     /** @return array<string,mixed>|null */
-    public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND ordem>:ordem AND status="bloqueada" ORDER BY ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
-    public function liberarTarefa(string $id,?string $vencimento): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="pendente",vencimento_em=:vencimento,updated_at=NOW() WHERE id=:id AND status="bloqueada"')->execute([':id'=>$id,':vencimento'=>$vencimento]);}
-    public function cancelarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","em_andamento","bloqueada")')->execute([':id'=>$id,':ator'=>$ator]);}
+    public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT t.*, e.estado_inicial FROM gestao_expedicoes_tarefas t LEFT JOIN gestao_expedicoes_regra_etapas e ON e.id=t.etapa_id WHERE t.expedicao_id=:id AND t.ordem>:ordem AND t.status="bloqueada" ORDER BY t.ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
+    public function liberarTarefa(string $id,?string $vencimento,string $status='pendente'): void {$status=GestaoExpedicoesEstados::statusLiberacao($status); $this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status=:status,vencimento_em=:vencimento,updated_at=NOW() WHERE id=:id AND status="bloqueada"')->execute([':id'=>$id,':vencimento'=>$vencimento,':status'=>$status]);}
+    public function cancelarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("'.implode('","', array_merge(GestaoExpedicoesEstados::CONCLUIVEIS, ['bloqueada'])).'")')->execute([':id'=>$id,':ator'=>$ator]);}
     public function tarefasAbertas(string $expedicaoId): int
     {
         $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='executavel' AND status NOT IN ('concluida','cancelada')");
@@ -204,6 +206,8 @@ final class GestaoExpedicoesRepository
         require_once __DIR__ . '/../helpers/CnjValidator.php';
         $default = ProcessResponsibleSectorDefault::resolve($this->connection);
         $setorPadrao = is_array($default) ? trim((string) ($default['id_setor'] ?? '')) : '';
+        $abertos = GestaoExpedicoesEstados::sqlInAbertos();
+        $ordemStatus = 'CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'a_fazer\' THEN 1 WHEN \'pendente\' THEN 2 WHEN \'planejada\' THEN 3 ELSE 4 END';
         $select = $contar
             ? 'SELECT COUNT(*) FROM `gestao_expedicoes` e'
             : 'SELECT e.`id`, e.`processo_id`, p.`numero_processo`, e.`categoria_id`, c.`nome` AS `categoria_nome`,
@@ -211,16 +215,16 @@ final class GestaoExpedicoesRepository
                       e.`concluida_em`, e.`cancelada_em`,
                       (SELECT MIN(t.`vencimento_em`) FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
-                          AND t.`status` IN (\'pendente\', \'em_andamento\', \'bloqueada\')
+                          AND t.`status` IN (' . $abertos . ')
                           AND t.`vencimento_em` IS NOT NULL) AS `proximo_vencimento`,
                       (SELECT t.`titulo` FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
-                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
-                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `etapa_atual`,
+                          AND t.`status` IN (' . $abertos . ')
+                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `etapa_atual`,
                       (SELECT t.`status` FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
-                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
-                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `etapa_status`,
+                          AND t.`status` IN (' . $abertos . ')
+                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `etapa_status`,
                       (SELECT COUNT(*) FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\') AS `etapas_total`,
                       (SELECT COUNT(*) FROM `gestao_expedicoes_tarefas` t
@@ -228,8 +232,8 @@ final class GestaoExpedicoesRepository
                       (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
                         FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`responsavel_id` IS NOT NULL
-                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
-                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`
+                          AND t.`status` IN (' . $abertos . ')
+                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`
                FROM `gestao_expedicoes` e';
         $sql = $select . '
             INNER JOIN `processos` p ON p.`id` = e.`processo_id`
@@ -273,7 +277,7 @@ final class GestaoExpedicoesRepository
                 SELECT 1 FROM `gestao_expedicoes_tarefas` tv
                 WHERE tv.`expedicao_id` = e.`id`
                   AND tv.`natureza` = \'executavel\'
-                  AND tv.`status` IN (\'pendente\', \'em_andamento\', \'bloqueada\')
+                  AND tv.`status` IN (' . $abertos . ')
                   AND tv.`vencimento_em` IS NOT NULL
                   AND DATE(tv.`vencimento_em`) <= :vencimento
             )';
