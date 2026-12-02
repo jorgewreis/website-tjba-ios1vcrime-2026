@@ -150,6 +150,24 @@ try {
     ] as $path) {
         geNegacaoCopy($source . '/' . $path, $root . '/' . $path);
     }
+    foreach (['app/services', 'app/repositories'] as $copiedDir) {
+        $copiedPhp = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $copiedDir, FilesystemIterator::SKIP_DOTS));
+        foreach ($copiedPhp as $copied) {
+            if (!$copied->isFile() || $copied->getExtension() !== 'php') {
+                continue;
+            }
+            $contents = (string) file_get_contents($copied->getPathname());
+            if (preg_match_all("/require_once __DIR__ \\. '([^']+)'/", $contents, $requires) < 1) {
+                continue;
+            }
+            foreach ($requires[1] as $relative) {
+                $target = $copied->getPath() . '/' . $relative;
+                if (!is_file($target)) {
+                    geNegacaoFail('Laboratório sem ' . $relative . ' exigido por ' . $copied->getFilename());
+                }
+            }
+        }
+    }
     foreach ([$root . '/app/helpers', $root . '/config'] as $directory) {
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             geNegacaoFail('Falha ao criar laboratório.');

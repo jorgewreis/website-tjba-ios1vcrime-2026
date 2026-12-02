@@ -176,4 +176,34 @@ rei417Check($meioNovo['nome'] === 'Malote sintético', 'meio sintético deve per
 $service->desativarCategoria($categoriaNova['id'], $ator, $admin);
 rei417Check(!in_array($categoriaNova['id'], array_column($service->listarTiposExpedicaoAtivos(), 'id'), true), 'categoria inativa não pode ser selecionável');
 
+$pdo->exec('PRAGMA foreign_keys = ON');
+$pdo->exec('DROP TABLE gestao_expedicoes_historico');
+$pdo->exec('CREATE TABLE gestao_expedicoes_historico (
+    id TEXT PRIMARY KEY,
+    ator_id TEXT NOT NULL,
+    entidade_tipo TEXT NOT NULL,
+    entidade_id TEXT NOT NULL,
+    evento TEXT NOT NULL,
+    estado_anterior TEXT NULL,
+    estado_novo TEXT NULL,
+    campos_anteriores TEXT NULL,
+    campos_novos TEXT NULL,
+    ocorrido_em TEXT NOT NULL,
+    FOREIGN KEY (ator_id) REFERENCES usuarios(id_usuario)
+)');
+try {
+    $service->criarDestino('Destino com ator ausente', 'USR-00000000000000000000000099', $admin);
+    throw new RuntimeException('Cadastro com ator ausente no histórico foi aceito.');
+} catch (InvalidArgumentException $exception) {
+    if (str_contains($exception->getMessage(), 'Já existe')) {
+        throw new RuntimeException('Falha de FK do histórico não pode ser tratada como nome duplicado.');
+    }
+    throw $exception;
+} catch (PDOException) {
+}
+rei417Check(
+    (int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_destinos WHERE nome = 'Destino com ator ausente'")->fetchColumn() === 0,
+    'falha de auditoria por FK deve reverter o destino'
+);
+
 echo "REI-417 a REI-426: catálogos de expedições validados em SQLite memória.\n";

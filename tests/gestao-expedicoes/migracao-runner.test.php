@@ -64,7 +64,11 @@ foreach ([
     }
 }
 $bootstrap = (string) file_get_contents($root . '/public/api/gestao-expedicoes/_bootstrap.php');
-if (!str_contains($bootstrap, '1146') || !str_contains($bootstrap, 'ainda não está disponível neste banco')) {
+if (
+    !str_contains($bootstrap, '1146')
+    || !str_contains($bootstrap, 'GestaoExpedicoesHistoricoSchema::MENSAGEM_INDISPONIVEL')
+    || !str_contains($bootstrap, 'RuntimeException')
+) {
     throw new RuntimeException('A API precisa explicar quando a tabela da Gestão de Expedições ainda não existe.');
 }
 $runner = (string) file_get_contents($root . '/scripts/migrate-gestao-expedicoes.php');

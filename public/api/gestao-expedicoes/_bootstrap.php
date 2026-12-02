@@ -130,8 +130,14 @@ function gestaoExpedicoesRun(callable $operation): void
         $code = (int) ($exception->errorInfo[1] ?? 0);
         if ($code === 1146) {
             gestaoExpedicoesJson(503, [
-                'error' => 'O cadastro da Gestão de Expedições ainda não está disponível neste banco. Tente novamente após a atualização do sistema.',
+                'error' => GestaoExpedicoesHistoricoSchema::MENSAGEM_INDISPONIVEL,
             ]);
+        }
+        ApiErrorReporter::logUnexpected($exception, 'public/api/gestao-expedicoes');
+        gestaoExpedicoesJson(500, ['error' => 'Não foi possível concluir a operação.']);
+    } catch (RuntimeException $exception) {
+        if ($exception->getMessage() === GestaoExpedicoesHistoricoSchema::MENSAGEM_INDISPONIVEL) {
+            gestaoExpedicoesJson(503, ['error' => $exception->getMessage()]);
         }
         ApiErrorReporter::logUnexpected($exception, 'public/api/gestao-expedicoes');
         gestaoExpedicoesJson(500, ['error' => 'Não foi possível concluir a operação.']);

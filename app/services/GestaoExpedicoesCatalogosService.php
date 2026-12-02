@@ -699,9 +699,13 @@ final class GestaoExpedicoesCatalogosService
 
     private function isViolacaoUnicidade(PDOException $exception): bool
     {
-        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+        if ($driverCode === 1062) {
+            return true;
+        }
+        $message = strtolower($exception->getMessage());
 
-        return $sqlState === '23000' || str_contains(strtolower($exception->getMessage()), 'unique');
+        return str_contains($message, 'duplicate') || str_contains($message, 'unique constraint');
     }
 
     private function emTransacao(callable $operation): mixed
