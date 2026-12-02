@@ -164,6 +164,7 @@ final class GestaoExpedicoesEstados
         }
         $abertas = 0;
         $concluidas = 0;
+        $canceladas = 0;
         $emAndamento = false;
         foreach ($executaveis as $tarefa) {
             $status = (string) ($tarefa['status'] ?? '');
@@ -172,6 +173,7 @@ final class GestaoExpedicoesEstados
                 continue;
             }
             if ($status === 'cancelada') {
+                $canceladas++;
                 continue;
             }
             $abertas++;
@@ -180,7 +182,14 @@ final class GestaoExpedicoesEstados
             }
         }
         if ($abertas === 0) {
-            return $concluidas > 0 ? 'concluida' : $statusAtualPai;
+            if ($concluidas > 0) {
+                return 'concluida';
+            }
+            if ($canceladas > 0 && $canceladas === count($executaveis)) {
+                return 'cancelada';
+            }
+
+            return $statusAtualPai;
         }
         if ($emAndamento || $concluidas > 0) {
             return 'em_andamento';
@@ -200,5 +209,16 @@ final class GestaoExpedicoesEstados
     public static function sqlInSituacoesAbertas(): string
     {
         return "'" . implode("', '", self::SITUACOES_ABERTAS) . "'";
+    }
+
+    /** Expedição com pelo menos uma executável ainda em aberto (exclui canceladas/concluídas). */
+    public static function sqlCondicaoExecutavelAberta(string $expedicaoIdExpr = 'e.`id`'): string
+    {
+        return 'EXISTS (
+            SELECT 1 FROM `gestao_expedicoes_tarefas` tv
+            WHERE tv.`expedicao_id` = ' . $expedicaoIdExpr . '
+              AND tv.`natureza` = \'executavel\'
+              AND tv.`status` IN (' . self::sqlInAbertos() . ')
+        )';
     }
 }

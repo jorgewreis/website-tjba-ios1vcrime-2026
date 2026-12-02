@@ -22,6 +22,16 @@ estadoAgrupadoraCheck(
     'Com subtarefa concluída e outra aberta, agrupadora deve ficar em andamento.'
 );
 estadoAgrupadoraCheck(
+    GestaoExpedicoesEstados::derivarStatusAgrupadora(
+        [
+            ['status' => 'cancelada'],
+            ['status' => 'cancelada'],
+        ],
+        'em_andamento'
+    ) === 'cancelada',
+    'Com todas as executáveis canceladas, a agrupadora deve refletir cancelada.'
+);
+estadoAgrupadoraCheck(
     GestaoExpedicoesEstados::derivarVencimentoAgrupadora(
         [
             ['status' => 'pendente', 'vencimento_em' => '2026-12-05 23:59:00'],

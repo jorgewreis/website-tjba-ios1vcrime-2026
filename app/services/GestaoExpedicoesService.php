@@ -333,7 +333,12 @@ final class GestaoExpedicoesService
             }
             $expedicaoId = (string) $tarefa['expedicao_id'];
             if ($this->repository->tarefasAbertas($expedicaoId) === 0) {
-                $this->repository->concluirExpedicao($expedicaoId);
+                if ($this->repository->executaveisConcluidas($expedicaoId) > 0) {
+                    $this->repository->concluirExpedicao($expedicaoId);
+                } else {
+                    $this->repository->cancelarTarefasAbertas($expedicaoId, $atorId);
+                    $this->repository->cancelarExpedicao($expedicaoId);
+                }
             } else {
                 $this->sincronizarAgrupadoraExpedicao($expedicaoId);
             }
@@ -358,7 +363,9 @@ final class GestaoExpedicoesService
         $status = GestaoExpedicoesEstados::derivarStatusAgrupadora($executaveis, $statusAtual);
         $vencimento = GestaoExpedicoesEstados::derivarVencimentoAgrupadora($executaveis);
         $this->repository->atualizarAgrupadoraDerivada((string) $agrupadora['id'], $status, $vencimento);
-        if ($status !== 'concluida' && GestaoExpedicoesEstados::isSituacaoAberta($status)) {
+        if ($status === 'cancelada') {
+            $this->repository->cancelarExpedicao($expedicaoId);
+        } elseif ($status !== 'concluida' && GestaoExpedicoesEstados::isSituacaoAberta($status)) {
             $this->repository->atualizarSituacaoExpedicaoAberta($expedicaoId, $status);
         }
     }
