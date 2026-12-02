@@ -152,6 +152,12 @@ if (!str_contains($js, 'data-ge-previsao') || !str_contains($js, 'data-ge-criar'
 if (!str_contains($js, 'agendarFiltros') || !str_contains($js, '2000')) {
     geOpFail('A listagem operacional deve aplicar filtros automaticamente após debounce');
 }
+if (!str_contains($js, 'data-ge-filtros-operacao') || !str_contains($js, 'resolverProcessoAsync')) {
+    geOpFail('A operação deve localizar o processo no submit e filtrar pelo formulário marcado');
+}
+if (!str_contains($js, 'atualizarProgressoLinha')) {
+    geOpFail('A listagem deve sincronizar a barra de subtarefas após ações no detalhe');
+}
 if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
     geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
 }
@@ -193,6 +199,12 @@ if (str_contains($view, 'Lista de expedições') || str_contains($view, 'ge-conf
 }
 if (!str_contains($view, 'GestaoExpedicoesTempoFila') || !str_contains($view, 'GestaoExpedicoesNomeExibicao')) {
     geOpFail('A listagem deve usar helpers de tempo na fila e nome curto do responsável');
+}
+if (!str_contains($view, 'GestaoExpedicoesEstados::isSituacaoAberta')) {
+    geOpFail('O tempo na fila deve aparecer para expedições em aberto, não só em_andamento');
+}
+if (!str_contains($view, 'data-ge-expedicao-id') || !str_contains($view, 'data-ge-filtros-operacao')) {
+    geOpFail('A listagem deve expor identificadores da linha e marcar o formulário de filtros operacional');
 }
 if (!str_contains($view, 'Cadastrar expedição')) {
     geOpFail('O botão de cadastro deve submeter diretamente sem etapa de revisão');

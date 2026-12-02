@@ -810,7 +810,7 @@ function geAdminListaExpedicoes(array $config): void
     </section>
     <?php endif; ?>
     <section class="ge-filter-panel" aria-label="Filtros de expedições">
-    <form class="ge-filters" method="get" action="/frame.php">
+    <form class="ge-filters" method="get" action="/frame.php" data-ge-filtros-operacao="1">
         <input type="hidden" name="page" value="gestaoexpedicoes">
         <label for="ge-filtro-situacao">Situação
             <select id="ge-filtro-situacao" name="situacao">
@@ -883,7 +883,7 @@ function geAdminListaExpedicoes(array $config): void
             if ($referenciaFila === '') {
                 $referenciaFila = trim((string) ($item['iniciada_em'] ?? ''));
             }
-            $tempoFila = $situacao === 'em_andamento'
+            $tempoFila = GestaoExpedicoesEstados::isSituacaoAberta($situacao)
                 ? GestaoExpedicoesTempoFila::desde($referenciaFila !== '' ? $referenciaFila : null)
                 : '—';
             $etapa = trim((string) ($item['etapa_atual'] ?? '')) ?: ($situacao === 'concluida' ? 'Expedição concluída' : ($situacao === 'cancelada' ? 'Expedição cancelada' : 'Sem etapa ativa'));
@@ -891,7 +891,7 @@ function geAdminListaExpedicoes(array $config): void
             $classeTxt = ClasseProcessualListagemHelper::textoListagem($classeRaw);
             $classeDestaque = ClasseProcessualListagemHelper::temDestaqueListagem($classeRaw);
             ?>
-        <tr>
+        <tr data-ge-expedicao-id="<?php echo geAdminH($id); ?>">
             <td class="ge-col-icon"><span class="ge-priority-cell" title="Prioridade: <?php echo geAdminH(geAdminRotuloPrioridade((string) ($item['prioridade'] ?? 'medio'))); ?>"><img src="/assets/icons/gestao-expedicoes/prioridade/<?php echo geAdminH($priorityIcon); ?>" alt=""></span></td>
             <td class="ge-process-cell"><strong><?php echo geAdminH((string) ($item['numero_processo'] ?? '')); ?></strong><small<?php echo $classeDestaque ? ' class="ge-classe-info"' : ''; ?>><?php echo geAdminH($classeTxt); ?></small><small><?php echo geAdminH((string) ($item['regra_nome'] ?? '')); ?></small></td>
             <td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/<?php echo geAdminH($statusIcon); ?>" alt=""><span><?php echo geAdminH($etapa); ?><small><?php echo geAdminH($rotuloSituacao); ?></small></span></span></td>
