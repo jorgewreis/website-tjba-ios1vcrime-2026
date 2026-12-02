@@ -70,6 +70,13 @@ final class GestaoExpedicoesRepository
         $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='executavel' AND status NOT IN ('concluida','cancelada')");
         $s->execute([':id'=>$expedicaoId]); return (int)$s->fetchColumn();
     }
+    public function executaveisConcluidas(string $expedicaoId): int
+    {
+        $s = $this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='executavel' AND status='concluida'");
+        $s->execute([':id' => $expedicaoId]);
+
+        return (int) $s->fetchColumn();
+    }
     /** @return array<string,mixed>|null */
     public function tarefaAgrupadoraPorExpedicao(string $expedicaoId): ?array
     {
@@ -335,6 +342,7 @@ final class GestaoExpedicoesRepository
                       )
                 )
                   AND e.`situacao` IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')
+                  AND ' . GestaoExpedicoesEstados::sqlCondicaoExecutavelAberta() . '
                 GROUP BY e.`regra_id`
                 ORDER BY `regra_nome` ASC, e.`regra_id` ASC';
         $params = [
@@ -428,6 +436,7 @@ final class GestaoExpedicoesRepository
         $situacao = trim((string) ($filtros['situacao'] ?? ''));
         if ($situacao === 'abertas') {
             $sql .= ' AND e.`situacao` IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')';
+            $sql .= ' AND ' . GestaoExpedicoesEstados::sqlCondicaoExecutavelAberta();
         } elseif (isset(GestaoExpedicoesEstados::SITUACOES[$situacao])) {
             $sql .= ' AND e.`situacao` = :situacao';
             $params[':situacao'] = $situacao;

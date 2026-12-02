@@ -114,6 +114,7 @@ jobs:
           php tests/gestao-expedicoes/regras-tarefas.test.php
           php tests/gestao-expedicoes/fluxo-expedicao.test.php
           php tests/gestao-expedicoes/estado-agrupadora.test.php
+          php tests/gestao-expedicoes/filas-excluem-canceladas.test.php
           php tests/gestao-expedicoes/titular-heranca.test.php
           php tests/gestao-expedicoes/detalhe-tarefas.test.php
           php tests/gestao-expedicoes/migracao-runner.test.php
