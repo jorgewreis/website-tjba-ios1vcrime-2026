@@ -208,21 +208,7 @@
             });
         }
 
-        function open(dialogo, acionador) {
-            if (!dialogo || !dialogo.showModal) {
-                return;
-            }
-            mount(dialogo);
-            if (dialogo.open) {
-                dialogo.classList.add('ge-drawer-open');
-                return;
-            }
-            fechando.delete(dialogo);
-            acionadores.set(dialogo, acionador || document.activeElement || null);
-            dialogo.classList.remove('ge-drawer-open');
-            dialogo.showModal();
-            void dialogo.offsetWidth;
-            dialogo.classList.add('ge-drawer-open');
+        function focarDrawer(dialogo) {
             var primeiro = dialogo.querySelector('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not([data-ge-close-drawer]):not(:disabled)')
                 || dialogo.querySelector('button:not(:disabled), a[href]');
             if (primeiro && typeof primeiro.focus === 'function') {
@@ -232,6 +218,35 @@
                     primeiro.focus();
                 }
             }
+        }
+
+        function revelarDrawer(dialogo, aoVisivel) {
+            dialogo.classList.remove('ge-drawer-open');
+            dialogo.showModal();
+            window.requestAnimationFrame(function () {
+                window.requestAnimationFrame(function () {
+                    dialogo.classList.add('ge-drawer-open');
+                    focarDrawer(dialogo);
+                    if (typeof aoVisivel === 'function') {
+                        aoVisivel();
+                    }
+                });
+            });
+        }
+
+        function open(dialogo, acionador) {
+            if (!dialogo || !dialogo.showModal) {
+                return;
+            }
+            mount(dialogo);
+            if (dialogo.open) {
+                dialogo.classList.add('ge-drawer-open');
+                focarDrawer(dialogo);
+                return;
+            }
+            fechando.delete(dialogo);
+            acionadores.set(dialogo, acionador || document.activeElement || null);
+            revelarDrawer(dialogo);
         }
 
         function setCloseHandler(dialogo, fn) {
