@@ -417,8 +417,8 @@
             if (!botao) {
                 return;
             }
-            var tituloOk = estrutura !== 'hierarquica' || titulo !== '';
-            botao.disabled = enviandoRegra || nome === '' || categoria === '' || estrutura === '' || estadoInicial === '' || !tituloOk;
+            var hierarquiaOk = estrutura !== 'hierarquica' || (titulo !== '' && estadoInicial !== '');
+            botao.disabled = enviandoRegra || nome === '' || categoria === '' || estrutura === '' || !hierarquiaOk;
         }
 
         function resetarFormRegra() {
@@ -432,7 +432,7 @@
                 formRegra.elements.categoria_id.value = categoriaPadrao;
             }
             if (formRegra.elements.estado_inicial_tarefa_principal) {
-                formRegra.elements.estado_inicial_tarefa_principal.value = 'em_andamento';
+                formRegra.elements.estado_inicial_tarefa_principal.value = 'a_fazer';
             }
             if (formRegra.elements.ativo) {
                 formRegra.elements.ativo.value = '0';
@@ -466,7 +466,9 @@
             var nome = valor(formRegra, 'nome');
             var estrutura = valor(formRegra, 'estrutura');
             var titulo = valor(formRegra, 'titulo_tarefa_principal');
-            var estadoInicial = valor(formRegra, 'estado_inicial_tarefa_principal') || 'em_andamento';
+            var estadoInicial = estrutura === 'hierarquica'
+                ? (valor(formRegra, 'estado_inicial_tarefa_principal') || 'a_fazer')
+                : 'a_fazer';
             var ativo = valor(formRegra, 'ativo') || '0';
 
             if (id === '' && categoriaAtual === '') {
@@ -534,7 +536,7 @@
                 }
                 formRegra.elements.titulo_tarefa_principal.value = alvo.getAttribute('data-ge-titulo') || '';
                 if (formRegra.elements.estado_inicial_tarefa_principal) {
-                    formRegra.elements.estado_inicial_tarefa_principal.value = alvo.getAttribute('data-ge-estado-inicial') || 'em_andamento';
+                    formRegra.elements.estado_inicial_tarefa_principal.value = alvo.getAttribute('data-ge-estado-inicial') || 'a_fazer';
                 }
                 formRegra.elements.ativo.value = alvo.getAttribute('data-ge-ativo') || '0';
                 formRegra.elements.categoria_id.disabled = true;
@@ -597,7 +599,7 @@
                 ativo: valor(formEstrutura, 'ativo'),
                 estrutura: estrutura,
                 titulo_tarefa_principal: estrutura === 'hierarquica' ? titulo : null,
-                estado_inicial_tarefa_principal: valor(formEstrutura, 'estado_inicial_tarefa_principal') || 'em_andamento'
+                estado_inicial_tarefa_principal: valor(formEstrutura, 'estado_inicial_tarefa_principal') || 'a_fazer'
             }).then(function (resultado) {
                 if (!resultado.ok) {
                     enviandoEstrutura = false;
