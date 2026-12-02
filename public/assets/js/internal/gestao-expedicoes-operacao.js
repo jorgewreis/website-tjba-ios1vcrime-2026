@@ -21,6 +21,7 @@
     var enviando = false;
     var pedidoProcesso = 0;
     var processoDigitosResolvido = '';
+    var processoResolvidoPorId = false;
     var processoResolucaoPromessa = null;
 
     var ROTULOS_ESTADO = {
@@ -80,14 +81,17 @@
     }
 
     function processoEstaLocalizado() {
-        if (!processoId || !processoNumero) {
+        if (!processoId || !processoNumero || !idGeValido(processoId.value, 'PRC')) {
             return false;
         }
         var digitosAtuais = digitosProcesso(processoNumero.value);
-        if (digitosAtuais === '' || processoDigitosResolvido === '' || digitosAtuais !== processoDigitosResolvido) {
+        if (digitosAtuais === '' || processoDigitosResolvido === '') {
             return false;
         }
-        return idGeValido(processoId.value, 'PRC');
+        if (digitosAtuais === processoDigitosResolvido) {
+            return true;
+        }
+        return processoResolvidoPorId === true;
     }
 
     function dataVencimento(valor) {
@@ -256,6 +260,7 @@
         if (digitosConsulta !== processoDigitosResolvido) {
             processoId.value = '';
             processoDigitosResolvido = '';
+            processoResolvidoPorId = false;
         }
         pronto();
         processoResolucaoPromessa = getJson(
@@ -268,12 +273,27 @@
             if (!result.ok || !result.payload.data) {
                 erro(result.payload);
                 processoDigitosResolvido = '';
+                processoResolvidoPorId = false;
                 pronto();
                 return false;
             }
-            processoId.value = String(result.payload.data.id || '').trim().toUpperCase();
-            processoNumero.value = String(result.payload.data.numero_processo || numero);
-            processoDigitosResolvido = digitosProcesso(processoNumero.value);
+            var idResolvido = String(result.payload.data.id || '').trim().toUpperCase();
+            if (!idGeValido(idResolvido, 'PRC')) {
+                processoId.value = '';
+                processoDigitosResolvido = '';
+                processoResolvidoPorId = false;
+                erro({ error: 'Identificador inválido.' });
+                pronto();
+                return false;
+            }
+            processoId.value = idResolvido;
+            var numeroRetornado = String(result.payload.data.numero_processo || '');
+            var digitosRetornados = digitosProcesso(numeroRetornado);
+            if (digitosRetornados !== '' && digitosRetornados === digitosConsulta) {
+                processoNumero.value = numeroRetornado;
+            }
+            processoDigitosResolvido = digitosConsulta;
+            processoResolvidoPorId = true;
             var ajuda = document.getElementById('ge-processo-ajuda');
             if (ajuda) {
                 ajuda.textContent = result.payload.data.vara_nome || 'Processo localizado no cadastro.';
@@ -375,10 +395,10 @@
         }
         dialogo.classList.remove('ge-drawer-open');
         dialogo.showModal();
+        void dialogo.offsetWidth;
+        dialogo.classList.add('ge-drawer-open');
         window.requestAnimationFrame(function () {
-            window.requestAnimationFrame(function () {
-                dialogo.classList.add('ge-drawer-open');
-            });
+            dialogo.classList.add('ge-drawer-open');
         });
     }
 
@@ -389,6 +409,7 @@
                 processoId.value = '';
             }
             processoDigitosResolvido = '';
+            processoResolvidoPorId = false;
             processoResolucaoPromessa = null;
             if (regra) {
                 regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
@@ -432,21 +453,13 @@
         }
     }
 
-    root.addEventListener('click', function (event) {
-        var criar = event.target.closest('#ge-open-create, #ge-empty-create');
-        if (!criar || !root.contains(criar) || !drawer) {
-            return;
-        }
-        event.preventDefault();
-        abrirPainelCadastro(criar);
-    });
-
     if (form && processoNumero && processoId && categoria && regra && salvar) {
         processoNumero.addEventListener('change', resolverProcesso);
         processoNumero.addEventListener('blur', resolverProcesso);
         processoNumero.addEventListener('input', function () {
             processoId.value = '';
             processoDigitosResolvido = '';
+            processoResolvidoPorId = false;
             var ajuda = document.getElementById('ge-processo-ajuda');
             if (ajuda) {
                 ajuda.textContent = 'Informe o número completo do processo.';
@@ -528,7 +541,80 @@
         return detalheConteudo ? (detalheConteudo.getAttribute(atributo) || '') : '';
     }
 
-    function atualizarProgressoLinha(expedicaoId, tarefas) {
+    function resumoSubtarefas(tarefas) {
+        var executaveis = (tarefas || []).filter(function (tarefa) {
+            return String((tarefa && tarefa.natureza) || '') === 'executavel';
+        });
+        var total = executaveis.length;
+        var concluidas = executaveis.filter(function (tarefa) {
+            return String((tarefa && tarefa.status) || '') === 'concluida';
+        }).length;
+        return {
+            total: total,
+            concluidas: concluidas,
+            percentual: total > 0 ? Math.min(100, Math.round((concluidas / total) * 100)) : 0
+        };
+    }
+
+    function iconeListagemStatus(status) {
+        if (status === 'em_andamento') return 'status-em-andamento.png';
+        if (status === 'pendente') return 'status-pendente.png';
+        if (status === 'concluida') return 'status-concluido.png';
+        if (status === 'cancelada') return 'status-cancelado.png';
+        return 'status-planejado.png';
+    }
+
+    function statusVisualLista(situacao, tarefas) {
+        if (situacao === 'em_andamento' || situacao === 'concluida' || situacao === 'cancelada') {
+            return situacao;
+        }
+        var abertos = { em_andamento: 0, a_fazer: 1, pendente: 2, planejada: 3, bloqueada: 4 };
+        var escolhida = null;
+        var rank = 99;
+        (tarefas || []).forEach(function (tarefa) {
+            if (String((tarefa && tarefa.natureza) || '') !== 'executavel') {
+                return;
+            }
+            var status = String((tarefa && tarefa.status) || '');
+            if (!Object.prototype.hasOwnProperty.call(abertos, status)) {
+                return;
+            }
+            if (escolhida === null || abertos[status] < rank) {
+                escolhida = status;
+                rank = abertos[status];
+            }
+        });
+        return escolhida || situacao || 'a_fazer';
+    }
+
+    function nomeResponsavelLista(tarefas) {
+        var abertos = ['em_andamento', 'a_fazer', 'pendente', 'planejada', 'bloqueada'];
+        var aberto = '';
+        var agrupadora = '';
+        var concluida = '';
+        (tarefas || []).forEach(function (tarefa) {
+            var nome = String((tarefa && tarefa.responsavel_nome) || '').trim();
+            if (nome === '') {
+                return;
+            }
+            if (String(tarefa.natureza || '') === 'agrupadora') {
+                agrupadora = nome;
+                return;
+            }
+            if (String(tarefa.natureza || '') !== 'executavel') {
+                return;
+            }
+            if (aberto === '' && abertos.indexOf(String(tarefa.status || '')) !== -1) {
+                aberto = nome;
+            }
+            if (String(tarefa.status || '') === 'concluida') {
+                concluida = nome;
+            }
+        });
+        return aberto || agrupadora || concluida;
+    }
+
+    function atualizarProgressoLinha(expedicaoId, tarefas, expedicao) {
         expedicaoId = idGeNormalizar(expedicaoId);
         if (!expedicaoId) {
             return;
@@ -541,27 +627,35 @@
         if (!linha) {
             return;
         }
-        var executaveis = (tarefas || []).filter(function (tarefa) {
-            return String((tarefa && tarefa.natureza) || '') === 'executavel';
-        });
-        var total = executaveis.length;
-        var concluidas = executaveis.filter(function (tarefa) {
-            return String((tarefa && tarefa.status) || '') === 'concluida';
-        }).length;
-        var percentual = total > 0 ? Math.min(100, Math.round((concluidas / total) * 100)) : 0;
+        var resumo = resumoSubtarefas(tarefas);
         var progress = linha.querySelector('.ge-progress');
-        if (!progress) {
-            return;
+        if (progress) {
+            var count = progress.querySelector('.ge-progress-count');
+            var fill = progress.querySelector('.ge-progress-fill');
+            if (count) {
+                count.textContent = resumo.concluidas + '/' + resumo.total;
+            }
+            if (fill) {
+                fill.style.width = resumo.percentual + '%';
+            }
+            progress.setAttribute('aria-label', resumo.concluidas + ' de ' + resumo.total + ' etapas concluídas');
         }
-        var count = progress.querySelector('.ge-progress-count');
-        var fill = progress.querySelector('.ge-progress-fill');
-        if (count) {
-            count.textContent = concluidas + '/' + total;
+        var situacao = String((expedicao && expedicao.situacao) || '');
+        if (situacao !== '') {
+            var icone = linha.querySelector('[data-ge-status-icon]');
+            if (icone) {
+                icone.src = '/assets/icons/gestao-expedicoes/status/' + iconeListagemStatus(statusVisualLista(situacao, tarefas));
+            }
+            var rotulo = linha.querySelector('[data-ge-situacao-rotulo]');
+            if (rotulo) {
+                rotulo.textContent = rotuloEstado(situacao);
+            }
         }
-        if (fill) {
-            fill.style.width = percentual + '%';
+        var nome = nomeResponsavelLista(tarefas);
+        var nomeEl = linha.querySelector('.ge-responsible-name');
+        if (nomeEl && nome !== '') {
+            nomeEl.textContent = nome;
         }
-        progress.setAttribute('aria-label', concluidas + ' de ' + total + ' etapas concluídas');
     }
 
     function recarregarDetalhe() {
@@ -573,7 +667,7 @@
                     return;
                 }
                 montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
-                atualizarProgressoLinha(detalheAtualId, result.payload.data.tarefas || []);
+                atualizarProgressoLinha(detalheAtualId, result.payload.data.tarefas || [], result.payload.data.expedicao || null);
             });
             return;
         }
@@ -635,7 +729,13 @@
         return { texto: texto, atrasada: atrasada };
     }
 
-    function htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta) {
+    function htmlBarraSubtarefas(resumo) {
+        return '<span class="ge-progress" role="img" aria-label="' + resumo.concluidas + ' de ' + resumo.total + ' subtarefas concluídas">'
+            + '<span class="ge-progress-count">' + resumo.concluidas + '/' + resumo.total + '</span>'
+            + '<span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" style="width:' + resumo.percentual + '%"></span></span></span>';
+    }
+
+    function htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta, resumoPai) {
         var status = String(tarefa.status || '');
         var id = htmlEscape(tarefa.id);
         var titulo = htmlEscape(tarefa.titulo);
@@ -655,7 +755,8 @@
                 acoes += '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' + id + '" aria-label="Cancelar tarefa ' + tituloAria + '">Cancelar</button>';
             }
         } else {
-            acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
+            acoes = htmlBarraSubtarefas(resumoPai || { concluidas: 0, total: 0, percentual: 0 })
+                + '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
         }
         var classeCard = 'ge-task-card ge-task-' + htmlEscape(status) + (prazo.atrasada ? ' ge-task-atrasada' : '');
         return '<li class="' + classeCard + '" role="listitem">'
@@ -676,8 +777,9 @@
         var processo = data.processo || {};
         var expedicao = data.expedicao || {};
         var situacaoAberta = isSituacaoAberta(expedicao.situacao);
+        var resumoPai = resumoSubtarefas(tarefas);
         var cards = tarefas.map(function (tarefa) {
-            return htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta);
+            return htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta, resumoPai);
         }).join('');
         var listaTarefas = tarefas.length
             ? '<ul class="ge-task-list" role="list" tabindex="0" aria-label="Tarefas da expedição">' + cards + '</ul>'
@@ -782,6 +884,7 @@
             }
             detalheAtualId = id;
             montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+            atualizarProgressoLinha(id, result.payload.data.tarefas || [], result.payload.data.expedicao || null);
             abrirDrawer(detalheDrawer, botao);
         });
     }
@@ -789,14 +892,6 @@
     if (detalheDrawer && detalheConteudo) {
         garantirDrawerNoPortal(detalheDrawer);
         ligarAcoesDetalhe(detalheConteudo);
-        root.addEventListener('click', function (event) {
-            var botao = event.target.closest('button[data-ge-abrir-detalhe]');
-            if (!botao || !root.contains(botao)) {
-                return;
-            }
-            event.preventDefault();
-            abrirDetalheExpedicao(botao);
-        });
         if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
             Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
                 botao.addEventListener('click', function () { detalheDrawer.close(); });
@@ -804,6 +899,24 @@
         }
     }
     ligarAcoesDetalhe(document.getElementById('ge-detalhe-pagina-root') || document.getElementById('ge-detalhe-pagina'));
+
+    document.addEventListener('click', function (event) {
+        var alvo = event.target;
+        if (!alvo || typeof alvo.closest !== 'function') {
+            return;
+        }
+        var criar = alvo.closest('#ge-open-create, #ge-empty-create');
+        if (criar && drawer) {
+            event.preventDefault();
+            abrirPainelCadastro(criar);
+            return;
+        }
+        var botao = alvo.closest('button[data-ge-abrir-detalhe]');
+        if (botao && detalheDrawer && detalheConteudo) {
+            event.preventDefault();
+            abrirDetalheExpedicao(botao);
+        }
+    }, true);
 
     if (root.getAttribute('data-page') === 'gestaoexpedicoes') {
         var filtroForm = document.querySelector('form.ge-filters[data-ge-filtros-operacao="1"]')

@@ -222,15 +222,17 @@
 
         function revelarDrawer(dialogo, aoVisivel) {
             dialogo.classList.remove('ge-drawer-open');
-            dialogo.showModal();
+            if (!dialogo.open) {
+                dialogo.showModal();
+            }
+            void dialogo.offsetWidth;
+            dialogo.classList.add('ge-drawer-open');
+            focarDrawer(dialogo);
+            if (typeof aoVisivel === 'function') {
+                aoVisivel();
+            }
             window.requestAnimationFrame(function () {
-                window.requestAnimationFrame(function () {
-                    dialogo.classList.add('ge-drawer-open');
-                    focarDrawer(dialogo);
-                    if (typeof aoVisivel === 'function') {
-                        aoVisivel();
-                    }
-                });
+                dialogo.classList.add('ge-drawer-open');
             });
         }
 

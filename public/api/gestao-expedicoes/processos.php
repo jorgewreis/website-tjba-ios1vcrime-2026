@@ -29,9 +29,24 @@ gestaoExpedicoesRun(static function () use ($numero, $actor): array {
         gestaoExpedicoesProfiles($actor)
     );
 
-    $varaRepository = new ProcessoVaraRepository($connection);
-    $varaNome = $varaRepository->dadosDataJudPorProcesso((string) $processo['id'])['nome']
-        ?? $varaRepository->porProcesso((string) $processo['id']);
+    $varaNome = null;
+    try {
+        $varaRepository = new ProcessoVaraRepository($connection);
+        $dadosVara = $varaRepository->dadosDataJudPorProcesso((string) $processo['id']);
+        $varaNome = is_array($dadosVara) ? ($dadosVara['nome'] ?? null) : null;
+        if (!is_string($varaNome) || trim($varaNome) === '') {
+            $varaNome = $varaRepository->porProcesso((string) $processo['id']);
+        }
+    } catch (Throwable) {
+        $varaNome = null;
+    }
+    if (is_string($varaNome)) {
+        $varaNome = preg_replace('/[\x00-\x1F\x7F]/u', '', $varaNome);
+        $varaNome = trim((string) $varaNome);
+        $varaNome = $varaNome === '' ? null : $varaNome;
+    } else {
+        $varaNome = null;
+    }
 
     return [
         'id' => (string) $processo['id'],

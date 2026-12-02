@@ -164,8 +164,14 @@ if (!str_contains($js, 'processoResolucaoPromessa')) {
 if (!str_contains($js, 'enviarCadastroExpedicao')) {
     geOpFail('O submit deve reutilizar processo já localizado sem nova validação destrutiva');
 }
-if (!str_contains($js, 'atualizarProgressoLinha')) {
-    geOpFail('A listagem deve sincronizar a barra de subtarefas após ações no detalhe');
+if (!str_contains($js, 'atualizarProgressoLinha') || !str_contains($js, 'htmlBarraSubtarefas') || !str_contains($js, 'data-ge-status-icon')) {
+    geOpFail('A listagem deve sincronizar barra, ícone e situação da tarefa pai após ações no detalhe');
+}
+if (!str_contains($js, "document.addEventListener('click'") || !str_contains($js, ', true)')) {
+    geOpFail('Nova expedição e Abrir devem escutar o clique em captura no documento');
+}
+if (!str_contains($js, 'processoResolvidoPorId') || !str_contains($js, 'void dialogo.offsetWidth')) {
+    geOpFail('Processo localizado por id e drawer visível no mesmo turno do showModal');
 }
 if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
     geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
@@ -190,8 +196,11 @@ if (GestaoExpedicoesEstados::iconeListagemStatus('pendente') !== 'status-pendent
     geOpFail('Pendente deve manter ícone próprio na listagem');
 }
 $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
-if (!str_contains($view, 'GestaoExpedicoesEstados::iconeListagemStatus')) {
-    geOpFail('A listagem deve mapear ícones de etapa via GestaoExpedicoesEstados');
+if (!str_contains($view, 'GestaoExpedicoesEstados::statusIconeListagem')) {
+    geOpFail('A listagem deve mapear ícones pela situação da expedição quando ela já está em andamento');
+}
+if (!str_contains($view, 'dirname(__DIR__, 4)')) {
+    geOpFail('O cache bust de CSS e JS da operação deve usar a raiz do repositório');
 }
 if (str_contains($view, "'a_fazer' => 'status-pendente.png'")) {
     geOpFail('A fazer não pode reutilizar o ícone de pendente na listagem');
@@ -225,8 +234,15 @@ if (!str_contains($view, 'Cadastrar expedição')) {
     geOpFail('O botão de cadastro deve submeter diretamente sem etapa de revisão');
 }
 $filas = $repo->resumirFilasVisiveis($ator, $agora);
-if ($filas === [] || (string) ($filas[0]['regra_id'] ?? '') !== $regra['id'] || (int) ($filas[0]['processos_andamento'] ?? 0) !== 1) {
-    geOpFail('A carga operacional deve agrupar processos em andamento pela regra, sem escolher usuário');
+if ($filas === [] || (string) ($filas[0]['regra_id'] ?? '') !== $regra['id'] || (int) ($filas[0]['processos_andamento'] ?? 0) !== 0) {
+    geOpFail('A carga operacional agrupa pela regra, e Em andamento não conta expedição que ainda está a fazer');
+}
+$cssOp = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/modules/gestao-expedicoes/page.css');
+if (!str_contains($cssOp, '.ge-drawer[data-ge-drawer-ready="1"]:not([open])') || !str_contains($cssOp, '.ge-drawer[open]')) {
+    geOpFail('O drawer aberto deve usar translateX(0) pelo atributo open, e o 100% só enquanto está fechado');
+}
+if (!preg_match('/\.ge-progress-fill\s*\{[^}]*display:\s*block;/s', $cssOp)) {
+    geOpFail('A barra de subtarefas precisa de display block para a largura percentual aparecer');
 }
 $filtradas = $repo->listarVisiveis($ator, ['situacao' => 'abertas', 'regra_id' => $regra['id']], 20, 0);
 if (count($filtradas) !== 1) {
