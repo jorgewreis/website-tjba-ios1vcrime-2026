@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/IdGenerator.php';
+require_once __DIR__ . '/../helpers/GestaoExpedicoesHistoricoSchema.php';
 require_once __DIR__ . '/../repositories/GestaoExpedicoesCatalogosRepository.php';
 require_once __DIR__ . '/../access/ProfileNormalizer.php';
 
@@ -680,6 +681,7 @@ final class GestaoExpedicoesCatalogosService
         ?array $camposAnteriores,
         ?array $camposNovos
     ): void {
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $this->repository->registrarHistorico(
             IdGenerator::generateUniquePrefixedId(
                 $this->connection,
@@ -697,13 +699,18 @@ final class GestaoExpedicoesCatalogosService
 
     private function isViolacaoUnicidade(PDOException $exception): bool
     {
-        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+        if ($driverCode === 1062) {
+            return true;
+        }
+        $message = strtolower($exception->getMessage());
 
-        return $sqlState === '23000' || str_contains(strtolower($exception->getMessage()), 'unique');
+        return str_contains($message, 'duplicate') || str_contains($message, 'unique constraint');
     }
 
     private function emTransacao(callable $operation): mixed
     {
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $ownsTransaction = !$this->connection->inTransaction();
         $savepoint = $ownsTransaction ? null : 'gestao_expedicoes_catalogos_' . bin2hex(random_bytes(8));
         if ($ownsTransaction) {

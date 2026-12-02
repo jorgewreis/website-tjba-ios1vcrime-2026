@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../helpers/IdGenerator.php';
+require_once __DIR__ . '/../helpers/GestaoExpedicoesHistoricoSchema.php';
 require_once __DIR__ . '/../repositories/GestaoExpedicoesRepository.php';
 require_once __DIR__ . '/GestaoExpedicoesTituloTarefa.php';
 
@@ -155,6 +156,7 @@ final class GestaoExpedicoesService
     {
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
         if (in_array($tarefa['status'],['cancelada','concluida'],true)) return;
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $ownsTransaction = !$this->connection->inTransaction();
         if ($ownsTransaction && !$this->connection->beginTransaction()) {
             throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');

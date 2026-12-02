@@ -51,53 +51,55 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes_tarefas` (
     KEY `idx_gestao_expedicoes_tarefas_pai` (`tarefa_pai_id`),
     KEY `idx_gestao_expedicoes_tarefas_regra_etapa` (`regra_id`, `etapa_id`),
     KEY `idx_gestao_expedicoes_tarefas_responsavel` (`responsavel_id`),
-    KEY `idx_gestao_expedicoes_tarefas_alocacao` (`alocacao_regra_id`),
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_expedicao_regra`
+    KEY `idx_gestao_expedicoes_tarefas_alocacao` (`alocacao_regra_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `gestao_expedicoes_tarefas`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_expedicao_regra`
         FOREIGN KEY (`expedicao_id`, `regra_id`) REFERENCES `gestao_expedicoes` (`id`, `regra_id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_etapa_regra`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_etapa_regra`
         FOREIGN KEY (`etapa_id`, `regra_id`) REFERENCES `gestao_expedicoes_regra_etapas` (`id`, `regra_id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_pai`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_pai`
         FOREIGN KEY (`tarefa_pai_id`) REFERENCES `gestao_expedicoes_tarefas` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_verbo`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_verbo`
         FOREIGN KEY (`verbo_id`) REFERENCES `gestao_expedicoes_verbos` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_tipo`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_tipo`
         FOREIGN KEY (`tipo_tarefa_id`) REFERENCES `gestao_expedicoes_tipos_tarefa` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_destino`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_destino`
         FOREIGN KEY (`destino_id`) REFERENCES `gestao_expedicoes_destinos` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_meio`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_meio`
         FOREIGN KEY (`meio_id`) REFERENCES `gestao_expedicoes_meios` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_alocacao`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_alocacao`
         FOREIGN KEY (`alocacao_regra_id`) REFERENCES `alocacoes_regras` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_responsavel`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_responsavel`
         FOREIGN KEY (`responsavel_id`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_iniciada_por`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_iniciada_por`
         FOREIGN KEY (`iniciada_por`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_concluida_por`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_concluida_por`
         FOREIGN KEY (`concluida_por`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_tarefas_cancelada_por`
+    ADD CONSTRAINT `fk_gestao_expedicoes_tarefas_cancelada_por`
         FOREIGN KEY (`cancelada_por`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
-        ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ON UPDATE RESTRICT;

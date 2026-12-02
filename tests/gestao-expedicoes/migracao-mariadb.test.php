@@ -32,7 +32,11 @@ require_once dirname(__DIR__, 2) . '/scripts/migrate-gestao-expedicoes.php';
 try {
     $pdo->exec('CREATE TABLE `usuarios` (`id_usuario` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     $pdo->exec('CREATE TABLE `processos` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    $pdo->exec('CREATE TABLE `alocacoes_regras` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    $pdo->exec(
+        'CREATE TABLE `alocacoes_regras` (
+            `id` VARCHAR(36) NOT NULL PRIMARY KEY
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
 
     gestaoExpedicoesApplyMigrations($pdo);
     gestaoExpedicoesApplyMigrations($pdo);
@@ -79,6 +83,22 @@ try {
     if ($fk->fetchColumn() === false) {
         throw new RuntimeException('A FK de alocação das etapas precisa existir após a migração.');
     }
+
+    $pdo->exec("INSERT INTO `usuarios` (`id_usuario`) VALUES ('USR-00000000000000000000000001')");
+    $pdo->exec('DROP TABLE IF EXISTS `gestao_expedicoes_historico`');
+    require_once dirname(__DIR__, 2) . '/app/services/GestaoExpedicoesCatalogosService.php';
+    $catalogos = new GestaoExpedicoesCatalogosService($pdo);
+    $destino = $catalogos->criarDestino('Destino sintético MariaDB', 'USR-00000000000000000000000001', ['ADMIN']);
+    if (($destino['nome'] ?? '') !== 'Destino sintético MariaDB') {
+        throw new RuntimeException('O cadastro de destino precisa persistir sem a tabela de histórico prévia.');
+    }
+    if (!gestaoExpedicoesSchemaHasTable($pdo, 'gestao_expedicoes_historico')) {
+        throw new RuntimeException('O cadastro precisa recriar gestao_expedicoes_historico quando ela não existe.');
+    }
+    if ((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento = 'destino_criado'")->fetchColumn() !== 1) {
+        throw new RuntimeException('O cadastro de destino precisa auditar após recriar o histórico.');
+    }
+    gestaoExpedicoesApplyMigrations($pdo);
 } finally {
     $admin->exec('DROP DATABASE IF EXISTS `' . $schema . '`');
 }
