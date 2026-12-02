@@ -159,4 +159,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): materializar estrutura hierarquica** `[0e9b59bf]`
 - **test(expedicoes): validar prontidao snapshot e acesso** `[f9f3f41a]`
 - **feat(expedicoes): adicionar detalhe e ações de tarefas** `[8b7d3f79]`
+- **fix(expedicoes): proteger ações por escopo** `[69eefe33]`
 
