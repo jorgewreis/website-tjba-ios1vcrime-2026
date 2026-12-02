@@ -52,11 +52,13 @@ body.ge-expedicoes-operational > .header-page,
 .ge-table { width: 100%; min-width: 1040px; border-collapse: collapse; text-align: left; font-size: 13px; }
 .ge-table th { height: 52px; padding: 0 14px; border-bottom: 1px solid var(--ge-border); background: #191e29; color: #b6bdca; font-size: 12px; font-weight: 620; white-space: nowrap; }
 .ge-table th:first-child, .ge-table td:first-child { width: 52px; text-align: center; }
-.ge-table td { height: 67px; padding: 9px 14px; border-top: 1px solid #292f3b; color: #e7e9ef; vertical-align: middle; white-space: nowrap; }
+.ge-table td { height: 78px; padding: 9px 14px; border-top: 1px solid #292f3b; color: #e7e9ef; vertical-align: middle; white-space: nowrap; }
 .ge-table tbody tr:first-child td { border-top: 0; }
 .ge-table tbody tr:hover { background: #1d2330; }
 .ge-table td strong { display: block; font-size: 12px; font-weight: 650; }
 .ge-table td small { display: block; margin-top: 4px; color: var(--ge-muted); font-size: 11px; }
+.ge-table .ge-process-cell { max-width: 280px; white-space: normal; }
+.ge-table .ge-process-cell small.ge-classe-info { color: #c5adff; font-weight: 600; }
 .ge-priority-cell { display: inline-grid; width: 28px; height: 28px; place-items: center; }
 .ge-priority-cell img { width: 25px; height: 25px; }
 .ge-status-cell { display: inline-flex; max-width: 280px; align-items: center; gap: 9px; white-space: normal; }

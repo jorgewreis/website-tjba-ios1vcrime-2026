@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__, 3) . '/helpers/GestaoExpedicoesEstados.php';
+require_once dirname(__DIR__, 3) . '/helpers/ClasseProcessualListagemHelper.php';
 
 function geAdminH(string $value): string
 {
@@ -805,10 +806,13 @@ function geAdminListaExpedicoes(array $config): void
                 }
             }
             $etapa = trim((string) ($item['etapa_atual'] ?? '')) ?: ($situacao === 'concluida' ? 'Expedição concluída' : ($situacao === 'cancelada' ? 'Expedição cancelada' : 'Sem etapa ativa'));
+            $classeRaw = (string) ($item['classe_nome'] ?? '');
+            $classeTxt = ClasseProcessualListagemHelper::textoListagem($classeRaw);
+            $classeDestaque = ClasseProcessualListagemHelper::temDestaqueListagem($classeRaw);
             ?>
         <tr>
             <td><span class="ge-priority-cell" title="Prioridade: <?php echo geAdminH(geAdminRotuloPrioridade((string) ($item['prioridade'] ?? 'medio'))); ?>"><img src="/assets/icons/gestao-expedicoes/prioridade/<?php echo geAdminH($priorityIcon); ?>" alt=""></span></td>
-            <td><strong><?php echo geAdminH((string) ($item['numero_processo'] ?? '')); ?></strong><small><?php echo geAdminH((string) ($item['regra_nome'] ?? '')); ?></small></td>
+            <td class="ge-process-cell"><strong><?php echo geAdminH((string) ($item['numero_processo'] ?? '')); ?></strong><small<?php echo $classeDestaque ? ' class="ge-classe-info"' : ''; ?>><?php echo geAdminH($classeTxt); ?></small><small><?php echo geAdminH((string) ($item['regra_nome'] ?? '')); ?></small></td>
             <td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/<?php echo geAdminH($statusIcon); ?>" alt=""><span><?php echo geAdminH($etapa); ?><small><?php echo geAdminH($rotuloSituacao); ?></small></span></span></td>
             <td><?php echo geAdminH((string) ($item['categoria_nome'] ?? '')); ?></td>
             <td><span class="ge-progress" role="img" aria-label="<?php echo $etapasConcluidas; ?> de <?php echo $etapasTotal; ?> etapas concluídas"><span class="ge-progress-count"><?php echo $etapasConcluidas; ?>/<?php echo $etapasTotal; ?></span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" style="width:<?php echo $percentual; ?>%"></span></span></span></td>

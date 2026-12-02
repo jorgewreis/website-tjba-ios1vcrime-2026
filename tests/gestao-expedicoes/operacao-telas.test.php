@@ -18,7 +18,8 @@ $pdo->sqliteCreateFunction('CONCAT_WS', static function (string $separator, mixe
     return implode($separator, array_values(array_filter($values, static fn ($value): bool => $value !== null && trim((string) $value) !== '')));
 }, -1);
 $pdo->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
-$pdo->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, id_setor_responsavel TEXT)');
+$pdo->exec('CREATE TABLE classes (id TEXT PRIMARY KEY, codigo TEXT, nome TEXT)');
+$pdo->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, id_setor_responsavel TEXT, classe_id TEXT)');
 $pdo->exec('CREATE TABLE setores (id_setor TEXT PRIMARY KEY, nome TEXT, ativo INTEGER, codigo_area TEXT)');
 $pdo->exec('CREATE TABLE usuario_setor (usuario TEXT, setor TEXT)');
 $pdo->exec('CREATE TABLE alocacoes_regras (id TEXT PRIMARY KEY, regra TEXT, descricao TEXT)');
@@ -37,8 +38,9 @@ $ator = 'USR-00000000000000000000000001';
 $pdo->exec("INSERT INTO usuarios (id_usuario) VALUES ('{$ator}')");
 $pdo->exec("INSERT INTO setores VALUES ('SET-CARTORIO', 'Cartório', 1, 'CARTORIO')");
 $pdo->exec("INSERT INTO usuario_setor VALUES ('{$ator}', 'SET-CARTORIO')");
-$pdo->exec("INSERT INTO processos VALUES ('PRC-00000000000000000000000001', '0000000-00.0000.0.00.0001', 'SET-CARTORIO')");
-$pdo->exec("INSERT INTO processos VALUES ('PRC-00000000000000000000000002', '0000000-00.0000.0.00.0002', 'SET-GABINETE')");
+$pdo->exec("INSERT INTO classes VALUES ('CLA-00000000000000000000000001', '283', 'Ação Penal')");
+$pdo->exec("INSERT INTO processos VALUES ('PRC-00000000000000000000000001', '0000000-00.0000.0.00.0001', 'SET-CARTORIO', 'CLA-00000000000000000000000001')");
+$pdo->exec("INSERT INTO processos VALUES ('PRC-00000000000000000000000002', '0000000-00.0000.0.00.0002', 'SET-GABINETE', NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_verbos VALUES ('EGV-00000000000000000000000001', 'Expedir', 1, 1, NULL, NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_tipos_tarefa VALUES ('ETP-00000000000000000000000001', 'Ofício sintético', 1, 1, NULL, NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_destinos VALUES ('EDT-00000000000000000000000001', 'VEP', 1, 1, NULL, NULL)");
@@ -109,6 +111,9 @@ $visiveis = $repo->listarVisiveis($ator, ['situacao' => 'em_andamento'], 20, 0);
 if (count($visiveis) !== 1 || ($visiveis[0]['numero_processo'] ?? '') !== '0000000-00.0000.0.00.0001') {
     geOpFail('REI-475/476 devem listar somente o processo da lotação');
 }
+if (($visiveis[0]['classe_nome'] ?? '') !== 'Ação Penal') {
+    geOpFail('A listagem deve trazer a classe processual do processo');
+}
 if ((int) ($visiveis[0]['etapas_total'] ?? 0) !== 2 || (int) ($visiveis[0]['etapas_concluidas'] ?? 0) !== 0
     || ($visiveis[0]['etapa_atual'] ?? '') === '' || ($visiveis[0]['responsavel_nome'] ?? '') !== 'Ana Ferreira') {
     geOpFail('A lista deve fornecer etapa ativa, progresso e responsável para as colunas do modelo visual');
@@ -146,7 +151,8 @@ if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProce
 $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
 if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
     || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')
-    || !str_contains($view, 'Filas por regra') || !str_contains($view, 'ge-filtro-regra')) {
+    || !str_contains($view, 'Filas por regra') || !str_contains($view, 'ge-filtro-regra')
+    || !str_contains($view, 'ge-classe-info') || !str_contains($view, 'ClasseProcessualListagemHelper')) {
     geOpFail('REI-468 a REI-477 devem renderizar a lista e o cadastro no padrão visual operacional');
 }
 $filas = $repo->resumirFilasVisiveis($ator, $agora);

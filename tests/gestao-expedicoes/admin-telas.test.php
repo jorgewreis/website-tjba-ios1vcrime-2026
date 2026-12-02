@@ -247,6 +247,7 @@ $listaOperacional = geAdminCapturar(static function (): void {
         'itens' => [[
             'id' => 'GEX-00000000000000000000000001',
             'numero_processo' => '0000000-00.0000.0.00.0001',
+            'classe_nome' => 'Ação Penal',
             'categoria_nome' => 'Carta sintética',
             'regra_nome' => 'Fluxo sintético',
             'situacao' => 'em_andamento',
@@ -268,6 +269,36 @@ $listaOperacional = geAdminCapturar(static function (): void {
     ]);
 });
 geAdminExige($listaOperacional, '0000000-00.0000.0.00.0001', 'REI-475 deve listar o processo sintético');
+geAdminExige($listaOperacional, 'Ação Penal', 'A coluna de processo deve mostrar a classe processual');
+geAdminExige($listaOperacional, 'ge-classe-info', 'A classe processual vinculada deve receber destaque');
+geAdminExige($listaOperacional, 'Fluxo sintético', 'A coluna de processo deve manter a regra abaixo da classe');
+$posNumero = strpos($listaOperacional, '0000000-00.0000.0.00.0001');
+$posClasse = strpos($listaOperacional, 'Ação Penal');
+$posRegraAposClasse = $posClasse === false ? false : strpos($listaOperacional, 'Fluxo sintético', $posClasse);
+if ($posNumero === false || $posClasse === false || $posRegraAposClasse === false || !($posNumero < $posClasse && $posClasse < $posRegraAposClasse)) {
+    geAdminFail('A coluna de processo deve empilhar número, classe processual e regra');
+}
+$listaSemClasse = geAdminCapturar(static function (): void {
+    geAdminListaExpedicoes([
+        'itens' => [[
+            'id' => 'GEX-00000000000000000000000002',
+            'numero_processo' => '0000000-00.0000.0.00.0003',
+            'classe_nome' => '',
+            'categoria_nome' => 'Carta sintética',
+            'regra_nome' => 'Fluxo sintético',
+            'situacao' => 'em_andamento',
+        ]],
+        'total' => 1,
+        'paginaAtual' => 1,
+        'paginas' => 1,
+        'filtros' => ['situacao' => 'em_andamento', 'processo' => '', 'categoria_id' => '', 'regra_id' => '', 'vencimento' => ''],
+        'categorias' => [],
+        'regras' => [],
+        'filas' => [],
+    ]);
+});
+geAdminExige($listaSemClasse, 'Classe não informada', 'Sem classe vinculada a listagem deve dizer que a classe não foi informada');
+geAdminRecusa($listaSemClasse, 'ge-classe-info', 'Sem classe vinculada não deve destacar a linha da classe');
 geAdminExige($listaOperacional, 'ge-filtro-situacao', 'REI-476 deve filtrar por estado');
 geAdminExige($listaOperacional, 'ge-filtro-processo', 'REI-476 deve filtrar por processo');
 geAdminExige($listaOperacional, 'ge-filtro-tipo', 'REI-476 deve filtrar por tipo');

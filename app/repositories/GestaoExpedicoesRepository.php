@@ -274,7 +274,9 @@ final class GestaoExpedicoesRepository
         $ordemStatus = 'CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'a_fazer\' THEN 1 WHEN \'pendente\' THEN 2 WHEN \'planejada\' THEN 3 ELSE 4 END';
         $select = $contar
             ? 'SELECT COUNT(*) FROM `gestao_expedicoes` e'
-            : 'SELECT e.`id`, e.`processo_id`, p.`numero_processo`, e.`categoria_id`, c.`nome` AS `categoria_nome`,
+            : 'SELECT e.`id`, e.`processo_id`, p.`numero_processo`,
+                      COALESCE(NULLIF(TRIM(cl.`nome`), \'\'), \'\') AS `classe_nome`,
+                      e.`categoria_id`, c.`nome` AS `categoria_nome`,
                       e.`regra_id`, r.`nome` AS `regra_nome`, e.`situacao`, e.`prioridade`, e.`iniciada_em`,
                       e.`concluida_em`, e.`cancelada_em`,
                       (SELECT MIN(t.`vencimento_em`) FROM `gestao_expedicoes_tarefas` t
@@ -301,6 +303,7 @@ final class GestaoExpedicoesRepository
                FROM `gestao_expedicoes` e';
         $sql = $select . '
             INNER JOIN `processos` p ON p.`id` = e.`processo_id`
+            LEFT JOIN `classes` cl ON cl.`id` = p.`classe_id`
             LEFT JOIN `gestao_expedicoes_categorias` c ON c.`id` = e.`categoria_id`
             LEFT JOIN `gestao_expedicoes_regras_tarefas` r ON r.`id` = e.`regra_id`
             WHERE EXISTS (
