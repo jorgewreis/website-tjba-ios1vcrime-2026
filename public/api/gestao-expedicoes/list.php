@@ -1,9 +1,8 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__, 3) . '/app/helpers/ApiErrorReporter.php';
+require_once __DIR__ . '/_bootstrap.php';
 ApiErrorReporter::register('public/api/gestao-expedicoes/list.php');
-require_once dirname(__DIR__, 3) . '/app/helpers/ApiAccessGuard.php';
-ApiAccessGuard::requireAccess(['gestaoexpedicoes']);
+gestaoExpedicoesGuard(['gestaoexpedicoes'], false);
 require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesScope.php';
 header('Content-Type: application/json; charset=UTF-8');
 require_once dirname(__DIR__, 3) . '/app/helpers/Conection.php';
@@ -36,7 +35,7 @@ try {
     $count = $connection->prepare('SELECT COUNT(*)' . $from . $filterSql);
     $count->execute($params);
     $total = (int) $count->fetchColumn();
-    $sql = 'SELECT e.id, p.numero_processo, c.nome categoria_nome, r.nome regra_nome, e.situacao, e.prioridade, e.iniciada_em, due.vencimento_em, (SELECT COUNT(*) FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel") etapas_total, (SELECT COUNT(*) FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status="concluida") etapas_concluidas, (SELECT t.titulo FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) etapa_atual, (SELECT t.status FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) status_etapa, (SELECT CONCAT_WS(" ", u.nome, u.sobrenome) FROM gestao_expedicoes_tarefas t JOIN usuarios u ON CONVERT(t.responsavel_id USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(u.id_usuario USING utf8mb4) COLLATE utf8mb4_unicode_ci WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) responsavel_nome' . $from . $filterSql . ' ORDER BY e.iniciada_em DESC, e.id DESC LIMIT :limit OFFSET :offset';
+    $sql = 'SELECT e.id, p.numero_processo, c.nome categoria_nome, r.nome regra_nome, e.situacao, e.prioridade, e.iniciada_em, due.vencimento_em, (SELECT COUNT(*) FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel") etapas_total, (SELECT COUNT(*) FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status="concluida") etapas_concluidas, (SELECT t.titulo FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) etapa_atual, (SELECT t.id FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) tarefa_ativa_id, (SELECT t.status FROM gestao_expedicoes_tarefas t WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) status_etapa, (SELECT CONCAT_WS(" ", u.nome, u.sobrenome) FROM gestao_expedicoes_tarefas t JOIN usuarios u ON CONVERT(t.responsavel_id USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(u.id_usuario USING utf8mb4) COLLATE utf8mb4_unicode_ci WHERE t.expedicao_id=e.id AND t.natureza="executavel" AND t.status IN ("pendente","em_andamento") ORDER BY t.ordem LIMIT 1) responsavel_nome' . $from . $filterSql . ' ORDER BY e.iniciada_em DESC, e.id DESC LIMIT :limit OFFSET :offset';
     $query = $connection->prepare($sql);
     foreach ($params as $key => $value) { $query->bindValue($key, $value); }
     $query->bindValue(':limit', $perPage, PDO::PARAM_INT);

@@ -117,7 +117,8 @@ if (preg_match("/icon:\\s*'[^']*',\\s*label:\\s*'Expedições'/", $home) || preg
 if (!str_contains($home, "target: 'gestaoexpedicoes'")) {
     geNegacaoFail('Atalho operacional ausente no menu.');
 }
-if (!str_contains($home, "sections.push('Gestão de Expedições');") || !str_contains($home, "else {\n                        sections.push('Sala de Audiências');")) {
+$homeNormalizado = str_replace("\r\n", "\n", $home);
+if (!str_contains($homeNormalizado, "sections.push('Gestão de Expedições');") || !str_contains($homeNormalizado, "else {\n                        sections.push('Sala de Audiências');")) {
     geNegacaoFail('Audiências não pode herdar a seção do módulo.');
 }
 
@@ -151,6 +152,7 @@ try {
         'app/access/AccessPolicyVersion.php',
         'app/access/GestaoExpedicoesPages.php',
         'app/access/GestaoExpedicoesRecordAccess.php',
+        'app/access/GestaoExpedicoesScope.php',
         'app/services/GestaoExpedicoesCatalogosService.php',
         'app/services/GestaoExpedicoesRegrasService.php',
         'app/services/GestaoExpedicoesService.php',

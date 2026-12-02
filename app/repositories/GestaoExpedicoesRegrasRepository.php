@@ -251,6 +251,31 @@ final class GestaoExpedicoesRegrasRepository
         }
     }
 
+    public function excluirRegraInativa(string $id): void
+    {
+        $regra = $this->encontrarRegraPorId($id);
+        $nome = $regra['nome'] ?? null;
+        $this->connection->prepare(
+            'UPDATE `gestao_expedicoes_tarefas` SET `etapa_id` = NULL WHERE `regra_id` = :id'
+        )->execute([':id' => $id]);
+        $this->connection->prepare(
+            'UPDATE `gestao_expedicoes_tarefas` SET `regra_nome_snapshot` = COALESCE(`regra_nome_snapshot`, :nome), `regra_id` = NULL WHERE `regra_id` = :id'
+        )->execute([':id' => $id, ':nome' => $nome]);
+        $this->connection->prepare(
+            'UPDATE `gestao_expedicoes` SET `regra_nome_snapshot` = COALESCE(`regra_nome_snapshot`, :nome), `regra_id` = NULL WHERE `regra_id` = :id'
+        )->execute([':id' => $id, ':nome' => $nome]);
+        $this->connection->prepare(
+            'DELETE FROM `' . self::TABELA_ETAPAS . '` WHERE `regra_id` = :id'
+        )->execute([':id' => $id]);
+        $statement = $this->connection->prepare(
+            'DELETE FROM `' . self::TABELA_REGRAS . '` WHERE `id` = :id AND `ativo` = 0'
+        );
+        $statement->execute([':id' => $id]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Regra inativa não foi excluída.');
+        }
+    }
+
     /** @return array<string, mixed>|null */
     public function encontrarEtapaPorId(string $id): ?array
     {

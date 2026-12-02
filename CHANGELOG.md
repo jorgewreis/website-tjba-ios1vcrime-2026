@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0028
+
+**Data:** 2026-12-02 17:31:40 | **Commit:** `60a9531a` | **Tipo:** `patch`
+
+- feat(expedicoes): concluir ações e exclusões seguras
+
 ## V. 1.91.0027
 
 **Data:** 2026-12-02 15:42:58 | **Commit:** `69eefe33` | **Tipo:** `patch`
@@ -8725,6 +8731,7 @@
 
 
 \n
+
 
 
 
