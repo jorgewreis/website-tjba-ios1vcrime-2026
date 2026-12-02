@@ -242,7 +242,7 @@ function geAdminCatalogoLista(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0">
         <table class="ge-table">
-            <thead><tr><th scope="col">Nome</th><?php if ($mostrarVinculos): ?><th scope="col">Tipos de expedição</th><?php endif; ?><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
+            <thead><tr><th scope="col">Nome</th><?php if ($mostrarVinculos): ?><th class="ge-col-vinculos" scope="col">Tipos de expedição</th><?php endif; ?><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
             <tbody>
             <?php foreach ($itens as $item):
                 $id = (string) ($item['id'] ?? '');
@@ -256,7 +256,7 @@ function geAdminCatalogoLista(array $config): void
             <tr data-ge-item="<?php echo geAdminH($id); ?>">
                 <td><strong><?php echo geAdminH($nome); ?></strong></td>
                 <?php if ($mostrarVinculos): ?>
-                <td><?php echo geAdminH($vinculoRotulo); ?></td>
+                <td class="ge-col-vinculos"><?php if ($categoriaRotulos === []): ?><span class="ge-vinculo-todos">Todos os tipos</span><?php else: ?><?php echo geAdminH($vinculoRotulo); ?><?php endif; ?></td>
                 <?php endif; ?>
                 <td class="ge-col-ordem"><?php echo (int) ($item['ordem'] ?? 0); ?></td>
                 <td><span class="ge-badge <?php echo $ativo ? 'ge-badge--success' : 'ge-badge--muted'; ?>"><?php echo $ativo ? 'Ativo' : 'Inativo'; ?></span></td>
