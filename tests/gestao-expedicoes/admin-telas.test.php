@@ -329,7 +329,11 @@ $formExpedicao = geAdminCapturar(static function (): void {
 geAdminExige($formExpedicao, 'id="ge-form-expedicao"', 'REI-468/469 devem estruturar o cadastro');
 geAdminExige($formExpedicao, 'expedicoes-criar.php', 'REI-474 deve gravar pela API operacional');
 geAdminExige($formExpedicao, 'ge-previsao', 'REI-472/473 devem reservar a prévia da sequência e dos vencimentos');
-geAdminExige($formExpedicao, 'Confirme o cadastro', 'REI-474 deve exigir confirmação do cadastro');
+geAdminExige($formExpedicao, 'Cadastrar expedição', 'REI-474 deve submeter o cadastro diretamente sem etapa de revisão');
+geAdminRecusa($formExpedicao, 'Confirme o cadastro', 'REI-474 não deve exibir etapa de confirmação do cadastro');
+geAdminRecusa($formExpedicao, 'Revisar cadastro', 'REI-474 não deve oferecer revisão do cadastro antes do envio');
+geAdminRecusa($formExpedicao, 'ge-confirmacao', 'REI-474 não deve reservar bloco de confirmação do cadastro');
+geAdminRecusa($listaOperacional, 'Lista de expedições', 'A tabela operacional não deve renderizar título oculto de listagem');
 
 $navegacao = geAdminCapturar(static function (): void {
     geAdminAbrir('Expedições', 'gestaoexpedicoes', ['gestaoexpedicoes' => 'Expedições'], 'csrf-sintetico', null);
