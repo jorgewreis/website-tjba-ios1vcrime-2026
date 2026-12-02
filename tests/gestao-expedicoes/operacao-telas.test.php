@@ -233,4 +233,48 @@ if (count($filtradas) !== 1) {
     geOpFail('O filtro por regra deve listar os processos da fila sem exigir titular');
 }
 
+require_once dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php';
+$_GET['page'] = 'gestaoexpedicoes';
+ob_start();
+geAdminAbrir('Gestão de Expedições', 'gestaoexpedicoes', ['gestaoexpedicoes' => 'Expedições'], 'csrf-sintetico', null);
+geAdminListaExpedicoes([
+    'itens' => [[
+        'id' => 'GEX-00000000000000000000000001',
+        'situacao' => 'a_fazer',
+        'etapa_status' => 'a_fazer',
+        'prioridade' => 'medio',
+        'numero_processo' => '0000000-00.0000.0.00.0001',
+        'classe_nome' => 'Ação Penal',
+        'regra_nome' => 'Citação',
+        'categoria_nome' => 'Citação',
+        'etapas_total' => 2,
+        'etapas_concluidas' => 0,
+        'responsavel_nome' => 'José Álvares',
+        'fila_desde' => '2026-12-01 09:15:00',
+        'etapa_atual' => 'Expedir',
+        'created_at' => '2026-12-01 09:15:00',
+    ]],
+    'total' => 1,
+    'paginaAtual' => 1,
+    'paginas' => 1,
+    'filtros' => ['situacao' => 'abertas', 'processo' => '', 'categoria_id' => '', 'regra_id' => '', 'vencimento' => ''],
+    'categorias' => [['id' => 'ECA-00000000000000000000000001', 'nome' => 'Citação']],
+    'regras' => [['id' => 'EGR-00000000000000000000000001', 'nome' => 'Citação padrão']],
+    'filas' => [],
+]);
+geAdminFormExpedicao([['id' => 'ECA-00000000000000000000000001', 'nome' => 'Citação']], true);
+geAdminFechar();
+$htmlLista = (string) ob_get_clean();
+$posForm = strpos($htmlLista, 'data-ge-filtros-operacao="1"');
+$posScript = strpos($htmlLista, 'gestao-expedicoes-operacao.js');
+if ($posForm === false || $posScript === false || $posScript < $posForm) {
+    geOpFail('A listagem com responsável deve entregar o script de filtros depois do formulário');
+}
+if (!str_contains($htmlLista, 'ge-filter-submit') || !str_contains($htmlLista, '>JÁ</span>')) {
+    geOpFail('A listagem deve manter o botão Filtrar e as iniciais do responsável');
+}
+if (!str_contains($js, 'form[data-ge-filtros-operacao="1"]') || !str_contains($js, 'ligarFiltrosOperacao')) {
+    geOpFail('O script operacional deve ligar o debounce no formulário marcado');
+}
+
 echo "PASS interface operacional da Gestão de Expedições\n";
