@@ -878,7 +878,7 @@ function geAdminListaExpedicoes(array $config): void
             $partesNome = $responsavelExibicao === '' ? [] : (preg_split('/\s+/u', $responsavelExibicao, -1, PREG_SPLIT_NO_EMPTY) ?: []);
             $iniciais = $partesNome === []
                 ? '—'
-                : strtoupper(mb_substr($partesNome[0], 0, 1, 'UTF-8') . (count($partesNome) > 1 ? mb_substr($partesNome[count($partesNome) - 1], 0, 1, 'UTF-8') : ''), 'UTF-8');
+                : mb_strtoupper(mb_substr($partesNome[0], 0, 1, 'UTF-8') . (count($partesNome) > 1 ? mb_substr($partesNome[count($partesNome) - 1], 0, 1, 'UTF-8') : ''), 'UTF-8');
             $referenciaFila = trim((string) ($item['fila_desde'] ?? ''));
             if ($referenciaFila === '') {
                 $referenciaFila = trim((string) ($item['iniciada_em'] ?? ''));
