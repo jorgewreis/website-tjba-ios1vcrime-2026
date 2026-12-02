@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../access/ProfileNormalizer.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
+require_once __DIR__ . '/../helpers/GestaoExpedicoesHistoricoSchema.php';
 require_once __DIR__ . '/../repositories/GestaoExpedicoesRegrasRepository.php';
 
 final class GestaoExpedicoesRegrasForbidden extends RuntimeException
@@ -451,6 +452,7 @@ final class GestaoExpedicoesRegrasService
         ?array $camposAnteriores,
         ?array $camposNovos
     ): void {
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $this->repository->registrarHistorico(
             IdGenerator::generateUniquePrefixedId($this->connection, 'gestao_expedicoes_historico', 'id', 'GEH'),
             $atorId,
@@ -469,6 +471,7 @@ final class GestaoExpedicoesRegrasService
 
     private function emTransacao(callable $operation): mixed
     {
+        GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $ownsTransaction = !$this->connection->inTransaction();
         $savepoint = $ownsTransaction ? null : 'gestao_expedicoes_regras_' . bin2hex(random_bytes(8));
         if ($ownsTransaction) {

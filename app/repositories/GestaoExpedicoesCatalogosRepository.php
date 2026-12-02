@@ -311,7 +311,8 @@ final class GestaoExpedicoesCatalogosRepository
              WHERE `id` = :id'
         );
         $statement->execute([':id' => $id, ':nome' => $nome]);
-        if ($statement->rowCount() !== 1) {
+        $atual = $this->encontrarPorId($tabela, $id);
+        if ($atual === null || (string) $atual['nome'] !== $nome) {
             throw new RuntimeException($errorMessage);
         }
     }
@@ -324,7 +325,8 @@ final class GestaoExpedicoesCatalogosRepository
              WHERE `id` = :id AND `ativo` = 1'
         );
         $statement->execute([':id' => $id]);
-        if ($statement->rowCount() !== 1) {
+        $atual = $this->encontrarPorId($tabela, $id);
+        if ($atual === null || (int) $atual['ativo'] !== 0) {
             throw new RuntimeException($errorMessage);
         }
     }

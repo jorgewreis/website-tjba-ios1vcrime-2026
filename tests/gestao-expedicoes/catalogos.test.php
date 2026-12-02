@@ -156,8 +156,15 @@ rei417Check((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico 
 $categoriaNova = $service->criarCategoria('  Expedição de carta sintética  ', $ator, $admin);
 rei417Check(preg_match('/^ECA-[A-F0-9]{26}$/', $categoriaNova['id']) === 1, 'categoria deve receber prefixo ECA');
 rei417Check($categoriaNova['nome'] === 'Expedição de carta sintética', 'categoria deve normalizar o nome');
+$pdo->exec('DROP TABLE gestao_expedicoes_historico');
 $destinoNovo = $service->criarDestino('Vara sintética', $ator, $admin);
 rei417Check(preg_match('/^EDT-[A-F0-9]{26}$/', $destinoNovo['id']) === 1, 'destino deve receber prefixo EDT');
+rei417Check(
+    (int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento = 'destino_criado'")->fetchColumn() === 1,
+    'cadastro de destino deve recriar o histórico se a tabela ainda não existia'
+);
+$destinoAtualizado = $service->atualizarDestino($destinoNovo['id'], 'Vara atualizada', $ator, $admin);
+rei417Check($destinoAtualizado['nome'] === 'Vara atualizada', 'alteração de destino deve persistir sem depender de migração prévia do histórico');
 try {
     $service->criarDestino('Outro', $ator, $admin);
     throw new RuntimeException('Outro foi persistido no catálogo de destinos.');
