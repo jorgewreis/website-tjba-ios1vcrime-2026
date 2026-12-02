@@ -347,8 +347,20 @@ geAdminRecusa($navegacao, 'gestaoexpedicoesverbos', 'A navegação operacional n
 geAdminExige($navegacao, 'data-csrf="csrf-sintetico"', 'As telas administrativas devem publicar o token CSRF');
 geAdminExige($navegacao, 'ge-expedicoes-app', 'Todas as páginas da Gestão de Expedições reservam o card flutuante');
 $cssGe = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/modules/gestao-expedicoes/page.css');
-geAdminExige($cssGe, 'body.ge-expedicoes-app .spacing-top-page { height: 120px; }', 'Catálogos e regras devem ter 120px acima do conteúdo');
-geAdminExige($cssGe, '.ge-page { min-height: 100vh; padding: 120px 30px 32px;', 'A listagem operacional deve ter 120px acima do conteúdo');
+geAdminExige($cssGe, 'body.ge-expedicoes-app .spacing-top-page { height: 120px; }', 'Catálogos e regras devem manter o recuo auxiliar de 120px');
+geAdminExige($cssGe, '--ge-bg: #1B1028;', 'A paleta do módulo deve definir --ge-bg como #1B1028');
+geAdminExige($cssGe, '--ge-surface: #0000002c;', 'A paleta do módulo deve definir --ge-surface como #0000002c');
+geAdminExige($cssGe, '--ge-raised: #2B173D;', 'A paleta do módulo deve definir --ge-raised como #2B173D');
+geAdminExige($cssGe, '--ge-border: #FFFFFF15;', 'A paleta do módulo deve definir --ge-border como #FFFFFF15');
+geAdminExige($cssGe, '--ge-muted: #ffffff80;', 'A paleta do módulo deve definir --ge-muted como #ffffff80');
+geAdminExige($cssGe, '.ge-page { min-height: 100vh; padding: 50px 30px 32px; background: var(--ge-bg);', 'A página do módulo deve usar padding superior de 50px e background var(--ge-bg)');
+geAdminExige($cssGe, 'padding: 100px 30px 0;', 'A subnavegação do módulo deve ter padding superior de 100px');
+geAdminExige($cssGe, 'font-weight: 500;', 'O título .ge-header h1 deve usar font-weight 500');
+geAdminExige($cssGe, 'background: #0000005c;', 'Os cards .ge-queues e .ge-queue-card devem usar background #0000005c');
+geAdminExige($cssGe, 'border-color: #ffffff1f;', 'Os cards .ge-queues e .ge-queue-card devem usar border-color #ffffff1f');
+geAdminExige($cssGe, ".ge-queues h2 {\n  margin: 0;\n  color: #ffffff;", 'O título .ge-queues h2 deve usar cor #ffffff');
+geAdminExige($cssGe, 'width: 22px;', 'Os ícones de status (.ge-status-cell img) devem ter 22px');
+geAdminExige($cssGe, 'width: 18px;', 'Os ícones de prioridade (.ge-priority-cell img) devem ter 18px');
 $adminNav = geAdminCapturar(static function (): void {
     geAdminAbrir('Ações', 'gestaoexpedicoesverbos', ['gestaoexpedicoesverbos' => 'Ações'], 'csrf-sintetico', null);
     geAdminFechar();
