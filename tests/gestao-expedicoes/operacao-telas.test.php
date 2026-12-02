@@ -98,9 +98,26 @@ if ($processo === null || $processo['id'] !== 'PRC-00000000000000000000000001') 
     geOpFail('O cadastro deve resolver o processo pelo número');
 }
 
+$catalogos = new GestaoExpedicoesCatalogosService($pdo);
+$catalogos->desativarCategoria('ECA-00000000000000000000000001', $ator, ['ADMIN']);
+if ($regras->listarRegrasAtivasSelecionaveis('ECA-00000000000000000000000001') !== []) {
+    geOpFail('Categoria inativa não pode oferecer regras no cadastro');
+}
+try {
+    $service->criar('PRC-00000000000000000000000001', 'ECA-00000000000000000000000001', $regra['id'], 'alto', $ator);
+    geOpFail('Categoria inativa não pode gerar nova expedição');
+} catch (InvalidArgumentException $exception) {
+    if (!str_contains($exception->getMessage(), 'Regra ativa')) {
+        geOpFail('Cadastro recusado deve explicar a regra/categoria inativa');
+    }
+}
+
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-operacao.js');
 if (!str_contains($js, 'Confirmar cadastro') || !str_contains($js, 'data-ge-previsao')) {
     geOpFail('REI-474 a interface precisa confirmar o cadastro após a prévia');
+}
+if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
+    geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
 }
 
 echo "PASS interface operacional da Gestão de Expedições\n";

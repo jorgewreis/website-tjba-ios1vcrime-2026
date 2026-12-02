@@ -12,7 +12,11 @@ final class GestaoExpedicoesRepository
     /** @return array<string,mixed>|null */
     public function regraAtiva(string $id,string $categoriaId): ?array
     {
-        $s=$this->connection->prepare('SELECT * FROM gestao_expedicoes_regras_tarefas WHERE id=:id AND categoria_id=:categoria AND ativo=1 LIMIT 1');
+        $s=$this->connection->prepare(
+            'SELECT r.* FROM gestao_expedicoes_regras_tarefas r
+             INNER JOIN gestao_expedicoes_categorias c ON c.id = r.categoria_id AND c.ativo = 1
+             WHERE r.id=:id AND r.categoria_id=:categoria AND r.ativo=1 LIMIT 1'
+        );
         $s->execute([':id'=>$id,':categoria'=>$categoriaId]); $r=$s->fetch(PDO::FETCH_ASSOC); return $r===false?null:$r;
     }
     /** @return list<array<string,mixed>> */
@@ -221,10 +225,14 @@ final class GestaoExpedicoesRepository
                   AND (
                     (p.`id_setor_responsavel` IS NOT NULL AND TRIM(p.`id_setor_responsavel`) <> \'\' AND us.`setor` = p.`id_setor_responsavel`)
                     OR
-                    ((p.`id_setor_responsavel` IS NULL OR TRIM(p.`id_setor_responsavel`) = \'\') AND :setor_padrao <> \'\' AND us.`setor` = :setor_padrao)
+                    ((p.`id_setor_responsavel` IS NULL OR TRIM(p.`id_setor_responsavel`) = \'\') AND :setor_padrao_ok <> \'\' AND us.`setor` = :setor_padrao_id)
                   )
             )';
-        $params = [':usuario' => $usuarioId, ':setor_padrao' => $setorPadrao];
+        $params = [
+            ':usuario' => $usuarioId,
+            ':setor_padrao_ok' => $setorPadrao,
+            ':setor_padrao_id' => $setorPadrao,
+        ];
         $situacao = trim((string) ($filtros['situacao'] ?? ''));
         if (in_array($situacao, ['em_andamento', 'concluida', 'cancelada'], true)) {
             $sql .= ' AND e.`situacao` = :situacao';

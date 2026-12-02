@@ -16,6 +16,8 @@
     var previsaoLista = document.getElementById('ge-previsao-lista');
     var confirmacao = document.getElementById('ge-confirmacao');
     var confirmado = false;
+    var enviando = false;
+    var pedidoProcesso = 0;
 
     function toast(type, title, message) {
         if (typeof window.showToast === 'function') {
@@ -70,8 +72,8 @@
 
     function pronto() {
         var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && document.getElementById('ge-expedicao-prioridade').value !== '';
-        salvar.disabled = !ok;
-        if (!ok) {
+        salvar.disabled = enviando || !ok;
+        if (!ok && !enviando) {
             confirmado = false;
             confirmacao.classList.add('display-none');
             salvar.textContent = 'Revisar cadastro';
@@ -109,12 +111,16 @@
 
     function resolverProcesso() {
         var numero = String(processoNumero.value || '').trim();
+        var pedido = ++pedidoProcesso;
         processoId.value = '';
         pronto();
         if (numero === '') {
             return;
         }
         getJson(form.getAttribute('data-ge-processo') + '?numero=' + encodeURIComponent(numero)).then(function (result) {
+            if (pedido !== pedidoProcesso) {
+                return;
+            }
             if (!result.ok || !result.payload.data) {
                 erro(result.payload);
                 return;
@@ -177,6 +183,9 @@
     form.addEventListener('input', pronto);
     form.addEventListener('submit', function (event) {
         event.preventDefault();
+        if (enviando) {
+            return;
+        }
         pronto();
         if (salvar.disabled) {
             toast('error', 'Erro', 'Preencha processo, tipo, regra e prioridade.');
@@ -188,6 +197,8 @@
             salvar.textContent = 'Confirmar cadastro';
             return;
         }
+        enviando = true;
+        salvar.disabled = true;
         postJson(form.getAttribute('data-ge-criar'), {
             processo_id: processoId.value,
             categoria_id: categoria.value,
@@ -195,7 +206,9 @@
             prioridade: document.getElementById('ge-expedicao-prioridade').value
         }).then(function (result) {
             if (!result.ok) {
+                enviando = false;
                 erro(result.payload);
+                pronto();
                 return;
             }
             toast('success', 'Sucesso', 'Expedição cadastrada.');
