@@ -57,6 +57,7 @@ $html = '';
 ob_start();
 geAdminDetalheExpedicao($detalhe, true);
 $html = (string) ob_get_clean();
+detalheCheck(str_contains($html, 'ge-task-list') && str_contains($html, 'ge-task-card__meta'), 'O detalhe deve listar tarefas em cartões compactos (duas linhas).');
 detalheCheck(str_contains($html, 'data-ge-iniciar-tarefa'), 'REI-481 deve oferecer Iniciar na tarefa liberada.');
 detalheCheck(str_contains($html, 'data-ge-concluir-tarefa'), 'REI-481 deve oferecer Concluir.');
 detalheCheck(str_contains($html, 'Cancelar expedição'), 'REI-485 deve oferecer cancelamento elevado.');
@@ -84,7 +85,7 @@ foreach ($cancelada['tarefas'] as $tarefa) {
 $view = (string) file_get_contents(__DIR__ . '/../../app/views/internal/gestao-expedicoes/render.php');
 detalheCheck(str_contains($view, 'ge-detalhe-drawer') && str_contains($view, 'data-ge-abrir-detalhe'), 'REI-478 o detalhe abre em modal na listagem.');
 detalheCheck(str_contains($view, 'ge-catalogo-drawer') && str_contains($view, 'ge-regra-drawer') && str_contains($view, 'ge-etapa-drawer'), 'Cadastros administrativos usam o mesmo modelo de modal.');
-detalheCheck(str_contains($view, 'tabindex="0"'), 'REI-487 a tabela operacional deve ser alcançável pelo teclado.');
+detalheCheck(str_contains($view, 'ge-task-list') && str_contains($view, 'tabindex="0"'), 'REI-487 a listagem de tarefas no detalhe deve ser alcançável pelo teclado.');
 $js = (string) file_get_contents(__DIR__ . '/../../public/assets/js/internal/gestao-expedicoes-operacao.js');
-detalheCheck(str_contains($js, 'data-ge-iniciar-tarefa') && str_contains($js, 'showModal'), 'REI-481/487 o detalhe inicia tarefas no painel modal.');
+detalheCheck(str_contains($js, 'htmlCardTarefaDetalhe') && str_contains($js, 'ge-task-list'), 'REI-481/487 o detalhe em modal usa o cartão compacto de tarefas.');
 fwrite(STDOUT, "REI-478 a REI-487: detalhe, sequência, iniciar/concluir, cancelar e histórico verificados.\n");

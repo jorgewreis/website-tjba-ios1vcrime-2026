@@ -465,38 +465,86 @@
         })[status] || 'ge-badge--muted';
     }
 
+    function textoPrazoTarefa(tarefa) {
+        var raw = String((tarefa && tarefa.vencimento_em) || '').trim();
+        if (!raw) {
+            return { texto: 'Sem prazo', atrasada: false };
+        }
+        var data = new Date(raw.replace(' ', 'T') + (raw.includes('Z') ? '' : '-03:00'));
+        if (Number.isNaN(data.getTime())) {
+            return { texto: raw, atrasada: false };
+        }
+        var texto = new Intl.DateTimeFormat('pt-BR', {
+            timeZone: 'America/Bahia',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        }).format(data);
+        var status = String((tarefa && tarefa.status) || '');
+        var aberta = ['pendente', 'planejada', 'a_fazer', 'em_andamento', 'bloqueada'].indexOf(status) !== -1;
+        var atrasada = aberta && data.getTime() < Date.now();
+        if (atrasada) {
+            texto += ' · atrasada';
+        }
+        return { texto: texto, atrasada: atrasada };
+    }
+
+    function htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta) {
+        var status = String(tarefa.status || '');
+        var id = htmlEscape(tarefa.id);
+        var titulo = htmlEscape(tarefa.titulo);
+        var tituloAria = htmlEscape(tarefa.titulo);
+        var ordem = htmlEscape(tarefa.ordem);
+        var responsavel = htmlEscape(tarefa.responsavel_nome || 'Não atribuído');
+        var prazo = textoPrazoTarefa(tarefa);
+        var acoes = '';
+        if (tarefa.natureza === 'executavel') {
+            if (['pendente', 'planejada', 'a_fazer'].indexOf(status) !== -1) {
+                acoes += '<button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-iniciar-tarefa="' + id + '" aria-label="Iniciar tarefa ' + tituloAria + '">Iniciar</button>';
+            }
+            if (['pendente', 'planejada', 'a_fazer', 'em_andamento'].indexOf(status) !== -1) {
+                acoes += '<button type="button" class="btn btn-primary ge-row-link ge-row-link--primary" data-ge-concluir-tarefa="' + id + '" aria-label="Concluir tarefa ' + tituloAria + '">Concluir</button>';
+            }
+            if (podeCancelar && situacaoAberta && status !== 'concluida' && status !== 'cancelada') {
+                acoes += '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' + id + '" aria-label="Cancelar tarefa ' + tituloAria + '">Cancelar</button>';
+            }
+        } else {
+            acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
+        }
+        var classeCard = 'ge-task-card ge-task-' + htmlEscape(status) + (prazo.atrasada ? ' ge-task-atrasada' : '');
+        return '<li class="' + classeCard + '" role="listitem">'
+            + '<div class="ge-task-card__primary">'
+            + '<span class="ge-task-card__ordem" aria-label="Ordem ' + ordem + '">' + ordem + '</span>'
+            + '<div class="ge-task-card__copy"><strong>' + titulo + '</strong><small>' + responsavel + '</small></div>'
+            + '</div>'
+            + '<div class="ge-task-card__meta">'
+            + '<div class="ge-task-card__meta-item"><span class="ge-task-card__meta-label">Estado</span><span class="ge-badge ' + classeBadgeEstado(status) + '">' + htmlEscape(rotuloEstado(status)) + '</span></div>'
+            + '<div class="ge-task-card__meta-item ge-task-card__prazo"><span class="ge-task-card__meta-label">Vencimento</span><span>' + htmlEscape(prazo.texto) + '</span></div>'
+            + '<div class="ge-task-card__actions">' + acoes + '</div>'
+            + '</div></li>';
+    }
+
     function montarDetalhe(data, destino, podeCancelar) {
         var tarefas = data.tarefas || [];
         var historico = data.historico || [];
         var processo = data.processo || {};
         var expedicao = data.expedicao || {};
         var situacaoAberta = isSituacaoAberta(expedicao.situacao);
-        var linhas = tarefas.map(function (tarefa) {
-            var status = String(tarefa.status || '');
-            var id = htmlEscape(tarefa.id);
-            var acoes = '';
-            if (tarefa.natureza === 'executavel') {
-                if (['pendente', 'planejada', 'a_fazer'].indexOf(status) !== -1) {
-                    acoes += '<button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-iniciar-tarefa="' + id + '">Iniciar</button>';
-                }
-                if (['pendente', 'planejada', 'a_fazer', 'em_andamento'].indexOf(status) !== -1) {
-                    acoes += '<button type="button" class="btn btn-primary ge-row-link ge-row-link--primary" data-ge-concluir-tarefa="' + id + '">Concluir</button>';
-                }
-                if (podeCancelar && situacaoAberta && status !== 'concluida' && status !== 'cancelada') {
-                    acoes += '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' + id + '">Cancelar</button>';
-                }
-            } else {
-                acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
-            }
-            return '<tr><td class="ge-col-ordem">' + htmlEscape(tarefa.ordem) + '</td><td class="ge-task-cell"><strong>' + htmlEscape(tarefa.titulo) + '</strong><small>' + htmlEscape(tarefa.responsavel_nome || 'Não atribuído') + '</small></td><td><span class="ge-badge ' + classeBadgeEstado(status) + '">' + htmlEscape(rotuloEstado(status)) + '</span></td><td>' + htmlEscape(tarefa.vencimento_em || 'Sem prazo') + '</td><td class="ge-actions-cell"><div class="ge-table-actions">' + acoes + '</div></td></tr>';
+        var cards = tarefas.map(function (tarefa) {
+            return htmlCardTarefaDetalhe(tarefa, podeCancelar, situacaoAberta);
         }).join('');
+        var listaTarefas = tarefas.length
+            ? '<ul class="ge-task-list" role="list" tabindex="0" aria-label="Tarefas da expedição">' + cards + '</ul>'
+            : '<div class="ge-empty"><h2>Nenhuma tarefa</h2></div>';
         var hist = historico.map(function (item) {
             return '<li class="ge-preview-step"><span class="ge-step-copy"><small>' + htmlEscape(item.ocorrido_em) + '</small><strong>' + htmlEscape(item.evento) + '</strong></span></li>';
         }).join('');
         destino.innerHTML = '<div class="ge-detail-meta"><span><strong>' + htmlEscape(processo.numero_processo) + '</strong> · ' + htmlEscape(processo.classe_nome || 'Classe não informada') + ' · ' + htmlEscape(rotuloEstado(expedicao.situacao)) + '</span>'
             + (podeCancelar && situacaoAberta ? '<button type="button" class="btn btn-danger-outline ge-danger" data-ge-cancelar-expedicao-id="' + htmlEscape(expedicao.id) + '">Cancelar expedição</button>' : '')
             + '</div>'
-            + '<div class="ge-list"><div class="ge-table-scroll" tabindex="0"><table class="ge-table"><thead><tr><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Tarefa</th><th scope="col">Estado</th><th scope="col">Vencimento</th><th class="ge-actions-cell" scope="col">Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div></div>'
+            + '<div class="ge-list ge-list--tasks">' + listaTarefas + '</div>'
             + '<h3 class="ge-detail-section-title">Histórico</h3><ol class="ge-preview ge-history-list">' + (hist || '<li class="ge-preview-step"><span class="ge-step-copy"><small>Sem registros</small><strong>Nenhuma alteração registrada.</strong></span></li>') + '</ol>';
     }
 
