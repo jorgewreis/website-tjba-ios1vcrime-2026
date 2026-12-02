@@ -868,7 +868,7 @@ function geAdminListaExpedicoes(array $config): void
             $situacao = (string) ($item['situacao'] ?? '');
             $rotuloSituacao = GestaoExpedicoesEstados::rotuloSituacao($situacao);
             $statusEtapa = (string) ($item['etapa_status'] ?? $situacao);
-            $statusIcon = ['em_andamento' => 'status-em-andamento.png', 'a_fazer' => 'status-pendente.png', 'pendente' => 'status-pendente.png', 'planejada' => 'status-planejado.png', 'bloqueada' => 'status-planejado.png', 'concluida' => 'status-concluido.png', 'cancelada' => 'status-cancelado.png'][$statusEtapa] ?? 'status-planejado.png';
+            $statusIcon = GestaoExpedicoesEstados::iconeListagemStatus($statusEtapa);
             $priorityIcon = ['baixo' => 'priority-leve.png', 'medio' => 'priority-media.png', 'alto' => 'priority-alta.png', 'urgente' => 'priority-urgente.png', 'critico' => 'priority-critico.png'][(string) ($item['prioridade'] ?? 'medio')] ?? 'priority-media.png';
             $etapasTotal = (int) ($item['etapas_total'] ?? 0);
             $etapasConcluidas = (int) ($item['etapas_concluidas'] ?? 0);

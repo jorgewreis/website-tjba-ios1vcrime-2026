@@ -48,6 +48,19 @@ final class GestaoExpedicoesEstados
         return self::SITUACOES[$situacao] ?? $situacao;
     }
 
+    /** Ícone PNG da coluna Etapa na listagem operacional (`public/assets/icons/gestao-expedicoes/status/`). */
+    public static function iconeListagemStatus(string $status): string
+    {
+        return match ($status) {
+            'em_andamento' => 'status-em-andamento.png',
+            'pendente' => 'status-pendente.png',
+            'planejada', 'a_fazer', 'bloqueada' => 'status-planejado.png',
+            'concluida' => 'status-concluido.png',
+            'cancelada' => 'status-cancelado.png',
+            default => 'status-planejado.png',
+        };
+    }
+
     public static function isSituacaoAberta(string $situacao): bool
     {
         return in_array($situacao, self::SITUACOES_ABERTAS, true);

@@ -136,11 +136,17 @@
     }
 
     function pronto() {
+        if (!salvar) {
+            return;
+        }
         var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
         salvar.disabled = enviando || !ok;
     }
 
     function limparPrevisao() {
+        if (!previsao || !previsaoLista || !previsaoVencimentos) {
+            return;
+        }
         previsao.hidden = true;
         if (previsaoEstadoPai) {
             previsaoEstadoPai.textContent = '';
@@ -295,20 +301,83 @@
             return;
         }
         garantirDrawerNoPortal(dialogo);
-        if (dialogo.showModal && !dialogo.open) {
-            dialogo.classList.remove('ge-drawer-open');
-            dialogo.showModal();
-            void dialogo.offsetWidth;
+        if (!dialogo.showModal) {
+            return;
+        }
+        if (dialogo.open) {
             dialogo.classList.add('ge-drawer-open');
+            return;
+        }
+        dialogo.classList.remove('ge-drawer-open');
+        dialogo.showModal();
+        window.requestAnimationFrame(function () {
+            window.requestAnimationFrame(function () {
+                dialogo.classList.add('ge-drawer-open');
+            });
+        });
+    }
+
+    function abrirPainelCadastro(acionador) {
+        if (form) {
+            form.reset();
+            if (processoId) {
+                processoId.value = '';
+            }
+            if (regra) {
+                regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
+                regra.disabled = true;
+            }
+            pedidoProcesso += 1;
+            var ajuda = document.getElementById('ge-processo-ajuda');
+            if (ajuda) {
+                ajuda.textContent = 'Informe o número completo do processo.';
+            }
+            limparPrevisao();
+            pronto();
+        }
+        abrirDrawer(drawer, acionador);
+    }
+
+    if (drawer) {
+        garantirDrawerNoPortal(drawer);
+        if (root.getAttribute('data-page') === 'gestaoexpedicoescreate'
+            && window.GeDrawerPortal && typeof window.GeDrawerPortal.setCloseHandler === 'function') {
+            window.GeDrawerPortal.setCloseHandler(drawer, function () {
+                window.location.href = '/frame.php?page=gestaoexpedicoes';
+            });
+        }
+        var abrir = document.getElementById('ge-open-create');
+        var abrirVazio = document.getElementById('ge-empty-create');
+        if (abrir) abrir.addEventListener('click', function () { abrirPainelCadastro(abrir); });
+        if (abrirVazio) abrirVazio.addEventListener('click', function () { abrirPainelCadastro(abrirVazio); });
+        if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
+            Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+                botao.addEventListener('click', function () {
+                    if (root.getAttribute('data-page') === 'gestaoexpedicoescreate') {
+                        window.location.href = '/frame.php?page=gestaoexpedicoes';
+                        return;
+                    }
+                    drawer.close();
+                });
+            });
+            drawer.addEventListener('click', function (event) {
+                if (event.target === drawer) drawer.close();
+            });
+        }
+        if (drawer.hasAttribute('data-ge-auto-open')) {
+            abrirDrawer(drawer, null);
         }
     }
 
-    if (form) {
+    if (form && processoNumero && processoId && categoria && regra && salvar) {
         processoNumero.addEventListener('change', resolverProcesso);
         processoNumero.addEventListener('blur', resolverProcesso);
         processoNumero.addEventListener('input', function () {
             processoId.value = '';
-            document.getElementById('ge-processo-ajuda').textContent = 'Informe o número completo do processo.';
+            var ajuda = document.getElementById('ge-processo-ajuda');
+            if (ajuda) {
+                ajuda.textContent = 'Informe o número completo do processo.';
+            }
             pronto();
         });
         categoria.addEventListener('change', carregarRegras);
@@ -341,49 +410,10 @@
                 recarregarPagina('Expedição cadastrada.', '/frame.php?page=gestaoexpedicoes');
             });
         });
-
-        if (drawer) {
-            garantirDrawerNoPortal(drawer);
-            if (root.getAttribute('data-page') === 'gestaoexpedicoescreate'
-                && window.GeDrawerPortal && typeof window.GeDrawerPortal.setCloseHandler === 'function') {
-                window.GeDrawerPortal.setCloseHandler(drawer, function () {
-                    window.location.href = '/frame.php?page=gestaoexpedicoes';
-                });
-            }
-            var abrirPainel = function (acionador) {
-                form.reset();
-                processoId.value = '';
-                regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
-                regra.disabled = true;
-                pedidoProcesso += 1;
-                document.getElementById('ge-processo-ajuda').textContent = 'Informe o número completo do processo.';
-                limparPrevisao();
-                abrirDrawer(drawer, acionador);
-                pronto();
-            };
-            var abrir = document.getElementById('ge-open-create');
-            var abrirVazio = document.getElementById('ge-empty-create');
-            if (abrir) abrir.addEventListener('click', function () { abrirPainel(abrir); });
-            if (abrirVazio) abrirVazio.addEventListener('click', function () { abrirPainel(abrirVazio); });
-            if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
-                Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
-                    botao.addEventListener('click', function () {
-                        if (root.getAttribute('data-page') === 'gestaoexpedicoescreate') {
-                            window.location.href = '/frame.php?page=gestaoexpedicoes';
-                            return;
-                        }
-                        drawer.close();
-                    });
-                });
-                drawer.addEventListener('click', function (event) {
-                    if (event.target === drawer) drawer.close();
-                });
-            }
-            if (drawer.hasAttribute('data-ge-auto-open')) abrirDrawer(drawer, null);
-        }
     }
 
     var detalheAtualId = '';
+    var detalheCarregando = false;
     var detalheDrawer = document.getElementById('ge-detalhe-drawer');
     var detalheConteudo = document.getElementById('ge-detalhe-conteudo');
 
@@ -529,22 +559,43 @@
         });
     }
 
+    function abrirDetalheExpedicao(botao) {
+        if (!detalheDrawer || !detalheConteudo || detalheCarregando) {
+            return;
+        }
+        var id = String(botao.getAttribute('data-ge-abrir-detalhe') || '').trim();
+        if (id === '') {
+            return;
+        }
+        var api = detalheConteudo.getAttribute('data-ge-detalhe-api') || '';
+        if (api === '') {
+            return;
+        }
+        detalheCarregando = true;
+        botao.disabled = true;
+        getJson(api + '?id=' + encodeURIComponent(id)).then(function (result) {
+            detalheCarregando = false;
+            botao.disabled = false;
+            if (!result.ok || !result.payload.data) {
+                window.location.href = '/frame.php?page=gestaoexpedicoesdetalhe&id=' + encodeURIComponent(id);
+                return;
+            }
+            detalheAtualId = id;
+            montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
+            abrirDrawer(detalheDrawer, botao);
+        });
+    }
+
     if (detalheDrawer && detalheConteudo) {
         garantirDrawerNoPortal(detalheDrawer);
         ligarAcoesDetalhe(detalheConteudo);
-        Array.prototype.forEach.call(document.querySelectorAll('[data-ge-abrir-detalhe]'), function (botao) {
-            botao.addEventListener('click', function () {
-                var id = botao.getAttribute('data-ge-abrir-detalhe');
-                getJson(detalheConteudo.getAttribute('data-ge-detalhe-api') + '?id=' + encodeURIComponent(id)).then(function (result) {
-                    if (!result.ok || !result.payload.data) {
-                        window.location.href = '/frame.php?page=gestaoexpedicoesdetalhe&id=' + encodeURIComponent(id);
-                        return;
-                    }
-                    detalheAtualId = id;
-                    montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
-                    abrirDrawer(detalheDrawer, botao);
-                });
-            });
+        root.addEventListener('click', function (event) {
+            var botao = event.target.closest('button[data-ge-abrir-detalhe]');
+            if (!botao || !root.contains(botao)) {
+                return;
+            }
+            event.preventDefault();
+            abrirDetalheExpedicao(botao);
         });
         if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
             Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {

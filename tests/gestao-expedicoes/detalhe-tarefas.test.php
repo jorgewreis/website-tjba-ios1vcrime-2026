@@ -87,4 +87,5 @@ detalheCheck(str_contains($view, 'ge-catalogo-drawer') && str_contains($view, 'g
 detalheCheck(str_contains($view, 'tabindex="0"'), 'REI-487 a tabela operacional deve ser alcançável pelo teclado.');
 $js = (string) file_get_contents(__DIR__ . '/../../public/assets/js/internal/gestao-expedicoes-operacao.js');
 detalheCheck(str_contains($js, 'data-ge-iniciar-tarefa') && str_contains($js, 'showModal'), 'REI-481/487 o detalhe inicia tarefas no painel modal.');
+detalheCheck(str_contains($js, 'abrirDetalheExpedicao'), 'O detalhe na listagem deve carregar e abrir o drawer via abrirDetalheExpedicao.');
 fwrite(STDOUT, "REI-478 a REI-487: detalhe, sequência, iniciar/concluir, cancelar e histórico verificados.\n");
