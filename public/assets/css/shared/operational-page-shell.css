@@ -1,0 +1,6 @@
+/* Reusable dark operational workspace foundation, first adopted by Gestão de Expedições. */
+.op-page-shell{--op-canvas:#111216;--op-surface:#17191f;--op-surface-raised:#1c1f27;--op-border:#2b2e37;--op-text:#eceef4;--op-muted:#999eaa;--op-accent:#9b8afb;min-height:calc(100vh - 54px);padding:26px 28px 30px;background:var(--op-canvas);color:var(--op-text);font-family:'Google Sans Flex','Google Sans',sans-serif}
+.op-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px}
+@media(max-width:780px){.op-page-shell{padding:20px 14px;min-height:calc(100vh - 48px)}.op-page-header{align-items:flex-start}}
+@media(max-width:420px){.op-page-header{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.op-page-shell *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
