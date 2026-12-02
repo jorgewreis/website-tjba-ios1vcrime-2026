@@ -281,7 +281,7 @@ body.ge-expedicoes-operational > .header-page { display: none; }
 
 .ge-queues h2 {
   margin: 0;
-  color: var(--ge-heading);
+  color: #ffffff;
   font-size: 15px;
   font-weight: 600;
 }

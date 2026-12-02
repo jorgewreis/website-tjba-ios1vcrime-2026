@@ -358,6 +358,7 @@ geAdminExige($cssGe, 'padding: 100px 30px 0;', 'A subnavegação do módulo deve
 geAdminExige($cssGe, 'font-weight: 500;', 'O título .ge-header h1 deve usar font-weight 500');
 geAdminExige($cssGe, 'background: #0000005c;', 'Os cards .ge-queues e .ge-queue-card devem usar background #0000005c');
 geAdminExige($cssGe, 'border-color: #ffffff1f;', 'Os cards .ge-queues e .ge-queue-card devem usar border-color #ffffff1f');
+geAdminExige($cssGe, ".ge-queues h2 {\n  margin: 0;\n  color: #ffffff;", 'O título .ge-queues h2 deve usar cor #ffffff');
 geAdminExige($cssGe, 'width: 22px;', 'Os ícones de status (.ge-status-cell img) devem ter 22px');
 geAdminExige($cssGe, 'width: 18px;', 'Os ícones de prioridade (.ge-priority-cell img) devem ter 18px');
 $adminNav = geAdminCapturar(static function (): void {
