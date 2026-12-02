@@ -70,6 +70,43 @@ final class GestaoExpedicoesRepository
         $s=$this->connection->prepare("SELECT COUNT(*) FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='executavel' AND status NOT IN ('concluida','cancelada')");
         $s->execute([':id'=>$expedicaoId]); return (int)$s->fetchColumn();
     }
+    /** @return array<string,mixed>|null */
+    public function tarefaAgrupadoraPorExpedicao(string $expedicaoId): ?array
+    {
+        $s = $this->connection->prepare(
+            "SELECT * FROM gestao_expedicoes_tarefas WHERE expedicao_id=:id AND natureza='agrupadora' LIMIT 1"
+        );
+        $s->execute([':id' => $expedicaoId]);
+        $row = $s->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+    /** @return list<array<string,mixed>> */
+    public function listarTarefasExecutaveis(string $expedicaoId): array
+    {
+        $s = $this->connection->prepare(
+            "SELECT id, status, vencimento_em, ordem FROM gestao_expedicoes_tarefas
+             WHERE expedicao_id=:id AND natureza='executavel' ORDER BY ordem, id"
+        );
+        $s->execute([':id' => $expedicaoId]);
+        $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+    public function atualizarAgrupadoraDerivada(string $agrupadoraId, string $status, ?string $vencimento): void
+    {
+        $this->connection->prepare(
+            'UPDATE gestao_expedicoes_tarefas SET status=:status, vencimento_em=:vencimento, updated_at=NOW()
+             WHERE id=:id AND natureza=\'agrupadora\''
+        )->execute([':id' => $agrupadoraId, ':status' => $status, ':vencimento' => $vencimento]);
+    }
+    public function atualizarSituacaoExpedicaoAberta(string $expedicaoId, string $situacao): void
+    {
+        $this->connection->prepare(
+            'UPDATE gestao_expedicoes SET situacao=:situacao, updated_at=NOW()
+             WHERE id=:id AND situacao IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')'
+        )->execute([':id' => $expedicaoId, ':situacao' => $situacao]);
+    }
     public function concluirExpedicao(string $id): void
     {
         $this->connection->prepare('UPDATE gestao_expedicoes SET situacao=\'concluida\', concluida_em=COALESCE(concluida_em, NOW()), updated_at=NOW() WHERE id=:id AND situacao IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')')->execute([':id'=>$id]);

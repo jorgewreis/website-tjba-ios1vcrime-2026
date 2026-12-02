@@ -71,6 +71,20 @@ final class GestaoExpedicoesService
                 $cursor = new DateTimeImmutable($vencimento, new DateTimeZone('America/Bahia'));
             }
         }
+        if (($regra['estrutura'] ?? 'plana') === 'hierarquica' && $tarefas !== []) {
+            $executaveisPrevisao = [];
+            foreach ($tarefas as $item) {
+                if (($item['natureza'] ?? '') !== 'executavel') {
+                    continue;
+                }
+                $inicial = (string) ($item['estado_inicial'] ?? 'pendente');
+                $executaveisPrevisao[] = [
+                    'status' => $inicial === 'concluida' ? 'concluida' : 'pendente',
+                    'vencimento_em' => $item['vencimento_em'] ?? null,
+                ];
+            }
+            $tarefas[0]['vencimento_em'] = GestaoExpedicoesEstados::derivarVencimentoAgrupadora($executaveisPrevisao);
+        }
 
         return ['regra' => $regra, 'tarefas' => $tarefas];
     }
@@ -133,6 +147,8 @@ final class GestaoExpedicoesService
             }
             if ($this->repository->tarefasAbertas($id) === 0) {
                 $this->repository->concluirExpedicao($id);
+            } else {
+                $this->sincronizarAgrupadoraExpedicao($id);
             }
             $criada = $this->repository->expedicao($id) ?? throw new RuntimeException('Expedição criada não encontrada.');
             if ($ownsTransaction && !$this->connection->commit()) {
@@ -167,6 +183,8 @@ final class GestaoExpedicoesService
             if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));
             if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
                 $this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);
+            } else {
+                $this->sincronizarAgrupadoraExpedicao((string) $tarefa['expedicao_id']);
             }
             if ($ownsTransaction && !$this->connection->commit()) {
                 throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');
@@ -200,6 +218,7 @@ final class GestaoExpedicoesService
             $this->assumirSeNecessario($tarefa, $atorId, 'tarefa_iniciada');
             $this->repository->iniciarTarefa($tarefaId, $atorId);
             $this->repository->registrarEvento($atorId, 'tarefa', $tarefaId, 'tarefa_iniciada', ['status' => $status], ['status' => 'em_andamento'], $status, 'em_andamento');
+            $this->sincronizarAgrupadoraExpedicao((string) $tarefa['expedicao_id']);
             if ($ownsTransaction && !$this->connection->commit()) {
                 throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');
             }
@@ -301,7 +320,47 @@ final class GestaoExpedicoesService
         if ($ownsTransaction && !$this->connection->beginTransaction()) {
             throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
         }
-        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$this->repository->registrarCancelamento((string)$tarefa['expedicao_id'],$atorId,$tarefaId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);if($ownsTransaction && !$this->connection->commit()){throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');}} catch(Throwable $e){if($ownsTransaction && $this->connection->inTransaction()){$this->connection->rollBack();}throw $e;}
+        try {
+            $this->repository->cancelarTarefa($tarefaId, $atorId);
+            $this->repository->registrarCancelamento((string) $tarefa['expedicao_id'], $atorId, $tarefaId);
+            $proxima = $this->repository->proximaTarefa((string) $tarefa['expedicao_id'], (int) $tarefa['ordem']);
+            if ($proxima !== null) {
+                $this->repository->liberarTarefa(
+                    (string) $proxima['id'],
+                    $this->vencimento($proxima['prazo_dias'] === null ? null : (int) $proxima['prazo_dias'], $agora),
+                    GestaoExpedicoesEstados::statusLiberacao((string) ($proxima['estado_inicial'] ?? 'pendente'))
+                );
+            }
+            $expedicaoId = (string) $tarefa['expedicao_id'];
+            if ($this->repository->tarefasAbertas($expedicaoId) === 0) {
+                $this->repository->concluirExpedicao($expedicaoId);
+            } else {
+                $this->sincronizarAgrupadoraExpedicao($expedicaoId);
+            }
+            if ($ownsTransaction && !$this->connection->commit()) {
+                throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+    private function sincronizarAgrupadoraExpedicao(string $expedicaoId): void
+    {
+        $agrupadora = $this->repository->tarefaAgrupadoraPorExpedicao($expedicaoId);
+        if ($agrupadora === null) {
+            return;
+        }
+        $executaveis = $this->repository->listarTarefasExecutaveis($expedicaoId);
+        $statusAtual = (string) ($agrupadora['status'] ?? 'a_fazer');
+        $status = GestaoExpedicoesEstados::derivarStatusAgrupadora($executaveis, $statusAtual);
+        $vencimento = GestaoExpedicoesEstados::derivarVencimentoAgrupadora($executaveis);
+        $this->repository->atualizarAgrupadoraDerivada((string) $agrupadora['id'], $status, $vencimento);
+        if ($status !== 'concluida' && GestaoExpedicoesEstados::isSituacaoAberta($status)) {
+            $this->repository->atualizarSituacaoExpedicaoAberta($expedicaoId, $status);
+        }
     }
     private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
     {
