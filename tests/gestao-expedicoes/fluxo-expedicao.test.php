@@ -23,7 +23,7 @@ $pdo->exec("INSERT INTO gestao_expedicoes_tipos_tarefa VALUES ('Tipo','Ofício',
 $pdo->exec("INSERT INTO gestao_expedicoes_destinos VALUES ('Destino','Vara',1)");
 $pdo->exec("INSERT INTO gestao_expedicoes_meios VALUES ('Meio','PJe',1)");
 $nova=(new GestaoExpedicoesService($pdo))->criar($processo,$categoria,$regra,'medio',$ator);
-fluxoCheck(str_starts_with($nova['id'],'GEX-') && $nova['situacao']==='em_andamento','REI-437/438 deve validar e criar expedição.');
+fluxoCheck(str_starts_with($nova['id'],'GEX-') && $nova['situacao']==='a_fazer','REI-437/438 deve validar e criar expedição com etapa inicial padrão.');
 fluxoCheck((int)$pdo->query('SELECT COUNT(*) FROM gestao_expedicoes_tarefas')->fetchColumn()===2,'REI-439 deve materializar tarefas na mesma transação.');
 $tarefas=$pdo->query('SELECT id,status FROM gestao_expedicoes_tarefas ORDER BY ordem')->fetchAll(PDO::FETCH_ASSOC);
 fluxoCheck($tarefas[0]['status']==='pendente' && $tarefas[1]['status']==='bloqueada','REI-444 deve iniciar tarefas em sequência.');

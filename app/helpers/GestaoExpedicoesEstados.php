@@ -40,7 +40,7 @@ final class GestaoExpedicoesEstados
     {
         $valor = is_string($estado) ? trim($estado) : '';
 
-        return self::INICIAIS[$valor] ?? 'Em andamento';
+        return self::INICIAIS[$valor] ?? 'A fazer';
     }
 
     public static function rotuloSituacao(string $situacao): string
@@ -70,7 +70,7 @@ final class GestaoExpedicoesEstados
     {
         $valor = is_string($estado) ? trim($estado) : '';
         if ($valor === '') {
-            return 'em_andamento';
+            return 'a_fazer';
         }
         if (!isset(self::INICIAIS[$valor])) {
             throw new InvalidArgumentException('Etapa inicial da tarefa pai inválida.');
@@ -92,7 +92,7 @@ final class GestaoExpedicoesEstados
         }
         foreach ($etapas as $etapa) {
             if (self::normalizarInicial($etapa['estado_inicial'] ?? 'pendente') !== 'concluida') {
-                return 'em_andamento';
+                return 'a_fazer';
             }
         }
 

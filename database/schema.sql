@@ -499,7 +499,7 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes_regras_tarefas` (
     `nome` VARCHAR(160) NOT NULL,
     `estrutura` ENUM('plana', 'hierarquica') NOT NULL DEFAULT 'plana',
     `titulo_tarefa_principal` VARCHAR(255) NULL COMMENT 'Título do agrupador; uso em estrutura hierárquica',
-    `estado_inicial_tarefa_principal` ENUM('planejada', 'a_fazer', 'em_andamento', 'pendente', 'concluida') NOT NULL DEFAULT 'em_andamento' COMMENT 'Etapa inicial da tarefa pai / expedição ao materializar a regra',
+    `estado_inicial_tarefa_principal` ENUM('planejada', 'a_fazer', 'em_andamento', 'pendente', 'concluida') NOT NULL DEFAULT 'a_fazer' COMMENT 'Etapa inicial da tarefa agrupadora ao materializar a regra',
     `ativo` TINYINT(1) NOT NULL DEFAULT 1,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

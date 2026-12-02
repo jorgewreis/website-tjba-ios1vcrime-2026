@@ -155,7 +155,7 @@ geCheck(($detConcluida['tarefas'][0]['status'] ?? '') === 'concluida', 'Concluir
 $regraConcluida = $regras->criarRegra($categoria, 'Carta já concluída', 'plana', null, 1, $ator, $admin, 'concluida');
 $regras->criarEtapa((string) $regraConcluida['id'], $dadosEtapa, $ator, $admin);
 $expConcluidaAberta = $service->criar($processo, $categoria, (string) $regraConcluida['id'], 'medio', $ator);
-geCheck(($expConcluidaAberta['situacao'] ?? '') === 'em_andamento', 'Pai concluída com executável pendente deve nascer em_andamento.');
+geCheck(($expConcluidaAberta['situacao'] ?? '') === 'a_fazer', 'Pai concluída com executável pendente deve rebaixar para a_fazer.');
 geCheck(($expConcluidaAberta['concluida_em'] ?? null) === null, 'Expedição aberta não pode registrar concluida_em.');
 $detConcluidaAberta = $service->detalhar((string) $expConcluidaAberta['id'], $ator);
 geCheck(($detConcluidaAberta['tarefas'][0]['status'] ?? '') === 'pendente', 'Executável pendente deve permanecer pendente na expedição aberta.');
@@ -171,10 +171,10 @@ geCheck(($expConcluida['concluida_em'] ?? null) !== null, 'Expedição criada co
 $pdoLegado = geCriarBanco(false);
 $regrasLegado = new GestaoExpedicoesRegrasService($pdoLegado);
 $regraLegada = $regrasLegado->criarRegra($categoria, 'Regra legada', 'plana', null, 1, $ator, $admin);
-geCheck(($regraLegada['estado_inicial_tarefa_principal'] ?? '') === 'em_andamento', 'Banco legado deve assumir em_andamento como fallback.');
+geCheck(($regraLegada['estado_inicial_tarefa_principal'] ?? '') === 'a_fazer', 'Banco legado deve assumir a_fazer como fallback.');
 try {
     $regrasLegado->criarRegra($categoria, 'Regra legada planejada', 'plana', null, 0, $ator, $admin, 'planejada');
-    geCheck(false, 'Salvar estado diferente de em_andamento sem migração deveria avisar.');
+    geCheck(false, 'Salvar estado diferente de a_fazer sem migração deveria avisar.');
 } catch (RuntimeException) {
 }
 

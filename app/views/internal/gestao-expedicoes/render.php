@@ -11,10 +11,13 @@ function geAdminH(string $value): string
 }
 
 /** @param list<array<string, mixed>> $etapas */
-function geAdminEstadoAgrupadora(array $etapas): string
+function geAdminEstadoAgrupadora(array $etapas, ?string $estadoConfigurado = null): string
 {
+    if ($estadoConfigurado !== null && trim($estadoConfigurado) !== '') {
+        return GestaoExpedicoesEstados::rotuloInicialPai($estadoConfigurado);
+    }
     if ($etapas === []) {
-        return 'Pendente';
+        return GestaoExpedicoesEstados::rotuloInicialPai('a_fazer');
     }
     foreach ($etapas as $etapa) {
         if ((string) ($etapa['estado_inicial'] ?? 'pendente') !== 'concluida') {
@@ -409,14 +412,14 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
             <label class="ge-field" for="ge-regra-titulo"><span class="ge-field-label">Título da tarefa agrupadora <span aria-hidden="true">*</span></span>
                 <input type="text" id="ge-regra-titulo" name="titulo_tarefa_principal" maxlength="255" placeholder="Digite o título da tarefa agrupadora">
             </label>
+            <label class="ge-field" for="ge-regra-estado-inicial"><span class="ge-field-label">Etapa inicial da tarefa agrupadora <span aria-hidden="true">*</span></span>
+                <select id="ge-regra-estado-inicial" name="estado_inicial_tarefa_principal">
+                    <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
+                    <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === 'a_fazer' ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
-        <label class="ge-field" for="ge-regra-estado-inicial"><span class="ge-field-label">Etapa inicial da tarefa pai <span aria-hidden="true">*</span></span>
-            <select id="ge-regra-estado-inicial" name="estado_inicial_tarefa_principal" required>
-                <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
-                <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === 'em_andamento' ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
         <label class="ge-field" for="ge-regra-ativo"><span class="ge-field-label">Situação <span aria-hidden="true">*</span></span>
             <select id="ge-regra-ativo" name="ativo" required>
                 <option value="0" selected>Inativa</option>
@@ -491,14 +494,6 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                     <small>Obrigatório na hierarquia.</small>
                 </label>
             </div>
-            <label class="ge-field" for="ge-modo-estado-inicial">
-                <span class="ge-field-label">Etapa inicial da tarefa pai <span aria-hidden="true">*</span></span>
-                <select id="ge-modo-estado-inicial" name="estado_inicial_tarefa_principal" required>
-                    <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
-                    <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === $estadoInicialPai ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
             <div class="ge-panel-actions">
                 <button type="submit" class="btn btn-primary ge-primary">Salvar modo</button>
             </div>
@@ -512,16 +507,19 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                 <span class="ge-meta-value"><?php echo geAdminH((string) ($regra['titulo_tarefa_principal'] ?? '')); ?></span>
             </div>
             <div class="ge-meta-item">
-                <span class="ge-meta-label">Etapa inicial da tarefa pai</span>
-                <span class="ge-meta-value"><?php echo geAdminH(GestaoExpedicoesEstados::rotuloInicialPai($estadoInicialPai)); ?></span>
-            </div>
-            <div class="ge-meta-item">
-                <span class="ge-meta-label">Estado</span>
-                <span class="ge-meta-value"><?php echo geAdminH(geAdminEstadoAgrupadora($etapas)); ?></span>
+                <label class="ge-field" for="ge-agrupadora-estado-inicial">
+                    <span class="ge-field-label">Estado inicial</span>
+                    <select id="ge-agrupadora-estado-inicial" class="width-300 height-md" name="estado_inicial_tarefa_principal" form="ge-form-estrutura" required>
+                        <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
+                        <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === $estadoInicialPai ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <small>Use «Salvar modo» acima para gravar.</small>
             </div>
             <div class="ge-meta-item">
                 <span class="ge-meta-label">Execução</span>
-                <span class="ge-meta-value">Sem execução independente. O estado acompanha as subtarefas.</span>
+                <span class="ge-meta-value">Sem execução independente.</span>
             </div>
         </div>
     </section>

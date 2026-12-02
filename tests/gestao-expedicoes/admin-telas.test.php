@@ -151,6 +151,9 @@ geAdminExige($formRegra, 'value="plana"', 'REI-465 deve oferecer a lista plana')
 geAdminExige($formRegra, 'value="hierarquica"', 'REI-465 deve oferecer a hierarquia');
 geAdminExige($formRegra, 'regras-criar.php', 'REI-465 deve gravar pela API administrativa');
 geAdminExige($formRegra, 'Título da tarefa agrupadora', 'REI-465 deve pedir o título da agrupadora');
+geAdminExige($formRegra, 'ge-regra-titulo-bloco', 'REI-465 deve agrupar título e etapa inicial da agrupadora');
+geAdminExige($formRegra, 'id="ge-regra-estado-inicial"', 'REI-465 deve permitir etapa inicial da agrupadora no cadastro');
+geAdminExige($formRegra, 'value="a_fazer" selected', 'REI-465 deve sugerir A fazer como etapa inicial padrão');
 geAdminExige($formRegra, 'ge-regra-drawer', 'O cadastro da regra usa o painel lateral');
 
 $nomes = [
@@ -208,6 +211,7 @@ $hierarquia = geAdminCapturar(static function () use ($nomes, $catalogos, $etapa
         'nome' => 'Fluxo hierárquico',
         'estrutura' => 'hierarquica',
         'titulo_tarefa_principal' => 'Expedir carta sintética',
+        'estado_inicial_tarefa_principal' => 'a_fazer',
         'ativo' => 0,
         'etapas' => [$etapaPendente, $etapaConcluida],
     ], $nomes, $catalogos);
@@ -215,14 +219,22 @@ $hierarquia = geAdminCapturar(static function () use ($nomes, $catalogos, $etapa
 geAdminExige($hierarquia, 'Expedir carta sintética', 'REI-466 deve mostrar a tarefa agrupadora');
 geAdminExige($hierarquia, 'Subtarefas executáveis', 'REI-466 deve listar as subtarefas executáveis');
 geAdminExige($hierarquia, 'Sem execução independente', 'REI-466 deve informar que a agrupadora não é executada');
+geAdminExige($hierarquia, 'id="ge-agrupadora-estado-inicial"', 'REI-466 deve permitir alterar a etapa inicial no cartão da agrupadora');
+geAdminExige($hierarquia, 'form="ge-form-estrutura"', 'O select da agrupadora deve gravar com Salvar modo');
 $agrupadora = strstr($hierarquia, 'id="ge-agrupadora"', true) === false
     ? substr($hierarquia, (int) strpos($hierarquia, 'id="ge-agrupadora"'))
     : substr($hierarquia, (int) strpos($hierarquia, 'id="ge-agrupadora"'), (int) strpos($hierarquia, 'id="ge-etapas"') - (int) strpos($hierarquia, 'id="ge-agrupadora"'));
 if (str_contains($agrupadora, '<button')) {
     geAdminFail('REI-466 não pode oferecer ação de execução na tarefa agrupadora');
 }
+if (geAdminEstadoAgrupadora([$etapaPendente, $etapaConcluida], 'a_fazer') !== 'A fazer') {
+    geAdminFail('REI-466 deve exibir a etapa inicial configurada da agrupadora');
+}
 if (geAdminEstadoAgrupadora([$etapaPendente, $etapaConcluida]) !== 'Pendente') {
-    geAdminFail('REI-466 deve derivar Pendente quando alguma subtarefa está pendente');
+    geAdminFail('REI-466 deve derivar Pendente quando alguma subtarefa está pendente (sem configuração)');
+}
+if (str_contains($agrupadora, 'ge-meta-label">Estado</span>')) {
+    geAdminFail('REI-466 não deve exibir estado derivado (Pendente) no cartão da agrupadora');
 }
 if (geAdminEstadoAgrupadora([$etapaConcluida, $etapaConcluida]) !== 'Concluída') {
     geAdminFail('REI-466 deve derivar Concluída quando todas as subtarefas estão concluídas');

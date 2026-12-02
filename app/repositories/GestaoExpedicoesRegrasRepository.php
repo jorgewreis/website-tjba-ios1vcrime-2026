@@ -61,7 +61,7 @@ final class GestaoExpedicoesRegrasRepository
     private function normalizarRegistroRegra(array $regra): array
     {
         $estado = trim((string) ($regra['estado_inicial_tarefa_principal'] ?? ''));
-        $regra['estado_inicial_tarefa_principal'] = $estado !== '' ? $estado : 'em_andamento';
+        $regra['estado_inicial_tarefa_principal'] = $estado !== '' ? $estado : 'a_fazer';
 
         return $regra;
     }
@@ -152,7 +152,7 @@ final class GestaoExpedicoesRegrasRepository
         string $estrutura,
         ?string $tituloTarefaPrincipal,
         int $ativo,
-        string $estadoInicialTarefaPrincipal = 'em_andamento'
+        string $estadoInicialTarefaPrincipal = 'a_fazer'
     ): array {
         if ($this->temColunaEstadoInicialPai()) {
             $statement = $this->connection->prepare(
@@ -170,8 +170,8 @@ final class GestaoExpedicoesRegrasRepository
                 ':ativo' => $ativo,
             ]);
         } else {
-            if ($estadoInicialTarefaPrincipal !== 'em_andamento') {
-                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa pai.');
+            if ($estadoInicialTarefaPrincipal !== 'a_fazer') {
+                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa agrupadora.');
             }
             $statement = $this->connection->prepare(
                 'INSERT INTO `' . self::TABELA_REGRAS . '`
@@ -198,7 +198,7 @@ final class GestaoExpedicoesRegrasRepository
         string $estrutura,
         ?string $tituloTarefaPrincipal,
         int $ativo,
-        string $estadoInicialTarefaPrincipal = 'em_andamento'
+        string $estadoInicialTarefaPrincipal = 'a_fazer'
     ): void {
         if ($this->temColunaEstadoInicialPai()) {
             $statement = $this->connection->prepare(
@@ -217,8 +217,8 @@ final class GestaoExpedicoesRegrasRepository
                 ':ativo' => $ativo,
             ]);
         } else {
-            if ($estadoInicialTarefaPrincipal !== 'em_andamento') {
-                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa pai.');
+            if ($estadoInicialTarefaPrincipal !== 'a_fazer') {
+                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa agrupadora.');
             }
             $statement = $this->connection->prepare(
                 'UPDATE `' . self::TABELA_REGRAS . '`
