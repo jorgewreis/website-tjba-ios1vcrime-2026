@@ -14,7 +14,7 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_destinos (id TEXT PRIMARY KEY,nome TE
 $pdo->exec('CREATE TABLE gestao_expedicoes_meios (id TEXT PRIMARY KEY,nome TEXT,ativo INTEGER)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (id TEXT PRIMARY KEY,regra_id TEXT,ordem INTEGER,verbo_id TEXT,tipo_tarefa_id TEXT,destino_id TEXT,meio_id TEXT,area TEXT,prazo_dias INTEGER,prioridade_minima TEXT,alocacao_regra_id TEXT,responsavel_id TEXT,estado_inicial TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes (id TEXT PRIMARY KEY,processo_id TEXT,categoria_id TEXT,regra_id TEXT,situacao TEXT,prioridade TEXT,criado_por TEXT,iniciada_em TEXT,concluida_em TEXT,created_at TEXT,updated_at TEXT)');
-$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY,expedicao_id TEXT,regra_id TEXT,etapa_id TEXT,tarefa_pai_id TEXT,ordem INTEGER,natureza TEXT,titulo TEXT,verbo_id TEXT,tipo_tarefa_id TEXT,destino_id TEXT,meio_id TEXT,area TEXT,prazo_dias INTEGER,vencimento_em TEXT,prioridade_minima TEXT,prioridade TEXT,alocacao_regra_id TEXT,responsavel_id TEXT,status TEXT,concluida_em TEXT,concluida_por TEXT,cancelada_em TEXT,cancelada_por TEXT,created_at TEXT,updated_at TEXT)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY,expedicao_id TEXT,regra_id TEXT,etapa_id TEXT,tarefa_pai_id TEXT,ordem INTEGER,natureza TEXT,titulo TEXT,verbo_id TEXT,tipo_tarefa_id TEXT,destino_id TEXT,meio_id TEXT,area TEXT,prazo_dias INTEGER,vencimento_em TEXT,prioridade_minima TEXT,prioridade TEXT,alocacao_regra_id TEXT,responsavel_id TEXT,status TEXT,iniciada_em TEXT,iniciada_por TEXT,concluida_em TEXT,concluida_por TEXT,cancelada_em TEXT,cancelada_por TEXT,created_at TEXT,updated_at TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_historico (id TEXT PRIMARY KEY,ator_id TEXT,entidade_tipo TEXT,entidade_id TEXT,evento TEXT,estado_anterior TEXT,estado_novo TEXT,campos_anteriores TEXT,campos_novos TEXT,ocorrido_em TEXT)');
 $processo='PRC-00000000000000000000000001';$categoria='ECA-00000000000000000000000001';$regra='EGR-00000000000000000000000001';$ator='USR-00000000000000000000000001';
 $pdo->prepare('INSERT INTO processos VALUES (?)')->execute([$processo]);$pdo->prepare('INSERT INTO usuarios VALUES (?)')->execute([$ator]);$pdo->prepare('INSERT INTO gestao_expedicoes_categorias VALUES (?,1)')->execute([$categoria]);$pdo->prepare('INSERT INTO gestao_expedicoes_regras_tarefas VALUES (?,?,1)')->execute([$regra,$categoria]);$pdo->prepare('INSERT INTO gestao_expedicoes_regra_etapas VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?)')->execute(['EET-00000000000000000000000001',$regra,'Verbo','Tipo','Destino','Meio','cartorio',null,'medio',null,$ator,'pendente']);$pdo->prepare('INSERT INTO gestao_expedicoes_regra_etapas VALUES (?,?,2,?,?,?,?,?,?,?,?,?,?)')->execute(['EET-00000000000000000000000002',$regra,'Verbo','Tipo','Destino','Meio','cartorio',1,'medio',null,null,'pendente']);
@@ -40,4 +40,15 @@ $tarefaCancelavel=$pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE ex
 $service->cancelarTarefa((string)$tarefaCancelavel,$ator);
 fluxoCheck($pdo->query("SELECT status FROM gestao_expedicoes_tarefas WHERE id='{$tarefaCancelavel}'")->fetchColumn()==='cancelada','REI-447 deve cancelar a tarefa.');
 fluxoCheck((int)$pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento='tarefa_cancelada'")->fetchColumn()===1,'REI-447 deve auditar o cancelamento.');
+$atorColega='USR-00000000000000000000000002';
+$pdo->prepare('INSERT INTO usuarios VALUES (?)')->execute([$atorColega]);
+$operacional=$service->criar($processo,$categoria,$regra,'medio',$ator);
+$tarefaOperacional=$pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id='{$operacional['id']}' ORDER BY ordem LIMIT 1")->fetchColumn();
+$service->iniciarTarefa((string)$tarefaOperacional,$ator);
+$iniciada=$pdo->query("SELECT status,responsavel_id,iniciada_em FROM gestao_expedicoes_tarefas WHERE id='{$tarefaOperacional}'")->fetch(PDO::FETCH_ASSOC);
+fluxoCheck($iniciada['status']==='em_andamento' && $iniciada['responsavel_id']===$ator && $iniciada['iniciada_em']!==null,'REI-481 deve iniciar e autoalocar tarefa pendente.');
+$service->concluirTarefa((string)$tarefaOperacional,$atorColega);
+$concluida=$pdo->query("SELECT status,responsavel_id,concluida_por FROM gestao_expedicoes_tarefas WHERE id='{$tarefaOperacional}'")->fetch(PDO::FETCH_ASSOC);
+fluxoCheck($concluida['status']==='concluida' && $concluida['responsavel_id']===$atorColega && $concluida['concluida_por']===$atorColega,'REI-481 deve registrar tomada da tarefa por colega.');
+fluxoCheck((int)$pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_historico WHERE evento IN ('tarefa_iniciada','tarefa_concluida','tarefa_assumida')")->fetchColumn()>=2,'REI-481 deve auditar início e conclusão.');
 echo "REI-437/438: validação e criação transacional verificadas.\n";

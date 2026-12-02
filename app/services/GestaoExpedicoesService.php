@@ -238,6 +238,37 @@ final class GestaoExpedicoesService
             throw $e;
         }
     }
+    /**
+     * Executa ação HTTP mantendo autorização por setor e mutação sob a mesma transação.
+     */
+    public function executarTarefaParaUsuario(string $tarefaId, string $acao, string $atorId): void
+    {
+        if (!in_array($acao, ['iniciar', 'concluir'], true)) {
+            throw new InvalidArgumentException('Ação de tarefa inválida.');
+        }
+        if ($this->connection->inTransaction()) {
+            throw new LogicException('A ação de tarefa requer uma transação própria.');
+        }
+        $this->connection->beginTransaction();
+        try {
+            $tarefa = $this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
+            $expedicao = $this->repository->expedicao((string) $tarefa['expedicao_id']) ?? throw new InvalidArgumentException('Expedição não encontrada.');
+            if (!ProcessoSetorAuthorization::canAccessProcess($this->connection, $atorId, (string) $expedicao['processo_id'], true)) {
+                throw new InvalidArgumentException('Expedição indisponível para esta ação.');
+            }
+            if ($acao === 'iniciar') {
+                $this->iniciarTarefa($tarefaId, $atorId);
+            } else {
+                $this->concluirTarefa($tarefaId, $atorId);
+            }
+            $this->connection->commit();
+        } catch (Throwable $exception) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $exception;
+        }
+    }
 
     public function cancelarExpedicao(string $expedicaoId, string $atorId): void
     {
