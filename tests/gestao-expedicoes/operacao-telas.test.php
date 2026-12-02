@@ -155,6 +155,15 @@ if (!str_contains($js, 'agendarFiltros') || !str_contains($js, '2000')) {
 if (!str_contains($js, 'data-ge-filtros-operacao') || !str_contains($js, 'resolverProcessoAsync')) {
     geOpFail('A operação deve localizar o processo no submit e filtrar pelo formulário marcado');
 }
+if (!str_contains($js, 'processoEstaLocalizado') || !str_contains($js, 'processoDigitosResolvido')) {
+    geOpFail('O cadastro deve memorizar a resolução do processo para evitar falso positivo no submit');
+}
+if (!str_contains($js, 'processoResolucaoPromessa')) {
+    geOpFail('O cadastro deve reutilizar a mesma resolução de processo em blur e submit');
+}
+if (!str_contains($js, 'enviarCadastroExpedicao')) {
+    geOpFail('O submit deve reutilizar processo já localizado sem nova validação destrutiva');
+}
 if (!str_contains($js, 'atualizarProgressoLinha')) {
     geOpFail('A listagem deve sincronizar a barra de subtarefas após ações no detalhe');
 }

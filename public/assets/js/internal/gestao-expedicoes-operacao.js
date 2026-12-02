@@ -20,6 +20,8 @@
     var drawer = document.getElementById('ge-expedicao-drawer');
     var enviando = false;
     var pedidoProcesso = 0;
+    var processoDigitosResolvido = '';
+    var processoResolucaoPromessa = null;
 
     var ROTULOS_ESTADO = {
         bloqueada: 'Bloqueada',
@@ -67,6 +69,21 @@
     function idGeValido(valor, prefixo) {
         var re = new RegExp('^' + prefixo + '-[A-Z0-9]{26}$');
         return re.test(String(valor || '').trim().toUpperCase());
+    }
+
+    function digitosProcesso(valor) {
+        return String(valor || '').replace(/\D/g, '');
+    }
+
+    function processoEstaLocalizado() {
+        if (!processoId || !processoNumero) {
+            return false;
+        }
+        var digitosAtuais = digitosProcesso(processoNumero.value);
+        if (digitosAtuais === '' || processoDigitosResolvido === '' || digitosAtuais !== processoDigitosResolvido) {
+            return false;
+        }
+        return idGeValido(processoId.value, 'PRC');
     }
 
     function dataVencimento(valor) {
@@ -147,7 +164,7 @@
         if (!salvar || !processoId || !categoria || !regra) {
             return;
         }
-        var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
+        var ok = processoEstaLocalizado() && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
         salvar.disabled = enviando || !ok;
     }
 
@@ -216,36 +233,54 @@
             return Promise.resolve(false);
         }
         var numero = String(processoNumero.value || '').trim();
-        if (numero === '') {
+        var digitosAtuais = digitosProcesso(numero);
+        if (digitosAtuais === '') {
             processoId.value = '';
+            processoDigitosResolvido = '';
             pronto();
             return Promise.resolve(false);
         }
-        if (idGeValido(processoId.value, 'PRC')) {
+        if (processoEstaLocalizado()) {
             pronto();
             return Promise.resolve(true);
         }
+        if (processoResolucaoPromessa) {
+            return processoResolucaoPromessa;
+        }
         var pedido = ++pedidoProcesso;
-        processoId.value = '';
+        var digitosConsulta = digitosAtuais;
+        if (digitosConsulta !== processoDigitosResolvido) {
+            processoId.value = '';
+            processoDigitosResolvido = '';
+        }
         pronto();
-        return getJson(form.getAttribute('data-ge-processo') + '?numero=' + encodeURIComponent(numero)).then(function (result) {
+        processoResolucaoPromessa = getJson(
+            form.getAttribute('data-ge-processo') + '?numero=' + encodeURIComponent(numero)
+        ).then(function (result) {
+            processoResolucaoPromessa = null;
             if (pedido !== pedidoProcesso) {
-                return false;
+                return processoEstaLocalizado();
             }
             if (!result.ok || !result.payload.data) {
                 erro(result.payload);
+                processoDigitosResolvido = '';
                 pronto();
                 return false;
             }
             processoId.value = String(result.payload.data.id || '').trim().toUpperCase();
             processoNumero.value = String(result.payload.data.numero_processo || numero);
+            processoDigitosResolvido = digitosProcesso(processoNumero.value);
             var ajuda = document.getElementById('ge-processo-ajuda');
             if (ajuda) {
                 ajuda.textContent = result.payload.data.vara_nome || 'Processo localizado no cadastro.';
             }
             pronto();
-            return idGeValido(processoId.value, 'PRC');
+            return processoEstaLocalizado();
+        }).catch(function () {
+            processoResolucaoPromessa = null;
+            return processoEstaLocalizado();
         });
+        return processoResolucaoPromessa;
     }
 
     function carregarRegras() {
@@ -349,6 +384,8 @@
             if (processoId) {
                 processoId.value = '';
             }
+            processoDigitosResolvido = '';
+            processoResolucaoPromessa = null;
             if (regra) {
                 regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
                 regra.disabled = true;
@@ -405,6 +442,7 @@
         processoNumero.addEventListener('blur', resolverProcesso);
         processoNumero.addEventListener('input', function () {
             processoId.value = '';
+            processoDigitosResolvido = '';
             var ajuda = document.getElementById('ge-processo-ajuda');
             if (ajuda) {
                 ajuda.textContent = 'Informe o número completo do processo.';
@@ -426,11 +464,11 @@
             }
             enviando = true;
             salvar.disabled = true;
-            resolverProcessoAsync().then(function (processoOk) {
+            function enviarCadastroExpedicao() {
                 var procId = String(processoId.value || '').trim().toUpperCase();
                 var catId = String(categoria.value || '').trim().toUpperCase();
                 var regId = String(regra.value || '').trim().toUpperCase();
-                if (!processoOk || !idGeValido(procId, 'PRC')) {
+                if (!processoEstaLocalizado() || !idGeValido(procId, 'PRC')) {
                     enviando = false;
                     avisar('error', 'Erro', 'Localize o processo pelo número antes de cadastrar.');
                     pronto();
@@ -456,6 +494,19 @@
                     }
                     recarregarPagina('Expedição cadastrada.', '/frame.php?page=gestaoexpedicoes');
                 });
+            }
+            if (processoEstaLocalizado()) {
+                enviarCadastroExpedicao();
+                return;
+            }
+            resolverProcessoAsync().then(function (processoOk) {
+                if (!processoOk && !processoEstaLocalizado()) {
+                    enviando = false;
+                    avisar('error', 'Erro', 'Localize o processo pelo número antes de cadastrar.');
+                    pronto();
+                    return;
+                }
+                enviarCadastroExpedicao();
             });
         });
     }
