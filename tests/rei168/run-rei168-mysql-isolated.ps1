@@ -234,6 +234,10 @@ try {
     Assert-ActiveMount $mysqlId '/var/run/mysqld' '' 'mysql-start'
     $mysqlSocketIdentity = Get-SocketDirIdentity $mysqlId
 
+    function Test-MysqlClientNotReady([string]$message) {
+        return $message -match 'ERROR 2002' -or $message -match 'ERROR 1049' -or $message -match 'ERROR 2013' -or $message -match "Can't connect" -or $message -match 'Unknown database' -or $message -match 'Lost connection'
+    }
+
     function Test-MysqlSelect1 {
         $probe = $null
         try {
@@ -242,8 +246,8 @@ try {
                 '-uroot', 'rei168_test', '-N', '-e', 'SELECT 1'
             )
         } catch {
-            $msg = [string]$_.Exception.Message
-            if ($msg -match 'ERROR 2002' -or $msg -match "Can't connect") {
+            # Init ainda pode responder 2002 (socket) ou 1049 (banco ainda não criado).
+            if (Test-MysqlClientNotReady ([string]$_.Exception.Message)) {
                 return $false
             }
             throw
@@ -283,7 +287,7 @@ try {
             break
         } catch {
             $msg = [string]$_.Exception.Message
-            if ($i -eq 14 -or ($msg -notmatch 'ERROR 2002' -and $msg -notmatch "Can't connect")) {
+            if ($i -eq 14 -or -not (Test-MysqlClientNotReady $msg)) {
                 throw
             }
             Start-Sleep -Seconds 1
