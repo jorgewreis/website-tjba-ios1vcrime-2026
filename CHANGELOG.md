@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0025
+
+**Data:** 2026-12-01 22:43:14 | **Commit:** `fc488e46` | **Tipo:** `patch`
+
+- feat(expedicoes): alinhar layout operacional ao modelo aprovado
+
 ## V. 1.91.0024
 
 **Data:** 2026-12-01 16:57:09 | **Commit:** `f9f3f41a` | **Tipo:** `patch`
@@ -8707,6 +8713,7 @@
 
 
 \n
+
 
 
 

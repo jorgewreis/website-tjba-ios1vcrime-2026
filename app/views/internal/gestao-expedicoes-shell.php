@@ -8,7 +8,7 @@ require_once __DIR__ . '/gestao-expedicoes/carregar.php';
 
 $pagina = isset($page) && is_string($page) ? $page : trim((string) ($_GET['page'] ?? ''));
 $titulos = [
-    'gestaoexpedicoes' => 'Expedições',
+    'gestaoexpedicoes' => 'Gestão de Expedições',
     'gestaoexpedicoescreate' => 'Nova expedição',
     'gestaoexpedicoesdetalhe' => 'Detalhe da expedição',
     'gestaoexpedicoesverbos' => 'Verbos',
@@ -131,8 +131,9 @@ if ($pagina === 'gestaoexpedicoesverbos') {
         'filtros' => $contexto['filtros'],
         'categorias' => $contexto['categorias'],
     ]);
+    geAdminFormExpedicao($contexto['categorias'], true);
 } elseif ($pagina === 'gestaoexpedicoescreate') {
-    geAdminFormExpedicao($contexto['categorias']);
+    geAdminFormExpedicao($contexto['categorias'], true, true);
 } elseif ($pagina === 'gestaoexpedicoesregras') {
     geAdminRegrasLista([
         'categorias' => $contexto['categorias'],
