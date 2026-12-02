@@ -77,7 +77,9 @@
       const initials = responsible.split(/\s+/).filter(Boolean).slice(0, 2).map((name) => name[0]).join('').toUpperCase() || '—';
       const completed = Number(item.etapas_concluidas) || 0, total = Number(item.etapas_total) || 0;
       const progress = total ? Math.min(100, Math.round((completed / total) * 100)) : 0;
-      tr.innerHTML = `<td><span class="ge-priority-cell" title="Prioridade: ${priorityLabel(item.prioridade)}"><img src="/assets/icons/gestao-expedicoes/prioridade/${priority}" alt=""></span></td><td><strong>${esc(item.numero_processo)}</strong><small>${esc(item.regra_nome)}</small></td><td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/${status}" alt=""><span>${esc(stage)}<small>${statusText}</small></span></span></td><td>${esc(item.categoria_nome)}</td><td><span class="ge-progress" role="img" aria-label="${completed} de ${total} etapas concluídas"><span class="ge-progress-count">${completed}/${total}</span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" data-complete="${total > 0 && completed === total}" style="width:${progress}%"></span></span></span></td><td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true">${esc(initials)}</span>${esc(responsible)}</span></td><td>${queueAge(item.iniciada_em)}</td><td><button type="button" class="btn btn-secondary-outline ge-detail-open" data-nav-href="/frame.php?page=gestaoexpedicoesdetail&id=${encodeURIComponent(item.id)}">Ver detalhe</button></td>`;
+      const actionLabel = item.status_etapa === 'em_andamento' ? 'Concluir' : item.status_etapa === 'pendente' ? 'Iniciar' : '';
+      const action = actionLabel && item.tarefa_ativa_id ? `<button type="button" class="btn btn-primary" data-list-task="${esc(item.tarefa_ativa_id)}" data-list-action="${actionLabel === 'Concluir' ? 'concluir' : 'iniciar'}">${actionLabel}</button>` : '';
+      tr.innerHTML = `<td><span class="ge-priority-cell" title="Prioridade: ${priorityLabel(item.prioridade)}"><img src="/assets/icons/gestao-expedicoes/prioridade/${priority}" alt=""></span></td><td><strong>${esc(item.numero_processo)}</strong><small>${esc(item.regra_nome)}</small></td><td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/${status}" alt=""><span>${esc(stage)}<small>${statusText}</small></span></span></td><td>${esc(item.categoria_nome)}</td><td><span class="ge-progress" role="img" aria-label="${completed} de ${total} etapas concluídas"><span class="ge-progress-count">${completed}/${total}</span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" data-complete="${total > 0 && completed === total}" style="width:${progress}%"></span></span></span></td><td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true">${esc(initials)}</span>${esc(responsible)}</span></td><td>${queueAge(item.iniciada_em)}</td><td>${action}<button type="button" class="btn btn-secondary-outline ge-detail-open" data-nav-href="/frame.php?page=gestaoexpedicoesdetail&id=${encodeURIComponent(item.id)}">Abrir</button></td>`;
       rows.append(tr);
     });
     $('#ge-count').textContent = `${data.pagination.total} ${data.pagination.total === 1 ? 'expedição' : 'expedições'}`;
@@ -164,7 +166,14 @@
   filters.addEventListener('submit', (event) => { event.preventDefault(); page = 1; loadList(); });
   $('#ge-prev').addEventListener('click', () => { if (page > 1) { page--; loadList(); } });
   $('#ge-next').addEventListener('click', () => { if (page < totalPages) { page++; loadList(); } });
-  rows.addEventListener('click', (event) => { if (event.target.id === 'ge-retry') loadList(); });
+  rows.addEventListener('click', async (event) => {
+    if (event.target.id === 'ge-retry') return loadList();
+    const action = event.target.closest('[data-list-task]');
+    if (!action) return;
+    action.disabled = true;
+    try { await api('/api/gestao-expedicoes/task-action.php', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tarefa_id:action.dataset.listTask,acao:action.dataset.listAction}) }); toast('success', `Tarefa ${action.textContent.toLowerCase()}da.`); await loadList(); }
+    catch (error) { toast('error',error.message); action.disabled=false; }
+  });
   $('#ge-open-create').addEventListener('click', openDrawer); $('#ge-empty-create').addEventListener('click', openDrawer);
   category.addEventListener('change', updateRules);
   $('input[name="numero_processo"]', form).addEventListener('blur', verifyProcess);

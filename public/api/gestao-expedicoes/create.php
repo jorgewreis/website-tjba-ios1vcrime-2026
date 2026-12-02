@@ -1,17 +1,16 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__, 3) . '/app/helpers/ApiErrorReporter.php';
+require_once __DIR__ . '/_bootstrap.php';
 ApiErrorReporter::register('public/api/gestao-expedicoes/create.php');
-require_once dirname(__DIR__, 3) . '/app/helpers/ApiAccessGuard.php';
-ApiAccessGuard::requireAccess(['gestaoexpedicoes'], true);
+gestaoExpedicoesGuard(['gestaoexpedicoes'], true);
 header('Content-Type: application/json; charset=UTF-8');
 require_once dirname(__DIR__, 3) . '/app/helpers/Conection.php';
-require_once dirname(__DIR__, 3) . '/app/repositories/ProcessosRepository.php';
 require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesService.php';
 $payload = json_decode(file_get_contents('php://input') ?: '', true);
 if (!is_array($payload)) { http_response_code(400); echo json_encode(['error' => 'Dados inválidos.']); exit; }
 try {
     $connection = Conection::getInstance()->getConnection();
+    require_once dirname(__DIR__, 3) . '/app/repositories/ProcessosRepository.php';
     $numero = trim((string) ($payload['numero_processo'] ?? ''));
     if ($numero === '') { throw new InvalidArgumentException('Informe o número do processo.'); }
     $processo = (new ProcessosRepository($connection))->findByNumero($numero);

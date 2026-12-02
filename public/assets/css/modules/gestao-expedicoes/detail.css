@@ -21,6 +21,10 @@
 .ge-detail-task--concluida .ge-detail-step { background:#207a52; }
 .ge-detail-task--cancelada .ge-detail-step { background:#9d3e47; }
 .ge-detail-loading, .ge-detail-error { padding:1.25rem; color:#aab3c8; }
+.ge-detail-history { margin-top:1.25rem; padding:1.25rem; border:1px solid #30384f; border-radius:12px; background:#171b28; }
+.ge-detail-history ol { margin:1rem 0 0; padding-left:1.25rem; color:#c8d0e3; }
+.ge-detail-history li { padding:.35rem 0; }
+.ge-detail-page button:focus-visible { outline:3px solid #b9a0ff; outline-offset:3px; }
 @media (max-width: 700px) {
   .ge-detail-header, .ge-detail-task { grid-template-columns:1fr; display:grid; }
   .ge-detail-summary dl { grid-template-columns:1fr; }

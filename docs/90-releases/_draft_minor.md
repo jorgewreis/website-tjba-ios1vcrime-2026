@@ -160,4 +160,5 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **test(expedicoes): validar prontidao snapshot e acesso** `[f9f3f41a]`
 - **feat(expedicoes): adicionar detalhe e ações de tarefas** `[8b7d3f79]`
 - **fix(expedicoes): proteger ações por escopo** `[69eefe33]`
+- **feat(expedicoes): concluir ações e exclusões seguras** `[60a9531a]`
 

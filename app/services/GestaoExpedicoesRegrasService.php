@@ -204,6 +204,23 @@ final class GestaoExpedicoesRegrasService
         });
     }
 
+    public function excluirRegraInativa(string $regraId, string $atorId, array $effectiveProfiles): void
+    {
+        $regraId = $this->validarId($regraId, 'EGR', 'regra');
+        $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
+        $this->emTransacao(function () use ($regraId, $atorId): void {
+            $regra = $this->repository->encontrarRegraPorId($regraId);
+            if ($regra === null) {
+                throw new InvalidArgumentException('Regra não encontrada.');
+            }
+            if ((int) $regra['ativo'] !== 0) {
+                throw new InvalidArgumentException('Desative a regra antes de excluí-la.');
+            }
+            $this->repository->excluirRegraInativa($regraId);
+            $this->registrarAuditoria($atorId, $regraId, 'regra_excluida', ['nome' => (string) $regra['nome'], 'ativo' => 0], null);
+        });
+    }
+
     /** @return array<string, mixed> */
     public function configurarAlocacaoEtapa(
         string $etapaId,

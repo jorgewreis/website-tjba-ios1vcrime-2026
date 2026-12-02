@@ -287,6 +287,26 @@ final class GestaoExpedicoesCatalogosRepository
         $this->desativar(self::TABELA_MEIOS, $id, 'Sistema não foi desativado.');
     }
 
+    public function excluirTipoTarefa(string $id): void
+    {
+        $this->desvincularEExcluir(self::TABELA_TIPOS_TAREFA, $id, 'tipo_tarefa_id');
+    }
+
+    public function excluirCategoria(string $id): void
+    {
+        $this->desvincularEExcluir(self::TABELA_CATEGORIAS, $id, 'categoria_id');
+    }
+
+    public function excluirDestino(string $id): void
+    {
+        $this->desvincularEExcluir(self::TABELA_DESTINOS, $id, 'destino_id');
+    }
+
+    public function excluirMeio(string $id): void
+    {
+        $this->desvincularEExcluir(self::TABELA_MEIOS, $id, 'meio_id');
+    }
+
     public function registrarHistorico(
         string $id,
         string $atorId,
@@ -421,6 +441,54 @@ final class GestaoExpedicoesCatalogosRepository
         $atual = $this->encontrarPorId($tabela, $id);
         if ($atual === null || (int) $atual['ativo'] !== 0) {
             throw new RuntimeException($errorMessage);
+        }
+    }
+
+    private function desvincularEExcluir(string $tabela, string $id, string $colunaReferencia): void
+    {
+        if ($tabela === self::TABELA_CATEGORIAS) {
+            $this->connection->prepare(
+                'DELETE FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` WHERE `categoria_id` = :id'
+            )->execute([':id' => $id]);
+        }
+        if ($tabela === self::TABELA_TIPOS_TAREFA) {
+            $this->connection->prepare(
+                'DELETE FROM `' . self::TABELA_TIPOS_CATEGORIAS . '` WHERE `tipo_tarefa_id` = :id'
+            )->execute([':id' => $id]);
+        }
+
+        $this->connection->prepare(
+            'UPDATE `gestao_expedicoes_regra_etapas` SET `' . $colunaReferencia . '` = NULL WHERE `' . $colunaReferencia . '` = :id'
+        )->execute([':id' => $id]);
+        $snapshotColumn = match ($colunaReferencia) {
+            'tipo_tarefa_id' => 'tipo_tarefa_nome_snapshot',
+            'destino_id' => 'destino_nome_snapshot',
+            'meio_id' => 'meio_nome_snapshot',
+            default => null,
+        };
+        $nome = null;
+        if ($snapshotColumn !== null) {
+            $row = $this->encontrarPorId($tabela, $id);
+            $nome = $row['nome'] ?? null;
+        }
+        $this->connection->prepare(
+            'UPDATE `gestao_expedicoes_tarefas` SET `' . $colunaReferencia . '` = NULL'
+            . ($snapshotColumn === null ? '' : ', `' . $snapshotColumn . '` = COALESCE(`' . $snapshotColumn . '`, :nome)')
+            . ' WHERE `' . $colunaReferencia . '` = :id'
+        )->execute([':id' => $id, ':nome' => $nome]);
+        if ($tabela === self::TABELA_CATEGORIAS) {
+            $categoria = $this->encontrarCategoriaPorId($id);
+            $this->connection->prepare(
+                'UPDATE `gestao_expedicoes` SET `categoria_nome_snapshot` = COALESCE(`categoria_nome_snapshot`, :nome), `categoria_id` = NULL WHERE `categoria_id` = :id'
+            )->execute([':id' => $id, ':nome' => $categoria['nome'] ?? null]);
+        }
+
+        $statement = $this->connection->prepare(
+            'DELETE FROM `' . $tabela . '` WHERE `id` = :id AND `ativo` = 0'
+        );
+        $statement->execute([':id' => $id]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Cadastro inativo não foi excluído.');
         }
     }
 }

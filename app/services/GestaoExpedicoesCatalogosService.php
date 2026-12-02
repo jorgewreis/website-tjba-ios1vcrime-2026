@@ -414,6 +414,11 @@ final class GestaoExpedicoesCatalogosService
         );
     }
 
+    public function excluirCategoriaInativa(string $id, string $atorId, array $effectiveProfiles): void
+    {
+        $this->excluirItemInativo($id, $atorId, $effectiveProfiles, 'ECA', 'tipo de expedição', 'categoria_excluida', fn (string $itemId) => $this->repository->encontrarCategoriaPorId($itemId), fn (string $itemId) => $this->repository->excluirCategoria($itemId));
+    }
+
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarDestino(string $nome, string $atorId, array $effectiveProfiles): array
     {
@@ -468,6 +473,11 @@ final class GestaoExpedicoesCatalogosService
         );
     }
 
+    public function excluirDestinoInativo(string $id, string $atorId, array $effectiveProfiles): void
+    {
+        $this->excluirItemInativo($id, $atorId, $effectiveProfiles, 'EDT', 'destino', 'destino_excluido', fn (string $itemId) => $this->repository->encontrarDestinoPorId($itemId), fn (string $itemId) => $this->repository->excluirDestino($itemId));
+    }
+
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarMeio(string $nome, string $atorId, array $effectiveProfiles): array
     {
@@ -520,6 +530,28 @@ final class GestaoExpedicoesCatalogosService
             fn (string $itemId) => $this->repository->encontrarMeioPorId($itemId),
             fn (string $itemId) => $this->repository->desativarMeio($itemId)
         );
+    }
+
+    public function excluirMeioInativo(string $id, string $atorId, array $effectiveProfiles): void
+    {
+        $this->excluirItemInativo($id, $atorId, $effectiveProfiles, 'EME', 'sistema', 'meio_excluido', fn (string $itemId) => $this->repository->encontrarMeioPorId($itemId), fn (string $itemId) => $this->repository->excluirMeio($itemId));
+    }
+
+    public function excluirTipoTarefaInativo(string $id, string $atorId, array $effectiveProfiles): void
+    {
+        $id = $this->validarIdCatalogo($id, 'ETP', 'tipo');
+        $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
+        $this->emTransacao(function () use ($id, $atorId): void {
+            $anterior = $this->repository->encontrarTipoTarefaPorId($id);
+            if ($anterior === null) {
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado('tipo'));
+            }
+            if ((int) $anterior['ativo'] !== 0) {
+                throw new InvalidArgumentException('Desative o documento antes de excluí-lo.');
+            }
+            $this->repository->excluirTipoTarefa($id);
+            $this->registrarAuditoriaCatalogo($atorId, $id, 'tipo_excluido', ['nome' => (string) $anterior['nome'], 'ativo' => 0], null);
+        });
     }
 
     private function normalizarNomeOpcaoCatalogo(string $nome, string $entidade): string
@@ -678,6 +710,24 @@ final class GestaoExpedicoesCatalogosService
             );
 
             return $atual;
+        });
+    }
+
+    /** @param callable(string):(?array) $encontrarPorId @param callable(string):void $excluir */
+    private function excluirItemInativo(string $id, string $atorId, array $effectiveProfiles, string $prefixo, string $entidade, string $evento, callable $encontrarPorId, callable $excluir): void
+    {
+        $id = $this->validarIdCatalogo($id, $prefixo, $entidade);
+        $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
+        $this->emTransacao(function () use ($id, $atorId, $entidade, $evento, $encontrarPorId, $excluir): void {
+            $anterior = $encontrarPorId($id);
+            if ($anterior === null) {
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado($entidade));
+            }
+            if ((int) $anterior['ativo'] !== 0) {
+                throw new InvalidArgumentException('Desative o cadastro antes de excluí-lo.');
+            }
+            $excluir($id);
+            $this->registrarAuditoriaCatalogo($atorId, $id, $evento, ['nome' => (string) $anterior['nome'], 'ativo' => 0], null);
         });
     }
 
