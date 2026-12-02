@@ -79,6 +79,26 @@ final class GestaoExpedicoesEstados
         return $valor;
     }
 
+    /**
+     * Uma tarefa pai só nasce concluída se todas as executáveis também nascerem concluídas;
+     * do contrário ela ficaria concluída com trabalho aberto.
+     *
+     * @param list<array<string, mixed>> $etapas
+     */
+    public static function estadoInicialPaiEfetivo(string $estadoInicialPai, array $etapas): string
+    {
+        if ($estadoInicialPai !== 'concluida') {
+            return $estadoInicialPai;
+        }
+        foreach ($etapas as $etapa) {
+            if (self::normalizarInicial($etapa['estado_inicial'] ?? 'pendente') !== 'concluida') {
+                return 'em_andamento';
+            }
+        }
+
+        return 'concluida';
+    }
+
     public static function statusMaterializado(string $estadoInicial, bool $aguardaEtapaAnterior): string
     {
         if ($estadoInicial === 'concluida') {

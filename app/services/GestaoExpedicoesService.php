@@ -38,6 +38,7 @@ final class GestaoExpedicoesService
             ->setTimezone(new DateTimeZone('America/Bahia'));
         $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
         $regra['estado_inicial_tarefa_principal'] = $estadoInicialPai;
+        $estadoPaiEfetivo = GestaoExpedicoesEstados::estadoInicialPaiEfetivo($estadoInicialPai, $etapas);
         $tarefas = [];
         if (($regra['estrutura'] ?? 'plana') === 'hierarquica') {
             $tarefas[] = [
@@ -45,7 +46,7 @@ final class GestaoExpedicoesService
                 'titulo' => (string) ($regra['titulo_tarefa_principal'] ?? $regra['nome']),
                 'prazo_dias' => null,
                 'vencimento_em' => null,
-                'estado_inicial' => $estadoInicialPai,
+                'estado_inicial' => $estadoPaiEfetivo,
             ];
         }
         $cursor = $inicio;
@@ -87,7 +88,11 @@ final class GestaoExpedicoesService
             throw new RuntimeException('Não foi possível iniciar a transação da expedição.');
         }
         try {
-            $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
+            $etapasRegra = $this->repository->etapas($regraId);
+            $estadoInicialPai = GestaoExpedicoesEstados::estadoInicialPaiEfetivo(
+                GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null),
+                $etapasRegra
+            );
             $paiConcluida = $estadoInicialPai === 'concluida';
             $this->repository->criarExpedicao([
                 ':id' => $id,
@@ -108,7 +113,7 @@ final class GestaoExpedicoesService
                 ]);
             }
             $aguardaEtapaAnterior=false;
-            foreach ($this->repository->etapas($regraId) as $index=>$etapa) {
+            foreach ($etapasRegra as $index=>$etapa) {
                 $estadoInicial=GestaoExpedicoesEstados::normalizarInicial($etapa['estado_inicial'] ?? 'pendente');
                 $concluida=$estadoInicial==='concluida';
                 $verbo=$this->repository->nomeComponente('gestao_expedicoes_verbos',$etapa['verbo_id']) ?? (string)$etapa['verbo_id'];

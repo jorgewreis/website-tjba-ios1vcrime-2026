@@ -151,11 +151,20 @@ $detConcluida = $service->detalhar((string) $expAFazer['id'], $ator);
 geCheck(($detConcluida['expedicao']['situacao'] ?? '') === 'concluida', 'Concluir todas as executáveis deve concluir a expedição iniciada em a_fazer.');
 geCheck(($detConcluida['tarefas'][0]['status'] ?? '') === 'concluida', 'Concluir expedição deve concluir também a tarefa agrupadora.');
 
-// 4. Regra plana com estado_inicial_tarefa_principal = "concluida"
+// 4. Tarefa pai "concluida" com executável aberta não pode nascer concluída (Codex P2)
 $regraConcluida = $regras->criarRegra($categoria, 'Carta já concluída', 'plana', null, 1, $ator, $admin, 'concluida');
 $regras->criarEtapa((string) $regraConcluida['id'], $dadosEtapa, $ator, $admin);
-$expConcluida = $service->criar($processo, $categoria, (string) $regraConcluida['id'], 'medio', $ator);
-geCheck(($expConcluida['situacao'] ?? '') === 'concluida', 'Regra configurada como concluida deve criar expedição concluida.');
+$expConcluidaAberta = $service->criar($processo, $categoria, (string) $regraConcluida['id'], 'medio', $ator);
+geCheck(($expConcluidaAberta['situacao'] ?? '') === 'em_andamento', 'Pai concluída com executável pendente deve nascer em_andamento.');
+geCheck(($expConcluidaAberta['concluida_em'] ?? null) === null, 'Expedição aberta não pode registrar concluida_em.');
+$detConcluidaAberta = $service->detalhar((string) $expConcluidaAberta['id'], $ator);
+geCheck(($detConcluidaAberta['tarefas'][0]['status'] ?? '') === 'pendente', 'Executável pendente deve permanecer pendente na expedição aberta.');
+$service->cancelarExpedicao((string) $expConcluidaAberta['id'], $ator);
+
+$regraTudoConcluido = $regras->criarRegra($categoria, 'Carta totalmente concluída', 'plana', null, 1, $ator, $admin, 'concluida');
+$regras->criarEtapa((string) $regraTudoConcluido['id'], array_merge($dadosEtapa, ['estado_inicial' => 'concluida']), $ator, $admin);
+$expConcluida = $service->criar($processo, $categoria, (string) $regraTudoConcluido['id'], 'medio', $ator);
+geCheck(($expConcluida['situacao'] ?? '') === 'concluida', 'Pai concluída com todas as executáveis concluídas deve nascer concluida.');
 geCheck(($expConcluida['concluida_em'] ?? null) !== null, 'Expedição criada como concluida deve registrar concluida_em.');
 
 // 5. Fallback de compatibilidade em banco sem a coluna estado_inicial_tarefa_principal
