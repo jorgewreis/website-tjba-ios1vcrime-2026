@@ -142,8 +142,14 @@ try {
 }
 
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-operacao.js');
-if (!str_contains($js, 'Confirmar cadastro') || !str_contains($js, 'data-ge-previsao')) {
-    geOpFail('REI-474 a interface precisa confirmar o cadastro após a prévia');
+if (str_contains($js, 'Confirmar cadastro') || str_contains($js, 'Revisar cadastro') || str_contains($js, 'ge-confirmacao')) {
+    geOpFail('REI-474 o cadastro não deve exigir etapa extra de revisão');
+}
+if (!str_contains($js, 'data-ge-previsao') || !str_contains($js, 'data-ge-criar')) {
+    geOpFail('REI-474 a interface deve enviar o cadastro com prévia sem revisão extra');
+}
+if (!str_contains($js, 'agendarFiltros') || !str_contains($js, '2000')) {
+    geOpFail('A listagem operacional deve aplicar filtros automaticamente após debounce');
 }
 if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
     geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
@@ -155,6 +161,15 @@ if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-
     || !str_contains($view, 'ge-classe-info') || !str_contains($view, 'ClasseProcessualListagemHelper')
     || !str_contains($view, 'data-ge-abrir-detalhe') || !str_contains($view, 'ge-detalhe-drawer')) {
     geOpFail('REI-468 a REI-477 devem renderizar a lista e o cadastro no padrão visual operacional');
+}
+if (str_contains($view, 'Lista de expedições') || str_contains($view, 'ge-confirmacao') || str_contains($view, 'Revisar cadastro')) {
+    geOpFail('A listagem e o cadastro não devem exibir título oculto nem etapa de revisão');
+}
+if (!str_contains($view, 'GestaoExpedicoesTempoFila') || !str_contains($view, 'GestaoExpedicoesNomeExibicao')) {
+    geOpFail('A listagem deve usar helpers de tempo na fila e nome curto do responsável');
+}
+if (!str_contains($view, 'Cadastrar expedição')) {
+    geOpFail('O botão de cadastro deve submeter diretamente sem etapa de revisão');
 }
 $filas = $repo->resumirFilasVisiveis($ator, $agora);
 if ($filas === [] || (string) ($filas[0]['regra_id'] ?? '') !== $regra['id'] || (int) ($filas[0]['processos_andamento'] ?? 0) !== 1) {

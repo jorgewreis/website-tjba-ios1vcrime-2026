@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__, 3) . '/helpers/GestaoExpedicoesEstados.php';
 require_once dirname(__DIR__, 3) . '/helpers/ClasseProcessualListagemHelper.php';
+require_once dirname(__DIR__, 3) . '/helpers/GestaoExpedicoesTempoFila.php';
 
 function geAdminH(string $value): string
 {
@@ -750,7 +751,7 @@ function geAdminListaExpedicoes(array $config): void
         <button type="submit" class="btn btn-secondary-outline ge-filter-submit">Filtrar</button>
     </form>
     </section>
-    <section class="ge-list" aria-label="Lista de expedições">
+    <section class="ge-list">
     <p class="ge-count" aria-live="polite">Total: <?php echo (int) $config['total']; ?></p>
     <?php if ($config['itens'] === []): ?>
     <div class="ge-empty">
@@ -763,7 +764,6 @@ function geAdminListaExpedicoes(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0" aria-label="Tabela de expedições. Use a rolagem horizontal para ver todas as colunas.">
         <table class="ge-table ge-table--operacional">
-        <caption class="ge-visually-hidden">Lista de expedições</caption>
         <thead><tr><th class="ge-col-icon" scope="col">Prioridade</th><th scope="col">Processo</th><th scope="col">Etapa</th><th scope="col">Tipo</th><th scope="col">Subtarefas</th><th scope="col">Usuário</th><th scope="col">Tempo na fila</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
         <tbody>
         <?php foreach ($config['itens'] as $item):
@@ -777,18 +777,18 @@ function geAdminListaExpedicoes(array $config): void
             $etapasConcluidas = (int) ($item['etapas_concluidas'] ?? 0);
             $percentual = $etapasTotal > 0 ? min(100, (int) round(($etapasConcluidas / $etapasTotal) * 100)) : 0;
             $responsavel = trim((string) ($item['responsavel_nome'] ?? ''));
-            $iniciais = $responsavel === '' ? '—' : strtoupper(substr($responsavel, 0, 1) . (str_contains($responsavel, ' ') ? substr($responsavel, (int) strpos($responsavel, ' ') + 1, 1) : ''));
-            $dataInicio = trim((string) ($item['iniciada_em'] ?? ''));
-            $tempoFila = '—';
-            if ($dataInicio !== '') {
-                try {
-                    $inicio = new DateTimeImmutable($dataInicio, new DateTimeZone('America/Bahia'));
-                    $horas = max(0, (int) floor(($inicio->getTimestamp() - (new DateTimeImmutable('now', new DateTimeZone('America/Bahia')))->getTimestamp()) / -3600));
-                    $tempoFila = $horas >= 24 ? (int) floor($horas / 24) . ' dias' : ($horas . ' horas');
-                } catch (Throwable) {
-                    $tempoFila = '—';
-                }
+            $responsavelExibicao = $responsavel === '' ? '' : GestaoExpedicoesNomeExibicao::curto($responsavel);
+            $partesNome = $responsavelExibicao === '' ? [] : (preg_split('/\s+/u', $responsavelExibicao, -1, PREG_SPLIT_NO_EMPTY) ?: []);
+            $iniciais = $partesNome === []
+                ? '—'
+                : strtoupper(mb_substr($partesNome[0], 0, 1, 'UTF-8') . (count($partesNome) > 1 ? mb_substr($partesNome[count($partesNome) - 1], 0, 1, 'UTF-8') : ''), 'UTF-8');
+            $referenciaFila = trim((string) ($item['fila_desde'] ?? ''));
+            if ($referenciaFila === '') {
+                $referenciaFila = trim((string) ($item['iniciada_em'] ?? ''));
             }
+            $tempoFila = $situacao === 'em_andamento'
+                ? GestaoExpedicoesTempoFila::desde($referenciaFila !== '' ? $referenciaFila : null)
+                : '—';
             $etapa = trim((string) ($item['etapa_atual'] ?? '')) ?: ($situacao === 'concluida' ? 'Expedição concluída' : ($situacao === 'cancelada' ? 'Expedição cancelada' : 'Sem etapa ativa'));
             $classeRaw = (string) ($item['classe_nome'] ?? '');
             $classeTxt = ClasseProcessualListagemHelper::textoListagem($classeRaw);
@@ -800,7 +800,7 @@ function geAdminListaExpedicoes(array $config): void
             <td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/<?php echo geAdminH($statusIcon); ?>" alt=""><span><?php echo geAdminH($etapa); ?><small><?php echo geAdminH($rotuloSituacao); ?></small></span></span></td>
             <td><?php echo geAdminH((string) ($item['categoria_nome'] ?? '')); ?></td>
             <td><span class="ge-progress" role="img" aria-label="<?php echo $etapasConcluidas; ?> de <?php echo $etapasTotal; ?> etapas concluídas"><span class="ge-progress-count"><?php echo $etapasConcluidas; ?>/<?php echo $etapasTotal; ?></span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" style="width:<?php echo $percentual; ?>%"></span></span></span></td>
-            <td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true"><?php echo geAdminH($iniciais); ?></span><?php echo geAdminH($responsavel !== '' ? $responsavel : 'Não atribuído'); ?></span></td>
+            <td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true"><?php echo geAdminH($iniciais); ?></span><?php echo geAdminH($responsavelExibicao !== '' ? $responsavelExibicao : 'Não atribuído'); ?></span></td>
             <td><?php echo geAdminH($tempoFila); ?></td>
             <td class="ge-actions-cell"><div class="ge-table-actions"><button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-abrir-detalhe="<?php echo geAdminH($id); ?>">Abrir</button></div></td>
         </tr>
@@ -887,7 +887,8 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
         $status = (string) ($tarefa['status'] ?? '');
         $natureza = (string) ($tarefa['natureza'] ?? '');
         $titulo = geAdminH((string) ($tarefa['titulo'] ?? ''));
-        $responsavel = trim((string) ($tarefa['responsavel_nome'] ?? '')) ?: 'Não atribuído';
+        $responsavelBruto = trim((string) ($tarefa['responsavel_nome'] ?? ''));
+        $responsavel = $responsavelBruto === '' ? 'Não atribuído' : GestaoExpedicoesNomeExibicao::curto($responsavelBruto);
         $origem = trim((string) ($tarefa['alocacao_regra_id'] ?? '')) !== '' ? 'Regra (snapshot)' : 'Titular da etapa';
         $vencimento = trim((string) ($tarefa['vencimento_em'] ?? ''));
         $atraso = '';
@@ -975,11 +976,10 @@ function geAdminFormExpedicao(array $categorias, bool $emPainel = false, bool $a
             <div class="ge-preview-due"><header class="ge-preview-head"><div><h3>Vencimentos</h3><p>Prazos estimados para as etapas.</p></div></header><ul id="ge-previsao-vencimentos"></ul></div>
             <p class="ge-preview-note">Os vencimentos são calculados a partir da liberação de cada etapa. Tarefas bloqueadas recebem prazo quando forem liberadas.</p>
         </section>
-        <div id="ge-confirmacao" class="ge-confirmation display-none" aria-live="polite"><p>Confirme o cadastro para criar a expedição e as tarefas previstas.</p></div>
         </div>
         <footer class="ge-drawer-footer">
             <button type="button" class="btn btn-secondary ge-secondary" data-ge-close-drawer><?php echo $emPainel ? 'Cancelar' : 'Voltar'; ?></button>
-            <button type="submit" class="btn btn-primary ge-primary" id="ge-expedicao-salvar" disabled>Revisar cadastro</button>
+            <button type="submit" class="btn btn-primary ge-primary" id="ge-expedicao-salvar" disabled>Cadastrar expedição</button>
         </footer>
     </form>
 </dialog>
