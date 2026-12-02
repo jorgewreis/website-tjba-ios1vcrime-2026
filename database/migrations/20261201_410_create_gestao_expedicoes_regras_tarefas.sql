@@ -13,12 +13,14 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes_regras_tarefas` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY `uq_gestao_expedicoes_regras_tarefas_categoria_nome` (`categoria_id`, `nome`),
-    KEY `idx_gestao_expedicoes_regras_tarefas_categoria_ativo` (`categoria_id`, `ativo`),
-    CONSTRAINT `fk_gestao_expedicoes_regras_tarefas_categoria`
+    KEY `idx_gestao_expedicoes_regras_tarefas_categoria_ativo` (`categoria_id`, `ativo`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `gestao_expedicoes_regras_tarefas`
+    ADD CONSTRAINT `fk_gestao_expedicoes_regras_tarefas_categoria`
         FOREIGN KEY (`categoria_id`) REFERENCES `gestao_expedicoes_categorias` (`id`)
         ON DELETE RESTRICT
-        ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ON UPDATE RESTRICT;
 
 -- Enriquecimento das etapas: vínculo à variante e componentes do título/execução.
 -- Tabela nasce vazia em REI-407; colunas obrigatórias podem ser NOT NULL sem default.

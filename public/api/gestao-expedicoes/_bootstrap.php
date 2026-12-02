@@ -126,6 +126,15 @@ function gestaoExpedicoesRun(callable $operation): void
         gestaoExpedicoesJson(403, ['error' => 'Acesso negado.']);
     } catch (InvalidArgumentException $exception) {
         gestaoExpedicoesJson(400, ['error' => $exception->getMessage()]);
+    } catch (PDOException $exception) {
+        $code = (int) ($exception->errorInfo[1] ?? 0);
+        if ($code === 1146) {
+            gestaoExpedicoesJson(503, [
+                'error' => 'O cadastro da Gestão de Expedições ainda não está disponível neste banco. Tente novamente após a atualização do sistema.',
+            ]);
+        }
+        ApiErrorReporter::logUnexpected($exception, 'public/api/gestao-expedicoes');
+        gestaoExpedicoesJson(500, ['error' => 'Não foi possível concluir a operação.']);
     } catch (Throwable $exception) {
         ApiErrorReporter::logUnexpected($exception, 'public/api/gestao-expedicoes');
         gestaoExpedicoesJson(500, ['error' => 'Não foi possível concluir a operação.']);

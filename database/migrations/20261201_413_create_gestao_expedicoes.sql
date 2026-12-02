@@ -24,17 +24,19 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes` (
     KEY `idx_gestao_expedicoes_processo` (`processo_id`),
     KEY `idx_gestao_expedicoes_categoria_regra` (`categoria_id`, `regra_id`),
     KEY `idx_gestao_expedicoes_criado_por` (`criado_por`),
-    KEY `idx_gestao_expedicoes_situacao_iniciada` (`situacao`, `iniciada_em`),
-    CONSTRAINT `fk_gestao_expedicoes_processo`
+    KEY `idx_gestao_expedicoes_situacao_iniciada` (`situacao`, `iniciada_em`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `gestao_expedicoes`
+    ADD CONSTRAINT `fk_gestao_expedicoes_processo`
         FOREIGN KEY (`processo_id`) REFERENCES `processos` (`id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_categoria_regra`
+    ADD CONSTRAINT `fk_gestao_expedicoes_categoria_regra`
         FOREIGN KEY (`regra_id`, `categoria_id`) REFERENCES `gestao_expedicoes_regras_tarefas` (`id`, `categoria_id`)
         ON DELETE RESTRICT
         ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_criado_por`
+    ADD CONSTRAINT `fk_gestao_expedicoes_criado_por`
         FOREIGN KEY (`criado_por`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
-        ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ON UPDATE RESTRICT;

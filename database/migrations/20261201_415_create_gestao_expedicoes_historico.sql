@@ -15,12 +15,14 @@ CREATE TABLE IF NOT EXISTS `gestao_expedicoes_historico` (
     `ocorrido_em` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY `idx_gestao_expedicoes_historico_entidade` (`entidade_tipo`, `entidade_id`, `ocorrido_em`),
     KEY `idx_gestao_expedicoes_historico_ator` (`ator_id`, `ocorrido_em`),
-    KEY `idx_gestao_expedicoes_historico_evento` (`evento`, `ocorrido_em`),
-    CONSTRAINT `fk_gestao_expedicoes_historico_ator`
+    KEY `idx_gestao_expedicoes_historico_evento` (`evento`, `ocorrido_em`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `gestao_expedicoes_historico`
+    ADD CONSTRAINT `fk_gestao_expedicoes_historico_ator`
         FOREIGN KEY (`ator_id`) REFERENCES `usuarios` (`id_usuario`)
         ON DELETE RESTRICT
-        ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ON UPDATE RESTRICT;
 
 CREATE TRIGGER `trg_gestao_expedicoes_historico_no_update`
 BEFORE UPDATE ON `gestao_expedicoes_historico`

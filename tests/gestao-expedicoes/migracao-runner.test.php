@@ -15,9 +15,9 @@ $expected = [
     '20261201_408_create_gestao_expedicoes_categorias_tipos.sql',
     '20261201_411_create_gestao_expedicoes_verbos.sql',
     '20261201_409_create_gestao_expedicoes_destinos_meios.sql',
+    '20261201_415_create_gestao_expedicoes_historico.sql',
     '20261201_407_create_gestao_expedicoes_regra_etapas.sql',
     '20261201_410_create_gestao_expedicoes_regras_tarefas.sql',
-    '20261201_415_create_gestao_expedicoes_historico.sql',
     '20261201_413_create_gestao_expedicoes.sql',
     '20261201_414_create_gestao_expedicoes_tarefas.sql',
     '20261201_416_add_gestao_expedicoes_query_indexes.sql',
@@ -38,11 +38,34 @@ if (count($statements) < 3) {
     throw new RuntimeException('O histórico precisa aplicar tabela e os dois gatilhos append-only.');
 }
 
-$etapas = gestaoExpedicoesSqlStatements(
-    (string) file_get_contents($root . '/database/migrations/20261201_407_create_gestao_expedicoes_regra_etapas.sql')
-);
-if (count($etapas) < 2 || !str_starts_with($etapas[1], 'ALTER TABLE')) {
-    throw new RuntimeException('REI-407 precisa criar a tabela e só depois a FK de alocação.');
+foreach ([
+    '20261201_407_create_gestao_expedicoes_regra_etapas.sql',
+    '20261201_410_create_gestao_expedicoes_regras_tarefas.sql',
+    '20261201_413_create_gestao_expedicoes.sql',
+    '20261201_414_create_gestao_expedicoes_tarefas.sql',
+    '20261201_415_create_gestao_expedicoes_historico.sql',
+] as $file) {
+    $statements = gestaoExpedicoesSqlStatements((string) file_get_contents($root . '/database/migrations/' . $file));
+    $temCreate = false;
+    $temAlterFk = false;
+    foreach ($statements as $statement) {
+        if (str_starts_with($statement, 'CREATE TABLE')) {
+            $temCreate = true;
+            if (str_contains($statement, 'CONSTRAINT')) {
+                throw new RuntimeException($file . ' não pode declarar CONSTRAINT no CREATE TABLE.');
+            }
+        }
+        if (str_starts_with($statement, 'ALTER TABLE') && str_contains($statement, 'FOREIGN KEY')) {
+            $temAlterFk = true;
+        }
+    }
+    if (!$temCreate || !$temAlterFk) {
+        throw new RuntimeException($file . ' precisa criar a tabela e só depois as FKs.');
+    }
+}
+$bootstrap = (string) file_get_contents($root . '/public/api/gestao-expedicoes/_bootstrap.php');
+if (!str_contains($bootstrap, '1146') || !str_contains($bootstrap, 'ainda não está disponível neste banco')) {
+    throw new RuntimeException('A API precisa explicar quando a tabela da Gestão de Expedições ainda não existe.');
 }
 $runner = (string) file_get_contents($root . '/scripts/migrate-gestao-expedicoes.php');
 if (!str_contains($runner, 'errno: 121') || !str_contains($runner, '1005') || !str_contains($runner, 'ALTER\\s+TABLE')) {
