@@ -113,6 +113,72 @@ final class GestaoExpedicoesEstados
         return $estadoInicial === 'concluida' ? 'pendente' : $estadoInicial;
     }
 
+    /**
+     * Vencimento da agrupadora: maior prazo entre executáveis ainda em aberto (domínio GE / listagem).
+     *
+     * @param list<array<string, mixed>> $executaveis
+     */
+    public static function derivarVencimentoAgrupadora(array $executaveis): ?string
+    {
+        $maior = null;
+        foreach ($executaveis as $tarefa) {
+            $status = (string) ($tarefa['status'] ?? '');
+            if (in_array($status, ['concluida', 'cancelada'], true)) {
+                continue;
+            }
+            $vencimento = $tarefa['vencimento_em'] ?? null;
+            if ($vencimento === null || trim((string) $vencimento) === '') {
+                continue;
+            }
+            $vencimento = (string) $vencimento;
+            if ($maior === null || strcmp($vencimento, $maior) > 0) {
+                $maior = $vencimento;
+            }
+        }
+
+        return $maior;
+    }
+
+    /**
+     * Status da agrupadora em função das executáveis: em andamento quando há mistura ou etapa ativa.
+     *
+     * @param list<array<string, mixed>> $executaveis
+     */
+    public static function derivarStatusAgrupadora(array $executaveis, string $statusAtualPai): string
+    {
+        if ($executaveis === []) {
+            return $statusAtualPai;
+        }
+        $abertas = 0;
+        $concluidas = 0;
+        $emAndamento = false;
+        foreach ($executaveis as $tarefa) {
+            $status = (string) ($tarefa['status'] ?? '');
+            if ($status === 'concluida') {
+                $concluidas++;
+                continue;
+            }
+            if ($status === 'cancelada') {
+                continue;
+            }
+            $abertas++;
+            if ($status === 'em_andamento') {
+                $emAndamento = true;
+            }
+        }
+        if ($abertas === 0) {
+            return $concluidas > 0 ? 'concluida' : $statusAtualPai;
+        }
+        if ($emAndamento || $concluidas > 0) {
+            return 'em_andamento';
+        }
+        if (in_array($statusAtualPai, self::SITUACOES_ABERTAS, true)) {
+            return $statusAtualPai;
+        }
+
+        return 'a_fazer';
+    }
+
     public static function sqlInAbertos(): string
     {
         return "'" . implode("', '", self::ABERTOS) . "'";
