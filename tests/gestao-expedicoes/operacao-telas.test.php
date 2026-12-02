@@ -158,6 +158,9 @@ if (!str_contains($js, 'window.GeDrawerPortal') || !str_contains($js, 'ge-drawer
     || !str_contains($js, 'garantirDrawerNoPortal') || !str_contains($js, 'setCloseHandler')) {
     geOpFail('Os drawers operacionais devem montar e animar via portal fora do fluxo da página');
 }
+if (!str_contains($js, 'abrirPainelCadastro') || !str_contains($js, 'ge-open-create')) {
+    geOpFail('O cadastro operacional deve ligar Nova expedição mesmo com portal fora do fluxo');
+}
 $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
 if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
     || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')

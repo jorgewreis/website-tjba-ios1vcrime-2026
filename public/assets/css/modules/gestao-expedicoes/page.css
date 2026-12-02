@@ -1074,7 +1074,8 @@ body.ge-expedicoes-operational > .header-page { display: none; }
   will-change: transform;
 }
 
-.ge-drawer[data-ge-drawer-ready="1"].ge-drawer-open {
+.ge-drawer[data-ge-drawer-ready="1"].ge-drawer-open,
+.ge-drawer[open].ge-drawer-open {
   transform: translateX(0);
 }
 

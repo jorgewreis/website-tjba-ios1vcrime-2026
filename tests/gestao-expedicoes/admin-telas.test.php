@@ -482,6 +482,7 @@ geAdminExige($js, 'window.GeDrawerPortal', 'O JS administrativo deve expor o con
 geAdminExige($js, 'document.body.appendChild(portal)', 'O portal de drawers deve ser anexado diretamente ao body');
 geAdminExige($js, 'data-ge-drawer-ready', 'O portal deve preparar os drawers para deslize real');
 geAdminExige($js, 'ge-drawer-open', 'O portal deve alternar a classe ge-drawer-open para deslizar o drawer');
+geAdminExige($js, 'requestAnimationFrame', 'O portal deve aplicar ge-drawer-open após showModal para o deslize ficar visível');
 geAdminExige($js, 'prefers-reduced-motion: reduce', 'O portal deve respeitar prefers-reduced-motion');
 geAdminExige($js, "document.addEventListener('click'", 'Cliques de limpar/fechar nos drawers teleportados devem continuar funcionando fora de #ge-admin');
 $shell = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes-shell.php');
