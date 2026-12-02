@@ -215,6 +215,12 @@ if (!str_contains($view, 'GestaoExpedicoesEstados::isSituacaoAberta')) {
 if (!str_contains($view, 'data-ge-expedicao-id') || !str_contains($view, 'data-ge-filtros-operacao')) {
     geOpFail('A listagem deve expor identificadores da linha e marcar o formulário de filtros operacional');
 }
+if (!str_contains($view, "item['created_at']")) {
+    geOpFail('O tempo na fila deve usar created_at da expedição como último fallback');
+}
+if (!str_contains($js, 'idGeNormalizar')) {
+    geOpFail('A operação deve normalizar identificadores antes de chamar APIs');
+}
 if (!str_contains($view, 'Cadastrar expedição')) {
     geOpFail('O botão de cadastro deve submeter diretamente sem etapa de revisão');
 }

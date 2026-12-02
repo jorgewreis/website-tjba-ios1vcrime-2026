@@ -71,6 +71,10 @@
         return re.test(String(valor || '').trim().toUpperCase());
     }
 
+    function idGeNormalizar(valor) {
+        return String(valor || '').trim().toUpperCase();
+    }
+
     function digitosProcesso(valor) {
         return String(valor || '').replace(/\D/g, '');
     }
@@ -525,6 +529,7 @@
     }
 
     function atualizarProgressoLinha(expedicaoId, tarefas) {
+        expedicaoId = idGeNormalizar(expedicaoId);
         if (!expedicaoId) {
             return;
         }
@@ -707,19 +712,19 @@
             if (iniciar && escopo.contains(iniciar)) {
                 botao = iniciar;
                 url = urlDetalhe(escopo, 'data-ge-url-iniciar');
-                body = { tarefa_id: String(iniciar.getAttribute('data-ge-iniciar-tarefa') || '').trim() };
+                body = { tarefa_id: idGeNormalizar(iniciar.getAttribute('data-ge-iniciar-tarefa')) };
             } else if (concluir && escopo.contains(concluir)) {
                 botao = concluir;
                 url = urlDetalhe(escopo, 'data-ge-url-concluir');
-                body = { tarefa_id: String(concluir.getAttribute('data-ge-concluir-tarefa') || '').trim() };
+                body = { tarefa_id: idGeNormalizar(concluir.getAttribute('data-ge-concluir-tarefa')) };
             } else if (cancelarTarefa && escopo.contains(cancelarTarefa)) {
                 botao = cancelarTarefa;
                 url = urlDetalhe(escopo, 'data-ge-url-cancelar-tarefa');
-                body = { tarefa_id: String(cancelarTarefa.getAttribute('data-ge-cancelar-tarefa') || '').trim() };
+                body = { tarefa_id: idGeNormalizar(cancelarTarefa.getAttribute('data-ge-cancelar-tarefa')) };
             } else if (cancelarExp && escopo.contains(cancelarExp)) {
                 botao = cancelarExp;
                 url = urlDetalhe(escopo, 'data-ge-url-cancelar-expedicao');
-                body = { expedicao_id: String(cancelarExp.getAttribute('data-ge-cancelar-expedicao-id') || '').trim() };
+                body = { expedicao_id: idGeNormalizar(cancelarExp.getAttribute('data-ge-cancelar-expedicao-id')) };
             } else {
                 return;
             }
@@ -727,7 +732,19 @@
             if (botao.disabled) {
                 return;
             }
-            if (!url || (!body.tarefa_id && !body.expedicao_id)) {
+            if (!url) {
+                erro({ error: 'Identificador inválido.' });
+                return;
+            }
+            if (body.tarefa_id && !idGeValido(body.tarefa_id, 'GET')) {
+                erro({ error: 'Identificador inválido.' });
+                return;
+            }
+            if (body.expedicao_id && !idGeValido(body.expedicao_id, 'GEX')) {
+                erro({ error: 'Identificador inválido.' });
+                return;
+            }
+            if (!body.tarefa_id && !body.expedicao_id) {
                 erro({ error: 'Identificador inválido.' });
                 return;
             }
@@ -746,8 +763,8 @@
         if (!detalheDrawer || !detalheConteudo || detalheCarregando) {
             return;
         }
-        var id = String(botao.getAttribute('data-ge-abrir-detalhe') || '').trim();
-        if (id === '') {
+        var id = idGeNormalizar(botao.getAttribute('data-ge-abrir-detalhe'));
+        if (id === '' || !idGeValido(id, 'GEX')) {
             return;
         }
         var api = detalheConteudo.getAttribute('data-ge-detalhe-api') || '';

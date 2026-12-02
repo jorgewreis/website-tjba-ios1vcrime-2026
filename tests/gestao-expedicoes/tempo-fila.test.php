@@ -22,6 +22,7 @@ geTempoFilaIgual('2anos', GestaoExpedicoesTempoFila::formatarCompacto(800 * 8640
 
 geTempoFilaIgual('45min', GestaoExpedicoesTempoFila::desde('2026-12-01 09:15:00', new DateTimeImmutable('2026-12-01 10:00:00', new DateTimeZone('America/Bahia'))), 'desde referência');
 geTempoFilaIgual('—', GestaoExpedicoesTempoFila::desde('', new DateTimeImmutable('2026-12-01 10:00:00', new DateTimeZone('America/Bahia'))), 'referência ausente');
+geTempoFilaIgual('45min', GestaoExpedicoesTempoFila::desde('2026-12-01 09:15:00.000000', new DateTimeImmutable('2026-12-01 10:00:00', new DateTimeZone('America/Bahia'))), 'microssegundos MariaDB');
 
 $nome = GestaoExpedicoesNomeExibicao::curto('Maria da Silva Souza Costa');
 if ($nome !== 'Maria Costa') {
