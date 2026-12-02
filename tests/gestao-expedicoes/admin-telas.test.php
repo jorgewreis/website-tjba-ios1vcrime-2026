@@ -42,9 +42,9 @@ $verbos = [
 ];
 $lista = geAdminCapturar(static function () use ($verbos): void {
     geAdminCatalogoLista([
-        'titulo' => 'Verbos',
-        'descricao' => 'Catálogo de verbos usados na composição das tarefas.',
-        'vazio' => 'Nenhum verbo cadastrado.',
+        'titulo' => 'Ações',
+        'descricao' => 'Catálogo de ações usadas na composição das tarefas.',
+        'vazio' => 'Nenhuma ação cadastrada.',
         'itens' => $verbos,
         'entidade' => 'verbo',
     ]);
@@ -58,8 +58,8 @@ geAdminExige($lista, 'type="button"', 'REI-458 deve declarar o tipo dos botões'
 
 $formVerbo = geAdminCapturar(static function (): void {
     geAdminCatalogoForm([
-        'legenda' => 'Nome do verbo',
-        'placeholder' => 'Digite o nome do verbo',
+        'legenda' => 'Nome da ação',
+        'placeholder' => 'Digite o nome da ação',
         'max' => 80,
         'criar' => '/api/gestao-expedicoes/admin/verbos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
@@ -79,9 +79,9 @@ $tipos = [
 ];
 $listaTipos = geAdminCapturar(static function () use ($tipos): void {
     geAdminCatalogoLista([
-        'titulo' => 'Tipos de tarefa',
-        'descricao' => 'Catálogo de tipos.',
-        'vazio' => 'Nenhum tipo de tarefa cadastrado.',
+        'titulo' => 'Documentos',
+        'descricao' => 'Catálogo de documentos.',
+        'vazio' => 'Nenhum documento cadastrado.',
         'itens' => $tipos,
         'entidade' => 'tipo',
     ]);
@@ -90,8 +90,8 @@ geAdminExige($listaTipos, 'Ofício sintético', 'REI-460 deve listar o tipo sint
 geAdminExige($listaTipos, 'Tipo arquivado', 'REI-460 deve manter o tipo desativado na listagem');
 $formTipo = geAdminCapturar(static function (): void {
     geAdminCatalogoForm([
-        'legenda' => 'Nome do tipo de tarefa',
-        'placeholder' => 'Digite o nome do tipo de tarefa',
+        'legenda' => 'Nome do documento',
+        'placeholder' => 'Digite o nome do documento',
         'max' => 160,
         'criar' => '/api/gestao-expedicoes/admin/tipos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
@@ -192,6 +192,10 @@ geAdminRecusa($plana, 'id="ge-agrupadora"', 'REI-466 não deve exibir agrupadora
 geAdminExige($plana, 'id="ge-modo-titulo-bloco" class="display-none"', 'REI-466 deve ocultar o título da agrupadora na lista plana');
 geAdminExige($plana, 'Pendente', 'REI-466 deve mostrar o estado inicial Pendente');
 geAdminExige($plana, 'Concluída', 'REI-466 deve mostrar o estado inicial Concluída');
+geAdminExige($plana, 'value="planejada"', 'O estado inicial deve oferecer Planejada');
+geAdminExige($plana, 'A fazer', 'O estado inicial deve oferecer A fazer');
+geAdminExige($plana, 'Em andamento', 'O estado inicial deve oferecer Em andamento');
+geAdminRecusa($plana, 'id="ge-etapa-destino_id" required', 'Destino não é obrigatório na tarefa da regra');
 geAdminExige($plana, 'Alta', 'REI-466 deve mostrar a prioridade mínima');
 geAdminExige($plana, 'etapas-criar.php', 'REI-466 deve incluir tarefas pela API administrativa');
 
@@ -261,6 +265,8 @@ geAdminExige($listaOperacional, 'ge-filtro-tipo', 'REI-476 deve filtrar por tipo
 geAdminExige($listaOperacional, 'ge-filtro-vencimento', 'REI-476 deve filtrar por vencimento');
 geAdminExige($listaOperacional, 'class="ge-pagination"', 'REI-475 deve paginar a listagem no padrão operacional');
 geAdminExige($listaOperacional, 'id="ge-open-create"', 'REI-469 deve oferecer ação para criar expedição');
+geAdminRecusa($listaOperacional, 'Expedições visíveis para os processos da sua lotação', 'A listagem operacional não deve exibir o texto de lotação');
+geAdminRecusa($listaOperacional, 'A ordem de exibição é operacional e não representa classificação judicial.', 'A listagem operacional não deve exibir o aviso de classificação judicial');
 $vazioOperacional = geAdminCapturar(static function (): void {
     geAdminListaExpedicoes([
         'itens' => [],
@@ -294,6 +300,16 @@ $navegacao = geAdminCapturar(static function (): void {
 });
 geAdminRecusa($navegacao, 'gestaoexpedicoesverbos', 'A navegação operacional não deve exibir catálogos administrativos');
 geAdminExige($navegacao, 'data-csrf="csrf-sintetico"', 'As telas administrativas devem publicar o token CSRF');
+geAdminExige($navegacao, 'ge-expedicoes-app', 'Todas as páginas da Gestão de Expedições reservam o card flutuante');
+$cssGe = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/modules/gestao-expedicoes/page.css');
+geAdminExige($cssGe, 'body.ge-expedicoes-app .spacing-top-page { height: 120px; }', 'Catálogos e regras devem ter 120px acima do conteúdo');
+geAdminExige($cssGe, '.ge-page { min-height: 100vh; padding: 120px 30px 32px;', 'A listagem operacional deve ter 120px acima do conteúdo');
+$adminNav = geAdminCapturar(static function (): void {
+    geAdminAbrir('Ações', 'gestaoexpedicoesverbos', ['gestaoexpedicoesverbos' => 'Ações'], 'csrf-sintetico', null);
+    geAdminFechar();
+});
+geAdminExige($adminNav, 'ge-expedicoes-app', 'As páginas administrativas compartilham o recuo do card flutuante');
+geAdminRecusa($adminNav, 'ge-expedicoes-operational', 'Catálogos não usam o layout operacional que esconde o espaçador');
 
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-admin.js');
 geAdminExige($js, 'payload.error', 'A interface deve exibir a mensagem de validação devolvida pelo servidor');
@@ -358,7 +374,7 @@ try {
     $catalogosService->criarTipoTarefa('Ofício sintético', $ator, $admin);
     geAdminFail('REI-461 aceitou tipo duplicado.');
 } catch (InvalidArgumentException $exception) {
-    geAdminExige($exception->getMessage(), 'Já existe um tipo', 'REI-461 deve explicar a duplicidade');
+    geAdminExige($exception->getMessage(), 'Já existe um documento', 'REI-461 deve explicar a duplicidade');
 }
 
 $regrasService = new GestaoExpedicoesRegrasService($pdo);
@@ -396,6 +412,22 @@ try {
     geAdminExige($exception->getMessage(), 'Componentes ausentes', 'REI-466 deve mostrar a validação dos componentes');
 }
 $etapa = $regrasService->criarEtapa($regraHierarquica['id'], $dadosEtapa, $ator, $admin);
+$semDestino = $dadosEtapa;
+unset($semDestino['destino_id']);
+$semDestino['estado_inicial'] = 'planejada';
+$etapaSemDestino = $regrasService->criarEtapa($regraPlana['id'], $semDestino, $ator, $admin);
+if (($etapaSemDestino['destino_id'] ?? null) !== null && ($etapaSemDestino['destino_id'] ?? '') !== '') {
+    geAdminFail('A etapa da regra deve aceitar destino vazio.');
+}
+if (($etapaSemDestino['estado_inicial'] ?? '') !== 'planejada') {
+    geAdminFail('A etapa da regra deve gravar estado inicial Planejada.');
+}
+try {
+    $regrasService->criarEtapa($regraPlana['id'], array_merge($semDestino, ['estado_inicial' => 'arquivada']), $ator, $admin);
+    geAdminFail('Estado inicial inválido foi aceito.');
+} catch (InvalidArgumentException $exception) {
+    geAdminExige($exception->getMessage(), 'Estado inicial inválido', 'O cadastro da etapa deve recusar estado inicial fora da lista');
+}
 try {
     $regrasService->configurarPrazoEtapa($etapa['id'], 0, $ator, $admin);
     geAdminFail('REI-467 aceitou duração zero.');

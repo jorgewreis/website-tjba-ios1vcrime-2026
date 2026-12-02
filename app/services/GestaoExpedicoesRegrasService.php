@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../access/ProfileNormalizer.php';
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/GestaoExpedicoesHistoricoSchema.php';
+require_once __DIR__ . '/../helpers/GestaoExpedicoesEstados.php';
 require_once __DIR__ . '/../repositories/GestaoExpedicoesRegrasRepository.php';
 
 final class GestaoExpedicoesRegrasForbidden extends RuntimeException
@@ -306,7 +307,7 @@ final class GestaoExpedicoesRegrasService
     public function validarProntidaoRegra(string $regraId): array
     {
         $regra=$this->consultarRegra($regraId); if($regra===null) throw new InvalidArgumentException('Regra não encontrada.');
-        $falhas=[]; foreach($regra['etapas'] as $etapa){$ausentes=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$nome) if(trim((string)($etapa[$campo]??''))==='' || $this->repository->componenteAtivo($nome,(string)$etapa[$campo])===null)$ausentes[]=$nome; if($ausentes!==[])$falhas[]=['id'=>$etapa['id'],'ordem'=>(int)$etapa['ordem'],'componentes'=>$ausentes];}
+        $falhas=[]; foreach($regra['etapas'] as $etapa){$ausentes=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$nome){ $id=trim((string)($etapa[$campo]??'')); if($nome==='destino' && $id==='') continue; if($id==='' || $this->repository->componenteAtivo($nome,$id)===null)$ausentes[]=$nome;} if($ausentes!==[])$falhas[]=['id'=>$etapa['id'],'ordem'=>(int)$etapa['ordem'],'componentes'=>$ausentes];}
         return ['pronta'=>$falhas===[] && $regra['etapas']!==[],'falhas'=>$falhas];
     }
 
@@ -321,14 +322,26 @@ final class GestaoExpedicoesRegrasService
     private function normalizarDadosEtapa(array $dados): array
     {
         $campos=['prazo_dias','alocacao_regra_id','verbo_id','tipo_tarefa_id','destino_id','meio_id','estado_inicial','prioridade_minima','area']; $out=[];
-        foreach($campos as $campo)$out[':'.$campo]=$dados[$campo]??null; return $out;
+        foreach($campos as $campo){
+            $valor=$dados[$campo]??null;
+            if(is_string($valor)){
+                $valor=trim($valor);
+                $valor=$valor===''?null:$valor;
+            }
+            $out[':'.$campo]=$valor;
+        }
+        $out[':estado_inicial']=GestaoExpedicoesEstados::normalizarInicial($out[':estado_inicial']??null);
+        return $out;
     }
 
     /** @param array<string,mixed> $dados */
     private function validarComponentesEtapa(array $dados): void
     {
+        $rotulos=['verbo'=>'ação','tipo'=>'documento','destino'=>'destino','meio'=>'sistema'];
         $falhas=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$tipo) {
-            $id=trim((string)($dados[':'.$campo]??'')); if($id==='' || $this->repository->componenteAtivo($tipo,$id)===null)$falhas[]=$tipo;
+            $id=trim((string)($dados[':'.$campo]??''));
+            if($tipo==='destino' && $id==='') continue;
+            if($id==='' || $this->repository->componenteAtivo($tipo,$id)===null)$falhas[]=$rotulos[$tipo]??$tipo;
         }
         if($falhas!==[]) throw new InvalidArgumentException('Componentes ausentes ou inativos: '.implode(', ',$falhas).'.');
     }

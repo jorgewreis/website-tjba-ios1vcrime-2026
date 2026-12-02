@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__, 3) . '/helpers/GestaoExpedicoesEstados.php';
+
 function geAdminH(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
@@ -23,7 +25,7 @@ function geAdminEstadoAgrupadora(array $etapas): string
 
 function geAdminRotuloEstado(string $estado): string
 {
-    return $estado === 'concluida' ? 'Concluída' : 'Pendente';
+    return GestaoExpedicoesEstados::rotuloInicial($estado);
 }
 
 function geAdminRotuloPrioridade(string $prioridade): string
@@ -70,10 +72,11 @@ function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $cs
     <title><?php echo geAdminH($titulo); ?></title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?php include __DIR__ . '/../_internal_head_styles.php'; ?>
-    <?php if ($paginaOperacional): ?><link rel="stylesheet" href="/assets/css/modules/gestao-expedicoes/page.css?v=<?php echo (int) $cssVersion; ?>"><?php else: ?><link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css"><?php endif; ?>
+    <link rel="stylesheet" href="/assets/css/modules/gestao-expedicoes/page.css?v=<?php echo (int) $cssVersion; ?>">
+    <?php if (!$paginaOperacional): ?><link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css"><?php endif; ?>
     <?php include __DIR__ . '/../_toast_script.php'; ?>
 </head>
-<body class="page-internal<?php echo $paginaOperacional ? ' ge-expedicoes-operational' : ''; ?>">
+<body class="page-internal ge-expedicoes-app<?php echo $paginaOperacional ? ' ge-expedicoes-operational' : ''; ?>">
 <div class="spacing-top-page"></div>
 <div class="header-page">
     <div class="location">
@@ -509,10 +512,10 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
         <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
             <?php
             $selects = [
-                ['verbo_id', 'Verbo', $catalogos['verbos'], true],
-                ['tipo_tarefa_id', 'Tipo de tarefa', $catalogos['tipos'], true],
-                ['destino_id', 'Destino', $catalogos['destinos'], true],
-                ['meio_id', 'Meio', $catalogos['meios'], true],
+                ['verbo_id', 'Ação', $catalogos['verbos'], true],
+                ['tipo_tarefa_id', 'Documento', $catalogos['tipos'], true],
+                ['destino_id', 'Destino', $catalogos['destinos'], false],
+                ['meio_id', 'Sistema', $catalogos['meios'], true],
             ];
             foreach ($selects as [$nomeCampo, $rotulo, $opcoes, $obrigatorio]): ?>
             <div class="col">
@@ -530,8 +533,9 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
             <div class="col">
                 <label for="ge-etapa-estado">Estado inicial <span class="label-hint-obrigatorio">*obrigatório</span></label>
                 <select class="width-300 height-md" id="ge-etapa-estado" name="estado_inicial" required>
-                    <option value="pendente" selected>Pendente</option>
-                    <option value="concluida">Concluída</option>
+                    <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
+                    <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === 'pendente' ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="col">
@@ -702,7 +706,7 @@ function geAdminListaExpedicoes(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0" aria-label="Tabela de expedições. Use a rolagem horizontal para ver todas as colunas.">
         <table class="ge-table">
-        <caption class="ge-visually-hidden">Expedições visíveis para os processos da sua lotação</caption>
+        <caption class="ge-visually-hidden">Lista de expedições</caption>
         <thead><tr><th scope="col">Prioridade</th><th scope="col">Processo</th><th scope="col">Etapa</th><th scope="col">Tipo</th><th scope="col">Subtarefas</th><th scope="col">Usuário</th><th scope="col">Tempo na fila</th><th scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
         <tbody>
         <?php foreach ($config['itens'] as $item):
@@ -710,7 +714,7 @@ function geAdminListaExpedicoes(array $config): void
             $situacao = (string) ($item['situacao'] ?? '');
             $rotuloSituacao = ['em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'][$situacao] ?? $situacao;
             $statusEtapa = (string) ($item['etapa_status'] ?? $situacao);
-            $statusIcon = ['em_andamento' => 'status-em-andamento.png', 'pendente' => 'status-pendente.png', 'bloqueada' => 'status-planejado.png', 'concluida' => 'status-concluido.png', 'cancelada' => 'status-cancelado.png'][$statusEtapa] ?? 'status-planejado.png';
+            $statusIcon = ['em_andamento' => 'status-em-andamento.png', 'a_fazer' => 'status-pendente.png', 'pendente' => 'status-pendente.png', 'planejada' => 'status-planejado.png', 'bloqueada' => 'status-planejado.png', 'concluida' => 'status-concluido.png', 'cancelada' => 'status-cancelado.png'][$statusEtapa] ?? 'status-planejado.png';
             $priorityIcon = ['baixo' => 'priority-leve.png', 'medio' => 'priority-media.png', 'alto' => 'priority-alta.png', 'urgente' => 'priority-urgente.png', 'critico' => 'priority-critico.png'][(string) ($item['prioridade'] ?? 'medio')] ?? 'priority-media.png';
             $etapasTotal = (int) ($item['etapas_total'] ?? 0);
             $etapasConcluidas = (int) ($item['etapas_concluidas'] ?? 0);
@@ -761,7 +765,6 @@ function geAdminListaExpedicoes(array $config): void
         </div>
     </div>
     <?php endif; ?>
-    <p class="ge-caption">A ordem de exibição é operacional e não representa classificação judicial.</p>
     </section>
 </main>
     <?php

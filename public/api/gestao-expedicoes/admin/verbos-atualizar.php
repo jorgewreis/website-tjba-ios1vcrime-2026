@@ -10,7 +10,7 @@ $body = gestaoExpedicoesParsedBody();
 $id = gestaoExpedicoesRequireId((string) ($body['id'] ?? ''), 'EGV');
 $nome = trim((string) ($body['nome'] ?? ''));
 if ($nome === '') {
-    gestaoExpedicoesJson(400, ['error' => 'Informe o nome do verbo.']);
+    gestaoExpedicoesJson(400, ['error' => 'Informe o nome da ação.']);
 }
 $actor = gestaoExpedicoesActorId();
 

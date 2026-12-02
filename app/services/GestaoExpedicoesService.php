@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../helpers/IdGenerator.php';
 require_once __DIR__ . '/../helpers/GestaoExpedicoesHistoricoSchema.php';
+require_once __DIR__ . '/../helpers/GestaoExpedicoesEstados.php';
 require_once __DIR__ . '/../repositories/GestaoExpedicoesRepository.php';
 require_once __DIR__ . '/GestaoExpedicoesTituloTarefa.php';
 
@@ -49,7 +50,7 @@ final class GestaoExpedicoesService
         foreach ($etapas as $index => $etapa) {
             $verbo = $this->repository->nomeComponente('gestao_expedicoes_verbos', $etapa['verbo_id']) ?? (string) $etapa['verbo_id'];
             $tipo = $this->repository->nomeComponente('gestao_expedicoes_tipos_tarefa', $etapa['tipo_tarefa_id']) ?? (string) $etapa['tipo_tarefa_id'];
-            $destino = $this->repository->nomeComponente('gestao_expedicoes_destinos', $etapa['destino_id']) ?? (string) $etapa['destino_id'];
+            $destino = $this->repository->nomeComponente('gestao_expedicoes_destinos', $etapa['destino_id'] ?? null) ?? '';
             $meio = $this->repository->nomeComponente('gestao_expedicoes_meios', $etapa['meio_id']) ?? (string) $etapa['meio_id'];
             $prazo = $etapa['prazo_dias'] === null || $etapa['prazo_dias'] === '' ? null : (int) $etapa['prazo_dias'];
             $vencimento = $this->vencimento($prazo, $cursor);
@@ -59,7 +60,7 @@ final class GestaoExpedicoesService
                 'titulo' => GestaoExpedicoesTituloTarefa::compor(['verbo' => $verbo, 'tipo' => $tipo, 'destino' => $destino, 'meio' => $meio]),
                 'prazo_dias' => $prazo,
                 'vencimento_em' => $vencimento,
-                'estado_inicial' => (string) ($etapa['estado_inicial'] ?? 'pendente'),
+                'estado_inicial' => GestaoExpedicoesEstados::normalizarInicial($etapa['estado_inicial'] ?? 'pendente'),
                 'area' => (string) ($etapa['area'] ?? 'cartorio'),
             ];
             if ($vencimento !== null) {
@@ -95,16 +96,18 @@ final class GestaoExpedicoesService
             }
             $aguardaEtapaAnterior=false;
             foreach ($this->repository->etapas($regraId) as $index=>$etapa) {
-                $concluida=($etapa['estado_inicial'] ?? 'pendente')==='concluida';
+                $estadoInicial=GestaoExpedicoesEstados::normalizarInicial($etapa['estado_inicial'] ?? 'pendente');
+                $concluida=$estadoInicial==='concluida';
                 $verbo=$this->repository->nomeComponente('gestao_expedicoes_verbos',$etapa['verbo_id']) ?? (string)$etapa['verbo_id'];
                 $tipo=$this->repository->nomeComponente('gestao_expedicoes_tipos_tarefa',$etapa['tipo_tarefa_id']) ?? (string)$etapa['tipo_tarefa_id'];
-                $destino=$this->repository->nomeComponente('gestao_expedicoes_destinos',$etapa['destino_id']) ?? (string)$etapa['destino_id'];
+                $destino=$this->repository->nomeComponente('gestao_expedicoes_destinos',$etapa['destino_id'] ?? null) ?? '';
                 $meio=$this->repository->nomeComponente('gestao_expedicoes_meios',$etapa['meio_id']) ?? (string)$etapa['meio_id'];
+                $destinoId=trim((string)($etapa['destino_id'] ?? ''));
                 $this->repository->criarTarefa([
                     ':id'=>IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET'), ':expedicao_id'=>$id, ':regra_id'=>$regraId, ':etapa_id'=>$etapa['id'], ':tarefa_pai_id'=>$tarefaPaiId, ':ordem'=>$index+1, ':natureza'=>'executavel',
                     ':titulo'=>GestaoExpedicoesTituloTarefa::compor(['verbo'=>$verbo,'tipo'=>$tipo,'destino'=>$destino,'meio'=>$meio]),
-                    ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$etapa['destino_id'], ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
-                    ':status'=>$concluida?'concluida':($aguardaEtapaAnterior?'bloqueada':'pendente'), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
+                    ':verbo_id'=>$etapa['verbo_id'], ':tipo_tarefa_id'=>$etapa['tipo_tarefa_id'], ':destino_id'=>$destinoId===''?null:$destinoId, ':meio_id'=>$etapa['meio_id'], ':area'=>$etapa['area'], ':prazo_dias'=>$etapa['prazo_dias'], ':prioridade_minima'=>$etapa['prioridade_minima'], ':prioridade'=>$prioridade, ':alocacao_regra_id'=>$etapa['alocacao_regra_id'],
+                    ':status'=>GestaoExpedicoesEstados::statusMaterializado($estadoInicial,$aguardaEtapaAnterior), ':concluida_em'=>$concluida?date('Y-m-d H:i:s'):null, ':concluida_por'=>$concluida?$atorId:null
                 ]);
                 $aguardaEtapaAnterior=!$concluida;
             }
@@ -127,7 +130,7 @@ final class GestaoExpedicoesService
     public function concluirTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
     {
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
-        if (!in_array($tarefa['status'],['pendente','em_andamento'],true)) {
+        if (!in_array($tarefa['status'],GestaoExpedicoesEstados::CONCLUIVEIS,true)) {
             if ($tarefa['status']==='concluida') return;
             throw new InvalidArgumentException('A tarefa não está elegível para conclusão.');
         }
@@ -138,7 +141,7 @@ final class GestaoExpedicoesService
         try {
             $this->repository->concluirTarefa($tarefaId,$atorId);
             $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
-            if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));
+            if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));
             if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
                 $this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);
             }
@@ -161,7 +164,7 @@ final class GestaoExpedicoesService
         if ($ownsTransaction && !$this->connection->beginTransaction()) {
             throw new RuntimeException('Não foi possível iniciar a transação da tarefa.');
         }
-        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$this->repository->registrarCancelamento((string)$tarefa['expedicao_id'],$atorId,$tarefaId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);if($ownsTransaction && !$this->connection->commit()){throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');}} catch(Throwable $e){if($ownsTransaction && $this->connection->inTransaction()){$this->connection->rollBack();}throw $e;}
+        try {$this->repository->cancelarTarefa($tarefaId,$atorId);$this->repository->registrarCancelamento((string)$tarefa['expedicao_id'],$atorId,$tarefaId);$proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));if($this->repository->tarefasAbertas((string)$tarefa['expedicao_id'])===0)$this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);if($ownsTransaction && !$this->connection->commit()){throw new RuntimeException('Não foi possível confirmar a transação da tarefa.');}} catch(Throwable $e){if($ownsTransaction && $this->connection->inTransaction()){$this->connection->rollBack();}throw $e;}
     }
     private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
     {

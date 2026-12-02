@@ -81,6 +81,17 @@ rei427Check((int)$ordenadas[0]['ordem'] === 1 && $ordenadas[0]['id'] === $segund
 $service->excluirEtapa($segunda['id'], $ator, $admin);
 rei427Check((int)$service->consultarRegra($regraEtapas['id'])['etapas'][0]['ordem'] === 1, 'REI-432 deve renumerar após exclusão');
 rei427Check($service->validarProntidaoRegra($regraEtapas['id'])['pronta'] === true, 'REI-433/435 deve validar componentes ativos');
+$semDestino = $service->criarEtapa($regraEtapas['id'], [
+    'verbo_id' => 'EGV-00000000000000000000000001',
+    'tipo_tarefa_id' => 'EGT-00000000000000000000000001',
+    'meio_id' => 'EGM-00000000000000000000000001',
+    'estado_inicial' => 'a_fazer',
+], $ator, $admin);
+rei427Check(
+    ($semDestino['destino_id'] ?? null) === null && ($semDestino['estado_inicial'] ?? '') === 'a_fazer',
+    'A etapa pode ser cadastrada sem destino e com estado A fazer'
+);
+rei427Check($service->validarProntidaoRegra($regraEtapas['id'])['pronta'] === true, 'Regra com etapa sem destino permanece pronta');
 $snapshot = $service->obterSnapshotConfiguracao($regraEtapas['id']);
 $service->configurarPrazoEtapa($primeira['id'], 3, $ator, $admin);
 rei427Check($snapshot['etapas'][0]['prazo_dias'] === null, 'REI-434 deve devolver snapshot imutável');
