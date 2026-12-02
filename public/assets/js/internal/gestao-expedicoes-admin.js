@@ -299,6 +299,43 @@
         botao.disabled = !!bloqueado || valor(form, 'nome') === '';
     }
 
+    function coletarCategoriasCatalogo(form) {
+        if (!form || form.getAttribute('data-ge-vinculo-categorias') !== '1') {
+            return null;
+        }
+        var marcados = form.querySelectorAll('input[name="categoria_ids[]"]:checked');
+        var ids = [];
+        Array.prototype.forEach.call(marcados, function (input) {
+            var valor = String(input.value || '').trim();
+            if (valor !== '') {
+                ids.push(valor);
+            }
+        });
+        return ids;
+    }
+
+    function limparCategoriasCatalogo(form) {
+        if (!form || form.getAttribute('data-ge-vinculo-categorias') !== '1') {
+            return;
+        }
+        Array.prototype.forEach.call(form.querySelectorAll('input[name="categoria_ids[]"]'), function (input) {
+            input.checked = false;
+        });
+    }
+
+    function aplicarCategoriasCatalogo(form, ids) {
+        if (!form || form.getAttribute('data-ge-vinculo-categorias') !== '1') {
+            return;
+        }
+        var conjunto = {};
+        (ids || []).forEach(function (id) {
+            conjunto[String(id)] = true;
+        });
+        Array.prototype.forEach.call(form.querySelectorAll('input[name="categoria_ids[]"]'), function (input) {
+            input.checked = !!conjunto[String(input.value || '')];
+        });
+    }
+
     var formCatalogo = document.getElementById('ge-form-catalogo');
     if (formCatalogo) {
         var enviandoCatalogo = false;
@@ -318,6 +355,10 @@
             }
             var url = id === '' ? formCatalogo.getAttribute('data-ge-criar') : formCatalogo.getAttribute('data-ge-atualizar');
             var body = id === '' ? { nome: nome } : { id: id, nome: nome };
+            var categorias = coletarCategoriasCatalogo(formCatalogo);
+            if (categorias !== null) {
+                body.categoria_ids = categorias;
+            }
             enviandoCatalogo = true;
             catalogoPronto(formCatalogo, true);
             postJson(url, body).then(function (resultado) {
@@ -339,6 +380,15 @@
                 enviandoCatalogo = false;
                 formCatalogo.elements.id.value = alvo.getAttribute('data-ge-id') || '';
                 formCatalogo.elements.nome.value = alvo.getAttribute('data-ge-nome') || '';
+                var categoriaIdsRaw = alvo.getAttribute('data-ge-categoria-ids') || '[]';
+                var categoriaIds = [];
+                try {
+                    var parseado = JSON.parse(categoriaIdsRaw);
+                    categoriaIds = Array.isArray(parseado) ? parseado : [];
+                } catch (_) {
+                    categoriaIds = [];
+                }
+                aplicarCategoriasCatalogo(formCatalogo, categoriaIds);
                 var salvar = formCatalogo.querySelector('[data-ge-salvar]');
                 if (salvar) {
                     salvar.textContent = 'Salvar';
@@ -362,6 +412,7 @@
                 enviandoCatalogo = false;
                 formCatalogo.reset();
                 formCatalogo.elements.id.value = '';
+                limparCategoriasCatalogo(formCatalogo);
                 var salvarLimpo = formCatalogo.querySelector('[data-ge-salvar]');
                 if (salvarLimpo) {
                     salvarLimpo.textContent = 'Cadastrar';

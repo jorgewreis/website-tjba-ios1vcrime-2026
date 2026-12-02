@@ -23,6 +23,7 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_historico (id TEXT PRIMARY KEY, ator_
 $pdo->exec("INSERT INTO usuarios VALUES ('USR-00000000000000000000000001')");
 $pdo->exec("INSERT INTO gestao_expedicoes_verbos VALUES ('EGV-00000000000000000000000001', 'Assinar', 1, 1, NULL, NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_verbos VALUES ('EGV-00000000000000000000000002', 'Arquivado', 2, 0, NULL, NULL)");
+$pdo->exec('CREATE TABLE gestao_expedicoes_tipos_tarefa_categorias (tipo_tarefa_id TEXT NOT NULL, categoria_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tipo_tarefa_id, categoria_id))');
 $pdo->exec("INSERT INTO gestao_expedicoes_categorias VALUES ('ECA-00000000000000000000000001', 'Carta', 1, 1, NULL, NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_categorias VALUES ('ECA-00000000000000000000000002', 'Legado', 2, 0, NULL, NULL)");
 $pdo->exec("INSERT INTO gestao_expedicoes_tipos_tarefa VALUES ('ETP-00000000000000000000000001', 'Mandado', 1, 1, NULL, NULL)");
@@ -38,8 +39,8 @@ $admin = ['ADMIN'];
 $operacional = ['SERVIDOR-CARTORIO'];
 
 $verbos = $service->listarVerbos();
-rei417Check(array_column($verbos, 'nome') === ['Assinar', 'Arquivado'], 'consulta de verbos deve manter ativos e inativos ordenados');
-rei417Check(array_column($verbos, 'ativo') === [1, 0], 'consulta de verbos deve expor o estado ativo');
+rei417Check(array_column($verbos, 'nome') === ['Arquivado', 'Assinar'], 'consulta de verbos deve manter ativos e inativos em ordem alfabética');
+rei417Check(array_column($verbos, 'ativo') === [0, 1], 'consulta de verbos deve expor o estado ativo');
 
 try {
     $service->criarVerbo('Proibido', $ator, $operacional);

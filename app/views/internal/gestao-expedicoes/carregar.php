@@ -14,6 +14,7 @@ function geAdminCarregar(string $pagina): array
         'destinos' => [],
         'meios' => [],
         'titulares' => [],
+        'tiposEtapa' => [],
         'regras' => [],
         'filas' => [],
         'regra' => null,
@@ -54,6 +55,26 @@ function geAdminCarregar(string $pagina): array
         $regras = new GestaoExpedicoesRegrasService($pdo);
         $contexto['verbos'] = $catalogos->listarVerbos();
         $contexto['tipos'] = $catalogos->listarTiposTarefa();
+        $nomesCategoria = [];
+        foreach ($catalogos->listarTiposExpedicao() as $categoriaItem) {
+            if (is_array($categoriaItem) && isset($categoriaItem['id'], $categoriaItem['nome'])) {
+                $nomesCategoria[(string) $categoriaItem['id']] = (string) $categoriaItem['nome'];
+            }
+        }
+        foreach ($contexto['tipos'] as &$tipoItem) {
+            if (!is_array($tipoItem)) {
+                continue;
+            }
+            $vinculos = is_array($tipoItem['categoria_ids'] ?? null) ? $tipoItem['categoria_ids'] : [];
+            $rotulos = [];
+            foreach ($vinculos as $vinculoId) {
+                $vinculoId = (string) $vinculoId;
+                $rotulos[] = $nomesCategoria[$vinculoId] ?? $vinculoId;
+            }
+            sort($rotulos, SORT_NATURAL | SORT_FLAG_CASE);
+            $tipoItem['categoria_rotulos'] = $rotulos;
+        }
+        unset($tipoItem);
         $contexto['categorias'] = $pagina === 'gestaoexpedicoescategorias'
             ? $catalogos->listarTiposExpedicao()
             : $catalogos->listarTiposExpedicaoAtivos();
@@ -136,6 +157,11 @@ function geAdminCarregar(string $pagina): array
                 $contexto['regra'] = $regras->consultarRegra($regraId);
                 if ($contexto['regra'] === null) {
                     $contexto['erro'] = 'Regra não encontrada.';
+                } elseif (is_array($contexto['regra'])) {
+                    $categoriaRegra = trim((string) ($contexto['regra']['categoria_id'] ?? ''));
+                    $contexto['tiposEtapa'] = $categoriaRegra === ''
+                        ? geAdminSomenteAtivos($contexto['tipos'])
+                        : $catalogos->listarTiposTarefaAtivosPorCategoria($categoriaRegra);
                 }
             }
         }

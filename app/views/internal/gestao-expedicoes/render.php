@@ -224,6 +224,7 @@ function geAdminCatalogoLista(array $config): void
 {
     $itens = $config['itens'];
     $total = count($itens);
+    $mostrarVinculos = ($config['entidade'] ?? '') === 'tipo';
     ?>
 <main class="ge-page" aria-labelledby="ge-lista-titulo">
     <header class="ge-header">
@@ -241,20 +242,27 @@ function geAdminCatalogoLista(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0">
         <table class="ge-table">
-            <thead><tr><th scope="col">Nome</th><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
+            <thead><tr><th scope="col">Nome</th><?php if ($mostrarVinculos): ?><th scope="col">Tipos de expedição</th><?php endif; ?><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
             <tbody>
             <?php foreach ($itens as $item):
                 $id = (string) ($item['id'] ?? '');
                 $nome = (string) ($item['nome'] ?? '');
                 $ativo = (int) ($item['ativo'] ?? 0) === 1;
+                $categoriaIds = is_array($item['categoria_ids'] ?? null) ? $item['categoria_ids'] : [];
+                $categoriaRotulos = is_array($item['categoria_rotulos'] ?? null) ? $item['categoria_rotulos'] : [];
+                $vinculoRotulo = $categoriaRotulos === [] ? 'Todos os tipos' : implode(', ', $categoriaRotulos);
+                $categoriaIdsJson = json_encode(array_values(array_map('strval', $categoriaIds)), JSON_UNESCAPED_UNICODE);
                 ?>
             <tr data-ge-item="<?php echo geAdminH($id); ?>">
                 <td><strong><?php echo geAdminH($nome); ?></strong></td>
+                <?php if ($mostrarVinculos): ?>
+                <td><?php echo geAdminH($vinculoRotulo); ?></td>
+                <?php endif; ?>
                 <td class="ge-col-ordem"><?php echo (int) ($item['ordem'] ?? 0); ?></td>
                 <td><span class="ge-badge <?php echo $ativo ? 'ge-badge--success' : 'ge-badge--muted'; ?>"><?php echo $ativo ? 'Ativo' : 'Inativo'; ?></span></td>
                 <td class="ge-actions-cell">
                     <div class="ge-table-actions">
-                        <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-editar="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>" title="Editar" aria-label="Editar">Editar</button>
+                        <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-editar="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>"<?php echo $mostrarVinculos ? ' data-ge-categoria-ids="' . geAdminH((string) $categoriaIdsJson) . '"' : ''; ?> title="Editar" aria-label="Editar">Editar</button>
                         <?php if ($ativo): ?>
                         <button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-desativar="<?php echo geAdminH($id); ?>">Desativar</button>
                         <?php endif; ?>
@@ -272,20 +280,54 @@ function geAdminCatalogoLista(array $config): void
 }
 
 /**
- * @param array{legenda:string,placeholder:string,max:int,criar:string,atualizar:string,desativar:string} $config
+ * @param array{
+ *   legenda:string,
+ *   placeholder:string,
+ *   max:int,
+ *   criar:string,
+ *   atualizar:string,
+ *   desativar:string,
+ *   vinculo_categorias?:bool,
+ *   categorias?:list<array<string,mixed>>
+ * } $config
  */
 function geAdminCatalogoForm(array $config): void
 {
+    $comVinculo = !empty($config['vinculo_categorias']);
+    $categorias = is_array($config['categorias'] ?? null) ? $config['categorias'] : [];
     ob_start();
     ?>
 <dialog class="ge-drawer" id="ge-catalogo-drawer" aria-labelledby="ge-form-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
-    <form id="ge-form-catalogo" class="ge-drawer-form" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-url-desativar="<?php echo geAdminH($config['desativar']); ?>">
+    <form id="ge-form-catalogo" class="ge-drawer-form" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-url-desativar="<?php echo geAdminH($config['desativar']); ?>"<?php echo $comVinculo ? ' data-ge-vinculo-categorias="1"' : ''; ?>>
         <header class="ge-drawer-header"><div><h2 id="ge-form-titulo">Cadastro</h2><p><?php echo geAdminH($config['legenda']); ?></p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-limpar="1" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content">
         <input type="hidden" name="id" value="">
         <label class="ge-field" for="ge-nome"><span class="ge-field-label"><?php echo geAdminH($config['legenda']); ?> <span aria-hidden="true">*</span></span>
             <input type="text" id="ge-nome" name="nome" maxlength="<?php echo (int) $config['max']; ?>" required placeholder="<?php echo geAdminH($config['placeholder']); ?>">
         </label>
+        <?php if ($comVinculo): ?>
+        <fieldset class="ge-field" id="ge-vinculo-categorias" aria-labelledby="ge-vinculo-categorias-legenda">
+            <legend id="ge-vinculo-categorias-legenda" class="ge-field-label">Tipos de expedição</legend>
+            <p class="ge-field-help">Sem seleção, o documento aparece em todos os tipos. Marque um ou mais para restringir.</p>
+            <?php if ($categorias === []): ?>
+            <p class="ge-field-help">Cadastre tipos de expedição antes de vincular documentos.</p>
+            <?php else: ?>
+            <div class="ge-checkbox-list">
+                <?php foreach ($categorias as $categoria):
+                    if ((int) ($categoria['ativo'] ?? 0) !== 1) {
+                        continue;
+                    }
+                    $categoriaItemId = (string) ($categoria['id'] ?? '');
+                    ?>
+                <label class="ge-checkbox">
+                    <input type="checkbox" name="categoria_ids[]" value="<?php echo geAdminH($categoriaItemId); ?>">
+                    <span><?php echo geAdminH((string) ($categoria['nome'] ?? '')); ?></span>
+                </label>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+        </fieldset>
+        <?php endif; ?>
         </div>
         <div class="ge-drawer-footer">
             <button type="button" class="btn btn-secondary ge-secondary" data-ge-limpar="1">Voltar</button>
