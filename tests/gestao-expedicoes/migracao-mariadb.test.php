@@ -32,7 +32,11 @@ require_once dirname(__DIR__, 2) . '/scripts/migrate-gestao-expedicoes.php';
 try {
     $pdo->exec('CREATE TABLE `usuarios` (`id_usuario` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     $pdo->exec('CREATE TABLE `processos` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    $pdo->exec('CREATE TABLE `alocacoes_regras` (`id` CHAR(30) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    $pdo->exec(
+        'CREATE TABLE `alocacoes_regras` (
+            `id` VARCHAR(36) NOT NULL PRIMARY KEY
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
 
     gestaoExpedicoesApplyMigrations($pdo);
     gestaoExpedicoesApplyMigrations($pdo);

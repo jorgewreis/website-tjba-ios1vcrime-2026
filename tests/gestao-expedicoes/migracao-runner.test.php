@@ -72,8 +72,13 @@ if (
     throw new RuntimeException('A API precisa explicar quando a tabela da Gestão de Expedições ainda não existe.');
 }
 $runner = (string) file_get_contents($root . '/scripts/migrate-gestao-expedicoes.php');
-if (!str_contains($runner, 'errno: 121') || !str_contains($runner, '1005') || !str_contains($runner, 'ALTER\\s+TABLE')) {
-    throw new RuntimeException('O runner precisa ignorar 1005/121 na reaplicação de ALTER TABLE.');
+if (
+    !str_contains($runner, 'errno: 121')
+    || !str_contains($runner, '1005')
+    || !str_contains($runner, '3780')
+    || !str_contains($runner, 'gestaoExpedicoesAlinharColunaFk')
+) {
+    throw new RuntimeException('O runner precisa alinhar FKs e ignorar 1005/121 e 3780 no ALTER TABLE.');
 }
 
 echo "PASS runner classifica e ordena as migrações da Gestão de Expedições\n";
