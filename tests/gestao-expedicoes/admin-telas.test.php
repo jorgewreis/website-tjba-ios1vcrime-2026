@@ -487,6 +487,8 @@ geAdminExige($js, 'prefers-reduced-motion: reduce', 'O portal deve respeitar pre
 geAdminExige($js, "document.addEventListener('click'", 'Cliques de limpar/fechar nos drawers teleportados devem continuar funcionando fora de #ge-admin');
 $shell = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes-shell.php');
 geAdminExige($shell, "canAccessPage('gestaoexpedicoesverbos'", 'A visibilidade administrativa continua na política de acesso');
+geAdminExige($shell, "\$atalhos['gestaoexpedicoesregras'] = 'Regras de tarefas';", 'A subnav deve manter apenas Regras de tarefas entre os atalhos administrativos');
+geAdminRecusa($shell, "\$atalhos['gestaoexpedicoesverbos']", 'Catálogos administrativos não devem aparecer na subnav do módulo');
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
