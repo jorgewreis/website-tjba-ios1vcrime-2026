@@ -26,6 +26,7 @@ function gestaoExpedicoesMigrationFiles(): array
         $root . '/20261201_416_add_gestao_expedicoes_query_indexes.sql',
         $root . '/20261202_417_gestao_expedicoes_estados_iniciais.sql',
         $root . '/20261202_418_gestao_expedicoes_titular_etapa.sql',
+        $root . '/20261202_419_gestao_expedicoes_estado_inicial_tarefa_pai.sql',
     ];
 }
 

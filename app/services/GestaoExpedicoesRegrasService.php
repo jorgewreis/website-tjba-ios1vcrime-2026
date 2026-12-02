@@ -67,15 +67,17 @@ final class GestaoExpedicoesRegrasService
         ?string $tituloTarefaPrincipal,
         mixed $ativo,
         string $atorId,
-        array $effectiveProfiles
+        array $effectiveProfiles,
+        mixed $estadoInicialTarefaPrincipal = null
     ): array {
         $categoriaId = $this->validarId($categoriaId, 'ECA', 'categoria');
         $nome = $this->normalizarTexto($nome, self::MAX_NOME_REGRA, 'nome da regra');
         [$estrutura, $tituloTarefaPrincipal] = $this->normalizarEstruturaETitulo($estrutura, $tituloTarefaPrincipal);
+        $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($estadoInicialTarefaPrincipal);
         $ativo = $this->normalizarAtivo($ativo);
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
 
-        return $this->emTransacao(function () use ($categoriaId, $nome, $estrutura, $tituloTarefaPrincipal, $ativo, $atorId): array {
+        return $this->emTransacao(function () use ($categoriaId, $nome, $estrutura, $tituloTarefaPrincipal, $estadoInicialPai, $ativo, $atorId): array {
             if (!$this->repository->categoriaAtivaExiste($categoriaId)) {
                 throw new InvalidArgumentException('Categoria ativa não encontrada.');
             }
@@ -90,7 +92,8 @@ final class GestaoExpedicoesRegrasService
                     $nome,
                     $estrutura,
                     $tituloTarefaPrincipal,
-                    $ativo
+                    $ativo,
+                    $estadoInicialPai
                 );
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
@@ -118,7 +121,8 @@ final class GestaoExpedicoesRegrasService
         ?string $tituloTarefaPrincipal,
         mixed $ativo,
         string $atorId,
-        array $effectiveProfiles
+        array $effectiveProfiles,
+        mixed $estadoInicialTarefaPrincipal = null
     ): array {
         $regraId = $this->validarId($regraId, 'EGR', 'regra');
         $nome = $this->normalizarTexto($nome, self::MAX_NOME_REGRA, 'nome da regra');
@@ -126,15 +130,22 @@ final class GestaoExpedicoesRegrasService
         $ativo = $this->normalizarAtivo($ativo);
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
 
-        return $this->emTransacao(function () use ($regraId, $nome, $estrutura, $tituloTarefaPrincipal, $ativo, $atorId): array {
+        return $this->emTransacao(function () use ($regraId, $nome, $estrutura, $tituloTarefaPrincipal, $estadoInicialTarefaPrincipal, $ativo, $atorId): array {
             $anterior = $this->repository->encontrarRegraPorId($regraId);
             if ($anterior === null) {
                 throw new InvalidArgumentException('Regra não encontrada.');
             }
+            $estadoInicialPai = $estadoInicialTarefaPrincipal === null
+                ? GestaoExpedicoesEstados::normalizarInicialPai($anterior['estado_inicial_tarefa_principal'] ?? null)
+                : GestaoExpedicoesEstados::normalizarInicialPai($estadoInicialTarefaPrincipal);
             if ($ativo === 1 && (int) $anterior['ativo'] === 0) {
                 $prontidao = $this->validarProntidaoRegra($regraId);
                 if (!$prontidao['pronta']) {
-                    throw new InvalidArgumentException('Não é possível ativar regra incompleta: ' . json_encode($prontidao['falhas'], JSON_UNESCAPED_UNICODE));
+                    throw new InvalidArgumentException(
+                        $prontidao['falhas'] === []
+                            ? 'Não é possível ativar regra sem etapas configuradas.'
+                            : 'Não é possível ativar regra incompleta: ' . json_encode($prontidao['falhas'], JSON_UNESCAPED_UNICODE)
+                    );
                 }
             }
             $duplicada = $this->repository->encontrarRegraPorCategoriaENome((string) $anterior['categoria_id'], $nome);
@@ -147,6 +158,7 @@ final class GestaoExpedicoesRegrasService
                 'nome' => $nome,
                 'estrutura' => $estrutura,
                 'titulo_tarefa_principal' => $tituloTarefaPrincipal,
+                'estado_inicial_tarefa_principal' => $estadoInicialPai,
                 'ativo' => $ativo,
             ];
             if ($camposAnteriores === $camposNovos) {
@@ -154,7 +166,7 @@ final class GestaoExpedicoesRegrasService
             }
 
             try {
-                $this->repository->atualizarRegra($regraId, $nome, $estrutura, $tituloTarefaPrincipal, $ativo);
+                $this->repository->atualizarRegra($regraId, $nome, $estrutura, $tituloTarefaPrincipal, $ativo, $estadoInicialPai);
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
                     throw new InvalidArgumentException('Já existe uma regra com este nome para a categoria.', 0, $exception);
@@ -301,6 +313,9 @@ final class GestaoExpedicoesRegrasService
         $etapaId=$this->validarId($etapaId,'EET','etapa'); $atorId=$this->autorizarMutacao($atorId,$effectiveProfiles);
         return $this->emTransacao(function() use($etapaId,$atorId): array {
             $etapa=$this->etapaExecutavel($etapaId); $regraId=(string)$etapa['regra_id'];
+            if ($this->repository->etapaPossuiTarefasVinculadas($etapaId)) {
+                throw new InvalidArgumentException('Esta etapa já gerou tarefas em expedições e não pode ser removida.');
+            }
             try {
                 $this->repository->excluirEtapa($etapaId);
             } catch (PDOException $exception) {
@@ -487,6 +502,7 @@ final class GestaoExpedicoesRegrasService
             'nome' => (string) $regra['nome'],
             'estrutura' => (string) $regra['estrutura'],
             'titulo_tarefa_principal' => $regra['titulo_tarefa_principal'] === null ? null : (string) $regra['titulo_tarefa_principal'],
+            'estado_inicial_tarefa_principal' => GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null),
             'ativo' => (int) $regra['ativo'],
         ];
     }

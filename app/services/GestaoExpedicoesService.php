@@ -36,6 +36,8 @@ final class GestaoExpedicoesService
         }
         $inicio = DateTimeImmutable::createFromInterface($agora ?? new DateTimeImmutable('now'))
             ->setTimezone(new DateTimeZone('America/Bahia'));
+        $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
+        $regra['estado_inicial_tarefa_principal'] = $estadoInicialPai;
         $tarefas = [];
         if (($regra['estrutura'] ?? 'plana') === 'hierarquica') {
             $tarefas[] = [
@@ -43,7 +45,7 @@ final class GestaoExpedicoesService
                 'titulo' => (string) ($regra['titulo_tarefa_principal'] ?? $regra['nome']),
                 'prazo_dias' => null,
                 'vencimento_em' => null,
-                'estado_inicial' => 'pendente',
+                'estado_inicial' => $estadoInicialPai,
             ];
         }
         $cursor = $inicio;
@@ -85,13 +87,24 @@ final class GestaoExpedicoesService
             throw new RuntimeException('Não foi possível iniciar a transação da expedição.');
         }
         try {
-            $this->repository->criarExpedicao([':id'=>$id,':processo_id'=>$processoId,':categoria_id'=>$categoriaId,':regra_id'=>$regraId,':situacao'=>'em_andamento',':prioridade'=>$prioridade,':criado_por'=>$atorId]);
+            $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
+            $paiConcluida = $estadoInicialPai === 'concluida';
+            $this->repository->criarExpedicao([
+                ':id' => $id,
+                ':processo_id' => $processoId,
+                ':categoria_id' => $categoriaId,
+                ':regra_id' => $regraId,
+                ':situacao' => $estadoInicialPai,
+                ':prioridade' => $prioridade,
+                ':criado_por' => $atorId,
+                ':concluida_em' => $paiConcluida ? date('Y-m-d H:i:s') : null,
+            ]);
             $tarefaPaiId=null;
             if (($regra['estrutura'] ?? 'plana') === 'hierarquica') {
                 $tarefaPaiId=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET');
                 $this->repository->criarTarefa([
                     ':id'=>$tarefaPaiId,':expedicao_id'=>$id,':regra_id'=>$regraId,':etapa_id'=>null,':tarefa_pai_id'=>null,':ordem'=>0,':natureza'=>'agrupadora',
-                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':responsavel_id'=>null,':status'=>'pendente',':concluida_em'=>null,':concluida_por'=>null
+                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':responsavel_id'=>null,':status'=>$estadoInicialPai,':concluida_em'=>$paiConcluida?date('Y-m-d H:i:s'):null,':concluida_por'=>$paiConcluida?$atorId:null
                 ]);
             }
             $aguardaEtapaAnterior=false;
@@ -194,11 +207,12 @@ final class GestaoExpedicoesService
     public function cancelarExpedicao(string $expedicaoId, string $atorId): void
     {
         $expedicao = $this->repository->expedicao($expedicaoId) ?? throw new InvalidArgumentException('Expedição não encontrada.');
-        if ((string) $expedicao['situacao'] === 'cancelada') {
+        $situacaoAtual = (string) $expedicao['situacao'];
+        if ($situacaoAtual === 'cancelada') {
             return;
         }
-        if ((string) $expedicao['situacao'] !== 'em_andamento') {
-            throw new InvalidArgumentException('Somente expedição em andamento pode ser cancelada.');
+        if (!GestaoExpedicoesEstados::isSituacaoAberta($situacaoAtual)) {
+            throw new InvalidArgumentException('Somente expedição em aberto pode ser cancelada.');
         }
         GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $ownsTransaction = !$this->connection->inTransaction();
@@ -208,7 +222,7 @@ final class GestaoExpedicoesService
         try {
             $this->repository->cancelarTarefasAbertas($expedicaoId, $atorId);
             $this->repository->cancelarExpedicao($expedicaoId);
-            $this->repository->registrarEvento($atorId, 'expedicao', $expedicaoId, 'expedicao_cancelada', ['situacao' => 'em_andamento'], ['situacao' => 'cancelada'], 'em_andamento', 'cancelada');
+            $this->repository->registrarEvento($atorId, 'expedicao', $expedicaoId, 'expedicao_cancelada', ['situacao' => $situacaoAtual], ['situacao' => 'cancelada'], $situacaoAtual, 'cancelada');
             if ($ownsTransaction && !$this->connection->commit()) {
                 throw new RuntimeException('Não foi possível confirmar a transação da expedição.');
             }
@@ -271,6 +285,9 @@ final class GestaoExpedicoesService
     public function cancelarTarefa(string $tarefaId,string $atorId,?DateTimeInterface $agora=null): void
     {
         $tarefa=$this->repository->tarefa($tarefaId) ?? throw new InvalidArgumentException('Tarefa não encontrada.');
+        if ((string) ($tarefa['natureza'] ?? '') !== 'executavel') {
+            throw new InvalidArgumentException('Somente tarefas executáveis podem ser canceladas.');
+        }
         if (in_array($tarefa['status'],['cancelada','concluida'],true)) return;
         GestaoExpedicoesHistoricoSchema::garantir($this->connection);
         $ownsTransaction = !$this->connection->inTransaction();

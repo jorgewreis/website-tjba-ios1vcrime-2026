@@ -77,7 +77,7 @@ function geAdminCarregar(string $pagina): array
         if ($pagina === 'gestaoexpedicoes') {
             $ator = trim((string) ($_SESSION['id_usuario'] ?? ''));
             $contexto['filtros'] = [
-                'situacao' => array_key_exists('situacao', $_GET) ? trim((string) $_GET['situacao']) : 'em_andamento',
+                'situacao' => array_key_exists('situacao', $_GET) ? trim((string) $_GET['situacao']) : 'abertas',
                 'processo' => trim((string) ($_GET['processo'] ?? '')),
                 'categoria_id' => trim((string) ($_GET['categoria_id'] ?? '')),
                 'regra_id' => trim((string) ($_GET['regra_id'] ?? '')),
