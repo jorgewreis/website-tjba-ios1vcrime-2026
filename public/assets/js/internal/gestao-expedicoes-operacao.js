@@ -208,6 +208,48 @@
         });
     }
 
+    function garantirDrawerNoPortal(dialogo) {
+        if (!dialogo) {
+            return;
+        }
+        if (window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function') {
+            window.GeDrawerPortal.mount(dialogo);
+            return;
+        }
+        var portal = document.getElementById('ge-drawer-portal');
+        if (!portal) {
+            portal = document.createElement('div');
+            portal.id = 'ge-drawer-portal';
+            portal.className = 'ge-drawer-portal ge-operational-root';
+            portal.setAttribute('data-ge-drawer-portal', '1');
+        }
+        if (document.body && portal.parentNode !== document.body) {
+            document.body.appendChild(portal);
+        }
+        if (dialogo.parentNode !== portal) {
+            portal.appendChild(dialogo);
+        }
+        dialogo.setAttribute('data-ge-drawer-ready', '1');
+        dialogo.setAttribute('aria-modal', 'true');
+    }
+
+    function abrirDrawer(dialogo, acionador) {
+        if (!dialogo) {
+            return;
+        }
+        if (window.GeDrawerPortal && typeof window.GeDrawerPortal.open === 'function') {
+            window.GeDrawerPortal.open(dialogo, acionador);
+            return;
+        }
+        garantirDrawerNoPortal(dialogo);
+        if (dialogo.showModal && !dialogo.open) {
+            dialogo.classList.remove('ge-drawer-open');
+            dialogo.showModal();
+            void dialogo.offsetWidth;
+            dialogo.classList.add('ge-drawer-open');
+        }
+    }
+
     if (form) {
     processoNumero.addEventListener('change', resolverProcesso);
     processoNumero.addEventListener('blur', resolverProcesso);
@@ -257,7 +299,14 @@
     });
 
     if (drawer) {
-        function abrirPainel() {
+        garantirDrawerNoPortal(drawer);
+        if (root.getAttribute('data-page') === 'gestaoexpedicoescreate'
+            && window.GeDrawerPortal && typeof window.GeDrawerPortal.setCloseHandler === 'function') {
+            window.GeDrawerPortal.setCloseHandler(drawer, function () {
+                window.location.href = '/frame.php?page=gestaoexpedicoes';
+            });
+        }
+        var abrirPainel = function (acionador) {
             form.reset();
             processoId.value = '';
             regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
@@ -267,28 +316,28 @@
             confirmacao.classList.add('display-none');
             salvar.textContent = 'Revisar cadastro';
             limparPrevisao();
-            if (drawer.showModal) {
-                drawer.showModal();
-            }
+            abrirDrawer(drawer, acionador);
             pronto();
         }
         var abrir = document.getElementById('ge-open-create');
         var abrirVazio = document.getElementById('ge-empty-create');
-        if (abrir) abrir.addEventListener('click', abrirPainel);
-        if (abrirVazio) abrirVazio.addEventListener('click', abrirPainel);
-        Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
-            botao.addEventListener('click', function () {
-                if (root.getAttribute('data-page') === 'gestaoexpedicoescreate') {
-                    window.location.href = '/frame.php?page=gestaoexpedicoes';
-                    return;
-                }
-                drawer.close();
+        if (abrir) abrir.addEventListener('click', function () { abrirPainel(abrir); });
+        if (abrirVazio) abrirVazio.addEventListener('click', function () { abrirPainel(abrirVazio); });
+        if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
+            Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+                botao.addEventListener('click', function () {
+                    if (root.getAttribute('data-page') === 'gestaoexpedicoescreate') {
+                        window.location.href = '/frame.php?page=gestaoexpedicoes';
+                        return;
+                    }
+                    drawer.close();
+                });
             });
-        });
-        drawer.addEventListener('click', function (event) {
-            if (event.target === drawer) drawer.close();
-        });
-        if (drawer.hasAttribute('data-ge-auto-open') && drawer.showModal) drawer.showModal();
+            drawer.addEventListener('click', function (event) {
+                if (event.target === drawer) drawer.close();
+            });
+        }
+        if (drawer.hasAttribute('data-ge-auto-open')) abrirDrawer(drawer, null);
     }
     }
 
@@ -402,6 +451,7 @@
     var detalheDrawer = document.getElementById('ge-detalhe-drawer');
     var detalheConteudo = document.getElementById('ge-detalhe-conteudo');
     if (detalheDrawer && detalheConteudo) {
+        garantirDrawerNoPortal(detalheDrawer);
         ligarAcoesDetalhe(detalheConteudo);
         Array.prototype.forEach.call(document.querySelectorAll('[data-ge-abrir-detalhe]'), function (botao) {
             botao.addEventListener('click', function () {
@@ -413,17 +463,15 @@
                     }
                     detalheAtualId = id;
                     montarDetalhe(result.payload.data, detalheConteudo, !!result.payload.data.pode_cancelar);
-                    if (detalheDrawer.showModal) {
-                        detalheDrawer.showModal();
-                        var primeiro = detalheDrawer.querySelector('button, a, input, select, textarea');
-                        if (primeiro) primeiro.focus();
-                    }
+                    abrirDrawer(detalheDrawer, botao);
                 });
             });
         });
-        Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
-            botao.addEventListener('click', function () { detalheDrawer.close(); });
-        });
+        if (!(window.GeDrawerPortal && typeof window.GeDrawerPortal.mount === 'function')) {
+            Array.prototype.forEach.call(detalheDrawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+                botao.addEventListener('click', function () { detalheDrawer.close(); });
+            });
+        }
     }
     ligarAcoesDetalhe(document.getElementById('ge-detalhe-pagina'));
 }());

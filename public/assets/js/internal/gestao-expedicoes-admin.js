@@ -50,40 +50,209 @@
         }, 400);
     }
 
-    function abrirDialogo(id) {
-        var dialogo = document.getElementById(id);
-        if (dialogo && dialogo.showModal) {
-            dialogo.showModal();
-            var primeiro = dialogo.querySelector('input, select, textarea, button:not([data-ge-close-drawer])');
-            if (primeiro) {
-                primeiro.focus();
+    function criarPortalDrawers() {
+        var vinculados = new WeakSet();
+        var fechando = new WeakSet();
+        var acionadores = new WeakMap();
+        var handlersFechar = new WeakMap();
+        var callbacksUnicos = new WeakMap();
+
+        function ensurePortal() {
+            var portal = document.getElementById('ge-drawer-portal');
+            if (!portal) {
+                portal = document.createElement('div');
+                portal.id = 'ge-drawer-portal';
+                portal.className = 'ge-drawer-portal ge-operational-root';
+                portal.setAttribute('data-ge-drawer-portal', '1');
             }
+            if (document.body && portal.parentNode !== document.body) {
+                document.body.appendChild(portal);
+            }
+            return portal;
+        }
+
+        function finalizarFechamento(dialogo) {
+            if (!dialogo) {
+                return;
+            }
+            fechando.delete(dialogo);
+            dialogo.classList.remove('ge-drawer-open');
+            var acionador = acionadores.get(dialogo);
+            acionadores.delete(dialogo);
+            if (acionador && acionador.isConnected && typeof acionador.focus === 'function') {
+                try {
+                    acionador.focus({ preventScroll: true });
+                } catch (_) {
+                    acionador.focus();
+                }
+            }
+            var unico = callbacksUnicos.get(dialogo);
+            callbacksUnicos.delete(dialogo);
+            if (typeof unico === 'function') {
+                unico();
+            }
+            var handler = handlersFechar.get(dialogo);
+            if (typeof handler === 'function') {
+                handler();
+            }
+        }
+
+        function close(dialogo, aoConcluir) {
+            if (!dialogo || !dialogo.open || fechando.has(dialogo)) {
+                return;
+            }
+            fechando.add(dialogo);
+            if (typeof aoConcluir === 'function') {
+                callbacksUnicos.set(dialogo, aoConcluir);
+            }
+            dialogo.classList.remove('ge-drawer-open');
+            var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var concluir = function () {
+                if (dialogo.open) {
+                    dialogo.close();
+                } else {
+                    finalizarFechamento(dialogo);
+                }
+            };
+            if (reduzido || !dialogo.hasAttribute('data-ge-drawer-ready')) {
+                concluir();
+                return;
+            }
+            var encerrado = false;
+            var timer = null;
+            var aoTerminar = function (event) {
+                if (event && (event.target !== dialogo || event.propertyName !== 'transform')) {
+                    return;
+                }
+                if (encerrado) {
+                    return;
+                }
+                encerrado = true;
+                if (timer) {
+                    window.clearTimeout(timer);
+                }
+                dialogo.removeEventListener('transitionend', aoTerminar);
+                concluir();
+            };
+            dialogo.addEventListener('transitionend', aoTerminar);
+            timer = window.setTimeout(function () {
+                aoTerminar(null);
+            }, 320);
+        }
+
+        function mount(dialogo) {
+            if (!dialogo) {
+                return null;
+            }
+            var portal = ensurePortal();
+            if (portal && dialogo.parentNode !== portal) {
+                portal.appendChild(dialogo);
+            }
+            dialogo.setAttribute('data-ge-drawer-ready', '1');
+            dialogo.setAttribute('aria-modal', 'true');
+            if (!vinculados.has(dialogo)) {
+                vinculados.add(dialogo);
+                var apontouFora = false;
+                dialogo.addEventListener('pointerdown', function (event) {
+                    apontouFora = event.target === dialogo;
+                });
+                dialogo.addEventListener('click', function (event) {
+                    if (event.target.closest('[data-ge-close-drawer]')) {
+                        close(dialogo);
+                        apontouFora = false;
+                        return;
+                    }
+                    if (apontouFora && event.target === dialogo) {
+                        close(dialogo);
+                    }
+                    apontouFora = false;
+                });
+                dialogo.addEventListener('cancel', function (event) {
+                    event.preventDefault();
+                    close(dialogo);
+                });
+                dialogo.addEventListener('close', function () {
+                    finalizarFechamento(dialogo);
+                });
+            }
+            return dialogo;
+        }
+
+        function mountAll() {
+            ensurePortal();
+            Array.prototype.forEach.call(document.querySelectorAll('dialog.ge-drawer'), function (dialogo) {
+                mount(dialogo);
+            });
+        }
+
+        function open(dialogo, acionador) {
+            if (!dialogo || !dialogo.showModal) {
+                return;
+            }
+            mount(dialogo);
+            if (dialogo.open) {
+                dialogo.classList.add('ge-drawer-open');
+                return;
+            }
+            fechando.delete(dialogo);
+            acionadores.set(dialogo, acionador || document.activeElement || null);
+            dialogo.classList.remove('ge-drawer-open');
+            dialogo.showModal();
+            void dialogo.offsetWidth;
+            dialogo.classList.add('ge-drawer-open');
+            var primeiro = dialogo.querySelector('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not([data-ge-close-drawer]):not(:disabled)')
+                || dialogo.querySelector('button:not(:disabled), a[href]');
+            if (primeiro && typeof primeiro.focus === 'function') {
+                try {
+                    primeiro.focus({ preventScroll: true });
+                } catch (_) {
+                    primeiro.focus();
+                }
+            }
+        }
+
+        function setCloseHandler(dialogo, fn) {
+            if (!dialogo) {
+                return;
+            }
+            if (typeof fn === 'function') {
+                handlersFechar.set(dialogo, fn);
+            } else {
+                handlersFechar.delete(dialogo);
+            }
+        }
+
+        return Object.freeze({
+            ensurePortal: ensurePortal,
+            mount: mount,
+            mountAll: mountAll,
+            open: open,
+            close: close,
+            setCloseHandler: setCloseHandler
+        });
+    }
+
+    var drawerPortal = window.GeDrawerPortal || criarPortalDrawers();
+    window.GeDrawerPortal = drawerPortal;
+    drawerPortal.mountAll();
+
+    function abrirDialogo(id, acionador) {
+        var dialogo = document.getElementById(id);
+        if (dialogo) {
+            drawerPortal.open(dialogo, acionador);
         }
     }
 
     function fecharDialogo(dialogo) {
-        if (dialogo && dialogo.open) {
-            dialogo.close();
+        if (dialogo) {
+            drawerPortal.close(dialogo);
         }
     }
-
-    Array.prototype.forEach.call(root.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
-        botao.addEventListener('click', function () {
-            fecharDialogo(botao.closest('dialog'));
-        });
-    });
-    Array.prototype.forEach.call(root.querySelectorAll('dialog.ge-drawer'), function (dialogo) {
-        dialogo.addEventListener('click', function (event) {
-            if (event.target === dialogo) {
-                fecharDialogo(dialogo);
-            }
-        });
-    });
 
     var abrirEtapa = root.querySelector('[data-ge-open-etapa]');
     if (abrirEtapa) {
         abrirEtapa.addEventListener('click', function () {
-            abrirDialogo('ge-etapa-drawer');
+            abrirDialogo('ge-etapa-drawer', abrirEtapa);
         });
     }
 
@@ -128,7 +297,7 @@
                 recarregar(id === '' ? 'Cadastro concluído.' : 'Alteração salva.');
             });
         });
-        root.addEventListener('click', function (event) {
+        document.addEventListener('click', function (event) {
             var alvo = event.target.closest('button[data-ge-editar], button[data-ge-desativar], button[data-ge-novo], button[data-ge-limpar]');
             if (!alvo || !formCatalogo) {
                 return;
@@ -141,7 +310,7 @@
                     salvar.textContent = 'Salvar';
                 }
                 catalogoPronto(formCatalogo);
-                abrirDialogo('ge-catalogo-drawer');
+                abrirDialogo('ge-catalogo-drawer', alvo);
             }
             if (alvo.hasAttribute('data-ge-desativar')) {
                 postJson(formCatalogo.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar') }).then(function (resultado) {
@@ -161,7 +330,7 @@
                     salvarLimpo.disabled = true;
                 }
                 if (alvo.hasAttribute('data-ge-novo')) {
-                    abrirDialogo('ge-catalogo-drawer');
+                    abrirDialogo('ge-catalogo-drawer', alvo);
                 } else {
                     fecharDialogo(document.getElementById('ge-catalogo-drawer'));
                 }
@@ -249,7 +418,7 @@
                 }, 400);
             });
         });
-        root.addEventListener('click', function (event) {
+        document.addEventListener('click', function (event) {
             var alvo = event.target.closest('button[data-ge-editar-regra], button[data-ge-desativar-regra], button[data-ge-novo], button[data-ge-limpar]');
             if (!alvo) {
                 return;
@@ -272,7 +441,7 @@
                     botao.textContent = 'Salvar';
                 }
                 regraPronta(formRegra);
-                abrirDialogo('ge-regra-drawer');
+                abrirDialogo('ge-regra-drawer', alvo);
             }
             if (alvo.hasAttribute('data-ge-desativar-regra')) {
                 postJson(formRegra.getAttribute('data-ge-url-desativar'), { id: alvo.getAttribute('data-ge-desativar-regra') }).then(function (resultado) {
@@ -296,7 +465,7 @@
                 }
                 regraPronta(formRegra);
                 if (alvo.hasAttribute('data-ge-novo')) {
-                    abrirDialogo('ge-regra-drawer');
+                    abrirDialogo('ge-regra-drawer', alvo);
                 } else {
                     fecharDialogo(document.getElementById('ge-regra-drawer'));
                 }
