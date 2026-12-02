@@ -94,6 +94,15 @@ try {
     if (!is_array($coluna)) {
         throw new RuntimeException('A coluna responsavel_id precisa existir nas etapas após a migração.');
     }
+    $colunaEstadoPai = $pdo->query("SHOW COLUMNS FROM `gestao_expedicoes_regras_tarefas` LIKE 'estado_inicial_tarefa_principal'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($colunaEstadoPai)) {
+        throw new RuntimeException('A coluna estado_inicial_tarefa_principal precisa existir nas regras após a migração.');
+    }
+    $colunaSituacao = $pdo->query("SHOW COLUMNS FROM `gestao_expedicoes` LIKE 'situacao'")->fetch(PDO::FETCH_ASSOC);
+    $tipoSituacao = is_array($colunaSituacao) ? (string) ($colunaSituacao['Type'] ?? '') : '';
+    if (!str_contains($tipoSituacao, 'planejada') || !str_contains($tipoSituacao, 'a_fazer') || !str_contains($tipoSituacao, 'pendente')) {
+        throw new RuntimeException('A coluna gestao_expedicoes.situacao precisa aceitar planejada, a_fazer e pendente após a migração.');
+    }
 
     $pdo->exec("INSERT INTO `usuarios` (`id_usuario`) VALUES ('USR-00000000000000000000000001')");
     $pdo->exec('DROP TABLE IF EXISTS `gestao_expedicoes_historico`');

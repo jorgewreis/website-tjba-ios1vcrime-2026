@@ -163,7 +163,7 @@ function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $cs
     <?php
     if ($erro !== null && $erro !== '') {
         $erroJson = json_encode($erro, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
-        echo '<script>document.addEventListener("DOMContentLoaded",function(){if(window.showToast){showToast({type:"error",title:"Erro",message:' . $erroJson . '});}});</script>';
+        echo '<script>document.addEventListener("DOMContentLoaded",function(){if(window.App&&window.App.Page&&typeof window.App.Page.notify==="function"){window.App.Page.notify("error","Erro",' . $erroJson . ');}else if(window.showToast){showToast({type:"error",title:"Erro",message:' . $erroJson . '});}});</script>';
     }
 }
 
@@ -338,24 +338,26 @@ function geAdminRegrasLista(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0">
         <table class="ge-table">
-            <thead><tr><th scope="col">Nome</th><th scope="col">Estrutura</th><th class="ge-col-ordem" scope="col">Etapas</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
+            <thead><tr><th scope="col">Nome</th><th scope="col">Estrutura</th><th scope="col">Etapa inicial</th><th class="ge-col-ordem" scope="col">Etapas</th><th scope="col">Situação</th><th class="ge-actions-cell" scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
             <tbody>
             <?php foreach ($regras as $regra):
                 $id = (string) ($regra['id'] ?? '');
                 $nome = (string) ($regra['nome'] ?? '');
                 $estrutura = (string) ($regra['estrutura'] ?? 'plana');
                 $titulo = (string) ($regra['titulo_tarefa_principal'] ?? '');
+                $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
                 $ativo = (int) ($regra['ativo'] ?? 0) === 1;
                 $etapas = is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
                 ?>
             <tr>
                 <td><strong><?php echo geAdminH($nome); ?></strong></td>
                 <td><?php echo $estrutura === 'hierarquica' ? 'Hierarquia' : 'Lista plana'; ?></td>
+                <td><span class="ge-badge <?php echo geAdminH(geAdminClasseBadgeEstado($estadoInicialPai)); ?>"><?php echo geAdminH(GestaoExpedicoesEstados::rotuloInicialPai($estadoInicialPai)); ?></span></td>
                 <td class="ge-col-ordem"><?php echo count($etapas); ?></td>
                 <td><span class="ge-badge <?php echo $ativo ? 'ge-badge--success' : 'ge-badge--muted'; ?>"><?php echo $ativo ? 'Ativa' : 'Inativa'; ?></span></td>
                 <td class="ge-actions-cell">
                     <div class="ge-table-actions">
-                        <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-editar-regra="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>" data-ge-estrutura="<?php echo geAdminH($estrutura); ?>" data-ge-titulo="<?php echo geAdminH($titulo); ?>" data-ge-ativo="<?php echo $ativo ? '1' : '0'; ?>" title="Editar" aria-label="Editar">Editar</button>
+                        <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-editar-regra="1" data-ge-id="<?php echo geAdminH($id); ?>" data-ge-categoria-id="<?php echo geAdminH((string) ($regra['categoria_id'] ?? $categoriaId)); ?>" data-ge-nome="<?php echo geAdminH($nome); ?>" data-ge-estrutura="<?php echo geAdminH($estrutura); ?>" data-ge-titulo="<?php echo geAdminH($titulo); ?>" data-ge-estado-inicial="<?php echo geAdminH($estadoInicialPai); ?>" data-ge-etapas-count="<?php echo count($etapas); ?>" data-ge-ativo="<?php echo $ativo ? '1' : '0'; ?>" title="Editar" aria-label="Editar">Editar</button>
                         <button type="button" class="btn btn-secondary-outline ge-row-link" data-nav-href="/frame.php?page=gestaoexpedicoesregrasetapas&amp;regra_id=<?php echo geAdminH($id); ?>">Etapas</button>
                         <?php if ($ativo): ?>
                         <button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-desativar-regra="<?php echo geAdminH($id); ?>">Desativar</button>
@@ -408,6 +410,13 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
                 <input type="text" id="ge-regra-titulo" name="titulo_tarefa_principal" maxlength="255" placeholder="Digite o título da tarefa agrupadora">
             </label>
         </div>
+        <label class="ge-field" for="ge-regra-estado-inicial"><span class="ge-field-label">Etapa inicial da tarefa pai <span aria-hidden="true">*</span></span>
+            <select id="ge-regra-estado-inicial" name="estado_inicial_tarefa_principal" required>
+                <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
+                <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === 'em_andamento' ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
         <label class="ge-field" for="ge-regra-ativo"><span class="ge-field-label">Situação <span aria-hidden="true">*</span></span>
             <select id="ge-regra-ativo" name="ativo" required>
                 <option value="0" selected>Inativa</option>
@@ -453,6 +462,7 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
     </section>
     <?php else:
         $estrutura = (string) ($regra['estrutura'] ?? 'plana');
+        $estadoInicialPai = GestaoExpedicoesEstados::normalizarInicialPai($regra['estado_inicial_tarefa_principal'] ?? null);
         $etapas = is_array($regra['etapas'] ?? null) ? $regra['etapas'] : [];
         $hierarquica = $estrutura === 'hierarquica';
         ?>
@@ -481,6 +491,14 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                     <small>Obrigatório na hierarquia.</small>
                 </label>
             </div>
+            <label class="ge-field" for="ge-modo-estado-inicial">
+                <span class="ge-field-label">Etapa inicial da tarefa pai <span aria-hidden="true">*</span></span>
+                <select id="ge-modo-estado-inicial" name="estado_inicial_tarefa_principal" required>
+                    <?php foreach (GestaoExpedicoesEstados::INICIAIS as $valorEstado => $rotuloEstado): ?>
+                    <option value="<?php echo geAdminH($valorEstado); ?>"<?php echo $valorEstado === $estadoInicialPai ? ' selected' : ''; ?>><?php echo geAdminH($rotuloEstado); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
             <div class="ge-panel-actions">
                 <button type="submit" class="btn btn-primary ge-primary">Salvar modo</button>
             </div>
@@ -492,6 +510,10 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
             <div class="ge-meta-item">
                 <span class="ge-meta-label">Tarefa agrupadora</span>
                 <span class="ge-meta-value"><?php echo geAdminH((string) ($regra['titulo_tarefa_principal'] ?? '')); ?></span>
+            </div>
+            <div class="ge-meta-item">
+                <span class="ge-meta-label">Etapa inicial da tarefa pai</span>
+                <span class="ge-meta-value"><?php echo geAdminH(GestaoExpedicoesEstados::rotuloInicialPai($estadoInicialPai)); ?></span>
             </div>
             <div class="ge-meta-item">
                 <span class="ge-meta-label">Estado</span>
@@ -533,6 +555,7 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                 <?php foreach ($etapas as $indice => $etapa):
                     $etapaId = (string) ($etapa['id'] ?? '');
                     $estadoInicial = (string) ($etapa['estado_inicial'] ?? 'pendente');
+                    $etapaEmUso = (bool) ($etapa['em_uso'] ?? false);
                     ?>
                 <tr data-ge-etapa="<?php echo geAdminH($etapaId); ?>">
                     <td class="ge-col-ordem"><?php echo (int) ($etapa['ordem'] ?? ($indice + 1)); ?></td>
@@ -545,7 +568,7 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
                         <div class="ge-table-actions">
                             <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-mover="subir"<?php echo $indice === 0 ? ' disabled' : ''; ?>>Subir</button>
                             <button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-mover="descer"<?php echo $indice === count($etapas) - 1 ? ' disabled' : ''; ?>>Descer</button>
-                            <button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-remover="<?php echo geAdminH($etapaId); ?>">Remover</button>
+                            <button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-remover="<?php echo geAdminH($etapaId); ?>"<?php echo $etapaEmUso ? ' disabled title="Esta etapa já gerou tarefas em expedições e não pode ser removida."' : ''; ?>>Remover</button>
                         </div>
                     </td>
                 </tr>
@@ -751,10 +774,9 @@ function geAdminListaExpedicoes(array $config): void
         <input type="hidden" name="page" value="gestaoexpedicoes">
         <label for="ge-filtro-situacao">Situação
             <select id="ge-filtro-situacao" name="situacao">
-                <option value="em_andamento"<?php echo $filtros['situacao'] === 'em_andamento' ? ' selected' : ''; ?>>Em andamento</option>
-                <option value="">Todas</option>
-                <?php foreach (['em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'] as $valor => $rotulo): ?>
-                <?php if ($valor === 'em_andamento') { continue; } ?>
+                <option value="abertas"<?php echo $filtros['situacao'] === 'abertas' ? ' selected' : ''; ?>>Em aberto</option>
+                <option value=""<?php echo $filtros['situacao'] === '' ? ' selected' : ''; ?>>Todas</option>
+                <?php foreach (GestaoExpedicoesEstados::SITUACOES as $valor => $rotulo): ?>
                 <option value="<?php echo geAdminH($valor); ?>"<?php echo $filtros['situacao'] === $valor ? ' selected' : ''; ?>><?php echo geAdminH($rotulo); ?></option>
                 <?php endforeach; ?>
             </select>
@@ -804,7 +826,7 @@ function geAdminListaExpedicoes(array $config): void
         <?php foreach ($config['itens'] as $item):
             $id = (string) ($item['id'] ?? '');
             $situacao = (string) ($item['situacao'] ?? '');
-            $rotuloSituacao = ['em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'][$situacao] ?? $situacao;
+            $rotuloSituacao = GestaoExpedicoesEstados::rotuloSituacao($situacao);
             $statusEtapa = (string) ($item['etapa_status'] ?? $situacao);
             $statusIcon = ['em_andamento' => 'status-em-andamento.png', 'a_fazer' => 'status-pendente.png', 'pendente' => 'status-pendente.png', 'planejada' => 'status-planejado.png', 'bloqueada' => 'status-planejado.png', 'concluida' => 'status-concluido.png', 'cancelada' => 'status-cancelado.png'][$statusEtapa] ?? 'status-planejado.png';
             $priorityIcon = ['baixo' => 'priority-leve.png', 'medio' => 'priority-media.png', 'alto' => 'priority-alta.png', 'urgente' => 'priority-urgente.png', 'critico' => 'priority-critico.png'][(string) ($item['prioridade'] ?? 'medio')] ?? 'priority-media.png';
@@ -868,7 +890,7 @@ function geAdminListaExpedicoes(array $config): void
 <dialog class="ge-drawer" id="ge-detalhe-drawer" aria-labelledby="ge-detalhe-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
     <div class="ge-drawer-form">
         <header class="ge-drawer-header"><div><h2 id="ge-detalhe-titulo">Detalhe da expedição</h2><p id="ge-detalhe-subtitulo">Tarefas, prazos e histórico.</p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
-        <div class="ge-drawer-content" id="ge-detalhe-conteudo" data-ge-detalhe-api="/api/gestao-expedicoes/expedicoes-detalhe.php" data-ge-iniciar="/api/gestao-expedicoes/tarefas-iniciar.php" data-ge-concluir="/api/gestao-expedicoes/tarefas-concluir.php" data-ge-cancelar-tarefa="/api/gestao-expedicoes/tarefas-cancelar.php" data-ge-cancelar-expedicao="/api/gestao-expedicoes/expedicoes-cancelar.php"></div>
+        <div class="ge-drawer-content" id="ge-detalhe-conteudo" data-ge-detalhe-api="/api/gestao-expedicoes/expedicoes-detalhe.php" data-ge-url-iniciar="/api/gestao-expedicoes/tarefas-iniciar.php" data-ge-url-concluir="/api/gestao-expedicoes/tarefas-concluir.php" data-ge-url-cancelar-tarefa="/api/gestao-expedicoes/tarefas-cancelar.php" data-ge-url-cancelar-expedicao="/api/gestao-expedicoes/expedicoes-cancelar.php"></div>
     </div>
 </dialog>
     <?php
@@ -886,24 +908,25 @@ function geAdminDetalheExpedicao(array $detalhe, bool $podeCancelar): void
     $historico = is_array($detalhe['historico'] ?? null) ? $detalhe['historico'] : [];
     $id = (string) ($expedicao['id'] ?? '');
     $situacao = (string) ($expedicao['situacao'] ?? '');
+    $aberta = GestaoExpedicoesEstados::isSituacaoAberta($situacao);
     $numero = (string) ($processo['numero_processo'] ?? '');
     $classe = ClasseProcessualListagemHelper::textoListagem((string) ($processo['classe_nome'] ?? ''));
     ?>
-<main class="ge-page" aria-labelledby="ge-detalhe-pagina-titulo">
+<main class="ge-page" id="ge-detalhe-pagina-root" aria-labelledby="ge-detalhe-pagina-titulo" data-ge-detalhe-id="<?php echo geAdminH($id); ?>" data-ge-url-iniciar="/api/gestao-expedicoes/tarefas-iniciar.php" data-ge-url-concluir="/api/gestao-expedicoes/tarefas-concluir.php" data-ge-url-cancelar-tarefa="/api/gestao-expedicoes/tarefas-cancelar.php" data-ge-url-cancelar-expedicao="/api/gestao-expedicoes/expedicoes-cancelar.php">
     <header class="ge-header">
         <div>
             <h1 id="ge-detalhe-pagina-titulo">Detalhe da expedição</h1>
-            <p><strong><?php echo geAdminH($numero); ?></strong> · <?php echo geAdminH($classe); ?></p>
+            <p><strong><?php echo geAdminH($numero); ?></strong> · <?php echo geAdminH($classe); ?> · <?php echo geAdminH(GestaoExpedicoesEstados::rotuloSituacao($situacao)); ?></p>
         </div>
         <div class="ge-header-actions">
             <button type="button" class="btn btn-secondary ge-secondary" data-nav-href="/frame.php?page=gestaoexpedicoes">Voltar</button>
-            <?php if ($podeCancelar && $situacao === 'em_andamento'): ?>
+            <?php if ($podeCancelar && $aberta): ?>
             <button type="button" class="btn btn-danger-outline ge-danger" data-ge-cancelar-expedicao-id="<?php echo geAdminH($id); ?>">Cancelar expedição</button>
             <?php endif; ?>
         </div>
     </header>
-    <section class="ge-list" id="ge-detalhe-pagina" data-ge-detalhe-id="<?php echo geAdminH($id); ?>" data-ge-iniciar="/api/gestao-expedicoes/tarefas-iniciar.php" data-ge-concluir="/api/gestao-expedicoes/tarefas-concluir.php" data-ge-cancelar-tarefa="/api/gestao-expedicoes/tarefas-cancelar.php" data-ge-cancelar-expedicao="/api/gestao-expedicoes/expedicoes-cancelar.php">
-        <?php echo geAdminHtmlTarefasDetalhe($tarefas, $podeCancelar && $situacao === 'em_andamento'); ?>
+    <section class="ge-list" id="ge-detalhe-pagina">
+        <?php echo geAdminHtmlTarefasDetalhe($tarefas, $podeCancelar && $aberta); ?>
         <div class="ge-detail-history">
             <h2>Histórico</h2>
             <?php echo geAdminHtmlHistoricoDetalhe($historico); ?>
@@ -1012,7 +1035,7 @@ function geAdminFormExpedicao(array $categorias, bool $emPainel = false, bool $a
             <?php endforeach; ?>
         </div></fieldset>
         <section id="ge-previsao" class="ge-preview-wrap" hidden>
-            <div class="ge-preview"><header class="ge-preview-head"><h3>Etapas previstas</h3></header><ol id="ge-previsao-lista"></ol></div>
+            <div class="ge-preview"><header class="ge-preview-head"><div><h3>Etapas previstas</h3><p id="ge-previsao-estado-pai"></p></div></header><ol id="ge-previsao-lista"></ol></div>
             <div class="ge-preview-due"><header class="ge-preview-head"><div><h3>Vencimentos</h3><p>Prazos estimados para as etapas.</p></div></header><ul id="ge-previsao-vencimentos"></ul></div>
             <p class="ge-preview-note">Os vencimentos são calculados a partir da liberação de cada etapa. Tarefas bloqueadas recebem prazo quando forem liberadas.</p>
         </section>

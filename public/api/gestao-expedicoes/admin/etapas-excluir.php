@@ -7,7 +7,7 @@ gestaoExpedicoesGuard(['gestaoexpedicoesregrasetapas'], true);
 gestaoExpedicoesRequireMethod('POST');
 
 $body = gestaoExpedicoesParsedBody();
-$etapaId = gestaoExpedicoesRequireId((string) ($body['id'] ?? ''), 'EET');
+$etapaId = gestaoExpedicoesRequireId((string) ($body['id'] ?? $body['etapa_id'] ?? ''), 'EET');
 $actor = gestaoExpedicoesActorId();
 
 require_once dirname(__DIR__, 4) . '/app/services/GestaoExpedicoesRegrasService.php';

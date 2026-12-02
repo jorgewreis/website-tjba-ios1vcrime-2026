@@ -7,7 +7,7 @@ gestaoExpedicoesGuard(['gestaoexpedicoes'], true);
 gestaoExpedicoesRequireMethod('POST');
 
 $body = gestaoExpedicoesParsedBody();
-$tarefaId = gestaoExpedicoesRequireId((string) ($body['tarefa_id'] ?? ''), 'GET');
+$tarefaId = gestaoExpedicoesRequireId((string) ($body['tarefa_id'] ?? $body['id'] ?? ''), 'GET');
 $actor = gestaoExpedicoesActorId();
 
 require_once dirname(__DIR__, 3) . '/app/services/GestaoExpedicoesService.php';

@@ -5,13 +5,65 @@ final class GestaoExpedicoesRegrasRepository
 {
     private const TABELA_REGRAS = 'gestao_expedicoes_regras_tarefas';
     private const TABELA_ETAPAS = 'gestao_expedicoes_regra_etapas';
+    private const TABELA_TAREFAS = 'gestao_expedicoes_tarefas';
     private const TABELA_CATEGORIAS = 'gestao_expedicoes_categorias';
     private const TABELA_HISTORICO = 'gestao_expedicoes_historico';
     private const PERFIS_CARTORIO = ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO'];
     private const PERFIS_GABINETE = ['SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'];
+    private ?bool $possuiColunaEstadoInicialPai = null;
 
     public function __construct(private PDO $connection)
     {
+    }
+
+    private function temColunaEstadoInicialPai(): bool
+    {
+        if ($this->possuiColunaEstadoInicialPai !== null) {
+            return $this->possuiColunaEstadoInicialPai;
+        }
+        $driver = (string) $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME);
+        try {
+            if ($driver === 'sqlite') {
+                $statement = $this->connection->query('PRAGMA table_info(`' . self::TABELA_REGRAS . '`)');
+                $colunas = $statement === false ? [] : $statement->fetchAll(PDO::FETCH_ASSOC);
+                foreach (is_array($colunas) ? $colunas : [] as $coluna) {
+                    if ((string) ($coluna['name'] ?? '') === 'estado_inicial_tarefa_principal') {
+                        return $this->possuiColunaEstadoInicialPai = true;
+                    }
+                }
+
+                return $this->possuiColunaEstadoInicialPai = false;
+            }
+            $statement = $this->connection->query(
+                "SHOW COLUMNS FROM `" . self::TABELA_REGRAS . "` LIKE 'estado_inicial_tarefa_principal'"
+            );
+            $this->possuiColunaEstadoInicialPai = $statement !== false && $statement->fetch(PDO::FETCH_ASSOC) !== false;
+        } catch (PDOException) {
+            $this->possuiColunaEstadoInicialPai = false;
+        }
+
+        return $this->possuiColunaEstadoInicialPai;
+    }
+
+    private function colunasSelectRegra(string $alias = ''): string
+    {
+        $prefixo = $alias === '' ? '' : $alias . '.';
+        $colunaPai = $this->temColunaEstadoInicialPai()
+            ? ', ' . $prefixo . '`estado_inicial_tarefa_principal`'
+            : '';
+
+        return $prefixo . '`id`, ' . $prefixo . '`categoria_id`, ' . $prefixo . '`nome`, '
+            . $prefixo . '`estrutura`, ' . $prefixo . '`titulo_tarefa_principal`' . $colunaPai
+            . ', ' . $prefixo . '`ativo`, ' . $prefixo . '`created_at`, ' . $prefixo . '`updated_at`';
+    }
+
+    /** @param array<string, mixed> $regra @return array<string, mixed> */
+    private function normalizarRegistroRegra(array $regra): array
+    {
+        $estado = trim((string) ($regra['estado_inicial_tarefa_principal'] ?? ''));
+        $regra['estado_inicial_tarefa_principal'] = $estado !== '' ? $estado : 'em_andamento';
+
+        return $regra;
     }
 
     /** @return list<array<string, mixed>> */
@@ -28,7 +80,7 @@ final class GestaoExpedicoesRegrasRepository
         }
 
         $statement = $this->connection->prepare(
-            'SELECT r.`id`, r.`categoria_id`, r.`nome`, r.`estrutura`, r.`titulo_tarefa_principal`, r.`ativo`, r.`created_at`, r.`updated_at`
+            'SELECT ' . $this->colunasSelectRegra('r') . '
              FROM `' . self::TABELA_REGRAS . '` r'
              . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
              . ' ORDER BY r.`nome` ASC, r.`id` ASC'
@@ -42,6 +94,7 @@ final class GestaoExpedicoesRegrasRepository
 
         $etapas = $this->listarEtapasPorRegras(array_column($regras, 'id'));
         foreach ($regras as &$regra) {
+            $regra = $this->normalizarRegistroRegra($regra);
             $regra['etapas'] = $etapas[(string) $regra['id']] ?? [];
         }
         unset($regra);
@@ -53,7 +106,7 @@ final class GestaoExpedicoesRegrasRepository
     public function encontrarRegraPorId(string $id): ?array
     {
         $statement = $this->connection->prepare(
-            'SELECT `id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`
+            'SELECT ' . $this->colunasSelectRegra() . '
              FROM `' . self::TABELA_REGRAS . '` WHERE `id` = :id LIMIT 1'
         );
         $statement->execute([':id' => $id]);
@@ -62,6 +115,7 @@ final class GestaoExpedicoesRegrasRepository
             return null;
         }
 
+        $regra = $this->normalizarRegistroRegra($regra);
         $regra['etapas'] = $this->listarEtapasDaRegra($id);
         return $regra;
     }
@@ -70,14 +124,14 @@ final class GestaoExpedicoesRegrasRepository
     public function encontrarRegraPorCategoriaENome(string $categoriaId, string $nome): ?array
     {
         $statement = $this->connection->prepare(
-            'SELECT `id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`
+            'SELECT ' . $this->colunasSelectRegra() . '
              FROM `' . self::TABELA_REGRAS . '`
              WHERE `categoria_id` = :categoria_id AND LOWER(TRIM(`nome`)) = LOWER(:nome) LIMIT 1'
         );
         $statement->execute([':categoria_id' => $categoriaId, ':nome' => $nome]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $row === false ? null : $row;
+        return $row === false ? null : $this->normalizarRegistroRegra($row);
     }
 
     public function categoriaAtivaExiste(string $id): bool
@@ -97,21 +151,42 @@ final class GestaoExpedicoesRegrasRepository
         string $nome,
         string $estrutura,
         ?string $tituloTarefaPrincipal,
-        int $ativo
+        int $ativo,
+        string $estadoInicialTarefaPrincipal = 'em_andamento'
     ): array {
-        $statement = $this->connection->prepare(
-            'INSERT INTO `' . self::TABELA_REGRAS . '`
-             (`id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`)
-             VALUES (:id, :categoria_id, :nome, :estrutura, :titulo_tarefa_principal, :ativo, NOW(), NOW())'
-        );
-        $statement->execute([
-            ':id' => $id,
-            ':categoria_id' => $categoriaId,
-            ':nome' => $nome,
-            ':estrutura' => $estrutura,
-            ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
-            ':ativo' => $ativo,
-        ]);
+        if ($this->temColunaEstadoInicialPai()) {
+            $statement = $this->connection->prepare(
+                'INSERT INTO `' . self::TABELA_REGRAS . '`
+                 (`id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `estado_inicial_tarefa_principal`, `ativo`, `created_at`, `updated_at`)
+                 VALUES (:id, :categoria_id, :nome, :estrutura, :titulo_tarefa_principal, :estado_inicial_tarefa_principal, :ativo, NOW(), NOW())'
+            );
+            $statement->execute([
+                ':id' => $id,
+                ':categoria_id' => $categoriaId,
+                ':nome' => $nome,
+                ':estrutura' => $estrutura,
+                ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+                ':estado_inicial_tarefa_principal' => $estadoInicialTarefaPrincipal,
+                ':ativo' => $ativo,
+            ]);
+        } else {
+            if ($estadoInicialTarefaPrincipal !== 'em_andamento') {
+                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa pai.');
+            }
+            $statement = $this->connection->prepare(
+                'INSERT INTO `' . self::TABELA_REGRAS . '`
+                 (`id`, `categoria_id`, `nome`, `estrutura`, `titulo_tarefa_principal`, `ativo`, `created_at`, `updated_at`)
+                 VALUES (:id, :categoria_id, :nome, :estrutura, :titulo_tarefa_principal, :ativo, NOW(), NOW())'
+            );
+            $statement->execute([
+                ':id' => $id,
+                ':categoria_id' => $categoriaId,
+                ':nome' => $nome,
+                ':estrutura' => $estrutura,
+                ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+                ':ativo' => $ativo,
+            ]);
+        }
 
         return $this->encontrarRegraPorId($id)
             ?? throw new RuntimeException('Regra recém-criada não encontrada.');
@@ -122,21 +197,43 @@ final class GestaoExpedicoesRegrasRepository
         string $nome,
         string $estrutura,
         ?string $tituloTarefaPrincipal,
-        int $ativo
+        int $ativo,
+        string $estadoInicialTarefaPrincipal = 'em_andamento'
     ): void {
-        $statement = $this->connection->prepare(
-            'UPDATE `' . self::TABELA_REGRAS . '`
-             SET `nome` = :nome, `estrutura` = :estrutura, `titulo_tarefa_principal` = :titulo_tarefa_principal,
-                 `ativo` = :ativo, `updated_at` = NOW()
-             WHERE `id` = :id'
-        );
-        $statement->execute([
-            ':id' => $id,
-            ':nome' => $nome,
-            ':estrutura' => $estrutura,
-            ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
-            ':ativo' => $ativo,
-        ]);
+        if ($this->temColunaEstadoInicialPai()) {
+            $statement = $this->connection->prepare(
+                'UPDATE `' . self::TABELA_REGRAS . '`
+                 SET `nome` = :nome, `estrutura` = :estrutura, `titulo_tarefa_principal` = :titulo_tarefa_principal,
+                     `estado_inicial_tarefa_principal` = :estado_inicial_tarefa_principal,
+                     `ativo` = :ativo, `updated_at` = NOW()
+                 WHERE `id` = :id'
+            );
+            $statement->execute([
+                ':id' => $id,
+                ':nome' => $nome,
+                ':estrutura' => $estrutura,
+                ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+                ':estado_inicial_tarefa_principal' => $estadoInicialTarefaPrincipal,
+                ':ativo' => $ativo,
+            ]);
+        } else {
+            if ($estadoInicialTarefaPrincipal !== 'em_andamento') {
+                throw new RuntimeException('Estrutura do banco pendente de migração para configurar a etapa inicial da tarefa pai.');
+            }
+            $statement = $this->connection->prepare(
+                'UPDATE `' . self::TABELA_REGRAS . '`
+                 SET `nome` = :nome, `estrutura` = :estrutura, `titulo_tarefa_principal` = :titulo_tarefa_principal,
+                     `ativo` = :ativo, `updated_at` = NOW()
+                 WHERE `id` = :id'
+            );
+            $statement->execute([
+                ':id' => $id,
+                ':nome' => $nome,
+                ':estrutura' => $estrutura,
+                ':titulo_tarefa_principal' => $tituloTarefaPrincipal,
+                ':ativo' => $ativo,
+            ]);
+        }
         if ($statement->rowCount() !== 1) {
             throw new RuntimeException('Regra não foi atualizada.');
         }
@@ -323,6 +420,20 @@ final class GestaoExpedicoesRegrasRepository
         $this->connection->prepare('DELETE FROM `' . self::TABELA_ETAPAS . '` WHERE `id`=:id')->execute([':id'=>$id]);
     }
 
+    public function etapaPossuiTarefasVinculadas(string $etapaId): bool
+    {
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT 1 FROM `' . self::TABELA_TAREFAS . '` WHERE `etapa_id` = :etapa_id LIMIT 1'
+            );
+            $statement->execute([':etapa_id' => $etapaId]);
+
+            return $statement->fetchColumn() !== false;
+        } catch (PDOException) {
+            return false;
+        }
+    }
+
     public function definirOrdemEtapa(string $id, int $ordem): void
     {
         $this->connection->prepare('UPDATE `' . self::TABELA_ETAPAS . '` SET `ordem`=:ordem, `updated_at`=NOW() WHERE `id`=:id')->execute([':id'=>$id, ':ordem'=>$ordem]);
@@ -382,12 +493,47 @@ final class GestaoExpedicoesRegrasRepository
         $statement->execute($params);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
+        $emUso = $this->etapasComTarefasVinculadas(array_column(is_array($rows) ? $rows : [], 'id'));
         $out = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
+            $row['em_uso'] = isset($emUso[(string) ($row['id'] ?? '')]);
             $out[(string) $row['regra_id']][] = $row;
         }
 
         return $out;
+    }
+
+    /** @param list<mixed> $etapasIds @return array<string, bool> */
+    private function etapasComTarefasVinculadas(array $etapasIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('strval', $etapasIds), static fn (string $v): bool => $v !== '')));
+        if ($ids === []) {
+            return [];
+        }
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $index => $id) {
+            $ph = ':etapa_' . $index;
+            $placeholders[] = $ph;
+            $params[$ph] = $id;
+        }
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT DISTINCT `etapa_id` FROM `' . self::TABELA_TAREFAS . '`
+                 WHERE `etapa_id` IN (' . implode(', ', $placeholders) . ')'
+            );
+            $statement->execute($params);
+            $found = $statement->fetchAll(PDO::FETCH_COLUMN);
+        } catch (PDOException) {
+            return [];
+        }
+
+        $mapa = [];
+        foreach (is_array($found) ? $found : [] as $id) {
+            $mapa[(string) $id] = true;
+        }
+
+        return $mapa;
     }
 
     /** @return list<array{id:string,nome:string,areas:list<string>}> */

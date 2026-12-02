@@ -47,7 +47,8 @@ final class GestaoExpedicoesRepository
     }
     public function criarExpedicao(array $d): void
     {
-        $this->connection->prepare('INSERT INTO gestao_expedicoes (id,processo_id,categoria_id,regra_id,situacao,prioridade,criado_por,iniciada_em,created_at,updated_at) VALUES (:id,:processo_id,:categoria_id,:regra_id,:situacao,:prioridade,:criado_por,NOW(),NOW(),NOW())')->execute($d);
+        $d[':concluida_em'] = $d[':concluida_em'] ?? null;
+        $this->connection->prepare('INSERT INTO gestao_expedicoes (id,processo_id,categoria_id,regra_id,situacao,prioridade,criado_por,iniciada_em,concluida_em,created_at,updated_at) VALUES (:id,:processo_id,:categoria_id,:regra_id,:situacao,:prioridade,:criado_por,NOW(),:concluida_em,NOW(),NOW())')->execute($d);
     }
     public function criarTarefa(array $d): void
     {
@@ -58,7 +59,7 @@ final class GestaoExpedicoesRepository
     public function concluirTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="concluida",concluida_em=NOW(),concluida_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("'.implode('","', GestaoExpedicoesEstados::CONCLUIVEIS).'")')->execute([':id'=>$id,':ator'=>$ator]);}
     public function iniciarTarefa(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="em_andamento",iniciada_em=NOW(),iniciada_por=:ator,updated_at=NOW() WHERE id=:id AND status IN ("pendente","planejada","a_fazer")')->execute([':id'=>$id,':ator'=>$ator]);}
     public function atribuirResponsavel(string $id,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET responsavel_id=:ator,updated_at=NOW() WHERE id=:id')->execute([':id'=>$id,':ator'=>$ator]);}
-    public function cancelarExpedicao(string $id): void {$this->connection->prepare("UPDATE gestao_expedicoes SET situacao='cancelada', cancelada_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao='em_andamento'")->execute([':id'=>$id]);}
+    public function cancelarExpedicao(string $id): void {$this->connection->prepare('UPDATE gestao_expedicoes SET situacao=\'cancelada\', cancelada_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')')->execute([':id'=>$id]);}
     public function cancelarTarefasAbertas(string $expedicaoId,string $ator): void {$this->connection->prepare('UPDATE gestao_expedicoes_tarefas SET status="cancelada",cancelada_em=NOW(),cancelada_por=:ator,updated_at=NOW() WHERE expedicao_id=:id AND status IN ("'.implode('","', array_merge(GestaoExpedicoesEstados::CONCLUIVEIS, ['bloqueada'])).'")')->execute([':id'=>$expedicaoId,':ator'=>$ator]);}
     /** @return array<string,mixed>|null */
     public function proximaTarefa(string $expedicaoId,int $ordem): ?array {$s=$this->connection->prepare('SELECT t.*, e.estado_inicial FROM gestao_expedicoes_tarefas t LEFT JOIN gestao_expedicoes_regra_etapas e ON e.id=t.etapa_id WHERE t.expedicao_id=:id AND t.ordem>:ordem AND t.status="bloqueada" ORDER BY t.ordem LIMIT 1');$s->execute([':id'=>$expedicaoId,':ordem'=>$ordem]);$r=$s->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;}
@@ -71,7 +72,8 @@ final class GestaoExpedicoesRepository
     }
     public function concluirExpedicao(string $id): void
     {
-        $this->connection->prepare("UPDATE gestao_expedicoes SET situacao='concluida', concluida_em=NOW(), updated_at=NOW() WHERE id=:id AND situacao='em_andamento'")->execute([':id'=>$id]);
+        $this->connection->prepare('UPDATE gestao_expedicoes SET situacao=\'concluida\', concluida_em=COALESCE(concluida_em, NOW()), updated_at=NOW() WHERE id=:id AND situacao IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')')->execute([':id'=>$id]);
+        $this->connection->prepare("UPDATE gestao_expedicoes_tarefas SET status='concluida', concluida_em=COALESCE(concluida_em, NOW()), updated_at=NOW() WHERE expedicao_id=:id AND natureza='agrupadora' AND status NOT IN ('concluida','cancelada')")->execute([':id'=>$id]);
     }
     public function registrarCancelamento(string $expedicaoId,string $atorId,string $tarefaId): void
     {
@@ -295,7 +297,7 @@ final class GestaoExpedicoesRepository
                         ((p.`id_setor_responsavel` IS NULL OR TRIM(p.`id_setor_responsavel`) = \'\') AND :setor_padrao_ok <> \'\' AND us.`setor` = :setor_padrao_id)
                       )
                 )
-                  AND e.`situacao` = \'em_andamento\'
+                  AND e.`situacao` IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')
                 GROUP BY e.`regra_id`
                 ORDER BY `regra_nome` ASC, e.`regra_id` ASC';
         $params = [
@@ -387,7 +389,9 @@ final class GestaoExpedicoesRepository
             ':setor_padrao_id' => $setorPadrao,
         ];
         $situacao = trim((string) ($filtros['situacao'] ?? ''));
-        if (in_array($situacao, ['em_andamento', 'concluida', 'cancelada'], true)) {
+        if ($situacao === 'abertas') {
+            $sql .= ' AND e.`situacao` IN (' . GestaoExpedicoesEstados::sqlInSituacoesAbertas() . ')';
+        } elseif (isset(GestaoExpedicoesEstados::SITUACOES[$situacao])) {
             $sql .= ' AND e.`situacao` = :situacao';
             $params[':situacao'] = $situacao;
         }

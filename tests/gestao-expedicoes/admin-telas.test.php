@@ -448,10 +448,18 @@ geAdminExige($adminNav, 'ge-expedicoes-operational', 'Catálogos, regras e etapa
 
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-admin.js');
 geAdminExige($js, 'payload.error', 'A interface deve exibir a mensagem de validação devolvida pelo servidor');
-geAdminExige($js, "toast('error'", 'A validação do servidor deve usar toast de erro');
+geAdminExige($js, 'pageApi.notify', 'A validação do servidor deve usar App.Page.notify');
+geAdminExige($js, "avisar('error'", 'A validação do servidor deve usar toast de erro');
+geAdminExige($js, 'estado_inicial_tarefa_principal', 'O formulário de regras deve enviar a etapa inicial da tarefa pai');
 geAdminExige($js, 'button[data-ge-desativar]', 'A desativação do catálogo só pode partir do botão');
 geAdminExige($js, 'categoria_id.disabled = true', 'A edição da regra não oferece troca de categoria');
 geAdminRecusa($js, 'categoria_id: valor(formRegra', 'A atualização não envia uma categoria nova');
+$jsOp = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-operacao.js');
+geAdminExige($jsOp, 'button[data-ge-cancelar-tarefa]', 'Cancelamento de tarefa só pode partir do botão específico');
+geAdminExige($jsOp, 'data-ge-url-cancelar-tarefa', 'URL de cancelamento não pode colidir com o atributo do botão');
+geAdminExige($jsOp, 'pageApi.notify', 'A operação deve usar App.Page.notify');
+geAdminExige($formRegra, 'name="estado_inicial_tarefa_principal"', 'O formulário da regra deve permitir escolher a etapa inicial da tarefa pai');
+geAdminExige($regrasHtml, 'Etapa inicial', 'A listagem de regras deve exibir a etapa inicial configurada');
 geAdminExige($js, 'window.GeDrawerPortal', 'O JS administrativo deve expor o controlador GeDrawerPortal');
 geAdminExige($js, 'document.body.appendChild(portal)', 'O portal de drawers deve ser anexado diretamente ao body');
 geAdminExige($js, 'data-ge-drawer-ready', 'O portal deve preparar os drawers para deslize real');
