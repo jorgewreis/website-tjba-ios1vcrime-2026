@@ -325,6 +325,30 @@
         });
     }
 
+    function rotuloEstado(status) {
+        return ({
+            bloqueada: 'Bloqueada',
+            pendente: 'Pendente',
+            planejada: 'Planejada',
+            a_fazer: 'A fazer',
+            em_andamento: 'Em andamento',
+            concluida: 'Concluída',
+            cancelada: 'Cancelada'
+        })[status] || status;
+    }
+
+    function classeBadgeEstado(status) {
+        return ({
+            concluida: 'ge-badge--success',
+            em_andamento: 'ge-badge--active',
+            pendente: 'ge-badge--warning',
+            planejada: 'ge-badge--warning',
+            a_fazer: 'ge-badge--warning',
+            bloqueada: 'ge-badge--muted',
+            cancelada: 'ge-badge--muted'
+        })[status] || 'ge-badge--muted';
+    }
+
     function montarDetalhe(data, destino, podeCancelar) {
         var tarefas = data.tarefas || [];
         var historico = data.historico || [];
@@ -336,24 +360,27 @@
             var acoes = '';
             if (tarefa.natureza === 'executavel') {
                 if (['pendente', 'planejada', 'a_fazer'].indexOf(status) !== -1) {
-                    acoes += '<button type="button" class="ge-row-link" data-ge-iniciar-tarefa="' + id + '">Iniciar</button>';
+                    acoes += '<button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-iniciar-tarefa="' + id + '">Iniciar</button>';
                 }
                 if (['pendente', 'planejada', 'a_fazer', 'em_andamento'].indexOf(status) !== -1) {
-                    acoes += '<button type="button" class="ge-row-link" data-ge-concluir-tarefa="' + id + '">Concluir</button>';
+                    acoes += '<button type="button" class="btn btn-primary ge-row-link ge-row-link--primary" data-ge-concluir-tarefa="' + id + '">Concluir</button>';
                 }
                 if (podeCancelar && status !== 'concluida' && status !== 'cancelada') {
-                    acoes += '<button type="button" class="ge-row-link" data-ge-cancelar-tarefa="' + id + '">Cancelar</button>';
+                    acoes += '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' + id + '">Cancelar</button>';
                 }
+            } else {
+                acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
             }
-            return '<tr><td>' + htmlEscape(tarefa.ordem) + '</td><td><strong>' + htmlEscape(tarefa.titulo) + '</strong><small>' + htmlEscape(tarefa.responsavel_nome || 'Não atribuído') + '</small></td><td>' + htmlEscape(status) + '</td><td>' + htmlEscape(tarefa.vencimento_em || 'Sem prazo') + '</td><td>' + acoes + '</td></tr>';
+            return '<tr><td class="ge-col-ordem">' + htmlEscape(tarefa.ordem) + '</td><td class="ge-task-cell"><strong>' + htmlEscape(tarefa.titulo) + '</strong><small>' + htmlEscape(tarefa.responsavel_nome || 'Não atribuído') + '</small></td><td><span class="ge-badge ' + classeBadgeEstado(status) + '">' + htmlEscape(rotuloEstado(status)) + '</span></td><td>' + htmlEscape(tarefa.vencimento_em || 'Sem prazo') + '</td><td class="ge-actions-cell"><div class="ge-table-actions">' + acoes + '</div></td></tr>';
         }).join('');
         var hist = historico.map(function (item) {
             return '<li class="ge-preview-step"><span class="ge-step-copy"><small>' + htmlEscape(item.ocorrido_em) + '</small><strong>' + htmlEscape(item.evento) + '</strong></span></li>';
         }).join('');
-        destino.innerHTML = '<p><strong>' + htmlEscape(processo.numero_processo) + '</strong> · ' + htmlEscape(processo.classe_nome || 'Classe não informada') + '</p>'
-            + (podeCancelar && expedicao.situacao === 'em_andamento' ? '<p><button type="button" class="ge-primary" data-ge-cancelar-expedicao-id="' + htmlEscape(expedicao.id) + '">Cancelar expedição</button></p>' : '')
-            + '<div class="ge-table-scroll"><table class="ge-table"><thead><tr><th>Ordem</th><th>Tarefa</th><th>Estado</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div>'
-            + '<h3>Histórico</h3><ol class="ge-preview" style="list-style:none;padding:0">' + (hist || '<li>Nenhuma alteração registrada.</li>') + '</ol>';
+        destino.innerHTML = '<div class="ge-detail-meta"><span><strong>' + htmlEscape(processo.numero_processo) + '</strong> · ' + htmlEscape(processo.classe_nome || 'Classe não informada') + '</span>'
+            + (podeCancelar && expedicao.situacao === 'em_andamento' ? '<button type="button" class="btn btn-danger-outline ge-danger" data-ge-cancelar-expedicao-id="' + htmlEscape(expedicao.id) + '">Cancelar expedição</button>' : '')
+            + '</div>'
+            + '<div class="ge-list"><div class="ge-table-scroll" tabindex="0"><table class="ge-table"><thead><tr><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Tarefa</th><th scope="col">Estado</th><th scope="col">Vencimento</th><th class="ge-actions-cell" scope="col">Ações</th></tr></thead><tbody>' + linhas + '</tbody></table></div></div>'
+            + '<h3 class="ge-detail-section-title">Histórico</h3><ol class="ge-preview ge-history-list">' + (hist || '<li class="ge-preview-step"><span class="ge-step-copy"><small>Sem registros</small><strong>Nenhuma alteração registrada.</strong></span></li>') + '</ol>';
     }
 
     function ligarAcoesDetalhe(escopo) {
