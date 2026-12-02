@@ -26,6 +26,8 @@ final class PageAccessRegistry
      */
     private const EXACT_PAGE_PROFILES = [
         // Exemplo: 'produtividade' => ['SERVIDOR-CARTORIO'],
+        'gestaoexpedicoes' => ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO', 'SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'],
+        'gestaoexpedicoesdetail' => ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO', 'SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'],
     ];
 
     public static function ruleForPage(string $page): array

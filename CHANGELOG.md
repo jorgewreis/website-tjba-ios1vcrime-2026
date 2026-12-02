@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0027
+
+**Data:** 2026-12-02 15:42:58 | **Commit:** `69eefe33` | **Tipo:** `patch`
+
+- fix(expedicoes): proteger ações por escopo
+
 ## V. 1.91.0026
 
 **Data:** 2026-12-01 22:49:30 | **Commit:** `36c6c363` | **Tipo:** `patch`
@@ -8719,6 +8725,7 @@
 
 
 \n
+
 
 
 
