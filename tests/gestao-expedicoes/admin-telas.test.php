@@ -76,8 +76,8 @@ geAdminExige($formVerbo, 'ge-catalogo-drawer', 'O cadastro de catálogo usa o pa
 geAdminExige($lista, 'ge-page', 'A listagem administrativa usa o modelo operacional');
 
 $tipos = [
-    ['id' => 'ETP-00000000000000000000000001', 'nome' => 'Ofício sintético', 'ordem' => 1, 'ativo' => 1],
-    ['id' => 'ETP-00000000000000000000000002', 'nome' => 'Tipo arquivado', 'ordem' => 2, 'ativo' => 0],
+    ['id' => 'ETP-00000000000000000000000001', 'nome' => 'Ofício sintético', 'ordem' => 1, 'ativo' => 1, 'categoria_ids' => ['ECA-00000000000000000000000001'], 'categoria_rotulos' => ['Carta sintética']],
+    ['id' => 'ETP-00000000000000000000000002', 'nome' => 'Tipo arquivado', 'ordem' => 2, 'ativo' => 0, 'categoria_ids' => [], 'categoria_rotulos' => []],
 ];
 $listaTipos = geAdminCapturar(static function () use ($tipos): void {
     geAdminCatalogoLista([
@@ -90,6 +90,8 @@ $listaTipos = geAdminCapturar(static function () use ($tipos): void {
 });
 geAdminExige($listaTipos, 'Ofício sintético', 'REI-460 deve listar o tipo sintético');
 geAdminExige($listaTipos, 'Tipo arquivado', 'REI-460 deve manter o tipo desativado na listagem');
+geAdminExige($listaTipos, 'ge-col-vinculos', 'A listagem de documentos deve ter coluna de tipos de expedição');
+geAdminExige($listaTipos, 'ge-vinculo-todos', 'Documento global deve indicar todos os tipos na tabela');
 $formTipo = geAdminCapturar(static function (): void {
     geAdminCatalogoForm([
         'legenda' => 'Nome do documento',
@@ -98,10 +100,14 @@ $formTipo = geAdminCapturar(static function (): void {
         'criar' => '/api/gestao-expedicoes/admin/tipos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
         'desativar' => '/api/gestao-expedicoes/admin/tipos-desativar.php',
+        'vinculo_categorias' => true,
+        'categorias' => [['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética', 'ativo' => 1]],
     ]);
 });
 geAdminExige($formTipo, 'maxlength="160"', 'REI-461 deve limitar o nome ao contrato do tipo');
 geAdminExige($formTipo, 'tipos-criar.php', 'REI-461 deve gravar pela API administrativa');
+geAdminExige($formTipo, 'id="ge-vinculo-categorias"', 'O drawer de documentos deve expor o vínculo por tipo de expedição');
+geAdminExige($formTipo, 'class="ge-checkbox"', 'O vínculo deve usar opções em linha com checkbox e rótulo');
 
 $listaCategorias = geAdminCapturar(static function (): void {
     geAdminCatalogoLista([

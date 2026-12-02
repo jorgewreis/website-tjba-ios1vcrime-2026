@@ -447,8 +447,8 @@ body.ge-expedicoes-operational > .header-page { display: none; }
   display: none;
 }
 
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input, select, textarea),
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input, select, textarea) {
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   width: 100%;
   height: 40px;
   padding: 0 11px;
@@ -488,30 +488,127 @@ body.ge-expedicoes-operational > .header-page { display: none; }
   color: var(--ge-placeholder);
 }
 
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input, select, textarea):hover:not(:disabled),
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input, select, textarea):hover:not(:disabled) {
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled),
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) {
   border-color: var(--ge-border-strong);
 }
 
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input, select, textarea):focus,
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input, select, textarea):focus {
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus,
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
   border-color: var(--ge-focus);
   box-shadow: 0 0 0 3px #c7b1ff29;
   outline: none;
 }
 
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input, select, textarea):disabled,
-:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input, select, textarea):disabled {
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-filters :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled,
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled {
   opacity: .52;
   cursor: not-allowed;
 }
 
-.ge-field small {
+.ge-field small,
+.ge-field-help {
   display: block;
   margin-top: 2px;
   color: var(--ge-muted);
   font-size: 11px;
   font-weight: 400;
+}
+
+#ge-vinculo-categorias.ge-field {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+#ge-vinculo-categorias > legend.ge-field-label {
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
+  padding: 0;
+}
+
+#ge-vinculo-categorias > .ge-field-help {
+  float: left;
+  width: 100%;
+  margin: 4px 0 10px;
+}
+
+.ge-checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-height: min(240px, 42vh);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--ge-border);
+  border-radius: 6px;
+  background-color: var(--ge-input-bg);
+}
+
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-checkbox-list .ge-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  margin: 0;
+  color: var(--ge-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-checkbox-list .ge-checkbox:hover {
+  border-color: var(--ge-border);
+  background-color: var(--ge-raised);
+}
+
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-checkbox-list .ge-checkbox:has(input:checked) {
+  border-color: var(--ge-purple-border);
+  background-color: #8248f238;
+  color: var(--ge-heading);
+}
+
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-checkbox-list .ge-checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #a47bff;
+  cursor: pointer;
+}
+
+:is(#ge-admin, #ge-drawer-portal).ge-operational-root .ge-checkbox-list .ge-checkbox > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.ge-table th.ge-col-vinculos,
+.ge-table td.ge-col-vinculos {
+  max-width: 12rem;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ge-text-secondary);
+  word-break: break-word;
+}
+
+.ge-table td.ge-col-vinculos .ge-vinculo-todos {
+  color: var(--ge-muted);
+  font-style: italic;
 }
 
 /* Badges de estado */
