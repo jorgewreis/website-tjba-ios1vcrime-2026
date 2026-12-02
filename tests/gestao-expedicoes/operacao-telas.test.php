@@ -148,6 +148,10 @@ if (!str_contains($js, 'Confirmar cadastro') || !str_contains($js, 'data-ge-prev
 if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
     geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
 }
+if (!str_contains($js, 'window.GeDrawerPortal') || !str_contains($js, 'ge-drawer-portal')
+    || !str_contains($js, 'garantirDrawerNoPortal') || !str_contains($js, 'setCloseHandler')) {
+    geOpFail('Os drawers operacionais devem montar e animar via portal fora do fluxo da página');
+}
 $view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
 if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
     || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')

@@ -105,11 +105,26 @@ function geAdminOpcoesTitular(array $titulares, string $area, string $selecionad
     }
 }
 
+function geAdminEmitirDrawer(string $html): void
+{
+    if (!empty($GLOBALS['geAdminPortalAtivo'])) {
+        if (!isset($GLOBALS['geAdminPortalDrawers']) || !is_array($GLOBALS['geAdminPortalDrawers'])) {
+            $GLOBALS['geAdminPortalDrawers'] = [];
+        }
+        $GLOBALS['geAdminPortalDrawers'][] = $html;
+        return;
+    }
+
+    echo $html;
+}
+
 /**
  * @param array<string, string> $atalhos
  */
 function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $csrf, ?string $erro): void
 {
+    $GLOBALS['geAdminPortalAtivo'] = true;
+    $GLOBALS['geAdminPortalDrawers'] = [];
     $paginaOperacional = true;
     $cssPath = dirname(__DIR__, 3) . '/public/assets/css/modules/gestao-expedicoes/page.css';
     $cssVersion = @filemtime($cssPath) ?: time();
@@ -157,9 +172,19 @@ function geAdminFechar(): void
     $jsV = @filemtime($js) ?: time();
     $jsOp = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-operacao.js';
     $jsOpV = @filemtime($jsOp) ?: time();
+    $drawersPortal = isset($GLOBALS['geAdminPortalDrawers']) && is_array($GLOBALS['geAdminPortalDrawers'])
+        ? $GLOBALS['geAdminPortalDrawers']
+        : [];
+    $GLOBALS['geAdminPortalAtivo'] = false;
+    $GLOBALS['geAdminPortalDrawers'] = [];
     ?>
 </div>
 </div>
+<div id="ge-drawer-portal" class="ge-drawer-portal ge-operational-root" data-ge-drawer-portal="1"><?php
+    foreach ($drawersPortal as $drawerHtml) {
+        echo $drawerHtml;
+    }
+?></div>
 <script src="/assets/js/internal/gestao-expedicoes-admin.js?v=<?php echo (int) $jsV; ?>"></script>
 <script src="/assets/js/internal/gestao-expedicoes-operacao.js?v=<?php echo (int) $jsOpV; ?>"></script>
 </body>
@@ -247,8 +272,9 @@ function geAdminCatalogoLista(array $config): void
  */
 function geAdminCatalogoForm(array $config): void
 {
+    ob_start();
     ?>
-<dialog class="ge-drawer" id="ge-catalogo-drawer" aria-labelledby="ge-form-titulo">
+<dialog class="ge-drawer" id="ge-catalogo-drawer" aria-labelledby="ge-form-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
     <form id="ge-form-catalogo" class="ge-drawer-form" data-ge-form="catalogo" data-ge-criar="<?php echo geAdminH($config['criar']); ?>" data-ge-atualizar="<?php echo geAdminH($config['atualizar']); ?>" data-ge-url-desativar="<?php echo geAdminH($config['desativar']); ?>">
         <header class="ge-drawer-header"><div><h2 id="ge-form-titulo">Cadastro</h2><p><?php echo geAdminH($config['legenda']); ?></p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-limpar="1" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content">
@@ -264,6 +290,7 @@ function geAdminCatalogoForm(array $config): void
     </form>
 </dialog>
     <?php
+    geAdminEmitirDrawer((string) ob_get_clean());
 }
 
 /**
@@ -350,8 +377,9 @@ function geAdminRegrasLista(array $config): void
 /** @param list<array<string,mixed>> $categorias */
 function geAdminRegrasForm(array $categorias, string $categoriaId): void
 {
+    ob_start();
     ?>
-<dialog class="ge-drawer" id="ge-regra-drawer" aria-labelledby="ge-form-regra-titulo">
+<dialog class="ge-drawer" id="ge-regra-drawer" aria-labelledby="ge-form-regra-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
     <form id="ge-form-regra" class="ge-drawer-form" data-ge-form="regra" data-ge-criar="/api/gestao-expedicoes/admin/regras-criar.php" data-ge-atualizar="/api/gestao-expedicoes/admin/regras-atualizar.php" data-ge-url-desativar="/api/gestao-expedicoes/admin/regras-desativar.php">
         <header class="ge-drawer-header"><div><h2 id="ge-form-regra-titulo">Cadastro da regra</h2><p>Defina o tipo, a estrutura e o nome da regra.</p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-limpar="1" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content">
@@ -402,6 +430,7 @@ function geAdminRegrasForm(array $categorias, string $categoriaId): void
     </form>
 </dialog>
     <?php
+    geAdminEmitirDrawer((string) ob_get_clean());
 }
 
 /**
@@ -548,7 +577,12 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
         </div>
         <?php endif; ?>
     </section>
-    <dialog class="ge-drawer" id="ge-etapa-drawer" aria-labelledby="ge-form-etapa-titulo">
+    <?php endif; ?>
+</main>
+    <?php if ($regra !== null):
+        ob_start();
+        ?>
+<dialog class="ge-drawer" id="ge-etapa-drawer" aria-labelledby="ge-form-etapa-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
     <form id="ge-form-etapa" class="ge-drawer-form" data-ge-form="etapa" data-ge-criar="/api/gestao-expedicoes/admin/etapas-criar.php">
         <header class="ge-drawer-header"><div><h2 id="ge-form-etapa-titulo">Nova etapa</h2><p>Ação, documento, destino e sistema da tarefa executável.</p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content">
@@ -616,9 +650,10 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
             <button type="submit" class="btn btn-primary ge-primary">Incluir tarefa</button>
         </div>
     </form>
-    </dialog>
-    <?php endif; ?>
-</main>
+</dialog>
+        <?php
+        geAdminEmitirDrawer((string) ob_get_clean());
+    endif; ?>
     <?php
 }
 
@@ -848,14 +883,18 @@ function geAdminListaExpedicoes(array $config): void
     </div>
     <?php endif; ?>
     </section>
-<dialog class="ge-drawer ge-drawer-wide" id="ge-detalhe-drawer" aria-labelledby="ge-detalhe-titulo">
+</main>
+    <?php
+    ob_start();
+    ?>
+<dialog class="ge-drawer" id="ge-detalhe-drawer" aria-labelledby="ge-detalhe-titulo" aria-modal="true" data-ge-drawer-portal-item="1">
     <div class="ge-drawer-form">
         <header class="ge-drawer-header"><div><h2 id="ge-detalhe-titulo">Detalhe da expedição</h2><p id="ge-detalhe-subtitulo">Tarefas, prazos e histórico.</p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content" id="ge-detalhe-conteudo" data-ge-detalhe-api="/api/gestao-expedicoes/expedicoes-detalhe.php" data-ge-url-iniciar="/api/gestao-expedicoes/tarefas-iniciar.php" data-ge-url-concluir="/api/gestao-expedicoes/tarefas-concluir.php" data-ge-url-cancelar-tarefa="/api/gestao-expedicoes/tarefas-cancelar.php" data-ge-url-cancelar-expedicao="/api/gestao-expedicoes/expedicoes-cancelar.php"></div>
     </div>
 </dialog>
-</main>
     <?php
+    geAdminEmitirDrawer((string) ob_get_clean());
 }
 
 /**
@@ -972,8 +1011,9 @@ function geAdminHtmlHistoricoDetalhe(array $historico): string
 /** @param list<array<string,mixed>> $categorias */
 function geAdminFormExpedicao(array $categorias, bool $emPainel = false, bool $abrirAoCarregar = false): void
 {
+    ob_start();
     ?>
-<dialog class="ge-drawer" id="ge-expedicao-drawer" aria-labelledby="ge-nova-titulo"<?php echo $abrirAoCarregar ? ' data-ge-auto-open="true"' : ''; ?>>
+<dialog class="ge-drawer" id="ge-expedicao-drawer" aria-labelledby="ge-nova-titulo" aria-modal="true" data-ge-drawer-portal-item="1"<?php echo $abrirAoCarregar ? ' data-ge-auto-open="true"' : ''; ?>>
     <form id="ge-form-expedicao" class="ge-drawer-form" data-ge-form="expedicao" data-ge-criar="/api/gestao-expedicoes/expedicoes-criar.php" data-ge-processo="/api/gestao-expedicoes/processos.php" data-ge-regras="/api/gestao-expedicoes/regras.php" data-ge-previsao="/api/gestao-expedicoes/previsao.php">
         <header class="ge-drawer-header"><div><h2 id="ge-nova-titulo">Nova expedição</h2><p>Crie uma nova expedição e defina as regras de execução.</p></div><button type="button" class="btn btn-secondary-outline ge-icon-button" data-ge-close-drawer aria-label="Fechar painel">Fechar</button></header>
         <div class="ge-drawer-content">
@@ -1007,4 +1047,5 @@ function geAdminFormExpedicao(array $categorias, bool $emPainel = false, bool $a
     </form>
 </dialog>
     <?php
+    geAdminEmitirDrawer((string) ob_get_clean());
 }
