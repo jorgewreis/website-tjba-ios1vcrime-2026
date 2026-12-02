@@ -22,7 +22,7 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_regras_tarefas (
     titulo_tarefa_principal TEXT NULL, ativo INTEGER NOT NULL, created_at TEXT, updated_at TEXT
 )');
 $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (
-    id TEXT PRIMARY KEY, regra_id TEXT NULL, ordem INTEGER NOT NULL, prazo_dias INTEGER NULL,
+    id TEXT PRIMARY KEY, regra_id TEXT NULL, ordem INTEGER NOT NULL CHECK (ordem >= 0), prazo_dias INTEGER NULL,
     alocacao_regra_id TEXT NULL, responsavel_id TEXT NULL, verbo_id TEXT NULL, tipo_tarefa_id TEXT NULL, destino_id TEXT NULL,
     meio_id TEXT NULL, estado_inicial TEXT NULL, prioridade_minima TEXT NULL, area TEXT NULL,
     created_at TEXT, updated_at TEXT

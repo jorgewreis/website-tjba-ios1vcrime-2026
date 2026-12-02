@@ -289,8 +289,7 @@ final class GestaoExpedicoesRegrasService
         return $this->emTransacao(function() use($regraId,$ids,$atorId): array {
             $atuais=$this->repository->listarEtapas($regraId); $esperados=array_column($atuais,'id');
             if (count($ids)!==count($esperados) || array_diff($ids,$esperados)!==[] || count(array_unique($ids))!==count($ids)) throw new InvalidArgumentException('A sequência de etapas é inválida.');
-            foreach ($ids as $i=>$id) $this->repository->definirOrdemEtapa((string)$id,-($i+1));
-            foreach ($ids as $i=>$id) $this->repository->definirOrdemEtapa((string)$id,$i+1);
+            $this->aplicarOrdemEtapas($ids, $atuais);
             $this->registrarAuditoria($atorId,$regraId,'etapas_reordenadas',null,['etapas'=>$ids]);
             return $this->repository->listarEtapas($regraId);
         });
@@ -301,8 +300,17 @@ final class GestaoExpedicoesRegrasService
     {
         $etapaId=$this->validarId($etapaId,'EET','etapa'); $atorId=$this->autorizarMutacao($atorId,$effectiveProfiles);
         return $this->emTransacao(function() use($etapaId,$atorId): array {
-            $etapa=$this->etapaExecutavel($etapaId); $regraId=(string)$etapa['regra_id']; $this->repository->excluirEtapa($etapaId);
-            $restantes=$this->repository->listarEtapas($regraId); foreach($restantes as $i=>$item)$this->repository->definirOrdemEtapa((string)$item['id'],-($i+1)); foreach($restantes as $i=>$item)$this->repository->definirOrdemEtapa((string)$item['id'],$i+1);
+            $etapa=$this->etapaExecutavel($etapaId); $regraId=(string)$etapa['regra_id'];
+            try {
+                $this->repository->excluirEtapa($etapaId);
+            } catch (PDOException $exception) {
+                if ((int) ($exception->errorInfo[1] ?? 0) === 1451) {
+                    throw new InvalidArgumentException('Esta etapa já gerou tarefas em expedições e não pode ser removida.');
+                }
+                throw $exception;
+            }
+            $restantes=$this->repository->listarEtapas($regraId);
+            $this->aplicarOrdemEtapas(array_column($restantes, 'id'), $restantes);
             $this->registrarAuditoria($atorId,$etapaId,'etapa_excluida',['regra_id'=>$regraId],null);
             return ['id'=>$etapaId,'regra_id'=>$regraId];
         });
@@ -511,6 +519,30 @@ final class GestaoExpedicoesRegrasService
         $message = strtolower($exception->getMessage());
 
         return str_contains($message, 'duplicate') || str_contains($message, 'unique constraint');
+    }
+
+    /**
+     * Reatribui 1..n sem valores negativos: `ordem` é INT UNSIGNED no MariaDB.
+     *
+     * @param list<string> $idsEmOrdem
+     * @param list<array<string,mixed>> $etapasAtuais
+     */
+    private function aplicarOrdemEtapas(array $idsEmOrdem, array $etapasAtuais): void
+    {
+        if ($idsEmOrdem === []) {
+            return;
+        }
+        $max = count($idsEmOrdem);
+        foreach ($etapasAtuais as $item) {
+            $max = max($max, (int) ($item['ordem'] ?? 0));
+        }
+        $base = $max + 1;
+        foreach ($idsEmOrdem as $i => $id) {
+            $this->repository->definirOrdemEtapa((string) $id, $base + $i);
+        }
+        foreach ($idsEmOrdem as $i => $id) {
+            $this->repository->definirOrdemEtapa((string) $id, $i + 1);
+        }
     }
 
     private function emTransacao(callable $operation): mixed
