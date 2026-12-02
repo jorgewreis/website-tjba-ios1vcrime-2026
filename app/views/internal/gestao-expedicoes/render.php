@@ -983,15 +983,16 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
         return '<div class="ge-empty"><h2>Nenhuma tarefa</h2></div>';
     }
     $agora = new DateTimeImmutable('now', new DateTimeZone('America/Bahia'));
-    $html = '<div class="ge-table-scroll" tabindex="0"><table class="ge-table"><thead><tr><th class="ge-col-ordem" scope="col">Ordem</th><th scope="col">Tarefa</th><th scope="col">Estado</th><th scope="col">Responsável</th><th scope="col">Vencimento</th><th class="ge-actions-cell" scope="col">Ações</th></tr></thead><tbody>';
+    $html = '<ul class="ge-task-list" role="list" tabindex="0" aria-label="Tarefas da expedição">';
     foreach ($tarefas as $tarefa) {
         $id = geAdminH((string) ($tarefa['id'] ?? ''));
         $status = (string) ($tarefa['status'] ?? '');
         $natureza = (string) ($tarefa['natureza'] ?? '');
-        $titulo = geAdminH((string) ($tarefa['titulo'] ?? ''));
+        $tituloBruto = (string) ($tarefa['titulo'] ?? '');
+        $titulo = geAdminH($tituloBruto);
+        $ordem = (int) ($tarefa['ordem'] ?? 0);
         $responsavelBruto = trim((string) ($tarefa['responsavel_nome'] ?? ''));
         $responsavel = $responsavelBruto === '' ? 'Não atribuído' : GestaoExpedicoesNomeExibicao::curto($responsavelBruto);
-        $origem = trim((string) ($tarefa['alocacao_regra_id'] ?? '')) !== '' ? 'Regra (snapshot)' : 'Titular da etapa';
         $vencimento = trim((string) ($tarefa['vencimento_em'] ?? ''));
         $atraso = '';
         if ($vencimento === '') {
@@ -1001,7 +1002,7 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
                 $limite = new DateTimeImmutable($vencimento, new DateTimeZone('America/Bahia'));
                 $prazoTxt = $limite->format('d/m/Y H:i');
                 if (in_array($status, GestaoExpedicoesEstados::ABERTOS, true) && $limite < $agora) {
-                    $atraso = ' ge-task-atrasada atrasada';
+                    $atraso = ' ge-task-atrasada';
                     $prazoTxt .= ' · atrasada';
                 }
             } catch (Throwable) {
@@ -1010,24 +1011,34 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
         }
         $rotulo = ['bloqueada' => 'Bloqueada', 'pendente' => 'Pendente', 'planejada' => 'Planejada', 'a_fazer' => 'A fazer', 'em_andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'][$status] ?? $status;
         $badgeClasse = geAdminClasseBadgeEstado($status);
+        $ariaTitulo = geAdminH($tituloBruto);
         $acoes = '';
         if ($natureza === 'executavel') {
             if (in_array($status, ['pendente', 'planejada', 'a_fazer'], true)) {
-                $acoes .= '<button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-iniciar-tarefa="' . $id . '">Iniciar</button>';
+                $acoes .= '<button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-iniciar-tarefa="' . $id . '" aria-label="Iniciar tarefa ' . $ariaTitulo . '">Iniciar</button>';
             }
             if (in_array($status, GestaoExpedicoesEstados::CONCLUIVEIS, true)) {
-                $acoes .= '<button type="button" class="btn btn-primary ge-row-link ge-row-link--primary" data-ge-concluir-tarefa="' . $id . '">Concluir</button>';
+                $acoes .= '<button type="button" class="btn btn-primary ge-row-link ge-row-link--primary" data-ge-concluir-tarefa="' . $id . '" aria-label="Concluir tarefa ' . $ariaTitulo . '">Concluir</button>';
             }
             if ($podeCancelar && !in_array($status, ['concluida', 'cancelada'], true)) {
-                $acoes .= '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' . $id . '">Cancelar</button>';
+                $acoes .= '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' . $id . '" aria-label="Cancelar tarefa ' . $ariaTitulo . '">Cancelar</button>';
             }
         } else {
             $acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
         }
-        $html .= '<tr class="ge-task-' . geAdminH($status) . $atraso . '"><td class="ge-col-ordem">' . (int) ($tarefa['ordem'] ?? 0) . '</td><td class="ge-task-cell"><strong>' . $titulo . '</strong><small>' . geAdminH($origem) . '</small></td><td><span class="ge-badge ' . geAdminH($badgeClasse) . '">' . geAdminH($rotulo) . '</span></td><td>' . geAdminH($responsavel) . '</td><td>' . geAdminH($prazoTxt) . '</td><td class="ge-actions-cell"><div class="ge-table-actions">' . $acoes . '</div></td></tr>';
+        $html .= '<li class="ge-task-card ge-task-' . geAdminH($status) . $atraso . '" role="listitem">'
+            . '<div class="ge-task-card__primary">'
+            . '<span class="ge-task-card__ordem" aria-label="Ordem ' . $ordem . '">' . $ordem . '</span>'
+            . '<div class="ge-task-card__copy"><strong>' . $titulo . '</strong><small>' . geAdminH($responsavel) . '</small></div>'
+            . '</div>'
+            . '<div class="ge-task-card__meta">'
+            . '<div class="ge-task-card__meta-item"><span class="ge-task-card__meta-label">Estado</span><span class="ge-badge ' . geAdminH($badgeClasse) . '">' . geAdminH($rotulo) . '</span></div>'
+            . '<div class="ge-task-card__meta-item ge-task-card__prazo"><span class="ge-task-card__meta-label">Vencimento</span><span>' . geAdminH($prazoTxt) . '</span></div>'
+            . '<div class="ge-task-card__actions">' . $acoes . '</div>'
+            . '</div></li>';
     }
 
-    return $html . '</tbody></table></div>';
+    return $html . '</ul>';
 }
 
 /** @param list<array<string,mixed>> $historico */

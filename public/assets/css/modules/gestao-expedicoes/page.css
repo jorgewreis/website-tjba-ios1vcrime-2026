@@ -1035,8 +1035,119 @@ body.ge-expedicoes-operational > .header-page { display: none; }
   color: var(--ge-heading);
 }
 
-.ge-task-atrasada td {
+.ge-task-atrasada.ge-task-card .ge-task-card__prazo span:last-child {
   color: var(--ge-danger);
+}
+
+/* Detalhe: tarefas em cartões (duas linhas, sem rolagem horizontal) */
+.ge-task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 100%;
+  overflow: visible;
+  outline: none;
+}
+
+.ge-task-card {
+  padding: 10px 12px;
+  border-top: 1px solid var(--ge-divider);
+}
+
+.ge-task-card:first-child {
+  border-top: 0;
+}
+
+.ge-task-card__primary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ge-task-card__ordem {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--ge-surface-header);
+  color: var(--ge-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ge-task-card__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.ge-task-card__copy strong {
+  display: block;
+  color: var(--ge-heading);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ge-task-card__copy small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ge-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.ge-task-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding-left: 38px;
+}
+
+.ge-task-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ge-text-secondary);
+}
+
+.ge-task-card__meta-label {
+  color: var(--ge-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ge-task-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  flex: 1 1 160px;
+}
+
+.ge-drawer-content .ge-list.ge-list--tasks {
+  margin-top: 0;
+}
+
+@media (max-width: 420px) {
+  .ge-task-card__meta {
+    padding-left: 0;
+  }
+
+  .ge-task-card__actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
 }
 
 /* Drawers / Modais laterais (montados em #ge-drawer-portal fora do fluxo da página) */
@@ -1124,9 +1235,6 @@ body.ge-expedicoes-operational > .header-page { display: none; }
   margin-top: 0;
 }
 
-.ge-drawer-content .ge-table {
-  min-width: 560px;
-}
 
 .ge-drawer-grid {
   display: grid;
