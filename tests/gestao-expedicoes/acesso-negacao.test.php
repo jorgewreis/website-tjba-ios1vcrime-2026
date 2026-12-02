@@ -131,6 +131,7 @@ try {
         'app/helpers/IdGenerator.php',
         'app/helpers/GestaoExpedicoesHistoricoSchema.php',
         'app/helpers/GestaoExpedicoesEstados.php',
+        'app/helpers/GestaoExpedicoesTitularCascata.php',
         'app/helpers/ProcessoSetorAuthorization.php',
         'app/helpers/ProcessResponsibleSectorDefault.php',
         'app/access/AccessEvaluator.php',
