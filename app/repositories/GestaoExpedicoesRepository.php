@@ -361,7 +361,12 @@ final class GestaoExpedicoesRepository
                         FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`responsavel_id` IS NOT NULL
                           AND t.`status` IN (' . $abertos . ')
-                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`
+                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`,
+                      (SELECT t.`created_at`
+                        FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
+                          AND t.`status` IN (' . $abertos . ')
+                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `fila_desde`
                FROM `gestao_expedicoes` e';
         $sql = $select . '
             INNER JOIN `processos` p ON p.`id` = e.`processo_id`
