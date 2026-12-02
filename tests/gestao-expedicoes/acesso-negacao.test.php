@@ -129,6 +129,7 @@ try {
         'app/helpers/ApiErrorReporter.php',
         'app/helpers/UserAccessHelper.php',
         'app/helpers/IdGenerator.php',
+        'app/helpers/GestaoExpedicoesHistoricoSchema.php',
         'app/helpers/ProcessoSetorAuthorization.php',
         'app/helpers/ProcessResponsibleSectorDefault.php',
         'app/access/AccessEvaluator.php',
