@@ -86,8 +86,8 @@ if (($previsao['tarefas'][0]['vencimento_em'] ?? '') === '' || ($previsao['taref
 }
 
 $criada = $service->criar('PRC-00000000000000000000000001', 'ECA-00000000000000000000000001', $regra['id'], 'medio', $ator);
-if (($criada['situacao'] ?? '') !== 'em_andamento') {
-    geOpFail('REI-474 deve criar a expedição sintética');
+if (!str_starts_with((string) ($criada['id'] ?? ''), 'GEX-') || ($criada['situacao'] ?? '') !== 'a_fazer') {
+    geOpFail('REI-474 deve criar a expedição sintética com etapa inicial padrão A fazer');
 }
 $repo = new GestaoExpedicoesRepository($pdo);
 $pdo->prepare('UPDATE usuarios SET nome = ?, sobrenome = ? WHERE id_usuario = ?')->execute(['Ana', 'Ferreira', $ator]);
@@ -107,7 +107,7 @@ $aindaSnapshot = (string) $pdo->query("SELECT responsavel_id FROM gestao_expedic
 if ($aindaSnapshot !== $ator) {
     geOpFail('Trocar o titular da regra não pode alterar tarefas já materializadas');
 }
-$visiveis = $repo->listarVisiveis($ator, ['situacao' => 'em_andamento'], 20, 0);
+$visiveis = $repo->listarVisiveis($ator, ['situacao' => 'abertas'], 20, 0);
 if (count($visiveis) !== 1 || ($visiveis[0]['numero_processo'] ?? '') !== '0000000-00.0000.0.00.0001') {
     geOpFail('REI-475/476 devem listar somente o processo da lotação');
 }
@@ -179,7 +179,7 @@ $filas = $repo->resumirFilasVisiveis($ator, $agora);
 if ($filas === [] || (string) ($filas[0]['regra_id'] ?? '') !== $regra['id'] || (int) ($filas[0]['processos_andamento'] ?? 0) !== 1) {
     geOpFail('A carga operacional deve agrupar processos em andamento pela regra, sem escolher usuário');
 }
-$filtradas = $repo->listarVisiveis($ator, ['situacao' => 'em_andamento', 'regra_id' => $regra['id']], 20, 0);
+$filtradas = $repo->listarVisiveis($ator, ['situacao' => 'abertas', 'regra_id' => $regra['id']], 20, 0);
 if (count($filtradas) !== 1) {
     geOpFail('O filtro por regra deve listar os processos da fila sem exigir titular');
 }
