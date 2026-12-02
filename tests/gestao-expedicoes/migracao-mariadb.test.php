@@ -15,7 +15,7 @@ $admin = new PDO(
     $password,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
-$schema = 'ge_mig_test';
+$schema = 'ge_mig_' . bin2hex(random_bytes(6));
 $admin->exec('DROP DATABASE IF EXISTS `' . $schema . '`');
 $admin->exec(
     'CREATE DATABASE `' . $schema . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
@@ -63,6 +63,21 @@ try {
     }
     if ((int) $pdo->query("SELECT COUNT(*) FROM gestao_expedicoes_destinos WHERE nome = 'Outro'")->fetchColumn() !== 0) {
         throw new RuntimeException('Outro não pode ser semeado no catálogo de destinos.');
+    }
+    $fk = $pdo->prepare(
+        'SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = :tabela
+           AND CONSTRAINT_NAME = :fk
+           AND CONSTRAINT_TYPE = \'FOREIGN KEY\'
+         LIMIT 1'
+    );
+    $fk->execute([
+        ':tabela' => 'gestao_expedicoes_regra_etapas',
+        ':fk' => 'fk_gestao_expedicoes_regra_etapas_alocacao',
+    ]);
+    if ($fk->fetchColumn() === false) {
+        throw new RuntimeException('A FK de alocação das etapas precisa existir após a migração.');
     }
 } finally {
     $admin->exec('DROP DATABASE IF EXISTS `' . $schema . '`');

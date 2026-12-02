@@ -38,4 +38,15 @@ if (count($statements) < 3) {
     throw new RuntimeException('O histórico precisa aplicar tabela e os dois gatilhos append-only.');
 }
 
+$etapas = gestaoExpedicoesSqlStatements(
+    (string) file_get_contents($root . '/database/migrations/20261201_407_create_gestao_expedicoes_regra_etapas.sql')
+);
+if (count($etapas) < 2 || !str_starts_with($etapas[1], 'ALTER TABLE')) {
+    throw new RuntimeException('REI-407 precisa criar a tabela e só depois a FK de alocação.');
+}
+$runner = (string) file_get_contents($root . '/scripts/migrate-gestao-expedicoes.php');
+if (!str_contains($runner, 'errno: 121') || !str_contains($runner, '1005') || !str_contains($runner, 'ALTER\\s+TABLE')) {
+    throw new RuntimeException('O runner precisa ignorar 1005/121 na reaplicação de ALTER TABLE.');
+}
+
 echo "PASS runner classifica e ordena as migrações da Gestão de Expedições\n";

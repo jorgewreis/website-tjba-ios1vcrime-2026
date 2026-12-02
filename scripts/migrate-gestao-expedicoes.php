@@ -76,6 +76,14 @@ function gestaoExpedicoesExecIgnorandoDuplicidade(PDO $pdo, string $statement): 
         if (in_array($code, [1050, 1060, 1061, 1062, 1022, 1826, 1359], true)) {
             return;
         }
+        // MariaDB empacota FK duplicada em ALTER como 1005 + errno 121.
+        if (
+            $code === 1005
+            && str_contains($exception->getMessage(), 'errno: 121')
+            && preg_match('/^\s*ALTER\s+TABLE\b/i', $statement) === 1
+        ) {
+            return;
+        }
         throw $exception;
     }
 }
