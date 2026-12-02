@@ -12,6 +12,9 @@ final class GestaoExpedicoesTempoFila
         if ($raw === '') {
             return null;
         }
+        if (preg_match('/^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})/', $raw, $partes) === 1) {
+            $raw = str_replace('T', ' ', $partes[1]);
+        }
 
         $fuso = new DateTimeZone('America/Bahia');
         $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $raw, $fuso);

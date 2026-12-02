@@ -385,7 +385,7 @@ final class GestaoExpedicoesRepository
                       COALESCE(NULLIF(TRIM(cl.`nome`), \'\'), \'\') AS `classe_nome`,
                       e.`categoria_id`, c.`nome` AS `categoria_nome`,
                       e.`regra_id`, r.`nome` AS `regra_nome`, e.`situacao`, e.`prioridade`, e.`iniciada_em`,
-                      e.`concluida_em`, e.`cancelada_em`,
+                      e.`created_at`, e.`concluida_em`, e.`cancelada_em`,
                       (SELECT MIN(t.`vencimento_em`) FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
                           AND t.`status` IN (' . $abertos . ')

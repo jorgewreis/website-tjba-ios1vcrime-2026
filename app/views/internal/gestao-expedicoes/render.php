@@ -883,6 +883,9 @@ function geAdminListaExpedicoes(array $config): void
             if ($referenciaFila === '') {
                 $referenciaFila = trim((string) ($item['iniciada_em'] ?? ''));
             }
+            if ($referenciaFila === '') {
+                $referenciaFila = trim((string) ($item['created_at'] ?? ''));
+            }
             $tempoFila = GestaoExpedicoesEstados::isSituacaoAberta($situacao)
                 ? GestaoExpedicoesTempoFila::desde($referenciaFila !== '' ? $referenciaFila : null)
                 : '—';
