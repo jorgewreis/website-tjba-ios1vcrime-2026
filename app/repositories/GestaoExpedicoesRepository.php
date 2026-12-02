@@ -92,7 +92,7 @@ final class GestaoExpedicoesRepository
     public function listarTarefasExecutaveis(string $expedicaoId): array
     {
         $s = $this->connection->prepare(
-            "SELECT id, status, vencimento_em, ordem FROM gestao_expedicoes_tarefas
+            "SELECT id, status, vencimento_em, ordem, responsavel_id FROM gestao_expedicoes_tarefas
              WHERE expedicao_id=:id AND natureza='executavel' ORDER BY ordem, id"
         );
         $s->execute([':id' => $expedicaoId]);
@@ -100,12 +100,38 @@ final class GestaoExpedicoesRepository
 
         return is_array($rows) ? $rows : [];
     }
-    public function atualizarAgrupadoraDerivada(string $agrupadoraId, string $status, ?string $vencimento): void
+    public function atualizarAgrupadoraDerivada(string $agrupadoraId, string $status, ?string $vencimento, ?string $responsavel = null): void
     {
+        $responsavel = $responsavel !== null ? trim($responsavel) : '';
+        if ($responsavel === '') {
+            $this->connection->prepare(
+                'UPDATE gestao_expedicoes_tarefas SET status=:status, vencimento_em=:vencimento, updated_at=NOW()
+                 WHERE id=:id AND natureza=\'agrupadora\''
+            )->execute([':id' => $agrupadoraId, ':status' => $status, ':vencimento' => $vencimento]);
+
+            return;
+        }
         $this->connection->prepare(
-            'UPDATE gestao_expedicoes_tarefas SET status=:status, vencimento_em=:vencimento, updated_at=NOW()
+            'UPDATE gestao_expedicoes_tarefas SET status=:status, vencimento_em=:vencimento, responsavel_id=:responsavel, updated_at=NOW()
              WHERE id=:id AND natureza=\'agrupadora\''
-        )->execute([':id' => $agrupadoraId, ':status' => $status, ':vencimento' => $vencimento]);
+        )->execute([
+            ':id' => $agrupadoraId,
+            ':status' => $status,
+            ':vencimento' => $vencimento,
+            ':responsavel' => $responsavel,
+        ]);
+    }
+
+    public function definirResponsavelAgrupadora(string $agrupadoraId, string $responsavel): void
+    {
+        $responsavel = trim($responsavel);
+        if ($responsavel === '') {
+            return;
+        }
+        $this->connection->prepare(
+            'UPDATE gestao_expedicoes_tarefas SET responsavel_id=:responsavel, updated_at=NOW()
+             WHERE id=:id AND natureza=\'agrupadora\''
+        )->execute([':id' => $agrupadoraId, ':responsavel' => $responsavel]);
     }
     public function atualizarSituacaoExpedicaoAberta(string $expedicaoId, string $situacao): void
     {
@@ -317,8 +343,14 @@ final class GestaoExpedicoesRepository
         $default = ProcessResponsibleSectorDefault::resolve($this->connection);
         $setorPadrao = is_array($default) ? trim((string) ($default['id_setor'] ?? '')) : '';
         $abertos = GestaoExpedicoesEstados::sqlInAbertos();
+        $emAndamento = '(e.`situacao` = \'em_andamento\' OR EXISTS (
+                            SELECT 1 FROM `gestao_expedicoes_tarefas` ta
+                            WHERE ta.`expedicao_id` = e.`id`
+                              AND ta.`natureza` = \'executavel\'
+                              AND ta.`status` = \'em_andamento\'
+                         ))';
         $sql = 'SELECT e.`regra_id`, MAX(r.`nome`) AS `regra_nome`,
-                       COUNT(DISTINCT e.`id`) AS `processos_andamento`,
+                       COUNT(DISTINCT CASE WHEN ' . $emAndamento . ' THEN e.`id` END) AS `processos_andamento`,
                        COUNT(DISTINCT CASE
                          WHEN EXISTS (
                             SELECT 1 FROM `gestao_expedicoes_tarefas` tv
@@ -402,11 +434,22 @@ final class GestaoExpedicoesRepository
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\') AS `etapas_total`,
                       (SELECT COUNT(*) FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`status` = \'concluida\') AS `etapas_concluidas`,
-                      (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
-                        FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
-                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`responsavel_id` IS NOT NULL
-                          AND t.`status` IN (' . $abertos . ')
-                        ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`,
+                      COALESCE(
+                        (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
+                          FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
+                          WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`responsavel_id` IS NOT NULL
+                            AND t.`status` IN (' . $abertos . ')
+                          ORDER BY ' . $ordemStatus . ', t.`ordem`, t.`id` LIMIT 1),
+                        (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
+                          FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
+                          WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'agrupadora\' AND t.`responsavel_id` IS NOT NULL
+                          LIMIT 1),
+                        (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
+                          FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
+                          WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`status` = \'concluida\'
+                            AND t.`responsavel_id` IS NOT NULL
+                          ORDER BY t.`ordem` DESC, t.`id` DESC LIMIT 1)
+                      ) AS `responsavel_nome`,
                       (SELECT t.`created_at`
                         FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'

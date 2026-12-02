@@ -73,6 +73,9 @@ final class ProcessoVaraRepository
         $stmt->execute([':id'=>$id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
+        if (!is_array($row)) {
+            return ['nome' => null, 'municipio_ibge' => null];
+        }
         return ['nome'=>$row['vara_nome_datajud'] ?? null, 'municipio_ibge'=>$row['orgao_municipio_ibge_datajud'] ?? null];
     }
 

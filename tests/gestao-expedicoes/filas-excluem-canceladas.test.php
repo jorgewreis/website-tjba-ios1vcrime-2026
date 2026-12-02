@@ -34,7 +34,7 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_historico (id TEXT PRIMARY KEY, ator_
 $pdo->exec('CREATE TABLE gestao_expedicoes_regras_tarefas (id TEXT PRIMARY KEY, categoria_id TEXT, nome TEXT, estrutura TEXT, titulo_tarefa_principal TEXT, estado_inicial_tarefa_principal TEXT, ativo INTEGER, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (id TEXT PRIMARY KEY, regra_id TEXT, ordem INTEGER, prazo_dias INTEGER, alocacao_regra_id TEXT, responsavel_id TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, estado_inicial TEXT, prioridade_minima TEXT, area TEXT, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes (id TEXT PRIMARY KEY, processo_id TEXT, categoria_id TEXT, regra_id TEXT, situacao TEXT, prioridade TEXT, criado_por TEXT, iniciada_em TEXT, concluida_em TEXT, cancelada_em TEXT, created_at TEXT, updated_at TEXT)');
-$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY, expedicao_id TEXT, regra_id TEXT, etapa_id TEXT, tarefa_pai_id TEXT, ordem INTEGER, natureza TEXT, titulo TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, area TEXT, prazo_dias INTEGER, vencimento_em TEXT, prioridade_minima TEXT, prioridade TEXT, alocacao_regra_id TEXT, responsavel_id TEXT, status TEXT, concluida_em TEXT, concluida_por TEXT, cancelada_em TEXT, cancelada_por TEXT, created_at TEXT, updated_at TEXT)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY, expedicao_id TEXT, regra_id TEXT, etapa_id TEXT, tarefa_pai_id TEXT, ordem INTEGER, natureza TEXT, titulo TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, area TEXT, prazo_dias INTEGER, vencimento_em TEXT, prioridade_minima TEXT, prioridade TEXT, alocacao_regra_id TEXT, responsavel_id TEXT, status TEXT, iniciada_em TEXT, iniciada_por TEXT, concluida_em TEXT, concluida_por TEXT, cancelada_em TEXT, cancelada_por TEXT, created_at TEXT, updated_at TEXT)');
 
 $ator = 'USR-00000000000000000000000001';
 $pdo->exec("INSERT INTO usuarios (id_usuario) VALUES ('{$ator}')");
@@ -79,7 +79,13 @@ $agora = new DateTimeImmutable('2026-12-02 14:00:00', new DateTimeZone('America/
 
 $ativa = $service->criar('PRC-00000000000000000000000001', 'ECA-00000000000000000000000001', $regra['id'], 'medio', $ator);
 $filas = $repo->resumirFilasVisiveis($ator, $agora);
-filasGeCheck(count($filas) === 1 && (int) ($filas[0]['processos_andamento'] ?? 0) === 1, 'Deve contar uma expedição ativa na fila.');
+filasGeCheck(count($filas) === 1 && (int) ($filas[0]['processos_andamento'] ?? 0) === 0, 'Expedição ainda a fazer não entra no quantitativo Em andamento.');
+$primeiraAtiva = (string) $pdo->query('SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id = ' . $pdo->quote((string) $ativa['id']) . " AND natureza = 'executavel' ORDER BY ordem LIMIT 1")->fetchColumn();
+$service->iniciarTarefa($primeiraAtiva, $ator);
+$situacaoAtiva = (string) $pdo->query('SELECT situacao FROM gestao_expedicoes WHERE id = ' . $pdo->quote((string) $ativa['id']))->fetchColumn();
+filasGeCheck($situacaoAtiva === 'em_andamento', 'Iniciar a filha deve sincronizar a situação mesmo sem tarefa agrupadora.');
+$filas = $repo->resumirFilasVisiveis($ator, $agora);
+filasGeCheck(count($filas) === 1 && (int) ($filas[0]['processos_andamento'] ?? 0) === 1, 'Deve contar uma expedição em andamento na fila.');
 
 $cancelar = $service->criar('PRC-00000000000000000000000001', 'ECA-00000000000000000000000001', $regra['id'], 'medio', $ator);
 $service->cancelarExpedicao((string) $cancelar['id'], $ator);

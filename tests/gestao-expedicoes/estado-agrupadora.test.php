@@ -109,13 +109,35 @@ estadoAgrupadoraCheck(
 $criada = $service->criar($processo, $categoria, $regra, 'medio', $ator);
 $expedicaoId = (string) $criada['id'];
 $agrupadoraId = (string) $pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id='{$expedicaoId}' AND natureza='agrupadora' LIMIT 1")->fetchColumn();
-$agrupadora = $pdo->query("SELECT status, vencimento_em FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetch(PDO::FETCH_ASSOC);
+$agrupadora = $pdo->query("SELECT status, vencimento_em, responsavel_id FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetch(PDO::FETCH_ASSOC);
 estadoAgrupadoraCheck(
-    ($agrupadora['status'] ?? '') === 'a_fazer',
-    'Tarefa agrupadora materializada deve iniciar em a_fazer.'
+    ($agrupadora['status'] ?? '') === 'a_fazer'
+    && ($agrupadora['responsavel_id'] ?? '') === $ator,
+    'Tarefa agrupadora materializada deve iniciar em a_fazer já com o titular da primeira etapa.'
+);
+estadoAgrupadoraCheck(
+    GestaoExpedicoesEstados::statusIconeListagem('em_andamento', 'a_fazer') === 'status-em-andamento.png'
+    && GestaoExpedicoesEstados::statusIconeListagem('a_fazer', 'a_fazer') === 'status-planejado.png',
+    'O ícone da listagem deve seguir a situação em andamento, e a_fazer continua planejado.'
+);
+estadoAgrupadoraCheck(
+    GestaoExpedicoesEstados::derivarResponsavelAgrupadora([
+        ['status' => 'concluida', 'responsavel_id' => $ator],
+        ['status' => 'concluida', 'responsavel_id' => 'USR-00000000000000000000000002'],
+    ]) === 'USR-00000000000000000000000002',
+    'Sem executável aberta, o titular da agrupadora é o da última filha concluída.'
 );
 
 $primeiraId = (string) $pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id='{$expedicaoId}' AND ordem=1")->fetchColumn();
+$service->iniciarTarefa($primeiraId, $ator);
+$agrupadoraIniciada = $pdo->query("SELECT status, responsavel_id FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetch(PDO::FETCH_ASSOC);
+$situacaoIniciada = (string) $pdo->query("SELECT situacao FROM gestao_expedicoes WHERE id='{$expedicaoId}'")->fetchColumn();
+estadoAgrupadoraCheck(
+    ($agrupadoraIniciada['status'] ?? '') === 'em_andamento'
+    && $situacaoIniciada === 'em_andamento'
+    && ($agrupadoraIniciada['responsavel_id'] ?? '') === $ator,
+    'Iniciar a primeira filha deve levar agrupadora e expedição a em andamento, com titular.'
+);
 $service->concluirTarefa($primeiraId, $ator, new DateTimeImmutable('2026-12-02 10:00:00', new DateTimeZone('America/Bahia')));
 $agrupadora = $pdo->query("SELECT status, vencimento_em FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetch(PDO::FETCH_ASSOC);
 $situacao = (string) $pdo->query("SELECT situacao FROM gestao_expedicoes WHERE id='{$expedicaoId}'")->fetchColumn();
@@ -131,5 +153,15 @@ estadoAgrupadoraCheck(
 $service->iniciarTarefa($segundaId = (string) $pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id='{$expedicaoId}' AND ordem=2")->fetchColumn(), $ator);
 $agrupadora = $pdo->query("SELECT status FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetchColumn();
 estadoAgrupadoraCheck($agrupadora === 'em_andamento', 'Iniciar subtarefa mantém agrupadora em andamento.');
+
+$service->concluirTarefa($segundaId, $ator, new DateTimeImmutable('2026-12-02 11:00:00', new DateTimeZone('America/Bahia')));
+$agrupadoraFinal = $pdo->query("SELECT status, responsavel_id FROM gestao_expedicoes_tarefas WHERE id='{$agrupadoraId}'")->fetch(PDO::FETCH_ASSOC);
+$situacaoFinal = (string) $pdo->query("SELECT situacao FROM gestao_expedicoes WHERE id='{$expedicaoId}'")->fetchColumn();
+estadoAgrupadoraCheck(
+    ($agrupadoraFinal['status'] ?? '') === 'concluida'
+    && $situacaoFinal === 'concluida'
+    && ($agrupadoraFinal['responsavel_id'] ?? '') === $ator,
+    'Após as filhas concluídas, a agrupadora permanece com titular.'
+);
 
 echo "Estado da tarefa agrupadora: derivação, prévia, materialização e sincronização verificadas.\n";

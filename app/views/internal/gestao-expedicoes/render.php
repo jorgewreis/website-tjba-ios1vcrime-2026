@@ -130,7 +130,7 @@ function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $cs
     $GLOBALS['geAdminPortalAtivo'] = true;
     $GLOBALS['geAdminPortalDrawers'] = [];
     $paginaOperacional = true;
-    $cssPath = dirname(__DIR__, 3) . '/public/assets/css/modules/gestao-expedicoes/page.css';
+    $cssPath = dirname(__DIR__, 4) . '/public/assets/css/modules/gestao-expedicoes/page.css';
     $cssVersion = @filemtime($cssPath) ?: time();
     ?>
 <!DOCTYPE html>
@@ -172,9 +172,9 @@ function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $cs
 
 function geAdminFechar(): void
 {
-    $js = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-admin.js';
+    $js = dirname(__DIR__, 4) . '/public/assets/js/internal/gestao-expedicoes-admin.js';
     $jsV = @filemtime($js) ?: time();
-    $jsOp = dirname(__DIR__, 3) . '/public/assets/js/internal/gestao-expedicoes-operacao.js';
+    $jsOp = dirname(__DIR__, 4) . '/public/assets/js/internal/gestao-expedicoes-operacao.js';
     $jsOpV = @filemtime($jsOp) ?: time();
     $drawersPortal = isset($GLOBALS['geAdminPortalDrawers']) && is_array($GLOBALS['geAdminPortalDrawers'])
         ? $GLOBALS['geAdminPortalDrawers']
@@ -867,8 +867,8 @@ function geAdminListaExpedicoes(array $config): void
             $id = (string) ($item['id'] ?? '');
             $situacao = (string) ($item['situacao'] ?? '');
             $rotuloSituacao = GestaoExpedicoesEstados::rotuloSituacao($situacao);
-            $statusEtapa = (string) ($item['etapa_status'] ?? $situacao);
-            $statusIcon = GestaoExpedicoesEstados::iconeListagemStatus($statusEtapa);
+            $statusEtapa = (string) ($item['etapa_status'] ?? '');
+            $statusIcon = GestaoExpedicoesEstados::statusIconeListagem($situacao, $statusEtapa);
             $priorityIcon = ['baixo' => 'priority-leve.png', 'medio' => 'priority-media.png', 'alto' => 'priority-alta.png', 'urgente' => 'priority-urgente.png', 'critico' => 'priority-critico.png'][(string) ($item['prioridade'] ?? 'medio')] ?? 'priority-media.png';
             $etapasTotal = (int) ($item['etapas_total'] ?? 0);
             $etapasConcluidas = (int) ($item['etapas_concluidas'] ?? 0);
@@ -897,10 +897,10 @@ function geAdminListaExpedicoes(array $config): void
         <tr data-ge-expedicao-id="<?php echo geAdminH($id); ?>">
             <td class="ge-col-icon"><span class="ge-priority-cell" title="Prioridade: <?php echo geAdminH(geAdminRotuloPrioridade((string) ($item['prioridade'] ?? 'medio'))); ?>"><img src="/assets/icons/gestao-expedicoes/prioridade/<?php echo geAdminH($priorityIcon); ?>" alt=""></span></td>
             <td class="ge-process-cell"><strong><?php echo geAdminH((string) ($item['numero_processo'] ?? '')); ?></strong><small<?php echo $classeDestaque ? ' class="ge-classe-info"' : ''; ?>><?php echo geAdminH($classeTxt); ?></small><small><?php echo geAdminH((string) ($item['regra_nome'] ?? '')); ?></small></td>
-            <td><span class="ge-status-cell"><img src="/assets/icons/gestao-expedicoes/status/<?php echo geAdminH($statusIcon); ?>" alt=""><span><?php echo geAdminH($etapa); ?><small><?php echo geAdminH($rotuloSituacao); ?></small></span></span></td>
+            <td><span class="ge-status-cell"><img data-ge-status-icon src="/assets/icons/gestao-expedicoes/status/<?php echo geAdminH($statusIcon); ?>" alt=""><span><?php echo geAdminH($etapa); ?><small data-ge-situacao-rotulo><?php echo geAdminH($rotuloSituacao); ?></small></span></span></td>
             <td><?php echo geAdminH((string) ($item['categoria_nome'] ?? '')); ?></td>
             <td><span class="ge-progress" role="img" aria-label="<?php echo $etapasConcluidas; ?> de <?php echo $etapasTotal; ?> etapas concluídas"><span class="ge-progress-count"><?php echo $etapasConcluidas; ?>/<?php echo $etapasTotal; ?></span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" style="width:<?php echo $percentual; ?>%"></span></span></span></td>
-            <td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true"><?php echo geAdminH($iniciais); ?></span><?php echo geAdminH($responsavelExibicao !== '' ? $responsavelExibicao : 'Não atribuído'); ?></span></td>
+            <td><span class="ge-responsible"><span class="ge-avatar" aria-hidden="true"><?php echo geAdminH($iniciais); ?></span><span class="ge-responsible-name"><?php echo geAdminH($responsavelExibicao !== '' ? $responsavelExibicao : 'Não atribuído'); ?></span></span></td>
             <td><?php echo geAdminH($tempoFila); ?></td>
             <td class="ge-actions-cell"><div class="ge-table-actions"><button type="button" class="btn btn-secondary-outline ge-row-link" data-ge-abrir-detalhe="<?php echo geAdminH($id); ?>">Abrir</button></div></td>
         </tr>
@@ -986,6 +986,18 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
         return '<div class="ge-empty"><h2>Nenhuma tarefa</h2></div>';
     }
     $agora = new DateTimeImmutable('now', new DateTimeZone('America/Bahia'));
+    $execTotal = 0;
+    $execConc = 0;
+    foreach ($tarefas as $tarefaResumo) {
+        if ((string) ($tarefaResumo['natureza'] ?? '') !== 'executavel') {
+            continue;
+        }
+        $execTotal++;
+        if ((string) ($tarefaResumo['status'] ?? '') === 'concluida') {
+            $execConc++;
+        }
+    }
+    $execPercentual = $execTotal > 0 ? min(100, (int) round(($execConc / $execTotal) * 100)) : 0;
     $html = '<ul class="ge-task-list" role="list" tabindex="0" aria-label="Tarefas da expedição">';
     foreach ($tarefas as $tarefa) {
         $id = geAdminH((string) ($tarefa['id'] ?? ''));
@@ -1027,7 +1039,8 @@ function geAdminHtmlTarefasDetalhe(array $tarefas, bool $podeCancelar): string
                 $acoes .= '<button type="button" class="btn btn-danger-outline ge-row-link ge-row-link--danger" data-ge-cancelar-tarefa="' . $id . '" aria-label="Cancelar tarefa ' . $ariaTitulo . '">Cancelar</button>';
             }
         } else {
-            $acoes = '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
+            $acoes = '<span class="ge-progress" role="img" aria-label="' . $execConc . ' de ' . $execTotal . ' subtarefas concluídas"><span class="ge-progress-count">' . $execConc . '/' . $execTotal . '</span><span class="ge-progress-track" aria-hidden="true"><span class="ge-progress-fill" style="width:' . $execPercentual . '%"></span></span></span>'
+                . '<span class="ge-badge ge-badge--muted">Agrupadora</span>';
         }
         $html .= '<li class="ge-task-card ge-task-' . geAdminH($status) . $atraso . '" role="listitem">'
             . '<div class="ge-task-card__primary">'

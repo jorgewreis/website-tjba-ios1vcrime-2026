@@ -119,15 +119,22 @@ final class GestaoExpedicoesService
                 ':criado_por' => $atorId,
                 ':concluida_em' => $paiConcluida ? date('Y-m-d H:i:s') : null,
             ]);
+            $titularesEfetivos = GestaoExpedicoesTitularCascata::resolverPorOrdem($etapasRegra);
+            $titularAgrupadora = null;
+            foreach ($titularesEfetivos as $titularEtapa) {
+                if (is_string($titularEtapa) && $titularEtapa !== '') {
+                    $titularAgrupadora = $titularEtapa;
+                    break;
+                }
+            }
             $tarefaPaiId=null;
             if (($regra['estrutura'] ?? 'plana') === 'hierarquica') {
                 $tarefaPaiId=IdGenerator::generateUniquePrefixedId($this->connection,'gestao_expedicoes_tarefas','id','GET');
                 $this->repository->criarTarefa([
                     ':id'=>$tarefaPaiId,':expedicao_id'=>$id,':regra_id'=>$regraId,':etapa_id'=>null,':tarefa_pai_id'=>null,':ordem'=>0,':natureza'=>'agrupadora',
-                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':responsavel_id'=>null,':status'=>$estadoInicialPai,':concluida_em'=>$paiConcluida?date('Y-m-d H:i:s'):null,':concluida_por'=>$paiConcluida?$atorId:null
+                    ':titulo'=>(string)($regra['titulo_tarefa_principal'] ?? $regra['nome']),':verbo_id'=>null,':tipo_tarefa_id'=>null,':destino_id'=>null,':meio_id'=>null,':area'=>null,':prazo_dias'=>null,':prioridade_minima'=>null,':prioridade'=>$prioridade,':alocacao_regra_id'=>null,':responsavel_id'=>$titularAgrupadora,':status'=>$estadoInicialPai,':concluida_em'=>$paiConcluida?date('Y-m-d H:i:s'):null,':concluida_por'=>$paiConcluida?$atorId:null
                 ]);
             }
-            $titularesEfetivos = GestaoExpedicoesTitularCascata::resolverPorOrdem($etapasRegra);
             $aguardaEtapaAnterior=false;
             foreach ($etapasRegra as $index=>$etapa) {
                 $estadoInicial=GestaoExpedicoesEstados::normalizarInicial($etapa['estado_inicial'] ?? 'pendente');
@@ -146,6 +153,7 @@ final class GestaoExpedicoesService
                 $aguardaEtapaAnterior=!$concluida;
             }
             if ($this->repository->tarefasAbertas($id) === 0) {
+                $this->preservarTitularAgrupadora($id);
                 $this->repository->concluirExpedicao($id);
             } else {
                 $this->sincronizarAgrupadoraExpedicao($id);
@@ -182,6 +190,7 @@ final class GestaoExpedicoesService
             $proxima=$this->repository->proximaTarefa((string)$tarefa['expedicao_id'],(int)$tarefa['ordem']);
             if($proxima!==null)$this->repository->liberarTarefa((string)$proxima['id'],$this->vencimento($proxima['prazo_dias']===null?null:(int)$proxima['prazo_dias'],$agora),GestaoExpedicoesEstados::statusLiberacao((string)($proxima['estado_inicial']??'pendente')));
             if ($this->repository->tarefasAbertas((string)$tarefa['expedicao_id']) === 0) {
+                $this->preservarTitularAgrupadora((string) $tarefa['expedicao_id']);
                 $this->repository->concluirExpedicao((string)$tarefa['expedicao_id']);
             } else {
                 $this->sincronizarAgrupadoraExpedicao((string) $tarefa['expedicao_id']);
@@ -334,6 +343,7 @@ final class GestaoExpedicoesService
             $expedicaoId = (string) $tarefa['expedicao_id'];
             if ($this->repository->tarefasAbertas($expedicaoId) === 0) {
                 if ($this->repository->executaveisConcluidas($expedicaoId) > 0) {
+                    $this->preservarTitularAgrupadora($expedicaoId);
                     $this->repository->concluirExpedicao($expedicaoId);
                 } else {
                     $this->repository->cancelarTarefasAbertas($expedicaoId, $atorId);
@@ -354,20 +364,40 @@ final class GestaoExpedicoesService
     }
     private function sincronizarAgrupadoraExpedicao(string $expedicaoId): void
     {
-        $agrupadora = $this->repository->tarefaAgrupadoraPorExpedicao($expedicaoId);
-        if ($agrupadora === null) {
-            return;
-        }
         $executaveis = $this->repository->listarTarefasExecutaveis($expedicaoId);
-        $statusAtual = (string) ($agrupadora['status'] ?? 'a_fazer');
+        $agrupadora = $this->repository->tarefaAgrupadoraPorExpedicao($expedicaoId);
+        if ($agrupadora !== null) {
+            $statusAtual = (string) ($agrupadora['status'] ?? 'a_fazer');
+        } else {
+            $expedicao = $this->repository->expedicao($expedicaoId);
+            $statusAtual = (string) ($expedicao['situacao'] ?? 'a_fazer');
+        }
         $status = GestaoExpedicoesEstados::derivarStatusAgrupadora($executaveis, $statusAtual);
         $vencimento = GestaoExpedicoesEstados::derivarVencimentoAgrupadora($executaveis);
-        $this->repository->atualizarAgrupadoraDerivada((string) $agrupadora['id'], $status, $vencimento);
+        $responsavel = GestaoExpedicoesEstados::derivarResponsavelAgrupadora($executaveis);
+        if ($agrupadora !== null) {
+            $this->repository->atualizarAgrupadoraDerivada((string) $agrupadora['id'], $status, $vencimento, $responsavel);
+        }
         if ($status === 'cancelada') {
             $this->repository->cancelarExpedicao($expedicaoId);
         } elseif ($status !== 'concluida' && GestaoExpedicoesEstados::isSituacaoAberta($status)) {
             $this->repository->atualizarSituacaoExpedicaoAberta($expedicaoId, $status);
         }
+    }
+
+    private function preservarTitularAgrupadora(string $expedicaoId): void
+    {
+        $agrupadora = $this->repository->tarefaAgrupadoraPorExpedicao($expedicaoId);
+        if ($agrupadora === null) {
+            return;
+        }
+        $responsavel = GestaoExpedicoesEstados::derivarResponsavelAgrupadora(
+            $this->repository->listarTarefasExecutaveis($expedicaoId)
+        );
+        if ($responsavel === null) {
+            return;
+        }
+        $this->repository->definirResponsavelAgrupadora((string) $agrupadora['id'], $responsavel);
     }
     private function vencimento(?int $prazo,?DateTimeInterface $agora): ?string
     {

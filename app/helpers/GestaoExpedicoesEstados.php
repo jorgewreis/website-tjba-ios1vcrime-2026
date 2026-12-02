@@ -48,6 +48,53 @@ final class GestaoExpedicoesEstados
         return self::SITUACOES[$situacao] ?? $situacao;
     }
 
+    /**
+     * Ícone da coluna Etapa. A situação da expedição prevalece quando ela já
+     * saiu de "a fazer" (em andamento, concluída ou cancelada), para a linha
+     * não continuar com o ícone da próxima executável ainda não iniciada.
+     */
+    public static function statusIconeListagem(string $situacao, string $etapaStatus): string
+    {
+        if (in_array($situacao, ['em_andamento', 'concluida', 'cancelada'], true)) {
+            return self::iconeListagemStatus($situacao);
+        }
+        $base = trim($etapaStatus) !== '' ? $etapaStatus : $situacao;
+
+        return self::iconeListagemStatus($base);
+    }
+
+    /**
+     * Titular da agrupadora: executável aberta de menor ordem; se não houver,
+     * a última concluída que tenha responsável. Não devolve vazio para limpar
+     * um titular já gravado.
+     *
+     * @param list<array<string, mixed>> $executaveis
+     */
+    public static function derivarResponsavelAgrupadora(array $executaveis): ?string
+    {
+        $aberto = null;
+        $concluido = null;
+        foreach ($executaveis as $tarefa) {
+            $responsavel = trim((string) ($tarefa['responsavel_id'] ?? ''));
+            if ($responsavel === '') {
+                continue;
+            }
+            $status = (string) ($tarefa['status'] ?? '');
+            if ($status === 'cancelada') {
+                continue;
+            }
+            if ($status === 'concluida') {
+                $concluido = $responsavel;
+                continue;
+            }
+            if ($aberto === null) {
+                $aberto = $responsavel;
+            }
+        }
+
+        return $aberto ?? $concluido;
+    }
+
     /** Ícone PNG da coluna Etapa na listagem operacional (`public/assets/icons/gestao-expedicoes/status/`). */
     public static function iconeListagemStatus(string $status): string
     {

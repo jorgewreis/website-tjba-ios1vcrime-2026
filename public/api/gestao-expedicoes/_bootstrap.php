@@ -10,7 +10,12 @@ function gestaoExpedicoesJson(int $status, array $payload): void
     http_response_code($status);
     header('Content-Type: application/json; charset=UTF-8');
     header('Cache-Control: no-store');
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($json === false) {
+        http_response_code(500);
+        $json = '{"error":"Não foi possível concluir a operação."}';
+    }
+    echo $json;
     exit;
 }
 
