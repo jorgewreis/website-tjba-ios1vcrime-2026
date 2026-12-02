@@ -300,6 +300,16 @@ $navegacao = geAdminCapturar(static function (): void {
 });
 geAdminRecusa($navegacao, 'gestaoexpedicoesverbos', 'A navegação operacional não deve exibir catálogos administrativos');
 geAdminExige($navegacao, 'data-csrf="csrf-sintetico"', 'As telas administrativas devem publicar o token CSRF');
+geAdminExige($navegacao, 'ge-expedicoes-app', 'Todas as páginas da Gestão de Expedições reservam o card flutuante');
+$cssGe = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/modules/gestao-expedicoes/page.css');
+geAdminExige($cssGe, 'body.ge-expedicoes-app .spacing-top-page { height: 120px; }', 'Catálogos e regras devem ter 120px acima do conteúdo');
+geAdminExige($cssGe, '.ge-page { min-height: 100vh; padding: 120px 30px 32px;', 'A listagem operacional deve ter 120px acima do conteúdo');
+$adminNav = geAdminCapturar(static function (): void {
+    geAdminAbrir('Ações', 'gestaoexpedicoesverbos', ['gestaoexpedicoesverbos' => 'Ações'], 'csrf-sintetico', null);
+    geAdminFechar();
+});
+geAdminExige($adminNav, 'ge-expedicoes-app', 'As páginas administrativas compartilham o recuo do card flutuante');
+geAdminRecusa($adminNav, 'ge-expedicoes-operational', 'Catálogos não usam o layout operacional que esconde o espaçador');
 
 $js = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/js/internal/gestao-expedicoes-admin.js');
 geAdminExige($js, 'payload.error', 'A interface deve exibir a mensagem de validação devolvida pelo servidor');

@@ -72,10 +72,11 @@ function geAdminAbrir(string $titulo, string $pagina, array $atalhos, string $cs
     <title><?php echo geAdminH($titulo); ?></title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?php include __DIR__ . '/../_internal_head_styles.php'; ?>
-    <?php if ($paginaOperacional): ?><link rel="stylesheet" href="/assets/css/modules/gestao-expedicoes/page.css?v=<?php echo (int) $cssVersion; ?>"><?php else: ?><link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css"><?php endif; ?>
+    <link rel="stylesheet" href="/assets/css/modules/gestao-expedicoes/page.css?v=<?php echo (int) $cssVersion; ?>">
+    <?php if (!$paginaOperacional): ?><link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css"><?php endif; ?>
     <?php include __DIR__ . '/../_toast_script.php'; ?>
 </head>
-<body class="page-internal<?php echo $paginaOperacional ? ' ge-expedicoes-operational' : ''; ?>">
+<body class="page-internal ge-expedicoes-app<?php echo $paginaOperacional ? ' ge-expedicoes-operational' : ''; ?>">
 <div class="spacing-top-page"></div>
 <div class="header-page">
     <div class="location">

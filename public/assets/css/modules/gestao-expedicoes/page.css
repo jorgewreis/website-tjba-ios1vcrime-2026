@@ -13,13 +13,14 @@ body.ge-expedicoes-operational {
   color: var(--ge-text);
   font-family: "Google Sans", "Segoe UI", Arial, sans-serif;
 }
+body.ge-expedicoes-app .spacing-top-page { height: 120px; }
 body.ge-expedicoes-operational .spacing-top-page,
 body.ge-expedicoes-operational > .header-page,
 #ge-admin.ge-operational-root > nav[aria-label="Páginas da Gestão de Expedições"] { display: none; }
 #ge-admin.ge-operational-root { min-height: 100vh; }
 #ge-admin.ge-operational-root :is(button, input, select) { font: inherit; }
 #ge-admin.ge-operational-root :focus-visible { outline: 2px solid #c5adff; outline-offset: 3px; }
-.ge-page { min-height: 100vh; padding: 28px 30px 32px; background: var(--ge-bg); color: var(--ge-text); }
+.ge-page { min-height: 100vh; padding: 120px 30px 32px; background: var(--ge-bg); color: var(--ge-text); }
 .ge-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 8px 0 27px; }
 .ge-header h1 { margin: 0; color: #f5f6fa; font-size: clamp(27px, 3vw, 35px); font-weight: 720; letter-spacing: -.035em; line-height: 1.12; }
 .ge-header p { margin: 8px 0 0; color: var(--ge-muted); font-size: 14px; line-height: 1.45; }
@@ -108,6 +109,6 @@ body.ge-expedicoes-operational > .header-page,
 .ge-drawer-footer { display: flex; justify-content: flex-end; gap: 9px; padding: 13px 24px; border-top: 1px solid var(--ge-border); background: #191e29; }
 @keyframes ge-slide-in { from { transform: translateX(24px); opacity: .72; } to { transform: translateX(0); opacity: 1; } }
 @media (max-width: 1020px) { .ge-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ge-filter-submit { grid-column: 1 / -1; } }
-@media (max-width: 780px) { .ge-page { padding: 20px 14px 25px; } .ge-header { align-items: flex-start; } .ge-header h1 { font-size: 27px; } .ge-filter-panel { padding: 12px; } .ge-table { min-width: 1040px; } .ge-drawer { width: min(100vw, 510px); border-radius: 0; } .ge-drawer-header, .ge-drawer-content { padding-right: 18px; padding-left: 18px; } .ge-drawer-footer { padding: 12px 18px; } .ge-list-footer { align-items: flex-start; flex-direction: column; } .ge-pagination { align-self: flex-end; } }
+@media (max-width: 780px) { .ge-page { padding: 120px 14px 25px; } .ge-header { align-items: flex-start; } .ge-header h1 { font-size: 27px; } .ge-filter-panel { padding: 12px; } .ge-table { min-width: 1040px; } .ge-drawer { width: min(100vw, 510px); border-radius: 0; } .ge-drawer-header, .ge-drawer-content { padding-right: 18px; padding-left: 18px; } .ge-drawer-footer { padding: 12px 18px; } .ge-list-footer { align-items: flex-start; flex-direction: column; } .ge-pagination { align-self: flex-end; } }
 @media (max-width: 430px) { .ge-header { flex-direction: column; } .ge-header .ge-primary { align-self: stretch; } .ge-filters { grid-template-columns: 1fr; } .ge-filter-submit { grid-column: auto; } .ge-priority-options label { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { .ge-expedicoes-operational *, .ge-drawer * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
