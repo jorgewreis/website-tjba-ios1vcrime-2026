@@ -1,6 +1,10 @@
 <?php
-
 declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
 
 /**
  * Aplica as migrações SQL da Gestão de Expedições (REI-407 a REI-416)
@@ -85,11 +89,6 @@ function gestaoExpedicoesSchemaHasTable(PDO $pdo, string $table): bool
     $statement->execute([':tabela' => $table]);
 
     return $statement->fetchColumn() !== false;
-}
-
-if (PHP_SAPI !== 'cli') {
-    http_response_code(403);
-    exit(1);
 }
 
 $executed = isset($_SERVER['SCRIPT_FILENAME']) && realpath((string) $_SERVER['SCRIPT_FILENAME']) === realpath(__FILE__);
