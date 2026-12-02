@@ -9,7 +9,7 @@ gestaoExpedicoesRequireMethod('POST');
 $body = gestaoExpedicoesParsedBody();
 $nome = trim((string) ($body['nome'] ?? ''));
 if ($nome === '') {
-    gestaoExpedicoesJson(400, ['error' => 'Informe o nome do verbo.']);
+    gestaoExpedicoesJson(400, ['error' => 'Informe o nome da ação.']);
 }
 $actor = gestaoExpedicoesActorId();
 

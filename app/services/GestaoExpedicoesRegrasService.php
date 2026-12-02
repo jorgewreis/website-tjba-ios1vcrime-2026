@@ -327,8 +327,9 @@ final class GestaoExpedicoesRegrasService
     /** @param array<string,mixed> $dados */
     private function validarComponentesEtapa(array $dados): void
     {
+        $rotulos=['verbo'=>'ação','tipo'=>'documento','destino'=>'destino','meio'=>'sistema'];
         $falhas=[]; foreach(['verbo_id'=>'verbo','tipo_tarefa_id'=>'tipo','destino_id'=>'destino','meio_id'=>'meio'] as $campo=>$tipo) {
-            $id=trim((string)($dados[':'.$campo]??'')); if($id==='' || $this->repository->componenteAtivo($tipo,$id)===null)$falhas[]=$tipo;
+            $id=trim((string)($dados[':'.$campo]??'')); if($id==='' || $this->repository->componenteAtivo($tipo,$id)===null)$falhas[]=$rotulos[$tipo]??$tipo;
         }
         if($falhas!==[]) throw new InvalidArgumentException('Componentes ausentes ou inativos: '.implode(', ',$falhas).'.');
     }

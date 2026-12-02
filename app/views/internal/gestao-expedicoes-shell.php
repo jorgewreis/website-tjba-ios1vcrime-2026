@@ -11,11 +11,11 @@ $titulos = [
     'gestaoexpedicoes' => 'Gestão de Expedições',
     'gestaoexpedicoescreate' => 'Nova expedição',
     'gestaoexpedicoesdetalhe' => 'Detalhe da expedição',
-    'gestaoexpedicoesverbos' => 'Verbos',
+    'gestaoexpedicoesverbos' => 'Ações',
     'gestaoexpedicoescategorias' => 'Tipos de expedição',
-    'gestaoexpedicoestipos' => 'Tipos de tarefa',
+    'gestaoexpedicoestipos' => 'Documentos',
     'gestaoexpedicoesdestinos' => 'Destinos',
-    'gestaoexpedicoesmeios' => 'Meios',
+    'gestaoexpedicoesmeios' => 'Sistemas',
     'gestaoexpedicoesregras' => 'Regras de tarefas',
     'gestaoexpedicoesregrasetapas' => 'Etapas da regra',
 ];
@@ -30,11 +30,11 @@ if ($podeOperar) {
     $atalhos['gestaoexpedicoescreate'] = 'Nova expedição';
 }
 if ($podeAdministrar) {
-    $atalhos['gestaoexpedicoesverbos'] = 'Verbos';
+    $atalhos['gestaoexpedicoesverbos'] = 'Ações';
     $atalhos['gestaoexpedicoescategorias'] = 'Tipos de expedição';
-    $atalhos['gestaoexpedicoestipos'] = 'Tipos de tarefa';
+    $atalhos['gestaoexpedicoestipos'] = 'Documentos';
     $atalhos['gestaoexpedicoesdestinos'] = 'Destinos';
-    $atalhos['gestaoexpedicoesmeios'] = 'Meios';
+    $atalhos['gestaoexpedicoesmeios'] = 'Sistemas';
     $atalhos['gestaoexpedicoesregras'] = 'Regras de tarefas';
     $atalhos['gestaoexpedicoesregrasetapas'] = 'Etapas da regra';
 }
@@ -44,15 +44,15 @@ geAdminAbrir($titulo, $pagina, $atalhos, $csrf, $contexto['erro']);
 
 if ($pagina === 'gestaoexpedicoesverbos') {
     geAdminCatalogoLista([
-        'titulo' => 'Verbos',
-        'descricao' => 'Catálogo de verbos usados na composição das tarefas.',
-        'vazio' => 'Nenhum verbo cadastrado.',
+        'titulo' => 'Ações',
+        'descricao' => 'Catálogo de ações usadas na composição das tarefas.',
+        'vazio' => 'Nenhuma ação cadastrada.',
         'itens' => $contexto['verbos'],
         'entidade' => 'verbo',
     ]);
     geAdminCatalogoForm([
-        'legenda' => 'Nome do verbo',
-        'placeholder' => 'Digite o nome do verbo',
+        'legenda' => 'Nome da ação',
+        'placeholder' => 'Digite o nome da ação',
         'max' => 80,
         'criar' => '/api/gestao-expedicoes/admin/verbos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/verbos-atualizar.php',
@@ -76,15 +76,15 @@ if ($pagina === 'gestaoexpedicoesverbos') {
     ]);
 } elseif ($pagina === 'gestaoexpedicoestipos') {
     geAdminCatalogoLista([
-        'titulo' => 'Tipos de tarefa',
-        'descricao' => 'Catálogo de tipos usados na composição das tarefas. Itens desativados permanecem nos vínculos já gravados.',
-        'vazio' => 'Nenhum tipo de tarefa cadastrado.',
+        'titulo' => 'Documentos',
+        'descricao' => 'Catálogo de documentos usados na composição das tarefas. Itens desativados permanecem nos vínculos já gravados.',
+        'vazio' => 'Nenhum documento cadastrado.',
         'itens' => $contexto['tipos'],
         'entidade' => 'tipo',
     ]);
     geAdminCatalogoForm([
-        'legenda' => 'Nome do tipo de tarefa',
-        'placeholder' => 'Digite o nome do tipo de tarefa',
+        'legenda' => 'Nome do documento',
+        'placeholder' => 'Digite o nome do documento',
         'max' => 160,
         'criar' => '/api/gestao-expedicoes/admin/tipos-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/tipos-atualizar.php',
@@ -108,15 +108,15 @@ if ($pagina === 'gestaoexpedicoesverbos') {
     ]);
 } elseif ($pagina === 'gestaoexpedicoesmeios') {
     geAdminCatalogoLista([
-        'titulo' => 'Meios',
-        'descricao' => 'Catálogo de meios das regras. Outro permanece opção da interface, fora desta lista.',
-        'vazio' => 'Nenhum meio cadastrado.',
+        'titulo' => 'Sistemas',
+        'descricao' => 'Catálogo de sistemas das regras. Outro permanece opção da interface, fora desta lista.',
+        'vazio' => 'Nenhum sistema cadastrado.',
         'itens' => $contexto['meios'],
         'entidade' => 'meio',
     ]);
     geAdminCatalogoForm([
-        'legenda' => 'Nome do meio',
-        'placeholder' => 'Digite o nome do meio',
+        'legenda' => 'Nome do sistema',
+        'placeholder' => 'Digite o nome do sistema',
         'max' => 160,
         'criar' => '/api/gestao-expedicoes/admin/meios-criar.php',
         'atualizar' => '/api/gestao-expedicoes/admin/meios-atualizar.php',

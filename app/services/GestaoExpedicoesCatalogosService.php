@@ -100,7 +100,7 @@ final class GestaoExpedicoesCatalogosService
 
         return $this->emTransacao(function () use ($nome, $atorId): array {
             if ($this->repository->encontrarVerboPorNome($nome) !== null) {
-                throw new InvalidArgumentException('Já existe um verbo com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome('verbo'));
             }
             $id = IdGenerator::generateUniquePrefixedId(
                 $this->connection,
@@ -122,7 +122,7 @@ final class GestaoExpedicoesCatalogosService
                 return $verbo;
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um verbo com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome('verbo'), 0, $exception);
                 }
                 throw $exception;
             }
@@ -134,7 +134,7 @@ final class GestaoExpedicoesCatalogosService
     {
         $id = trim($id);
         if (preg_match('/^EGV-[A-Z0-9]{26}$/', $id) !== 1) {
-            throw new InvalidArgumentException('Identificador de verbo inválido.');
+            throw new InvalidArgumentException($this->mensagemIdentificadorInvalido('verbo'));
         }
         $nome = $this->normalizarNomeVerbo($nome);
         $atorId = $this->autorizarMutacao($atorId, $effectiveProfiles);
@@ -142,11 +142,11 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $nome, $atorId): array {
             $anterior = $this->repository->encontrarVerboPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException('Verbo não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado('verbo'));
             }
             $existente = $this->repository->encontrarVerboPorNome($nome);
             if ($existente !== null && (string) $existente['id'] !== $id) {
-                throw new InvalidArgumentException('Já existe um verbo com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome('verbo'));
             }
             if ((string) $anterior['nome'] === $nome) {
                 return $anterior;
@@ -156,12 +156,12 @@ final class GestaoExpedicoesCatalogosService
                 $this->repository->atualizarNomeVerbo($id, $nome);
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um verbo com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome('verbo'), 0, $exception);
                 }
                 throw $exception;
             }
             $atual = $this->repository->encontrarVerboPorId($id)
-                ?? throw new RuntimeException('Verbo atualizado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado('verbo', 'atualizad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -183,14 +183,14 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $atorId): array {
             $anterior = $this->repository->encontrarVerboPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException('Verbo não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado('verbo'));
             }
             if ((int) $anterior['ativo'] === 0) {
                 return $anterior;
             }
             $this->repository->desativarVerbo($id);
             $atual = $this->repository->encontrarVerboPorId($id)
-                ?? throw new RuntimeException('Verbo desativado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado('verbo', 'desativad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -211,7 +211,7 @@ final class GestaoExpedicoesCatalogosService
 
         return $this->emTransacao(function () use ($nome, $atorId): array {
             if ($this->repository->encontrarTipoTarefaPorNome($nome) !== null) {
-                throw new InvalidArgumentException('Já existe um tipo com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'));
             }
             $id = IdGenerator::generateUniquePrefixedId(
                 $this->connection,
@@ -232,7 +232,7 @@ final class GestaoExpedicoesCatalogosService
                 return $tipo;
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um tipo com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'), 0, $exception);
                 }
                 throw $exception;
             }
@@ -249,11 +249,11 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $nome, $atorId): array {
             $anterior = $this->repository->encontrarTipoTarefaPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException('Tipo não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado('tipo'));
             }
             $existente = $this->repository->encontrarTipoTarefaPorNome($nome);
             if ($existente !== null && (string) $existente['id'] !== $id) {
-                throw new InvalidArgumentException('Já existe um tipo com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'));
             }
             if ((string) $anterior['nome'] === $nome) {
                 return $anterior;
@@ -262,12 +262,12 @@ final class GestaoExpedicoesCatalogosService
                 $this->repository->atualizarNomeTipoTarefa($id, $nome);
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um tipo com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome('tipo'), 0, $exception);
                 }
                 throw $exception;
             }
             $atual = $this->repository->encontrarTipoTarefaPorId($id)
-                ?? throw new RuntimeException('Tipo atualizado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado('tipo', 'atualizad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -289,14 +289,14 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $atorId): array {
             $anterior = $this->repository->encontrarTipoTarefaPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException('Tipo não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado('tipo'));
             }
             if ((int) $anterior['ativo'] === 0) {
                 return $anterior;
             }
             $this->repository->desativarTipoTarefa($id);
             $atual = $this->repository->encontrarTipoTarefaPorId($id)
-                ?? throw new RuntimeException('Tipo desativado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado('tipo', 'desativad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -502,7 +502,7 @@ final class GestaoExpedicoesCatalogosService
 
         return $this->emTransacao(function () use ($nome, $atorId, $tabela, $prefixo, $entidade, $evento, $encontrarPorNome, $criar): array {
             if ($encontrarPorNome($nome) !== null) {
-                throw new InvalidArgumentException('Já existe um ' . $entidade . ' com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome($entidade));
             }
             $id = IdGenerator::generateUniquePrefixedId($this->connection, $tabela, 'id', $prefixo);
             try {
@@ -518,7 +518,7 @@ final class GestaoExpedicoesCatalogosService
                 return $item;
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um ' . $entidade . ' com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome($entidade), 0, $exception);
                 }
                 throw $exception;
             }
@@ -554,11 +554,11 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $nome, $atorId, $entidade, $evento, $encontrarPorId, $encontrarPorNome, $atualizar): array {
             $anterior = $encontrarPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException(ucfirst($entidade) . ' não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado($entidade));
             }
             $existente = $encontrarPorNome($nome);
             if ($existente !== null && (string) $existente['id'] !== $id) {
-                throw new InvalidArgumentException('Já existe um ' . $entidade . ' com este nome.');
+                throw new InvalidArgumentException($this->mensagemJaExisteNome($entidade));
             }
             if ((string) $anterior['nome'] === $nome) {
                 return $anterior;
@@ -567,12 +567,12 @@ final class GestaoExpedicoesCatalogosService
                 $atualizar($id, $nome);
             } catch (PDOException $exception) {
                 if ($this->isViolacaoUnicidade($exception)) {
-                    throw new InvalidArgumentException('Já existe um ' . $entidade . ' com este nome.', 0, $exception);
+                    throw new InvalidArgumentException($this->mensagemJaExisteNome($entidade), 0, $exception);
                 }
                 throw $exception;
             }
             $atual = $encontrarPorId($id)
-                ?? throw new RuntimeException(ucfirst($entidade) . ' atualizado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado($entidade, 'atualizad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -606,14 +606,14 @@ final class GestaoExpedicoesCatalogosService
         return $this->emTransacao(function () use ($id, $atorId, $entidade, $evento, $encontrarPorId, $desativar): array {
             $anterior = $encontrarPorId($id);
             if ($anterior === null) {
-                throw new InvalidArgumentException(ucfirst($entidade) . ' não encontrado.');
+                throw new InvalidArgumentException($this->mensagemNaoEncontrado($entidade));
             }
             if ((int) $anterior['ativo'] === 0) {
                 return $anterior;
             }
             $desativar($id);
             $atual = $encontrarPorId($id)
-                ?? throw new RuntimeException(ucfirst($entidade) . ' desativado não encontrado.');
+                ?? throw new RuntimeException($this->mensagemPosOperacaoNaoEncontrado($entidade, 'desativad'));
             $this->registrarAuditoriaCatalogo(
                 $atorId,
                 $id,
@@ -640,10 +640,10 @@ final class GestaoExpedicoesCatalogosService
     {
         $nome = preg_replace('/\s+/u', ' ', trim($nome)) ?? '';
         if ($nome === '' || preg_match('//u', $nome) !== 1) {
-            throw new InvalidArgumentException('Informe o nome do ' . $entidade . '.');
+            throw new InvalidArgumentException($this->mensagemInformeNome($entidade));
         }
         if (mb_strlen($nome, 'UTF-8') > $limite) {
-            throw new InvalidArgumentException('O nome do ' . $entidade . ' deve ter no máximo ' . $limite . ' caracteres.');
+            throw new InvalidArgumentException($this->mensagemNomeMaximo($entidade, $limite));
         }
 
         return $nome;
@@ -663,11 +663,73 @@ final class GestaoExpedicoesCatalogosService
         return $atorId;
     }
 
+    private function rotuloCatalogo(string $entidade): string
+    {
+        return match ($entidade) {
+            'verbo' => 'ação',
+            'tipo' => 'documento',
+            'meio' => 'sistema',
+            default => $entidade,
+        };
+    }
+
+    private function rotuloCatalogoFeminino(string $rotulo): bool
+    {
+        return $rotulo === 'ação' || $rotulo === 'categoria';
+    }
+
+    private function capitalizarRotulo(string $rotulo): string
+    {
+        return mb_strtoupper(mb_substr($rotulo, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($rotulo, 1, null, 'UTF-8');
+    }
+
+    private function mensagemJaExisteNome(string $entidade): string
+    {
+        $rotulo = $this->rotuloCatalogo($entidade);
+
+        return 'Já existe ' . ($this->rotuloCatalogoFeminino($rotulo) ? 'uma ' : 'um ') . $rotulo . ' com este nome.';
+    }
+
+    private function mensagemInformeNome(string $entidade): string
+    {
+        $rotulo = $this->rotuloCatalogo($entidade);
+
+        return 'Informe o nome ' . ($this->rotuloCatalogoFeminino($rotulo) ? 'da ' : 'do ') . $rotulo . '.';
+    }
+
+    private function mensagemNomeMaximo(string $entidade, int $limite): string
+    {
+        $rotulo = $this->rotuloCatalogo($entidade);
+
+        return 'O nome ' . ($this->rotuloCatalogoFeminino($rotulo) ? 'da ' : 'do ') . $rotulo . ' deve ter no máximo ' . $limite . ' caracteres.';
+    }
+
+    private function mensagemNaoEncontrado(string $entidade): string
+    {
+        $rotulo = $this->rotuloCatalogo($entidade);
+        $sufixo = $this->rotuloCatalogoFeminino($rotulo) ? 'a' : 'o';
+
+        return $this->capitalizarRotulo($rotulo) . ' não encontrad' . $sufixo . '.';
+    }
+
+    private function mensagemPosOperacaoNaoEncontrado(string $entidade, string $operacao): string
+    {
+        $rotulo = $this->rotuloCatalogo($entidade);
+        $sufixo = $this->rotuloCatalogoFeminino($rotulo) ? 'a' : 'o';
+
+        return $this->capitalizarRotulo($rotulo) . ' ' . $operacao . $sufixo . ' não encontrad' . $sufixo . '.';
+    }
+
+    private function mensagemIdentificadorInvalido(string $entidade): string
+    {
+        return 'Identificador de ' . $this->rotuloCatalogo($entidade) . ' inválido.';
+    }
+
     private function validarIdCatalogo(string $id, string $prefixo, string $entidade): string
     {
         $id = trim($id);
         if (preg_match('/^' . preg_quote($prefixo, '/') . '-[A-Z0-9]{26}$/', $id) !== 1) {
-            throw new InvalidArgumentException('Identificador de ' . $entidade . ' inválido.');
+            throw new InvalidArgumentException($this->mensagemIdentificadorInvalido($entidade));
         }
 
         return $id;

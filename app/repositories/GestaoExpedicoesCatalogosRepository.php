@@ -90,12 +90,12 @@ final class GestaoExpedicoesCatalogosRepository
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarVerbo(string $id, string $nome): array
     {
-        return $this->criar(self::TABELA_VERBOS, $id, $nome, 'Verbo recém-criado não encontrado.');
+        return $this->criar(self::TABELA_VERBOS, $id, $nome, 'Ação recém-criada não encontrada.');
     }
 
     public function atualizarNomeVerbo(string $id, string $nome): void
     {
-        $this->atualizarNome(self::TABELA_VERBOS, $id, $nome, 'Verbo não foi atualizado.');
+        $this->atualizarNome(self::TABELA_VERBOS, $id, $nome, 'Ação não foi atualizada.');
     }
 
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
@@ -113,22 +113,22 @@ final class GestaoExpedicoesCatalogosRepository
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarTipoTarefa(string $id, string $nome): array
     {
-        return $this->criar(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Tipo recém-criado não encontrado.');
+        return $this->criar(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Documento recém-criado não encontrado.');
     }
 
     public function atualizarNomeTipoTarefa(string $id, string $nome): void
     {
-        $this->atualizarNome(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Tipo não foi atualizado.');
+        $this->atualizarNome(self::TABELA_TIPOS_TAREFA, $id, $nome, 'Documento não foi atualizado.');
     }
 
     public function desativarVerbo(string $id): void
     {
-        $this->desativar(self::TABELA_VERBOS, $id, 'Verbo não foi desativado.');
+        $this->desativar(self::TABELA_VERBOS, $id, 'Ação não foi desativada.');
     }
 
     public function desativarTipoTarefa(string $id): void
     {
-        $this->desativar(self::TABELA_TIPOS_TAREFA, $id, 'Tipo não foi desativado.');
+        $this->desativar(self::TABELA_TIPOS_TAREFA, $id, 'Documento não foi desativado.');
     }
 
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed}|null */
@@ -202,17 +202,17 @@ final class GestaoExpedicoesCatalogosRepository
     /** @return array{id:string,nome:string,ordem:int,ativo:int,created_at:mixed,updated_at:mixed} */
     public function criarMeio(string $id, string $nome): array
     {
-        return $this->criar(self::TABELA_MEIOS, $id, $nome, 'Meio recém-criado não encontrado.');
+        return $this->criar(self::TABELA_MEIOS, $id, $nome, 'Sistema recém-criado não encontrado.');
     }
 
     public function atualizarNomeMeio(string $id, string $nome): void
     {
-        $this->atualizarNome(self::TABELA_MEIOS, $id, $nome, 'Meio não foi atualizado.');
+        $this->atualizarNome(self::TABELA_MEIOS, $id, $nome, 'Sistema não foi atualizado.');
     }
 
     public function desativarMeio(string $id): void
     {
-        $this->desativar(self::TABELA_MEIOS, $id, 'Meio não foi desativado.');
+        $this->desativar(self::TABELA_MEIOS, $id, 'Sistema não foi desativado.');
     }
 
     public function registrarHistorico(

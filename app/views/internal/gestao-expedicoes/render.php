@@ -509,10 +509,10 @@ function geAdminSequencia(?array $regra, array $nomes, array $catalogos): void
         <div class="display-flex row row-full padding-x-md padding-y-md border-bottom gap-y-md flex-wrap">
             <?php
             $selects = [
-                ['verbo_id', 'Verbo', $catalogos['verbos'], true],
-                ['tipo_tarefa_id', 'Tipo de tarefa', $catalogos['tipos'], true],
+                ['verbo_id', 'Ação', $catalogos['verbos'], true],
+                ['tipo_tarefa_id', 'Documento', $catalogos['tipos'], true],
                 ['destino_id', 'Destino', $catalogos['destinos'], true],
-                ['meio_id', 'Meio', $catalogos['meios'], true],
+                ['meio_id', 'Sistema', $catalogos['meios'], true],
             ];
             foreach ($selects as [$nomeCampo, $rotulo, $opcoes, $obrigatorio]): ?>
             <div class="col">
@@ -702,7 +702,7 @@ function geAdminListaExpedicoes(array $config): void
     <?php else: ?>
     <div class="ge-table-scroll" tabindex="0" aria-label="Tabela de expedições. Use a rolagem horizontal para ver todas as colunas.">
         <table class="ge-table">
-        <caption class="ge-visually-hidden">Expedições visíveis para os processos da sua lotação</caption>
+        <caption class="ge-visually-hidden">Lista de expedições</caption>
         <thead><tr><th scope="col">Prioridade</th><th scope="col">Processo</th><th scope="col">Etapa</th><th scope="col">Tipo</th><th scope="col">Subtarefas</th><th scope="col">Usuário</th><th scope="col">Tempo na fila</th><th scope="col"><span class="ge-visually-hidden">Ações</span></th></tr></thead>
         <tbody>
         <?php foreach ($config['itens'] as $item):
@@ -761,7 +761,6 @@ function geAdminListaExpedicoes(array $config): void
         </div>
     </div>
     <?php endif; ?>
-    <p class="ge-caption">A ordem de exibição é operacional e não representa classificação judicial.</p>
     </section>
 </main>
     <?php
