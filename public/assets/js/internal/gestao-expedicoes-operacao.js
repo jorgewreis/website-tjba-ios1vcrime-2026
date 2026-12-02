@@ -11,13 +11,30 @@
     var processoNumero = document.getElementById('ge-processo-numero');
     var categoria = document.getElementById('ge-expedicao-categoria');
     var regra = document.getElementById('ge-expedicao-regra');
+    var regra = document.getElementById('ge-expedicao-regra');
     var salvar = document.getElementById('ge-expedicao-salvar');
     var previsao = document.getElementById('ge-previsao');
     var previsaoLista = document.getElementById('ge-previsao-lista');
+    var previsaoVencimentos = document.getElementById('ge-previsao-vencimentos');
     var confirmacao = document.getElementById('ge-confirmacao');
+    var drawer = document.getElementById('ge-expedicao-drawer');
     var confirmado = false;
     var enviando = false;
     var pedidoProcesso = 0;
+
+    function prioridadeAtual() {
+        var selecionada = form.querySelector('input[name="prioridade"]:checked');
+        return selecionada ? selecionada.value : '';
+    }
+
+    function dataVencimento(valor) {
+        if (!valor) return 'Sem prazo';
+        var data = new Date(String(valor).replace(' ', 'T') + (String(valor).includes('Z') ? '' : '-03:00'));
+        if (Number.isNaN(data.getTime())) return String(valor);
+        return new Intl.DateTimeFormat('pt-BR', {
+            timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric'
+        }).format(data);
+    }
 
     function toast(type, title, message) {
         if (typeof window.showToast === 'function') {
@@ -71,7 +88,7 @@
     }
 
     function pronto() {
-        var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && document.getElementById('ge-expedicao-prioridade').value !== '';
+        var ok = processoId.value !== '' && categoria.value !== '' && regra.value !== '' && prioridadeAtual() !== '';
         salvar.disabled = enviando || !ok;
         if (!ok && !enviando) {
             confirmado = false;
@@ -83,6 +100,7 @@
     function limparPrevisao() {
         previsao.hidden = true;
         previsaoLista.textContent = '';
+        previsaoVencimentos.textContent = '';
         confirmado = false;
         confirmacao.classList.add('display-none');
         salvar.textContent = 'Revisar cadastro';
@@ -90,21 +108,35 @@
 
     function desenharPrevisao(tarefas) {
         previsaoLista.textContent = '';
-        (tarefas || []).forEach(function (tarefa) {
-            var linha = document.createElement('div');
-            linha.className = 'display-flex row row-full padding-x-sm padding-y-sm flex-wrap gap-y-sm';
-            var titulo = document.createElement('div');
-            titulo.className = 'col width-700';
-            titulo.innerHTML = '<span class="minor-info">' + (tarefa.natureza === 'agrupadora' ? 'Tarefa agrupadora' : 'Tarefa') + '</span>'
-                + '<span class="major-info"></span>';
-            titulo.querySelector('.major-info').textContent = String(tarefa.titulo || '');
-            var venc = document.createElement('div');
-            venc.className = 'col width-400';
-            venc.innerHTML = '<span class="minor-info">Vencimento estimado</span><span class="major-info"></span>';
-            venc.querySelector('.major-info').textContent = tarefa.vencimento_em ? String(tarefa.vencimento_em) : 'Sem prazo';
+        (tarefas || []).forEach(function (tarefa, index) {
+            var linha = document.createElement('li');
+            linha.className = 'ge-preview-step';
+            var indice = document.createElement('span');
+            indice.className = 'ge-step-index';
+            indice.setAttribute('aria-hidden', 'true');
+            indice.textContent = String(index + 1);
+            var titulo = document.createElement('span');
+            titulo.className = 'ge-step-copy';
+            var tipo = document.createElement('small');
+            tipo.textContent = tarefa.natureza === 'agrupadora' ? 'Tarefa agrupadora' : 'Tarefa';
+            var nome = document.createElement('strong');
+            nome.textContent = String(tarefa.titulo || '');
+            titulo.appendChild(tipo);
+            titulo.appendChild(nome);
+            linha.appendChild(indice);
             linha.appendChild(titulo);
-            linha.appendChild(venc);
             previsaoLista.appendChild(linha);
+
+            var vencimento = document.createElement('li');
+            var nomePrazo = document.createElement('span');
+            nomePrazo.className = 'ge-due-title';
+            nomePrazo.textContent = String(tarefa.titulo || 'Etapa');
+            var valorPrazo = document.createElement('span');
+            valorPrazo.className = 'ge-due-value';
+            valorPrazo.textContent = tarefa.vencimento_em ? dataVencimento(tarefa.vencimento_em) : (tarefa.prazo_dias ? 'Após liberação' : 'Sem prazo');
+            vencimento.appendChild(nomePrazo);
+            vencimento.appendChild(valorPrazo);
+            previsaoVencimentos.appendChild(vencimento);
         });
         previsao.hidden = false;
     }
@@ -127,6 +159,7 @@
             }
             processoId.value = String(result.payload.data.id || '');
             processoNumero.value = String(result.payload.data.numero_processo || numero);
+            document.getElementById('ge-processo-ajuda').textContent = result.payload.data.vara_nome || 'Processo localizado no cadastro.';
             pronto();
         });
     }
@@ -178,6 +211,11 @@
 
     processoNumero.addEventListener('change', resolverProcesso);
     processoNumero.addEventListener('blur', resolverProcesso);
+    processoNumero.addEventListener('input', function () {
+        processoId.value = '';
+        document.getElementById('ge-processo-ajuda').textContent = 'Informe o número completo do processo.';
+        pronto();
+    });
     categoria.addEventListener('change', carregarRegras);
     regra.addEventListener('change', carregarPrevisao);
     form.addEventListener('input', pronto);
@@ -203,7 +241,7 @@
             processo_id: processoId.value,
             categoria_id: categoria.value,
             regra_id: regra.value,
-            prioridade: document.getElementById('ge-expedicao-prioridade').value
+            prioridade: prioridadeAtual()
         }).then(function (result) {
             if (!result.ok) {
                 enviando = false;
@@ -217,4 +255,39 @@
             }, 400);
         });
     });
+
+    if (drawer) {
+        function abrirPainel() {
+            form.reset();
+            processoId.value = '';
+            regra.innerHTML = '<option value="">Selecione o tipo primeiro</option>';
+            regra.disabled = true;
+            pedidoProcesso += 1;
+            document.getElementById('ge-processo-ajuda').textContent = 'Informe o número completo do processo.';
+            confirmacao.classList.add('display-none');
+            salvar.textContent = 'Revisar cadastro';
+            limparPrevisao();
+            if (drawer.showModal) {
+                drawer.showModal();
+            }
+            pronto();
+        }
+        var abrir = document.getElementById('ge-open-create');
+        var abrirVazio = document.getElementById('ge-empty-create');
+        if (abrir) abrir.addEventListener('click', abrirPainel);
+        if (abrirVazio) abrirVazio.addEventListener('click', abrirPainel);
+        Array.prototype.forEach.call(drawer.querySelectorAll('[data-ge-close-drawer]'), function (botao) {
+            botao.addEventListener('click', function () {
+                if (root.getAttribute('data-page') === 'gestaoexpedicoescreate') {
+                    window.location.href = '/frame.php?page=gestaoexpedicoes';
+                    return;
+                }
+                drawer.close();
+            });
+        });
+        drawer.addEventListener('click', function (event) {
+            if (event.target === drawer) drawer.close();
+        });
+        if (drawer.hasAttribute('data-ge-auto-open') && drawer.showModal) drawer.showModal();
+    }
 }());

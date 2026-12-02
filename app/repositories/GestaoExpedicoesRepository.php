@@ -212,7 +212,24 @@ final class GestaoExpedicoesRepository
                       (SELECT MIN(t.`vencimento_em`) FROM `gestao_expedicoes_tarefas` t
                         WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
                           AND t.`status` IN (\'pendente\', \'em_andamento\', \'bloqueada\')
-                          AND t.`vencimento_em` IS NOT NULL) AS `proximo_vencimento`
+                          AND t.`vencimento_em` IS NOT NULL) AS `proximo_vencimento`,
+                      (SELECT t.`titulo` FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
+                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
+                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `etapa_atual`,
+                      (SELECT t.`status` FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\'
+                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
+                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `etapa_status`,
+                      (SELECT COUNT(*) FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\') AS `etapas_total`,
+                      (SELECT COUNT(*) FROM `gestao_expedicoes_tarefas` t
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`status` = \'concluida\') AS `etapas_concluidas`,
+                      (SELECT CONCAT_WS(\' \', NULLIF(TRIM(u.`nome`), \'\'), NULLIF(TRIM(u.`sobrenome`), \'\'))
+                        FROM `gestao_expedicoes_tarefas` t INNER JOIN `usuarios` u ON u.`id_usuario` = t.`responsavel_id`
+                        WHERE t.`expedicao_id` = e.`id` AND t.`natureza` = \'executavel\' AND t.`responsavel_id` IS NOT NULL
+                          AND t.`status` IN (\'em_andamento\', \'pendente\', \'bloqueada\')
+                        ORDER BY CASE t.`status` WHEN \'em_andamento\' THEN 0 WHEN \'pendente\' THEN 1 ELSE 2 END, t.`ordem`, t.`id` LIMIT 1) AS `responsavel_nome`
                FROM `gestao_expedicoes` e';
         $sql = $select . '
             INNER JOIN `processos` p ON p.`id` = e.`processo_id`

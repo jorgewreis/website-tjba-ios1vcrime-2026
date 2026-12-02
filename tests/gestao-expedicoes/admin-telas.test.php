@@ -259,8 +259,8 @@ geAdminExige($listaOperacional, 'ge-filtro-situacao', 'REI-476 deve filtrar por 
 geAdminExige($listaOperacional, 'ge-filtro-processo', 'REI-476 deve filtrar por processo');
 geAdminExige($listaOperacional, 'ge-filtro-tipo', 'REI-476 deve filtrar por tipo');
 geAdminExige($listaOperacional, 'ge-filtro-vencimento', 'REI-476 deve filtrar por vencimento');
-geAdminExige($listaOperacional, 'pagination-number', 'REI-475 deve paginar a listagem');
-geAdminExige($listaOperacional, 'gestaoexpedicoescreate', 'REI-469 deve oferecer o card de nova expedição');
+geAdminExige($listaOperacional, 'class="ge-pagination"', 'REI-475 deve paginar a listagem no padrão operacional');
+geAdminExige($listaOperacional, 'id="ge-open-create"', 'REI-469 deve oferecer ação para criar expedição');
 $vazioOperacional = geAdminCapturar(static function (): void {
     geAdminListaExpedicoes([
         'itens' => [],
@@ -275,7 +275,7 @@ geAdminExige($vazioOperacional, 'Nenhuma expedição cadastrada', 'REI-477 deve 
 $formExpedicao = geAdminCapturar(static function (): void {
     geAdminFormExpedicao([['id' => 'ECA-00000000000000000000000001', 'nome' => 'Carta sintética']]);
 });
-geAdminExige($formExpedicao, 'ge-card-nova', 'REI-468/469 devem estruturar o cadastro');
+geAdminExige($formExpedicao, 'id="ge-form-expedicao"', 'REI-468/469 devem estruturar o cadastro');
 geAdminExige($formExpedicao, 'expedicoes-criar.php', 'REI-474 deve gravar pela API operacional');
 geAdminExige($formExpedicao, 'ge-previsao', 'REI-472/473 devem reservar a prévia da sequência e dos vencimentos');
 geAdminExige($formExpedicao, 'Confirme o cadastro', 'REI-474 deve exigir confirmação do cadastro');

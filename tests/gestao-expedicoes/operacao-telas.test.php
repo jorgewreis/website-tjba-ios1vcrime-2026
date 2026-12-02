@@ -14,7 +14,10 @@ function geOpFail(string $message): void
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-01 12:00:00');
-$pdo->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY)');
+$pdo->sqliteCreateFunction('CONCAT_WS', static function (string $separator, mixed ...$values): string {
+    return implode($separator, array_values(array_filter($values, static fn ($value): bool => $value !== null && trim((string) $value) !== '')));
+}, -1);
+$pdo->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
 $pdo->exec('CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, id_setor_responsavel TEXT)');
 $pdo->exec('CREATE TABLE setores (id_setor TEXT PRIMARY KEY, nome TEXT, ativo INTEGER, codigo_area TEXT)');
 $pdo->exec('CREATE TABLE usuario_setor (usuario TEXT, setor TEXT)');
@@ -28,10 +31,10 @@ $pdo->exec('CREATE TABLE gestao_expedicoes_historico (id TEXT PRIMARY KEY, ator_
 $pdo->exec('CREATE TABLE gestao_expedicoes_regras_tarefas (id TEXT PRIMARY KEY, categoria_id TEXT, nome TEXT, estrutura TEXT, titulo_tarefa_principal TEXT, ativo INTEGER, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes_regra_etapas (id TEXT PRIMARY KEY, regra_id TEXT, ordem INTEGER, prazo_dias INTEGER, alocacao_regra_id TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, estado_inicial TEXT, prioridade_minima TEXT, area TEXT, created_at TEXT, updated_at TEXT)');
 $pdo->exec('CREATE TABLE gestao_expedicoes (id TEXT PRIMARY KEY, processo_id TEXT, categoria_id TEXT, regra_id TEXT, situacao TEXT, prioridade TEXT, criado_por TEXT, iniciada_em TEXT, concluida_em TEXT, cancelada_em TEXT, created_at TEXT, updated_at TEXT)');
-$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY, expedicao_id TEXT, regra_id TEXT, etapa_id TEXT, tarefa_pai_id TEXT, ordem INTEGER, natureza TEXT, titulo TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, area TEXT, prazo_dias INTEGER, vencimento_em TEXT, prioridade_minima TEXT, prioridade TEXT, alocacao_regra_id TEXT, status TEXT, concluida_em TEXT, concluida_por TEXT, created_at TEXT, updated_at TEXT)');
+$pdo->exec('CREATE TABLE gestao_expedicoes_tarefas (id TEXT PRIMARY KEY, expedicao_id TEXT, regra_id TEXT, etapa_id TEXT, tarefa_pai_id TEXT, ordem INTEGER, natureza TEXT, titulo TEXT, verbo_id TEXT, tipo_tarefa_id TEXT, destino_id TEXT, meio_id TEXT, area TEXT, prazo_dias INTEGER, vencimento_em TEXT, prioridade_minima TEXT, prioridade TEXT, alocacao_regra_id TEXT, responsavel_id TEXT, status TEXT, concluida_em TEXT, concluida_por TEXT, created_at TEXT, updated_at TEXT)');
 
 $ator = 'USR-00000000000000000000000001';
-$pdo->exec("INSERT INTO usuarios VALUES ('{$ator}')");
+$pdo->exec("INSERT INTO usuarios (id_usuario) VALUES ('{$ator}')");
 $pdo->exec("INSERT INTO setores VALUES ('SET-CARTORIO', 'Cartório', 1, 'CARTORIO')");
 $pdo->exec("INSERT INTO usuario_setor VALUES ('{$ator}', 'SET-CARTORIO')");
 $pdo->exec("INSERT INTO processos VALUES ('PRC-00000000000000000000000001', '0000000-00.0000.0.00.0001', 'SET-CARTORIO')");
@@ -85,9 +88,16 @@ if (($criada['situacao'] ?? '') !== 'em_andamento') {
     geOpFail('REI-474 deve criar a expedição sintética');
 }
 $repo = new GestaoExpedicoesRepository($pdo);
+$pdo->prepare('UPDATE usuarios SET nome = ?, sobrenome = ? WHERE id_usuario = ?')->execute(['Ana', 'Ferreira', $ator]);
+$tarefaResponsavel = (string) $pdo->query("SELECT id FROM gestao_expedicoes_tarefas WHERE expedicao_id = " . $pdo->quote((string) $criada['id']) . " AND natureza = 'executavel' ORDER BY ordem LIMIT 1")->fetchColumn();
+$pdo->prepare('UPDATE gestao_expedicoes_tarefas SET responsavel_id = ? WHERE id = ?')->execute([$ator, $tarefaResponsavel]);
 $visiveis = $repo->listarVisiveis($ator, ['situacao' => 'em_andamento'], 20, 0);
 if (count($visiveis) !== 1 || ($visiveis[0]['numero_processo'] ?? '') !== '0000000-00.0000.0.00.0001') {
     geOpFail('REI-475/476 devem listar somente o processo da lotação');
+}
+if ((int) ($visiveis[0]['etapas_total'] ?? 0) !== 2 || (int) ($visiveis[0]['etapas_concluidas'] ?? 0) !== 0
+    || ($visiveis[0]['etapa_atual'] ?? '') === '' || ($visiveis[0]['responsavel_nome'] ?? '') !== 'Ana Ferreira') {
+    geOpFail('A lista deve fornecer etapa ativa, progresso e responsável para as colunas do modelo visual');
 }
 $ocultas = $repo->listarVisiveis($ator, ['processo' => '0000000-00.0000.0.00.0002'], 20, 0);
 if ($ocultas !== []) {
@@ -118,6 +128,11 @@ if (!str_contains($js, 'Confirmar cadastro') || !str_contains($js, 'data-ge-prev
 }
 if (!str_contains($js, 'enviando') || !str_contains($js, 'pedido !== pedidoProcesso')) {
     geOpFail('O cadastro precisa bloquear reenvio e ignorar consulta atrasada de processo');
+}
+$view = (string) file_get_contents(dirname(__DIR__, 2) . '/app/views/internal/gestao-expedicoes/render.php');
+if (!str_contains($view, 'ge-previsao-vencimentos') || !str_contains($view, 'ge-open-create')
+    || !str_contains($view, 'Subtarefas') || !str_contains($view, 'Tempo na fila')) {
+    geOpFail('REI-468 a REI-477 devem renderizar a lista e o cadastro no padrão visual operacional');
 }
 
 echo "PASS interface operacional da Gestão de Expedições\n";
