@@ -7,6 +7,7 @@ return [
         'migrate-cejusc.php',
         'migrate-gabinete-reu-preso-controle-tipo.php',
         'migrate-dashboard-conclusoes.php',
+        'migrate-cartas-recebidas-quatro-etapas.php',
         'migrate-oficios-cartorio-fluxos.php',
         'migrate-task-movements.php',
         'migrate-task-movement-allocation.php',
