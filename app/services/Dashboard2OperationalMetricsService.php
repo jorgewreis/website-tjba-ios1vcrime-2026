@@ -168,7 +168,7 @@ final class Dashboard2OperationalMetricsService
         if ($this->tableExists('cartas_expedidas') && $this->tableExists('cartas_expedidas_subtarefas')) {
             try {
                 $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(false, $periodDays))->fetchAll(PDO::FETCH_ASSOC);
-                $counts = ['cadastro_expedicao'=>0,'envio'=>0,'juntada_termo_envio'=>0,'devolucao'=>0,'finalizadas'=>0];
+                $counts = ['cadastro_expedicao'=>0,'envio'=>0,'juntada_termo_envio'=>0,'finalizadas'=>0];
                 $unknown = 0;
                 foreach ($states as $state) {
                     $status = CartasExpedidasEstadoFluxo::normalizar((string)($state['status'] ?? ''));
@@ -177,7 +177,7 @@ final class Dashboard2OperationalMetricsService
                     if ($stage === 'cadastro_expedicao') $counts['cadastro_expedicao']++;
                     elseif ($stage === 'envio') $counts['envio']++;
                     elseif ($stage === 'juntada_termo_envio') $counts['juntada_termo_envio']++;
-                    elseif ($stage === 'devolucao') $counts['devolucao']++;
+                    elseif ($stage === 'devolucao') continue; // etapa de devolução não é exibida no fluxo operacional
                     elseif ($stage === 'encerrada' && in_array($status, ['concluida','finalizada'], true)) $counts['finalizadas']++;
                     else $unknown++;
                 }
@@ -188,7 +188,6 @@ final class Dashboard2OperationalMetricsService
                         ['key'=>'cadastro_expedicao','label'=>'Cadastro/Expedição','count'=>$counts['cadastro_expedicao']],
                         ['key'=>'envio','label'=>'Aguardando envio','count'=>$counts['envio']],
                         ['key'=>'juntada_termo_envio','label'=>'Juntada do termo de envio','count'=>$counts['juntada_termo_envio']],
-                        ['key'=>'devolucao','label'=>'Aguardando juntada/devolução','count'=>$counts['devolucao']],
                         ['key'=>'finalizadas','label'=>'Finalizadas','count'=>$counts['finalizadas']],
                     ],
                     'cobertura'=>$unknown === 0 ? 'completa' : 'parcial',
