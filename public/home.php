@@ -101,13 +101,6 @@ foreach ($userPerfisDb as $p) {
     }
 }
 $defaultHomePage = $isUsuarioExterno ? 'dashboardexterno' : 'dashboard';
-$dashboard2Enabled = in_array(
-    strtolower((string) envValue('DASHBOARD2_ENABLED', '1')),
-    ['1', 'true', 'yes', 'on'],
-    true
-);
-$showDashboard2Link = $dashboard2Enabled
-    && AccessEvaluator::canAccessPage('dashboard2', $userPerfisEfectivos);
 
 /** Nome completo e linha de perfil/lotação para o badge do avatar (navbar). */
 $userDisplayFullName = trim((string) ($userName ?? ''));
@@ -508,14 +501,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                             <span class="text"><?php echo $isUsuarioExterno ? 'Início' : 'Dashboard'; ?></span>
                         </button>
                     </li>
-                    <?php if ($showDashboard2Link): ?>
-                    <li class="menu-item">
-                        <button type="button" class="menu-link" data-target="dashboard2">
-                            <i class="fi fi-br-layout-fluid" aria-hidden="true"></i>
-                            <span class="text">Dashboard 2</span>
-                        </button>
-                    </li>
-                    <?php endif; ?>
                 </ul>
             </nav>
 
@@ -626,7 +611,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
     <script>
         /** Página inicial do iframe (dashboard interno ou início externo). Alinhado ao PHP $defaultHomePage. */
         const DEFAULT_HOME_PAGE = <?php echo json_encode($defaultHomePage, JSON_UNESCAPED_UNICODE); ?>;
-        const SHOW_DASHBOARD2_LINK = <?php echo json_encode($showDashboard2Link, JSON_UNESCAPED_UNICODE); ?>;
         /** Mesmo critério de app/helpers/UserAccessHelper.php — menu não deve exibir rotas internas. */
         const IS_USUARIO_EXTERNO = <?php echo json_encode($isUsuarioExterno, JSON_UNESCAPED_UNICODE); ?>;
         /** Perfil ESTUDANTE no cadastro (externo: recursos em Estudantes; ver public/frame.php). */
@@ -649,8 +633,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                     { iconImage: '/assets/icons/Newspaper-Fold--Streamline-Ultimate.png', label: 'Editais', target: 'editais' },
                     { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' },
                     { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' },
-                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' },
-                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios — nova interface', target: 'oficioscartorio2' }
+                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' }
                 ]
             },
             {
@@ -791,7 +774,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             const perfis = await fetchUserPerfis(refreshPerfis === true);
             const permittedSections = getPermittedSections(perfis);
             buildMenuForSections(permittedSections, normalizePerfis(perfis));
-            appendDashboard2Link();
             appendLogoutItem();
         }
 
@@ -963,25 +945,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             });
             li.appendChild(link);
             menuRoot.appendChild(li);
-        }
-
-        function appendDashboard2Link() {
-            if (!SHOW_DASHBOARD2_LINK || IS_USUARIO_EXTERNO) return;
-
-            const menuRoot = document.querySelector('.menu-inner');
-            if (!menuRoot) return;
-
-            const li = document.createElement('li');
-            li.className = 'menu-item';
-            const link = document.createElement('button');
-            link.type = 'button';
-            link.className = 'menu-link';
-            link.dataset.target = 'dashboard2';
-            link.innerHTML = '<i class="fi fi-br-layout-fluid" aria-hidden="true"></i><span class="text">Dashboard 2</span>';
-            li.appendChild(link);
-            const logout = menuRoot.querySelector('.menu-item-logout');
-            if (logout) menuRoot.insertBefore(li, logout);
-            else menuRoot.appendChild(li);
         }
 
         function itemAllowedForUser(item, perfis) {

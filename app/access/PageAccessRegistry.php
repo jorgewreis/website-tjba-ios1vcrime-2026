@@ -44,7 +44,6 @@ final class PageAccessRegistry
 
         $map = [
             'dashboard' => ['kind' => 'all_internal'],
-            'dashboard2' => ['kind' => 'all_internal'],
             'dashboardexterno' => ['kind' => 'externo_only'],
             'cejusc' => $areaCartorio,
             'medidasprotetivas' => $areaCartorio,
@@ -62,8 +61,6 @@ final class PageAccessRegistry
             'oficioscartorio' => $areaCartorio,
             'oficioscartorioedit' => $areaCartorio,
             'oficiosrules' => $areaCartorio,
-            'oficioscartorio2' => $areaCartorio,
-            'oficiosfluxos' => $areaCartorio,
             'cartasexpedidas' => $areaCartorio,
             'cartasexpedidasnova' => $areaCartorio,
             'cartasexpedidasrules' => $areaCartorio,

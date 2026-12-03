@@ -17,3 +17,7 @@ A v1 de um módulo só sai depois de os quatro itens abaixo estarem registrados 
 4. A data de remoção foi definida nessa homologação. Não há data nesta nota.
 
 Até lá, correção de regra de negócio precisa ser conferida nas duas versões. O merge deste registro não apaga a v1 nem altera produção por si só.
+
+## Atualização de 03/12/2026 (REI-351)
+
+Por decisão de Jorge, as versões paralelas foram descartadas, e não as originais: a página Dashboard 2 (com `resumo-v2.php`) e a tela "Ofícios — nova interface" (`oficioscartorio2`, `oficiosfluxos` e `public/api/cartorio-oficios-v2/`) foram retiradas. As tabelas e colunas criadas para elas permanecem no banco, assim como as rotinas de coleta que alimentavam o Dashboard 2, até decisão específica.

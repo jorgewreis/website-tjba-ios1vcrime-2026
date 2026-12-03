@@ -497,6 +497,27 @@ jobs:
 
             php scripts/schema-migrate.php --apply-deployed
 
+            # REI-351: o rsync não apaga o que saiu do repositório. Retire os
+            # arquivos do Dashboard 2 e da tela paralela de Ofícios.
+            rm -f -- app/helpers/Dashboard2Payload.php \
+              app/views/internal/dashboard-2.php \
+              public/api/dashboard/resumo-v2.php \
+              public/assets/css/dashboard-2.css \
+              public/assets/js/dashboard-2.js \
+              public/assets/js/dashboard-2-charts.js \
+              public/assets/img/dashboard2-operational-header.jpg \
+              app/views/internal/cartorio-oficios-v2-list.php \
+              app/views/internal/cartorio-oficios-fluxos.php \
+              app/repositories/OficiosCartorioFluxosRepository.php \
+              app/helpers/OficiosCartorioTipos.php \
+              public/api/cartorio-oficios-v2/create.php \
+              public/api/cartorio-oficios-v2/update.php \
+              public/api/cartorio-oficios-v2/fluxos.php \
+              public/assets/css/modules/cartorio/oficios-v2.css \
+              public/assets/js/modules/cartorio/oficios-v2.js \
+              public/assets/js/modules/cartorio/oficios-v2-config.js
+            rmdir --ignore-fail-on-non-empty public/api/cartorio-oficios-v2 2>/dev/null || true
+
             # O rsync preserva arquivos removidos do repositório; retire apenas
             # os scripts e o agendamento da antiga automação de Tarefas.
             if command -v crontab >/dev/null 2>&1; then
