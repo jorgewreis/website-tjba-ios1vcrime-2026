@@ -692,6 +692,17 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             }
         ];
 
+        // REI-543: módulo desativado antes da retirada.
+        const GESTAO_EXPEDICOES_ATIVA = <?php
+            require_once __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
+            echo json_encode(GestaoExpedicoesPages::enabled());
+        ?>;
+        if (!GESTAO_EXPEDICOES_ATIVA) {
+            MENU_SECTIONS.forEach(section => {
+                section.items = section.items.filter(item => !String(item.target || '').startsWith('gestaoexpedicoes'));
+            });
+        }
+
         const INITIAL_USER_PERFIS = <?php echo json_encode(array_values(array_filter(array_map(static function ($p) {
             return trim((string) $p);
         }, $userPerfisEfectivos))), JSON_UNESCAPED_UNICODE); ?>;

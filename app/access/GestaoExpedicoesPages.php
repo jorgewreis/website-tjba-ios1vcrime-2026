@@ -25,6 +25,19 @@ final class GestaoExpedicoesPages
         'gestaoexpedicoesregrasetapas' => 'gestao-expedicoes-shell.php',
     ];
 
+    /**
+     * REI-543: o módulo está desativado antes da retirada. Para reativar,
+     * defina GESTAO_EXPEDICOES_ENABLED=1 no .env.
+     */
+    public static function enabled(): bool
+    {
+        $raw = function_exists('envValue')
+            ? envValue('GESTAO_EXPEDICOES_ENABLED', '0')
+            : getenv('GESTAO_EXPEDICOES_ENABLED');
+
+        return in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true);
+    }
+
     /** @return array<string, string> */
     public static function viewPaths(): array
     {
