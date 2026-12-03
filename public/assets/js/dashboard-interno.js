@@ -136,9 +136,6 @@
       const envioResponsavel=responsible.cartas_expedidas_envio;
       const envioProprio=own.cartas_expedidas_envio===true;
       setResponsible('dash-queue-expedidas-responsaveis',envioResponsavel,envioProprio);
-      const devolucaoResponsavel=responsible.cartas_expedidas_devolucao;
-      const devolucaoPropria=own.cartas_expedidas_devolucao===true;
-      setResponsible('dash-queue-expedidas-devolucao-responsaveis',devolucaoResponsavel,devolucaoPropria);
       // A carta vencida está na etapa de Envio; a fila de Devolução possui
       // responsável independente e não deve interferir nesta identificação.
       const overdueOwner=responsible.cartas_expedidas_vencidas||envioResponsavel||'';
@@ -155,21 +152,18 @@
       setResponsible('dash-queue-guias-expedicao-responsaveis',guiasExpedicaoResponsavel,guiasExpedicaoPropria);
       setResponsible('dash-queue-guias-envio-responsaveis',guiasEnvioResponsavel,guiasEnvioPropria);
       const queueExpedidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_envio'):null;
-      const queueExpedidasDevolucao=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_devolucao'):null;
       const queueRecebidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_recebidas','devolucao'):null;
       const queueOficios=data.setor?.conectado?activeQueueCount(sectorQueues,'oficios','enviar_oficio'):null;
       const queueEditais=data.setor?.conectado?activeQueueCount(sectorQueues,'editais','certificacao_publicacao'):null;
       const queueGuiasExpedicao=cartorioEnabled?activeQueueCount(sectorQueues,'guias','expedicao_guia'):null;
       const queueGuiasEnvio=cartorioEnabled?activeQueueCount(sectorQueues,'guias','envio_guia'):null;
       set('dash-queue-expedidas',count(queueExpedidas));
-      set('dash-queue-expedidas-devolucao',count(queueExpedidasDevolucao));
       set('dash-queue-recebidas',count(queueRecebidas));
       set('dash-queue-oficios',count(queueOficios));
       set('dash-queue-editais',count(queueEditais));
       set('dash-queue-guias-expedicao',count(queueGuiasExpedicao));
       set('dash-queue-guias-envio',count(queueGuiasEnvio));
       const hasExpedidasMetric=showPositiveMetric('dash-queue-expedidas-row',queueExpedidas);
-      const hasExpedidasDevolucaoMetric=showPositiveMetric('dash-queue-expedidas-devolucao-row',queueExpedidasDevolucao);
       const hasRecebidasMetric=showPositiveMetric('dash-queue-recebidas-row',queueRecebidas);
       const hasOficiosMetric=showPositiveMetric('dash-queue-oficios-row',cartorioEnabled?queueOficios:null);
       const hasEditaisMetric=showPositiveMetric('dash-queue-editais-row',queueEditais);
@@ -179,16 +173,14 @@
       const hasGuideEnvio=cartorioEnabled&&(queueGuiasEnvio===null||showPositiveMetric(null,queueGuiasEnvio));
       if(guideExpedicaoRow)guideExpedicaoRow.hidden=!hasGuideExpedicao;
       if(guideEnvioRow)guideEnvioRow.hidden=!hasGuideEnvio;
-      let hasAnyMetric=hasGuideExpedicao||hasGuideEnvio||hasExpedidasMetric||hasExpedidasDevolucaoMetric||hasRecebidasMetric||hasOficiosMetric||hasEditaisMetric;
+      let hasAnyMetric=hasGuideExpedicao||hasGuideEnvio||hasExpedidasMetric||hasRecebidasMetric||hasOficiosMetric||hasEditaisMetric;
       applyCountBadge($('dash-queue-expedidas'),queueExpedidas);
-      applyCountBadge($('dash-queue-expedidas-devolucao'),queueExpedidasDevolucao);
       applyCountBadge($('dash-queue-recebidas'),queueRecebidas);
       applyCountBadge($('dash-queue-oficios'),queueOficios);
       applyCountBadge($('dash-queue-editais'),queueEditais);
       applyCountBadge($('dash-queue-guias-expedicao'),queueGuiasExpedicao);
       applyCountBadge($('dash-queue-guias-envio'),queueGuiasEnvio);
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
-      highlightResponsible('dash-queue-expedidas-devolucao-row','dash-queue-expedidas-devolucao',devolucaoPropria&&!!devolucaoResponsavel);
       highlightResponsible('dash-queue-oficios-row','dash-queue-oficios',own.oficios===true&&!!responsible.oficios);
       highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',guiasExpedicaoPropria&&!!guiasExpedicaoResponsavel);
       highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',guiasEnvioPropria&&!!guiasEnvioResponsavel);
