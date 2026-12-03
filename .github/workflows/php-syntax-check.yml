@@ -129,6 +129,7 @@ jobs:
           DATAJUD_TEST_PASSWORD: root
         run: |
           php tests/datajud/queue-mariadb.test.php
+          php tests/cartas/rei545-esquema-mariadb.test.php
           php tests/cartas-expedidas/rei345-migracao-mariadb.test.php
           php tests/datajud/djen-migration-schema-mariadb.test.php
           php tests/gestao-expedicoes/migracao-mariadb.test.php
