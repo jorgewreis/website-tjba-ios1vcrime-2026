@@ -20,7 +20,7 @@ function geNegacaoCopy(string $from, string $to): void
 }
 
 /** @return array{status:int,out:string,err:string} */
-function geNegacaoHttp(string $script, string $auth, string $profile, string $csrf, string $marker, string $method, string $origin): array
+function geNegacaoHttp(string $script, string $auth, string $profile, string $csrf, string $marker, string $method, string $origin, string $enabled = '1'): array
 {
     $server = [
         'REQUEST_METHOD' => $method,
@@ -29,6 +29,7 @@ function geNegacaoHttp(string $script, string $auth, string $profile, string $cs
         'HTTP_X_CSRF_TOKEN' => $csrf,
     ];
     $code = 'putenv(' . var_export('TEST_AUTH=' . $auth, true) . ');'
+        . 'putenv(' . var_export('GESTAO_EXPEDICOES_ENABLED=' . $enabled, true) . ');'
         . 'putenv(' . var_export('TEST_PROFILE=' . $profile, true) . ');'
         . 'putenv(' . var_export('TEST_CSRF=synthetic-csrf', true) . ');'
         . 'putenv(' . var_export('TEST_MARKER=' . $marker, true) . ');'
@@ -308,6 +309,35 @@ PHP);
                 geNegacaoFail('CSRF ou origem falhou em ' . $endpoint['name'] . ' csrf=' . $csrfDenied['status'] . ' origem=' . $originDenied['status']);
             }
             $cases += 2;
+        }
+    }
+
+    // REI-543: com o módulo desativado, nenhum endpoint responde nem chega ao banco.
+    foreach ($endpoints as $endpoint) {
+        $marker = tempnam(sys_get_temp_dir(), 'ge-off-');
+        if ($marker === false) {
+            geNegacaoFail('Falha ao criar marcador.');
+        }
+        $result = geNegacaoHttp(
+            $endpoint['path'],
+            '1',
+            'ADMIN',
+            'synthetic-csrf',
+            $marker,
+            $endpoint['write'] ? 'POST' : 'GET',
+            'http://example.invalid',
+            '0'
+        );
+        $markerHit = trim((string) file_get_contents($marker)) !== '';
+        unlink($marker);
+        if ($result['status'] !== 404 || $markerHit) {
+            geNegacaoFail('Módulo desativado respondeu em ' . $endpoint['name'] . ' status=' . $result['status']);
+        }
+        $cases++;
+    }
+    foreach (['GestaoExpedicoesPages::enabled()', 'GESTAO_EXPEDICOES_ATIVA'] as $trecho) {
+        if (!str_contains($frame . $home, $trecho)) {
+            geNegacaoFail('Bloqueio de página ou menu ausente: ' . $trecho);
         }
     }
 

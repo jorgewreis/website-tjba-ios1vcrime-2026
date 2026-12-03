@@ -21,6 +21,10 @@ function gestaoExpedicoesJson(int $status, array $payload): void
 
 function gestaoExpedicoesGuard(array $pages, bool $write): void
 {
+    require_once dirname(__DIR__, 3) . '/app/access/GestaoExpedicoesPages.php';
+    if (!GestaoExpedicoesPages::enabled()) {
+        gestaoExpedicoesJson(404, ['error' => 'Recurso não encontrado.']);
+    }
     ApiAccessGuard::requireAccess($pages, $write);
     if ($write) {
         gestaoExpedicoesRequireCsrf();

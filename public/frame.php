@@ -191,6 +191,15 @@ do {
         break;
     }
 
+    // REI-543: módulo desativado antes da retirada.
+    if (str_starts_with((string) $page, 'gestaoexpedicoes')
+        && (!class_exists('GestaoExpedicoesPages') || !GestaoExpedicoesPages::enabled())
+    ) {
+        $validationStatus = 404;
+        $validationMessage = 'Página não encontrada';
+        break;
+    }
+
     if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '1') !== '1') {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
