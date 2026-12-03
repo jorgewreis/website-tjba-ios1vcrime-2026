@@ -12,7 +12,7 @@ return [
         'migrate-task-movement-allocation.php',
         'migrate-cartas-reinicio-historico.php',
         'migrate-processo-datajud-sync-queue.php',
-        'migrate-gestao-expedicoes.php',
+        'migrate-gestao-expedicoes-quarentena.php',
     ],
     'guarded' => [
         'migrate-processo-djen-vinculo.php',
