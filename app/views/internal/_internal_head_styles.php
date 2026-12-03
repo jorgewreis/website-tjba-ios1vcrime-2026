@@ -4,7 +4,6 @@
  * Ordem: reset → color → tema → layout (utilitários flex/row/gap) → page → form → table → toast.
  */
 $__currentPage = trim((string) ($_GET['page'] ?? ''));
-$__isDashboard2Page = $__currentPage === 'dashboard2';
 include __DIR__ . '/_internal_head_css.php';
 $__navBtn = dirname(__DIR__, 3) . '/public/assets/js/shared/navigate-buttons.js';
 $__navBtnV = @filemtime($__navBtn) ?: time();
@@ -116,7 +115,6 @@ if ($__isEditPage && $__currentPage === 'reuspresosedit') {
         || in_array('SERVIDOR-GABINETE', $__normalizedPerfis, true);
 }
 ?>
-<?php if (!$__isDashboard2Page): ?>
 <script src="/assets/js/shared/navigate-buttons.js?v=<?php echo (int) $__navBtnV; ?>" defer></script>
 <script>
 window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
@@ -192,4 +190,3 @@ window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
 </style>
 <?php endif; ?>
 <script src="/assets/js/shared/hide-delete-for-estagiario.js?v=<?php echo (int) $__hideDeleteV; ?>"></script>
-<?php endif; ?>

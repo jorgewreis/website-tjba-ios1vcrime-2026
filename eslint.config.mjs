@@ -1,5 +1,4 @@
 const files = [
-  "public/assets/js/dashboard-2.js",
   "public/assets/js/modules/audiencias/atas-list.js",
   "public/assets/js/modules/datajud/cnj.js",
   "public/assets/js/modules/datajud/datajud-cycle-helper.js",
