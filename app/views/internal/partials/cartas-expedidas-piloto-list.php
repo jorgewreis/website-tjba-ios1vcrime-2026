@@ -10,6 +10,7 @@ $canDelete = DeleteAuthorization::usuarioPodeExcluir($usuarioPiloto, DeleteAutho
 $prioridadesPiloto = CartasExpedidasPrioridade::paraCartas($connection, array_column($rows, 'IdCarta'));
 $ceAgora = time();
 $groups = [
+    'cadastro_expedicao' => ['Cadastro', null, []],
     'envio' => ['Aguardando envio', $statusCounts['aguardando_envio'], []],
     'juntada_termo_envio' => ['Juntada do termo de envio', $statusCounts['aguardando_termo_envio'], []],
     'devolucao' => ['Aguardando juntada/devolução', $statusCounts['aguardando_cumprimento'], []],
