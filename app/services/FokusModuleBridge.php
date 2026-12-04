@@ -4,14 +4,14 @@ declare(strict_types=1);
 /**
  * Integração do módulo do Fokus embutido no site da Vara.
  *
- * O módulo roda em subdomínio próprio (Next.js + Fastify, mesmo VPS) e abre dentro do
+ * O módulo roda no site fokus do CloudPanel (Next.js + Fastify, mesmo VPS) e abre dentro do
  * iframe de trabalho. Quando FOKUS_BRIDGE_SECRET está configurado, o site atesta o
  * usuário já autenticado com uma asserção HS256 de 60 s, enviada por POST; o módulo
  * ainda exige o segundo fator TOTP antes de abrir a sessão. Sem o segredo, o iframe
  * apenas abre o endereço do módulo e o login fica a cargo dele.
  *
  * Variáveis (.env do servidor, nunca versionadas):
- *   FOKUS_MODULE_URL     origem do módulo, ex.: https://fokus-dev.ios1vcrime.com.br
+ *   FOKUS_MODULE_URL     origem do módulo, ex.: https://law.fokuscloud.com.br
  *   FOKUS_BRIDGE_SECRET  segredo compartilhado com LAW_LEGACY_BRIDGE_SECRET (>= 32 bytes)
  *   FOKUS_BRIDGE_ISSUER  identificador do emissor, igual a LAW_LEGACY_BRIDGE_ISSUER
  */
