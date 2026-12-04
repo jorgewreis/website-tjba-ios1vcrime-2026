@@ -108,18 +108,6 @@ jobs:
           php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php
           php tests/editais/rei353-decurso-conclusao.test.php
-          php tests/gestao-expedicoes/catalogos.test.php
-          php tests/gestao-expedicoes/acesso-registro.test.php
-          php tests/gestao-expedicoes/acesso-negacao.test.php
-          php tests/gestao-expedicoes/admin-telas.test.php
-          php tests/gestao-expedicoes/operacao-telas.test.php
-          php tests/gestao-expedicoes/regras-tarefas.test.php
-          php tests/gestao-expedicoes/fluxo-expedicao.test.php
-          php tests/gestao-expedicoes/estado-agrupadora.test.php
-          php tests/gestao-expedicoes/filas-excluem-canceladas.test.php
-          php tests/gestao-expedicoes/titular-heranca.test.php
-          php tests/gestao-expedicoes/detalhe-tarefas.test.php
-          php tests/gestao-expedicoes/migracao-runner.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php
           node tests/dashboard/rei167-guide-counters.test.js
@@ -134,7 +122,7 @@ jobs:
           php tests/cartas/rei545-esquema-mariadb.test.php
           php tests/cartas-expedidas/rei345-migracao-mariadb.test.php
           php tests/datajud/djen-migration-schema-mariadb.test.php
-          php tests/gestao-expedicoes/migracao-mariadb.test.php
+          php tests/ci/gestao-expedicoes-quarentena-mariadb.test.php
           php tests/usuarios/rei137-cleanup-inscricoes.test.php
       - name: Simular instalação sem gravar dependências
         run: composer install --dry-run --no-dev --no-interaction --no-progress --no-scripts --no-plugins

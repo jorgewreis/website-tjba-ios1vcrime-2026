@@ -26,8 +26,6 @@ final class PageAccessRegistry
      */
     private const EXACT_PAGE_PROFILES = [
         // Exemplo: 'produtividade' => ['SERVIDOR-CARTORIO'],
-        'gestaoexpedicoes' => ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO', 'SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'],
-        'gestaoexpedicoesdetail' => ['SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO', 'SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE'],
     ];
 
     public static function ruleForPage(string $page): array
@@ -127,21 +125,6 @@ final class PageAccessRegistry
             '500' => ['kind' => 'all_internal'],
             '503' => ['kind' => 'all_internal'],
         ];
-
-        $gestaoPagesFile = __DIR__ . '/GestaoExpedicoesPages.php';
-        if (is_file($gestaoPagesFile)) {
-            require_once $gestaoPagesFile;
-            $operacaoExpedicoes = [
-                'kind' => 'areas_a',
-                'areas' => [AccessAreas::CARTORIO, AccessAreas::GABINETE],
-            ];
-            foreach (GestaoExpedicoesPages::operationalKeys() as $gestaoPage) {
-                $map[$gestaoPage] = $operacaoExpedicoes;
-            }
-            foreach (GestaoExpedicoesPages::administrativeKeys() as $gestaoPage) {
-                $map[$gestaoPage] = ['kind' => 'gestao'];
-            }
-        }
 
         return $map[$page] ?? ['kind' => 'deny'];
     }
