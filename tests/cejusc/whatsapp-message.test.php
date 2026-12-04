@@ -17,7 +17,7 @@ try {
         'created_at' => '2026-12-04 09:35:42',
     ]);
     expectWhatsappMessage(
-        $message === '0001234-56.2026.8.05.0103 - Mandado de Medida Protetiva em desfavor de Réu de Exemplo, expedido em 04/12/2026 às 09:35 encontra-se *aguardando assinatura* no BNMP',
+        $message === '0001234-56.2026.8.05.0103 - Mandado de Medida Protetiva em desfavor de *RÉU DE EXEMPLO*, expedido em 04/12/2026 às 09:35 encontra-se *aguardando assinatura* no BNMP',
         'Mensagem deve identificar processo, réu, data e hora de criação do registro.'
     );
 
