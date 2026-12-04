@@ -117,15 +117,15 @@ $assertTarget168 = static function (PDO $connection) use ($marker): void {
 };
 $assertTarget168($pdo);
 // Register using the actual service, then reload through new instances/connections.
+$created=$service->create(['numero_processo'=>'0000001-69.2020.8.05.0001','estado'=>'SP','cidade'=>'Campinas','classe_codigo'=>'SYNTHETIC','classe_descricao'=>'Classe sintetica','finalidade'=>'Cadastro sintetico REI168','prazo'=>'30','usuario_cadastro_id'=>'fixture']);
+$reload=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
+$assertTarget168($reload);
+$reloadService=new CartasExpedidasService($reload); $reloadSubs=new CartasExpedidasSubtarefasRepository($reload);
 $flowForCreated168=static function () use ($reload,$created): array {
     $rows=$reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $row) if ((string)$row['id']===(string)$created) return $row;
     throw new RuntimeException('Created carta disappeared from SQL flow classification.');
 };
-$created=$service->create(['numero_processo'=>'0000001-69.2020.8.05.0001','estado'=>'SP','cidade'=>'Campinas','classe_codigo'=>'SYNTHETIC','classe_descricao'=>'Classe sintetica','finalidade'=>'Cadastro sintetico REI168','prazo'=>'30','usuario_cadastro_id'=>'fixture']);
-$reload=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
-$assertTarget168($reload);
-$reloadService=new CartasExpedidasService($reload); $reloadSubs=new CartasExpedidasSubtarefasRepository($reload);
 check168($reloadService->find($created)!==null,'Actual create persisted same ID on reload');
 $createdSteps=$reloadSubs->findByCartaId($created);
 check168(count($createdSteps)===5 && $createdSteps[0]['tipo']==='cadastro_expedicao' && $createdSteps[0]['status']==='em_andamento' && $createdSteps[1]['tipo']==='aguardando_assinatura' && $createdSteps[1]['status']==='pendente' && $createdSteps[2]['tipo']==='aguardando_envio' && $createdSteps[2]['status']==='pendente' && $createdSteps[3]['tipo']==='juntada_termo_envio' && $createdSteps[3]['status']==='pendente' && $createdSteps[4]['tipo']==='aguardando_devolucao' && $createdSteps[4]['status']==='pendente','Actual create persists signature before dispatch');
