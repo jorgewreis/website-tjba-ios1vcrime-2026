@@ -168,13 +168,14 @@ final class Dashboard2OperationalMetricsService
         if ($this->tableExists('cartas_expedidas') && $this->tableExists('cartas_expedidas_subtarefas')) {
             try {
                 $states = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(false, $periodDays))->fetchAll(PDO::FETCH_ASSOC);
-                $counts = ['cadastro_expedicao'=>0,'envio'=>0,'juntada_termo_envio'=>0,'finalizadas'=>0];
+                $counts = ['cadastro_expedicao'=>0,'aguardando_assinatura'=>0,'envio'=>0,'juntada_termo_envio'=>0,'finalizadas'=>0];
                 $unknown = 0;
                 foreach ($states as $state) {
                     $status = CartasExpedidasEstadoFluxo::normalizar((string)($state['status'] ?? ''));
                     if ($status === 'cancelada' || $status === 'cancelado') continue;
                     $stage = (string)($state['etapa'] ?? 'indeterminada');
                     if ($stage === 'cadastro_expedicao') $counts['cadastro_expedicao']++;
+                    elseif ($stage === 'aguardando_assinatura') $counts['aguardando_assinatura']++;
                     elseif ($stage === 'envio') $counts['envio']++;
                     elseif ($stage === 'juntada_termo_envio') $counts['juntada_termo_envio']++;
                     elseif ($stage === 'devolucao') continue; // etapa de devolução não é exibida no fluxo operacional
@@ -186,6 +187,7 @@ final class Dashboard2OperationalMetricsService
                     'titulo'=>'Cartas expedidas',
                     'etapas'=>[
                         ['key'=>'cadastro_expedicao','label'=>'Cadastro/Expedição','count'=>$counts['cadastro_expedicao']],
+                        ['key'=>'aguardando_assinatura','label'=>'Aguardando assinatura','count'=>$counts['aguardando_assinatura']],
                         ['key'=>'envio','label'=>'Aguardando envio','count'=>$counts['envio']],
                         ['key'=>'juntada_termo_envio','label'=>'Juntada do termo de envio','count'=>$counts['juntada_termo_envio']],
                         ['key'=>'finalizadas','label'=>'Finalizadas','count'=>$counts['finalizadas']],

@@ -6,6 +6,15 @@ final class CartasExpedidasTempoEtapa
     /** Para cumprimento, a conclusão da subtarefa de envio é a origem, como no prazo da carta. */
     public static function inicio(string $etapa, mixed $cadastro, array $subtarefas): ?int
     {
+        if ($etapa === 'aguardando_assinatura') {
+            foreach ($subtarefas as $item) {
+                if (is_array($item) && ($item['tipo'] ?? '') === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA
+                    && CartasExpedidasEstadoFluxo::normalizar((string) ($item['status'] ?? '')) === 'em_andamento') {
+                    return self::timestamp($item['updated_at'] ?? $item['created_at'] ?? null);
+                }
+            }
+            return null;
+        }
         if ($etapa === 'envio') return self::timestamp($cadastro);
         if ($etapa === 'juntada_termo_envio') {
             foreach ($subtarefas as $item) {

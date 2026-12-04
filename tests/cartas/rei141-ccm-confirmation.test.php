@@ -14,6 +14,8 @@ class CartasExpedidasSubtarefasRepository
 {
     public const TIPO_CADASTRO = 'cadastro_expedicao';
     public const ORDEM_CADASTRO = 0;
+    public const TIPO_ASSINATURA = 'aguardando_assinatura';
+    public const ORDEM_ASSINATURA = 1;
     public const TIPO_ENVIO = 'envio';
     public const ORDEM_ENVIO = 1;
     public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
@@ -163,7 +165,7 @@ foreach ([
         || ProcessosRepository::$ensureCalls !== 1
         || TribunaisRepository::$calls !== 2
         || count(CartasExpedidasRepository::$rows) !== 1
-        || count(CartasExpedidasSubtarefasRepository::$creates) !== 4) {
+        || count(CartasExpedidasSubtarefasRepository::$creates) !== 5) {
         throw new RuntimeException('Fluxo inválido antes da sentinela: ' . $scenario['label']);
     }
 }

@@ -23,6 +23,13 @@ final class CartasExpedidasUiCopy
             'button_title' => 'Concluir cadastro/expedição',
             'pending_text' => 'Aguardando cadastro/expedição',
         ],
+        CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA => [
+            'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_ASSINATURA,
+            'label' => 'Assinatura',
+            'task_title' => 'Aguardando assinatura',
+            'button_title' => 'Confirmar assinatura',
+            'pending_text' => 'Aguardando assinatura',
+        ],
         CartasExpedidasSubtarefasRepository::TIPO_ENVIO => [
             'ordem' => CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
             'label' => 'Envio',
@@ -183,6 +190,9 @@ final class CartasExpedidasUiCopy
         if ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO) {
             return 'status-pending';
         }
+        if ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA) {
+            return 'status-current';
+        }
         if ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
             return 'status-current';
         }
@@ -199,7 +209,7 @@ final class CartasExpedidasUiCopy
     {
         $st = trim($statusDb);
 
-        return in_array($st, ['em_andamento', 'aguardando envio', 'aguardando cumprimento', 'aguardando juntada do termo de envio'], true);
+        return in_array($st, ['em_andamento', 'aguardando envio', 'aguardando assinatura', 'aguardando cumprimento', 'aguardando juntada do termo de envio'], true);
     }
 
     /**
@@ -241,6 +251,7 @@ final class CartasExpedidasUiCopy
         if ($subtarefaAtiva !== null) {
             $tipo = trim((string) ($subtarefaAtiva['tipo'] ?? ''));
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) return 'Cadastro/Expedição';
+            if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA) return 'Aguardando assinatura';
             if ($tipo === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
                 return 'Aguardando envio';
             }

@@ -14,7 +14,7 @@ final class DashboardResumoService
     private bool $strictDashboard2Metrics;
     private bool $agendaDetailsAuthorized;
     private const MODULES = [
-        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['cadastro_expedicao'=>'Cadastro/Expedição','aguardando_envio'=>'Envio','juntada_termo_envio'=>'Juntada de termo de envio','aguardando_devolucao'=>'Juntada/devolução de carta']],
+        'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['cadastro_expedicao'=>'Cadastro/Expedição','aguardando_assinatura'=>'Aguardando assinatura','aguardando_envio'=>'Envio','juntada_termo_envio'=>'Juntada de termo de envio','aguardando_devolucao'=>'Juntada/devolução de carta']],
         'cartas_recebidas' => ['label'=>'Cartas recebidas','table' => 'cartas_recebidas_subtarefas', 'parent' => 'cartas_recebidas', 'fk' => 'carta_recebida_id', 'route' => 'cartasrecebidas', 'types'=>['cumprimento'=>'Cumprimento de carta recebida','devolucao'=>'Devolução de carta recebida','juntada_termo_devolucao'=>'Juntada do termo de devolução','baixa'=>'Baixa de carta recebida']],
         'guias' => ['label'=>'Guias','table' => 'guias_subtarefas', 'parent' => 'guias', 'fk' => 'guia_id', 'route' => 'guias', 'types'=>['detalhamento_informacoes'=>'Detalhamento de informações','calculo_pena_multa'=>'Cálculo da pena de multa','expedicao_guia'=>'Expedição de guia','aguardando_assinatura'=>'Assinatura de guia','juntada_automatica'=>'Juntada aos autos','gerar_pdf'=>'Geração de PDF','envio_guia'=>'Envio de guia','juntada_termo_envio'=>'Juntada do termo de envio'],'orders'=>['detalhamento_informacoes'=>1,'calculo_pena_multa'=>2,'expedicao_guia'=>3,'aguardando_assinatura'=>4,'juntada_automatica'=>5,'gerar_pdf'=>6,'envio_guia'=>7,'juntada_termo_envio'=>8]],
         'editais' => ['label'=>'Editais','table' => 'editais_subtarefas', 'parent' => 'editais', 'fk' => 'edital_id', 'route' => 'editais', 'types'=>['certificacao_publicacao'=>'Publicação de edital','certificacao_decurso_prazo'=>'Decurso de prazo']],
@@ -166,10 +166,12 @@ final class DashboardResumoService
                         if ($snapshot === false) throw new RuntimeException('Consulta de cartas expedidas indisponível.');
                         $estadosExpedidas = $snapshot->fetchAll(PDO::FETCH_ASSOC);
                         $expedidasResumo = CartasExpedidasEstadoFluxo::resumir($estadosExpedidas);
-                        if ($expedidasResumo['cadastros'] === null || $expedidasResumo['envios'] === null || $expedidasResumo['termos'] === null) throw new RuntimeException('Etapa efetiva de cartas expedidas indeterminada.');
+                        if ($expedidasResumo['cadastros'] === null || $expedidasResumo['assinaturas'] === null || $expedidasResumo['envios'] === null || $expedidasResumo['termos'] === null) throw new RuntimeException('Etapa efetiva de cartas expedidas indeterminada.');
                         $moduleCount=0;
                         $rows=[
                             ['tipo'=>'cadastro_expedicao','total'=>$expedidasResumo['cadastros'],'oldest'=>null],
+                            ['tipo'=>'aguardando_assinatura','total'=>$expedidasResumo['assinaturas'],'oldest'=>null],
+                            ['tipo'=>'aguardando_assinatura','total'=>$expedidasResumo['assinaturas'],'oldest'=>null],
                             ['tipo'=>'aguardando_envio','total'=>$expedidasResumo['envios'],'oldest'=>$expedidasResumo['envio_mais_antigo']],
                             ['tipo'=>'juntada_termo_envio','total'=>$expedidasResumo['termos'],'oldest'=>null],
                             ['tipo'=>'aguardando_devolucao','total'=>$expedidasResumo['devolucoes'],'oldest'=>null],
@@ -391,10 +393,11 @@ final class DashboardResumoService
                 foreach ($estadosExpedidas as $state) {
                     $stage = trim((string) ($state['etapa'] ?? ''));
                     $letterId = trim((string) ($state['id'] ?? ''));
-                    if ($letterId !== '' && in_array($stage, ['cadastro_expedicao', 'envio', 'juntada_termo_envio', 'devolucao'], true)) {
+                    if ($letterId !== '' && in_array($stage, ['cadastro_expedicao', 'aguardando_assinatura', 'envio', 'juntada_termo_envio', 'devolucao'], true)) {
                         // A juntada do termo de envio usa o mesmo responsável da etapa Envio.
                         $activeLetters[$letterId] = match ($stage) {
                             'cadastro_expedicao' => 'cadastro',
+                            'aguardando_assinatura' => 'cadastro',
                             'juntada_termo_envio' => 'envio',
                             default => $stage,
                         };

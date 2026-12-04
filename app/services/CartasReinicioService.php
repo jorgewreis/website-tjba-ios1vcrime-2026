@@ -50,10 +50,28 @@ final class CartasReinicioService
             foreach ($existing as $stage) $beforeByType[(string) ($stage['tipo'] ?? '')] = $stage;
             $hasCadastro = $module === 'expedidas' && isset($beforeByType[CartasExpedidasSubtarefasRepository::TIPO_CADASTRO]);
             if ($module === 'expedidas') {
+                if ($hasCadastro && !isset($beforeByType[CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA])) {
+                    foreach (array_reverse($existing) as $stage) {
+                        $type = (string) ($stage['tipo'] ?? '');
+                        $newOrder = match ($type) {
+                            CartasExpedidasSubtarefasRepository::TIPO_ENVIO => 2,
+                            CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO => 3,
+                            CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO => 4,
+                            default => null,
+                        };
+                        if ($newOrder !== null && (int) ($stage['ordem'] ?? -1) !== $newOrder) {
+                            $move = $pdo->prepare('UPDATE cartas_expedidas_subtarefas SET ordem=?,updated_at=NOW() WHERE id=?');
+                            $move->execute([$newOrder, (string) $stage['id']]);
+                        }
+                    }
+                    $existing = $repo->findByCartaId($cartaId);
+                    $beforeByType = [];
+                    foreach ($existing as $stage) $beforeByType[(string) ($stage['tipo'] ?? '')] = $stage;
+                }
                 $initialType = $hasCadastro ? CartasExpedidasSubtarefasRepository::TIPO_CADASTRO : CartasExpedidasSubtarefasRepository::TIPO_ENVIO;
                 if (strtolower(trim((string) ($beforeByType[$initialType]['status'] ?? ''))) === 'em_andamento') throw new InvalidArgumentException('A carta já está na etapa inicial.');
                 if ($hasCadastro) {
-                    array_unshift($meta['stages'], CartasExpedidasSubtarefasRepository::TIPO_CADASTRO);
+                    $meta['stages'] = [CartasExpedidasSubtarefasRepository::TIPO_CADASTRO, CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA, ...$meta['stages']];
                     $meta['initial_rule'] = 'ALLOCATE-CARTAS-EXPEDIDAS-CADASTRO';
                 } else {
                     // Compatibilidade de legado: reiniciar uma carta sem o marco
