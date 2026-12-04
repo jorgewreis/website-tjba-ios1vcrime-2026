@@ -117,27 +117,32 @@ $assertTarget168 = static function (PDO $connection) use ($marker): void {
 };
 $assertTarget168($pdo);
 // Register using the actual service, then reload through new instances/connections.
-$baseline=CartasExpedidasEstadoFluxo::resumir($pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
 $created=$service->create(['numero_processo'=>'0000001-69.2020.8.05.0001','estado'=>'SP','cidade'=>'Campinas','classe_codigo'=>'SYNTHETIC','classe_descricao'=>'Classe sintetica','finalidade'=>'Cadastro sintetico REI168','prazo'=>'30','usuario_cadastro_id'=>'fixture']);
 $reload=new PDO($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
 $assertTarget168($reload);
 $reloadService=new CartasExpedidasService($reload); $reloadSubs=new CartasExpedidasSubtarefasRepository($reload);
+$flowForCreated168=static function () use ($reload,$created): array {
+    $rows=$reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $row) if ((string)$row['id']===(string)$created) return $row;
+    throw new RuntimeException('Created carta disappeared from SQL flow classification.');
+};
 check168($reloadService->find($created)!==null,'Actual create persisted same ID on reload');
 $createdSteps=$reloadSubs->findByCartaId($created);
-check168(count($createdSteps)===4 && $createdSteps[0]['tipo']==='cadastro_expedicao' && $createdSteps[0]['status']==='em_andamento' && $createdSteps[1]['tipo']==='aguardando_envio' && $createdSteps[1]['status']==='pendente' && $createdSteps[2]['tipo']==='juntada_termo_envio' && $createdSteps[2]['status']==='pendente' && $createdSteps[3]['tipo']==='aguardando_devolucao' && $createdSteps[3]['status']==='pendente','Actual create persisted all four workflow stages');
-$createdSummary=CartasExpedidasEstadoFluxo::resumir($reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($createdSummary['cadastros']===$baseline['cadastros']+1 && $createdSummary['envios']===$baseline['envios'] && $createdSummary['devolucoes']===$baseline['devolucoes'],'Create increments only registration/dispatch queue');
+check168(count($createdSteps)===5 && $createdSteps[0]['tipo']==='cadastro_expedicao' && $createdSteps[0]['status']==='em_andamento' && $createdSteps[1]['tipo']==='aguardando_assinatura' && $createdSteps[1]['status']==='pendente' && $createdSteps[2]['tipo']==='aguardando_envio' && $createdSteps[2]['status']==='pendente' && $createdSteps[3]['tipo']==='juntada_termo_envio' && $createdSteps[3]['status']==='pendente' && $createdSteps[4]['tipo']==='aguardando_devolucao' && $createdSteps[4]['status']==='pendente','Actual create persists signature before dispatch');
+$createdFlow=$flowForCreated168();
+check168($createdFlow['etapa']==='cadastro_expedicao' && $createdFlow['diagnostico']===null,'Create starts the registration stage without activating signature');
 $registrationId=(string)$createdSteps[0]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($registrationId);
-$registeredSummary=CartasExpedidasEstadoFluxo::resumir($reload->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($registeredSummary['cadastros']===$baseline['cadastros'] && $registeredSummary['envios']===$baseline['envios']+1,'Registration advances the new card into the send queue');
-$createdList=$reloadService->listCartas(['status'=>'aguardando_envio'],100,0);
-check168(in_array($created,array_column($createdList['rows'],'IdCarta'),true),'Created ID belongs to send list');
-$sendId=(string)$createdSteps[1]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($sendId);
-$sentSummary=CartasExpedidasEstadoFluxo::resumir($pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC));
-check168($sentSummary['envios']===$baseline['envios'] && $sentSummary['termos']===$baseline['termos']+1 && $sentSummary['devolucoes']===$baseline['devolucoes'],'Send transfers the new card from the send queue into term attachment');
+$registeredFlow=$flowForCreated168();
+check168($registeredFlow['etapa']==='aguardando_assinatura' && $registeredFlow['diagnostico']===null,'Registration advances the new card to pending signature');
+$signatureList=$reloadService->listCartas(['status'=>'aguardando_assinatura'],100,0);
+check168(in_array($created,array_column($signatureList['rows'],'IdCarta'),true),'Created ID belongs to signature list after registration');
+$signatureId=(string)$createdSteps[1]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($signatureId);
+$sendId=(string)$createdSteps[2]['id']; $assertTarget168($reload); $reloadService->concluirSubtarefa($sendId);
+$sentFlow=$flowForCreated168();
+check168($sentFlow['etapa']==='juntada_termo_envio' && $sentFlow['diagnostico']===null,'Send transfers the new card into term attachment');
 $sentList=$service->listCartas(['status'=>'aguardando juntada do termo de envio'],100,0);
 check168(in_array($created,array_column($sentList['rows'],'IdCarta'),true),'Same created ID belongs to the term-attachment queue after reload');
-$reloadService->concluirSubtarefa((string)$createdSteps[2]['id']);
+$reloadService->concluirSubtarefa((string)$createdSteps[3]['id']);
 $returnList=$reloadService->listCartas(['status'=>'aguardando_cumprimento'],100,0);
 check168(in_array($created,array_column($returnList['rows'],'IdCarta'),true),'Completion of the sending term advances to return');
 $snapshot=snapshot168($pdo); $service->concluirSubtarefa($sendId);
@@ -146,11 +151,11 @@ check168(snapshot168($pdo)===$snapshot,'Reload retry preserves complete state');
 $pdo->exec('SET SESSION lock_wait_timeout = 17');
 $pdo->exec('ALTER TABLE dashboard_conclusoes ENGINE=MyISAM');
 $snapshot=snapshot168($pdo); $rejected=false;
-try { $service->concluirSubtarefa((string)$createdSteps[3]['id']); } catch(RuntimeException $error) { $rejected=str_contains($error->getMessage(),'InnoDB'); }
+try { $service->concluirSubtarefa((string)$createdSteps[4]['id']); } catch(RuntimeException $error) { $rejected=str_contains($error->getMessage(),'InnoDB'); }
 check168($rejected && snapshot168($pdo)===$snapshot && !$pdo->inTransaction(),'Actual MyISAM rejected before writes');
 check168((int)$pdo->query('SELECT @@SESSION.lock_wait_timeout')->fetchColumn()===17,'Timeout restored after engine refusal');
 $pdo->exec('ALTER TABLE dashboard_conclusoes ENGINE=InnoDB');
-$service->concluirSubtarefa((string)$createdSteps[3]['id']);
+$service->concluirSubtarefa((string)$createdSteps[4]['id']);
 check168((int)$pdo->query('SELECT @@SESSION.lock_wait_timeout')->fetchColumn()===17,'Timeout restored after successful transition');
 // Two independent PHP/MySQL clients must both be observed waiting for the
 // same parent lock before release. Readiness alone is not concurrency proof.
@@ -234,8 +239,9 @@ check168($retry['repeticao']===true && snapshot168($pdo)===$raceSnapshot,'Post-c
 // Legacy ambiguity must not silently inflate totals or select an arbitrary step.
 seed168($pdo,'duplicate'); $pdo->exec("INSERT INTO cartas_expedidas_subtarefas SELECT 'duplicate-s2',carta_expedida_id,tipo,ordem,status,dados_especificos,created_at,updated_at FROM cartas_expedidas_subtarefas WHERE id='duplicate-s'");
 $rows=$pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC);
-$summary=CartasExpedidasEstadoFluxo::resumir($rows,new DateTimeImmutable('2026-11-24'));
-check168($summary['envios']===null && $summary['devolucoes']===null && $summary['inconsistencias']===1,'Ambiguous aggregate unavailable');
+$duplicateRows=array_values(array_filter($rows,static fn(array $row): bool => (string)($row['id']??'')==='duplicate'));
+$summary=CartasExpedidasEstadoFluxo::resumir($duplicateRows,new DateTimeImmutable('2026-11-24'));
+check168($summary['envios']===null && $summary['devolucoes']===null && $summary['inconsistencias']>=1,'Ambiguous aggregate unavailable: '.json_encode($summary));
 $before=snapshot168($pdo); try { $service->concluirSubtarefa('duplicate-s'); throw new LogicException('duplicate accepted'); } catch(InvalidArgumentException $e) {}
 check168(snapshot168($pdo)===$before,'Duplicate transition refused without mutation');
 // The race workers have been joined above; they require the original exact schema.

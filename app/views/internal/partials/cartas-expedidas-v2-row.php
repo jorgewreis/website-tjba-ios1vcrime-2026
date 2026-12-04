@@ -33,6 +33,7 @@ $isTerminal = $isConcluida || $isCancelada;
 
 $modeloEnvio = false;
 $modeloCadastro = false;
+$modeloAssinatura = false;
 $modeloTermo = false;
 $modeloDevolucao = false;
 if (!$isTerminal && $subtarefaAtivaUi !== null) {
@@ -43,6 +44,8 @@ if (!$isTerminal && $subtarefaAtivaUi !== null) {
         $modeloTermo = true;
     } elseif ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) {
         $modeloCadastro = true;
+    } elseif ($tipoAtivo === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA) {
+        $modeloAssinatura = true;
     } else {
         $modeloEnvio = true;
     }
@@ -194,6 +197,7 @@ $historicoRecente = $historicoLinhas !== [] ? $historicoLinhas[count($historicoL
 $statusVisivelTexto = $isTerminal || $textoEtapa === '' ? $badgePrincipalTexto : $textoEtapa;
 $statusVisivelClasse = $isTerminal || $classeEtapa === '' ? $badgePrincipalClasse : $classeEtapa;
 $mostrarReiniciar = !$fluxoInconsistente && !$modeloCadastro && strcasecmp(trim($statusVisivelTexto),'Aguardando envio')!==0;
+$textoReiniciar = $modeloAssinatura ? 'Reiniciar: voltar ao cadastro' : 'Reiniciar: voltar para Aguardando envio';
 
 $subtarefaAtivaId = $subtarefaAtivaUi !== null ? trim((string) ($subtarefaAtivaUi['id'] ?? '')) : '';
 
@@ -378,7 +382,7 @@ if (!empty($cartasPiloto)) {
                     </button>
                 <?php endif; ?>
                 <?php if ($mostrarReiniciar): ?>
-                    <button type="button" class="button-icon-internal carta-row-action js-reiniciar-carta" data-carta-id="<?php echo htmlspecialchars($idCarta, ENT_QUOTES); ?>" data-modulo="expedidas" title="Reiniciar: voltar para Aguardando envio" aria-label="Reiniciar: voltar para Aguardando envio"><img src="/assets/icons/Button-Previous--Streamline-Ultimate.png" alt=""></button>
+                    <button type="button" class="button-icon-internal carta-row-action js-reiniciar-carta" data-carta-id="<?php echo htmlspecialchars($idCarta, ENT_QUOTES); ?>" data-modulo="expedidas" title="<?php echo htmlspecialchars($textoReiniciar, ENT_QUOTES); ?>" aria-label="<?php echo htmlspecialchars($textoReiniciar, ENT_QUOTES); ?>"><img src="/assets/icons/Button-Previous--Streamline-Ultimate.png" alt=""></button>
                 <?php endif; ?>
                 <?php if ($mostrarContinuar && $textoEtapa !== ''): ?>
                     <button type="button"

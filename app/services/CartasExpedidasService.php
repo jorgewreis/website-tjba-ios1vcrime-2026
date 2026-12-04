@@ -259,6 +259,13 @@ final class CartasExpedidasService
         );
         $this->subtarefasRepository->create(
             $idCarta,
+            CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA,
+            CartasExpedidasSubtarefasRepository::ORDEM_ASSINATURA,
+            'pendente',
+            null
+        );
+        $this->subtarefasRepository->create(
+            $idCarta,
             CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
             CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
             'pendente',
@@ -399,7 +406,18 @@ final class CartasExpedidasService
             $rows = $tasks->fetchAll(PDO::FETCH_ASSOC);
             $tasks->closeCursor();
             $hasNewTermStage = false;
-            foreach ($rows as $row) if (trim((string) ($row['tipo'] ?? '')) === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) $hasNewTermStage = true;
+            $hasSignatureStage = false;
+            $hasCadastroStage = false;
+            foreach ($rows as $row) {
+                $type = trim((string) ($row['tipo'] ?? ''));
+                if ($type === CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO) $hasNewTermStage = true;
+                if ($type === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA) $hasSignatureStage = true;
+                if ($type === CartasExpedidasSubtarefasRepository::TIPO_CADASTRO) $hasCadastroStage = true;
+            }
+            // Cartas abertas no fluxo anterior já têm Cadastro/Envio/Termo/Devolução.
+            // Ao concluir o Cadastro, abre-se a nova assinatura e as etapas futuras
+            // são deslocadas uma posição, mantendo os IDs e os dados existentes.
+            $legacyCadastroFlow = $hasCadastroStage && !$hasSignatureStage;
             $byOrder = [];
             $target = null;
             $legacyReturnId = null;
@@ -414,8 +432,14 @@ final class CartasExpedidasService
                     $row['ordem'] = 3;
                     $order = 3;
                 }
+                $legacyNoCadastro = !$hasCadastroStage && !$hasSignatureStage;
+                $expectedType = $legacyCadastroFlow
+                    ? ([0 => CartasExpedidasSubtarefasRepository::TIPO_CADASTRO, 1 => CartasExpedidasSubtarefasRepository::TIPO_ENVIO, 2 => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, 3 => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO][$order] ?? null)
+                    : ($legacyNoCadastro
+                        ? ([1 => CartasExpedidasSubtarefasRepository::TIPO_ENVIO, 2 => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, 3 => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO, 4 => CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO][$order] ?? null)
+                        : CartasExpedidasSubtarefasRepository::tipoPorOrdem($order));
                 if (!CartasExpedidasSubtarefasRepository::isOrdemAtiva($order)
-                    || CartasExpedidasSubtarefasRepository::tipoPorOrdem($order) !== $row['tipo']
+                    || $expectedType !== $row['tipo']
                     || isset($byOrder[$order])
                     || !in_array($row['status'], ['pendente', 'em_andamento', 'concluida'], true)) {
                     throw new InvalidArgumentException('Fluxo de subtarefas inconsistente; revise a carta.');
@@ -423,7 +447,7 @@ final class CartasExpedidasService
                 $byOrder[$order] = $row;
                 if ($row['id'] === $subtarefaId) $target = $row;
             }
-            if (!$target || !isset($byOrder[1])) throw new InvalidArgumentException('Subtarefa de envio ausente ou subtarefa indisponível.');
+            if (!$target || !isset($byOrder[$hasSignatureStage ? CartasExpedidasSubtarefasRepository::ORDEM_ENVIO : 1]) && !$legacyCadastroFlow) throw new InvalidArgumentException('Subtarefa de envio ausente ou subtarefa indisponível.');
             $carta['status'] = mb_strtolower(trim((string) $carta['status']), 'UTF-8');
             $terminal = in_array($carta['status'], ['concluída', 'concluida', 'finalizada'], true);
             if ($target['status'] === 'concluida') {
@@ -432,10 +456,38 @@ final class CartasExpedidasService
             if ($terminal || $carta['status'] === 'cancelada') throw new InvalidArgumentException('Carta indisponível para conclusão.');
             if ($target['status'] !== 'em_andamento') throw new InvalidArgumentException('Somente a etapa em andamento pode ser concluída.');
             $order = (int) $target['ordem'];
+            $sendOrder = $hasSignatureStage ? CartasExpedidasSubtarefasRepository::ORDEM_ENVIO : 1;
+            $termOrder = $hasSignatureStage ? CartasExpedidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_ENVIO : 2;
+            $returnOrder = $hasSignatureStage ? CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO : (($hasNewTermStage || $legacyReturnId !== null) ? 3 : 2);
             if ($order > 0 && isset($byOrder[0]) && $byOrder[0]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o cadastro/expedição antes de avançar a carta.');
-            if ($order > 1 && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes de avançar a carta.');
-            if ($order === 3 && $hasNewTermStage && (!isset($byOrder[2]) || $byOrder[2]['status'] !== 'concluida')) throw new InvalidArgumentException('Conclua a juntada do termo de envio antes da juntada/devolução.');
-            if ($order === 1 && isset($byOrder[3]) && $byOrder[3]['status'] === 'concluida') throw new InvalidArgumentException('Juntada/devolução concluída antes do envio; revise a carta.');
+            if ($hasSignatureStage && $order > $sendOrder && $byOrder[1]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua a assinatura antes de avançar a carta.');
+            if ($order > $sendOrder && $byOrder[$sendOrder]['status'] !== 'concluida') throw new InvalidArgumentException('Conclua o envio antes de avançar a carta.');
+            if ($order === $returnOrder && $hasNewTermStage && (!isset($byOrder[$termOrder]) || $byOrder[$termOrder]['status'] !== 'concluida')) throw new InvalidArgumentException('Conclua a juntada do termo de envio antes da juntada/devolução.');
+            if ($order === $sendOrder && isset($byOrder[$returnOrder]) && $byOrder[$returnOrder]['status'] === 'concluida') throw new InvalidArgumentException('Juntada/devolução concluída antes do envio; revise a carta.');
+            if ($legacyCadastroFlow && $order === 0) {
+                foreach ([3, 2, 1] as $oldOrder) {
+                    if (isset($byOrder[$oldOrder])) {
+                        $this->checkedStatement('UPDATE cartas_expedidas_subtarefas SET ordem = :new_order WHERE id = :id', [':new_order' => $oldOrder + 1, ':id' => $byOrder[$oldOrder]['id']]);
+                    }
+                }
+                $newStageId = 'CES-' . strtoupper(bin2hex(random_bytes(13)));
+                $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,1,:status,NOW(),NOW())', [':id' => $newStageId, ':carta' => $cartaId, ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA, ':status' => 'pendente']);
+                $hasSignatureStage = true;
+                $sendOrder = CartasExpedidasSubtarefasRepository::ORDEM_ENVIO;
+                $termOrder = CartasExpedidasSubtarefasRepository::ORDEM_JUNTADA_TERMO_ENVIO;
+                $returnOrder = CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO;
+                $byOrder = [0 => $byOrder[0], 1 => ['id'=>$newStageId,'tipo'=>CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA,'ordem'=>1,'status'=>'pendente']];
+                foreach ($rows as $existing) {
+                    $type = mb_strtolower(trim((string) ($existing['tipo'] ?? '')), 'UTF-8');
+                    $newOrder = match ($type) {
+                        CartasExpedidasSubtarefasRepository::TIPO_ENVIO => 2,
+                        CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO => 3,
+                        CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO => 4,
+                        default => null,
+                    };
+                    if ($newOrder !== null) $byOrder[$newOrder] = ['id'=>(string)$existing['id'],'tipo'=>$type,'ordem'=>$newOrder,'status'=>(string)$existing['status']];
+                }
+            }
             if ($order === 1 && $legacyReturnId !== null) {
                 $normalizedReturn = $this->checkedStatement(
                     'UPDATE cartas_expedidas_subtarefas SET ordem = 3 WHERE id = :id AND ordem = 2 AND tipo = :tipo',
@@ -455,15 +507,16 @@ final class CartasExpedidasService
                 isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null,
                 'stage:' . (string) ($target['updated_at'] ?? $subtarefaId)
             );
-            if ($order === 1 && !isset($byOrder[2])) {
+            if ($order === $sendOrder && !$hasNewTermStage) {
                 $newStageId = 'CES-' . strtoupper(bin2hex(random_bytes(13)));
-                $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,2,:status,NOW(),NOW())', [
+                $this->checkedStatement('INSERT INTO cartas_expedidas_subtarefas (id,carta_expedida_id,tipo,ordem,status,created_at,updated_at) VALUES (:id,:carta,:tipo,:ordem,:status,NOW(),NOW())', [
                     ':id' => $newStageId, ':carta' => $cartaId,
+                    ':ordem' => $termOrder,
                     ':tipo' => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, ':status' => 'pendente',
                 ]);
-                $byOrder[2] = ['id' => $newStageId, 'tipo' => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, 'ordem' => 2, 'status' => 'pendente'];
+                $byOrder[$termOrder] = ['id' => $newStageId, 'tipo' => CartasExpedidasSubtarefasRepository::TIPO_JUNTADA_TERMO_ENVIO, 'ordem' => $termOrder, 'status' => 'pendente'];
             }
-            if ($order < 3) {
+            if ($order < $returnOrder) {
                 $nextOrder = $order + 1;
                 if (!isset($byOrder[$nextOrder])) {
                     $newStageId = 'CES-' . strtoupper(bin2hex(random_bytes(13)));
@@ -474,10 +527,10 @@ final class CartasExpedidasService
                     $byOrder[$nextOrder] = ['id' => $newStageId, 'tipo' => $nextType, 'ordem' => $nextOrder, 'status' => 'pendente'];
                 }
                 $next = $byOrder[$nextOrder];
-                if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_ENVIO) {
+                if ($next['tipo'] === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
                     $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, CartasExpedidasSubtarefasRepository::TIPO_ENVIO);
                 }
-                if ($nextOrder === CartasExpedidasSubtarefasRepository::ORDEM_DEVOLUCAO) {
+                if ($next['tipo'] === CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO) {
                     $this->applyRuleAllocation('ALLOCATE-CARTAS-EXPEDIDAS-DEVOLUCAO', (string) $cartaId, trim((string) $actorId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, CartasExpedidasSubtarefasRepository::TIPO_DEVOLUCAO);
                 }
                 if ($next['status'] !== 'em_andamento') {
@@ -485,10 +538,10 @@ final class CartasExpedidasService
                     $this->recordTaskMovement('stage_started', (string) $cartaId, (string) $next['id'], (string) $next['tipo'], (string) $next['status'], 'em_andamento', trim((string) $actorId), $this->responsibleForOutgoingLetter((string) $cartaId), isset($carta['processo_origem_id']) ? (string) $carta['processo_origem_id'] : null, 'stage-start:' . (string) $next['id'] . ':' . (string) ($next['updated_at'] ?? $subtarefaId));
                 }
             }
-            $newParentStatus = match ($order) {
-                0 => 'em_andamento',
-                1 => 'aguardando juntada do termo de envio',
-                2 => 'aguardando cumprimento',
+            $newParentStatus = match (true) {
+                $order === 0 || ($hasSignatureStage && $order === 1) => 'em_andamento',
+                $order === $sendOrder => 'aguardando juntada do termo de envio',
+                $order === $termOrder => 'aguardando cumprimento',
                 default => 'concluída',
             };
             $this->checkedStatement('UPDATE cartas_expedidas SET status = :status, updated_at = NOW() WHERE id = :id', [':status' => $newParentStatus, ':id' => $cartaId]);
@@ -501,8 +554,8 @@ final class CartasExpedidasService
                     ':usuario' => $userId, ':modulo' => 'cartas_expedidas', ':area' => 'CARTORIO', ':referencia' => $subtarefaId,
                 ]);
             }
-            $result = ['tarefa_principal_concluida' => $order === 3, 'repeticao' => false];
-            if ($order === 3) $result['tarefa_principal_mensagem'] = 'Tarefa principal concluída automaticamente: carta expedida do processo ' . ($carta['numero_processo_origem'] ?? 'não informado') . '.';
+            $result = ['tarefa_principal_concluida' => $order === $returnOrder, 'repeticao' => false];
+            if ($order === $returnOrder) $result['tarefa_principal_mensagem'] = 'Tarefa principal concluída automaticamente: carta expedida do processo ' . ($carta['numero_processo_origem'] ?? 'não informado') . '.';
             return $result;
         });
     }

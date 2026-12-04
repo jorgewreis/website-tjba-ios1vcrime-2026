@@ -8,6 +8,8 @@ class CartasExpedidasRepository { public function __construct(PDO $db) {} }
 class CartasExpedidasSubtarefasRepository {
     public const TIPO_CADASTRO = 'cadastro_expedicao';
     public const ORDEM_CADASTRO = 0;
+    public const TIPO_ASSINATURA = 'aguardando_assinatura';
+    public const ORDEM_ASSINATURA = 1;
     public const TIPO_ENVIO = 'aguardando_envio';
     public const ORDEM_ENVIO = 1;
     public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';

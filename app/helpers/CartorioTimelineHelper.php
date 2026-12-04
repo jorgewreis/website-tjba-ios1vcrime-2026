@@ -321,10 +321,14 @@ if (!function_exists('cartorioTimelineGetConfig')) {
         $user = cartorioTimelineResolveUser($dados, (array) ($options['usuarioNomesPorId'] ?? []));
 
         if ($module === 'cartas_expedidas') {
+            $tipoEtapa = trim((string) ($subtarefa['tipo'] ?? ''));
             if ($ordem === CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO) {
                 return cartorioTimelineContent('Cadastro/Expedição concluído', 'Cadastro/Expedição realizado por ' . $user . ' em ' . $movementDate);
             }
-            if ($ordem === CartasExpedidasSubtarefasRepository::ORDEM_ENVIO) {
+            if ($tipoEtapa === CartasExpedidasSubtarefasRepository::TIPO_ASSINATURA) {
+                return cartorioTimelineContent('Assinatura concluída', 'Assinatura confirmada por ' . $user . ' em ' . $movementDate);
+            }
+            if ($tipoEtapa === CartasExpedidasSubtarefasRepository::TIPO_ENVIO) {
                 $tribunal = cartorioTimelineResolveTribunalDestino($task, $dados, $options['tribunaisRepo'] ?? null, 'destino');
                 $comarca = trim((string) ($dados['comarca_envio'] ?? $dados['cidade_destino'] ?? $task['cidade_destino'] ?? ''));
                 $metodo = cartorioTimelineNormalizeEnvio((string) ($dados['metodo_envio'] ?? ''));

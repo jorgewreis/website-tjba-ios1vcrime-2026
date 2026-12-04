@@ -35,6 +35,8 @@ final class CartasExpedidasSubtarefasRepository
 {
     public const TIPO_CADASTRO = 'cadastro_expedicao';
     public const ORDEM_CADASTRO = 0;
+    public const TIPO_ASSINATURA = 'aguardando_assinatura';
+    public const ORDEM_ASSINATURA = 1;
     public const TIPO_ENVIO = 'envio';
     public const ORDEM_ENVIO = 1;
     public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
@@ -148,8 +150,8 @@ $confirmedCcm = array_merge($base, ['confirmacao_ccm' => true]);
 $confirmedId = $service->create($confirmedCcm);
 $insertCountAfterCreate = count(CartasExpedidasRepository::$insertedRows);
 $subtaskCountAfterCreate = count(CartasExpedidasSubtarefasRepository::$created);
-if ($insertCountAfterCreate !== 1 || $subtaskCountAfterCreate !== 4) {
-    throw new RuntimeException('Criação CCM confirmada não persistiu exatamente uma carta e as quatro etapas sintéticas.');
+if ($insertCountAfterCreate !== 1 || $subtaskCountAfterCreate !== 5) {
+    throw new RuntimeException('Criação CCM confirmada não persistiu exatamente uma carta e as cinco etapas sintéticas.');
 }
 
 foreach ([

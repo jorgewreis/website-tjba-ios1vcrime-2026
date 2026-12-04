@@ -71,14 +71,14 @@ $nomeCurtoResponsavelPiloto = match (count($partesResponsavel ?: [])) {
   <span class="ce-priority p-<?= $e($prior) ?>" role="img" title="<?= $e($priorLabel) ?>" aria-label="<?= $e($priorLabel) ?>"><?= $e($priorIcon) ?></span>
   <div class="ce-stage-time">
     <?php if ($inicioEtapa !== null): ?>
-      <span class="ce-stage-badge" title="<?= $e(($etapaPiloto === 'envio' ? 'Desde o cadastro: ' : 'Desde o envio: ') . date('d/m/Y H:i', $inicioEtapa)) ?>">
+      <span class="ce-stage-badge" title="<?= $e('Etapa iniciada em: ' . date('d/m/Y H:i', $inicioEtapa)) ?>">
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l2.9 1.7"/></svg>
         <span class="ce-visually-hidden">Tempo na etapa: </span><span data-ce-stage-seconds="<?= $agoraPiloto - $inicioEtapa ?>"><?= $e(CartasExpedidasTempoEtapa::formatar($inicioEtapa, $agoraPiloto)) ?></span>
       </span>
     <?php else: ?><span class="ce-stage-missing" title="Tempo na etapa indisponível">—</span><?php endif; ?>
   </div>
   <div class="ce-row-actions">
-    <?php if ($mostrarContinuar && $subtarefaAtivaId !== ''): ?><button type="button" class="ce-button small" data-ce-action="continuar" data-id="<?= $e($subtarefaAtivaId) ?>"><?= $isAguardandoCumprimento?'Juntar':'Enviar' ?></button><?php endif; ?>
+    <?php if ($mostrarContinuar && $subtarefaAtivaId !== ''): ?><button type="button" class="ce-button small" data-ce-action="continuar" data-id="<?= $e($subtarefaAtivaId) ?>"><?= $modeloCadastro?'Concluir cadastro':($modeloAssinatura?'Confirmar assinatura':($modeloTermo?'Juntar termo de envio':($isAguardandoCumprimento?'Juntar':'Enviar'))) ?></button><?php endif; ?>
     <details class="ce-dropdown"><summary aria-label="<?= $e('Ações da carta '.$numeroVisivel) ?>">⋯</summary>
     <div><button type="button" data-ce-details="<?= $e($detailId) ?>">Ver detalhes</button>
     <?php if (!$abrirDisabled && $abrirHref !== ''): ?><a href="<?= $e($abrirHref) ?>">Abrir processo</a><?php endif; ?>

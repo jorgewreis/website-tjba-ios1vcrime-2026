@@ -23,6 +23,12 @@ $html=renderLetter($base+['SubtarefasAll'=>[$send,$return],'EtapaEfetiva'=>'envi
 expect(str_contains($html,'data-subtarefa-id="step-1"'), 'Initial sending action missing');
 expect(!str_contains($html,'class="prazo-restante'), 'Unsent letter must not have return deadline');
 expect(!str_contains($html,'<script>invalid</script>'), 'Row data must be escaped');
+$registration=step('cadastro_expedicao','concluida',0);
+$signature=step('aguardando_assinatura','em_andamento',1);
+$sendPending=step('aguardando_envio','pendente',2);
+$signatureHtml=renderLetter(array_replace($base,['SubtarefasAll'=>[$registration,$signature,$sendPending,$return],'EtapaEfetiva'=>'aguardando_assinatura']));
+expect(str_contains($signatureHtml,'data-subtarefa-id="step-1"'), 'Pending signature must expose the active signature action');
+expect(str_contains($signatureHtml,'title="Confirmar assinatura"'), 'Signature action must be labeled clearly');
 $send['status']='concluida';
 $html=renderLetter(array_replace($base,['Status'=>'aguardando cumprimento','SubtarefasAll'=>[$send,$return],'EtapaEfetiva'=>'devolucao']));
 expect(str_contains($html,'data-subtarefa-id="step-2"'), 'Pending executable return must offer return action');
@@ -44,4 +50,4 @@ $return['tipo']='AGUARDANDO_DEVOLUCAO'; $return['status']='PENDENTE';
 $html=renderLetter(array_replace($base,['SubtarefasAll'=>[$send,$return],'EtapaEfetiva'=>'devolucao']));
 expect(str_contains($html,'data-subtarefa-id="step-2"'), 'Normalized legacy return must retain correct action');
 expect(str_contains($html,'class="prazo-restante'), 'Normalized legacy return must retain deadline');
-echo "REI-168 row rendering: 15 assertions passed; no database.\n";
+echo "REI-168 row rendering: 17 assertions passed; no database.\n";

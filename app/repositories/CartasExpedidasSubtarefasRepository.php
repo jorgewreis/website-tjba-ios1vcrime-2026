@@ -11,26 +11,30 @@ final class CartasExpedidasSubtarefasRepository
     private string $table;
 
     public const TIPO_CADASTRO = 'cadastro_expedicao';
+    public const TIPO_ASSINATURA = 'aguardando_assinatura';
     public const TIPO_ENVIO = 'aguardando_envio';
     public const TIPO_JUNTADA_TERMO_ENVIO = 'juntada_termo_envio';
     public const TIPO_DEVOLUCAO = 'aguardando_devolucao';
 
     public const ORDEM_CADASTRO = 0;
-    public const ORDEM_ENVIO = 1;
-    public const ORDEM_JUNTADA_TERMO_ENVIO = 2;
-    public const ORDEM_DEVOLUCAO = 3;
+    public const ORDEM_ASSINATURA = 1;
+    public const ORDEM_ENVIO = 2;
+    public const ORDEM_JUNTADA_TERMO_ENVIO = 3;
+    public const ORDEM_DEVOLUCAO = 4;
 
-    public const ORDENS_ATIVAS = [self::ORDEM_CADASTRO, self::ORDEM_ENVIO, self::ORDEM_JUNTADA_TERMO_ENVIO, self::ORDEM_DEVOLUCAO];
+    public const ORDENS_ATIVAS = [self::ORDEM_CADASTRO, self::ORDEM_ASSINATURA, self::ORDEM_ENVIO, self::ORDEM_JUNTADA_TERMO_ENVIO, self::ORDEM_DEVOLUCAO];
 
     private const ORDEM_POR_TIPO = [
         self::TIPO_CADASTRO => self::ORDEM_CADASTRO,
+        self::TIPO_ASSINATURA => self::ORDEM_ASSINATURA,
         self::TIPO_ENVIO => self::ORDEM_ENVIO,
         self::TIPO_JUNTADA_TERMO_ENVIO => self::ORDEM_JUNTADA_TERMO_ENVIO,
         self::TIPO_DEVOLUCAO => self::ORDEM_DEVOLUCAO,
     ];
 
     private const PROXIMA_ORDEM = [
-        self::ORDEM_CADASTRO => self::ORDEM_ENVIO,
+        self::ORDEM_CADASTRO => self::ORDEM_ASSINATURA,
+        self::ORDEM_ASSINATURA => self::ORDEM_ENVIO,
         self::ORDEM_ENVIO => self::ORDEM_JUNTADA_TERMO_ENVIO,
         self::ORDEM_JUNTADA_TERMO_ENVIO => self::ORDEM_DEVOLUCAO,
     ];
@@ -62,9 +66,12 @@ final class CartasExpedidasSubtarefasRepository
         $cartaId = trim($cartaId);
         $tipo = trim($tipo);
         if ($cartaId === '' || $tipo === '' || !self::isOrdemAtiva($ordem)) {
-            throw new InvalidArgumentException('carta_expedida_id, tipo e ordem ativa (0 a 3) são obrigatórios.');
+            throw new InvalidArgumentException('carta_expedida_id, tipo e ordem ativa (0 a 4) são obrigatórios.');
         }
-        if (!isset(self::ORDEM_POR_TIPO[$tipo]) || self::ORDEM_POR_TIPO[$tipo] !== $ordem) {
+        $legacyOrder = ($tipo === self::TIPO_ENVIO && $ordem === 1)
+            || ($tipo === self::TIPO_JUNTADA_TERMO_ENVIO && $ordem === 2)
+            || ($tipo === self::TIPO_DEVOLUCAO && in_array($ordem, [2, 3], true));
+        if (!isset(self::ORDEM_POR_TIPO[$tipo]) || (self::ORDEM_POR_TIPO[$tipo] !== $ordem && !$legacyOrder)) {
             throw new InvalidArgumentException('Tipo e ordem inválidos.');
         }
 
@@ -181,7 +188,7 @@ final class CartasExpedidasSubtarefasRepository
         }
 
         $tipo = trim((string) ($ativa['tipo'] ?? ''));
-        if (in_array($tipo, [self::TIPO_CADASTRO, self::TIPO_ENVIO], true)) {
+        if (in_array($tipo, [self::TIPO_CADASTRO, self::TIPO_ASSINATURA, self::TIPO_ENVIO], true)) {
             return 'em_andamento';
         }
         if ($tipo === self::TIPO_JUNTADA_TERMO_ENVIO) {

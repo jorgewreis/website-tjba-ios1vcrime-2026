@@ -2,14 +2,15 @@
 
 ## 1. Visão geral
 
-Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (precatórias, rogatórias e de ordem expedidas pelo cartório). Fluxo operacional: cadastro/expedição, envio, juntada do termo de envio e juntada/devolução.
+Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (precatórias, rogatórias e de ordem expedidas pelo cartório). Fluxo operacional: cadastro/expedição, assinatura, envio, juntada do termo de envio e juntada/devolução.
 
 ## 2. Fluxo geral
 
 1. **Cadastro/Expedição** — registro da carta e preparação do envio.
-2. **Envio** — método de envio (e-mail, malote, PJe, etc.).
-3. **Juntada de Termo de Envio** — confirmação do comprovante de envio; mantém o responsável da etapa Envio.
-4. **Juntada/Devolução** — resultado da devolução da carta; aplica a regra própria de devolução.
+2. **Aguardando assinatura** — confirmação de que a carta foi assinada.
+3. **Envio** — método de envio (e-mail, malote, PJe, etc.).
+4. **Juntada de Termo de Envio** — confirmação do comprovante de envio; mantém o responsável da etapa Envio.
+5. **Juntada/Devolução** — resultado da devolução da carta; aplica a regra própria de devolução.
 
 ## 3. Entidade principal: Carta Expedida
 
@@ -21,7 +22,7 @@ Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (pr
 
 | Status (BD) | Exibição (UI) | Classe CSS |
 |-------------|---------------|------------|
-| `em_andamento` | Aguardando envio | status-current |
+| `em_andamento` | Cadastro/Expedição ou Aguardando assinatura/envio | status-current |
 | `aguardando juntada do termo de envio` | Aguardando juntada do termo de envio | status-current |
 | `aguardando cumprimento` | Aguardando juntada/devolução | status-pending |
 | `concluída` | Finalizada | status-finished |
@@ -29,17 +30,25 @@ Submódulo do Módulo de Cartório (m4) para gestão de **cartas expedidas** (pr
 
 A UI **não** exibe o rótulo genérico «Em andamento» nem o valor bruto `em_andamento` ao usuário.
 
-Quando as três subtarefas estão concluídas, a tarefa passa a **concluída**.
+Quando as cinco etapas estão concluídas, a tarefa passa a **concluída**.
 
-Quando o status visível é diferente de **Aguardando envio**, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. A ação reinicia o registro existente: principal em `em_andamento`, envio em `em_andamento`, termo de envio e juntada/devolução em `pendente`. O reinício é transacional e preserva os eventos de conclusão já registrados no dashboard.
+Quando o status visível é diferente de **Aguardando envio**, a linha principal mostra o PNG `Button-Previous--Streamline-Ultimate.png` antes do botão de avançar. A ação reinicia o registro existente: principal em `em_andamento`, cadastro em `em_andamento`, assinatura, envio, termo de envio e juntada/devolução em `pendente`. O reinício é transacional e preserva os eventos de conclusão já registrados no dashboard.
 
-## 5. Subtarefas (3 etapas)
+## 5. Subtarefas (5 etapas)
 
-Tipos em `CartasExpedidasSubtarefasRepository`: `aguardando_envio` (ordem **1**), `juntada_termo_envio` (ordem **2**), `aguardando_devolucao` (ordem **3**).
+Tipos em `CartasExpedidasSubtarefasRepository`: `cadastro_expedicao` (ordem **0**), `aguardando_assinatura` (ordem **1**), `aguardando_envio` (ordem **2**), `juntada_termo_envio` (ordem **3**), `aguardando_devolucao` (ordem **4**).
 
 O módulo **não** registra produtividade (`CartorioProdutividade`).
 
-### 5.1 Envio (ordem 1)
+### 5.1 Aguardando assinatura (ordem 1)
+
+- **Status da subtarefa (ativa):** `em_andamento` — confirmação de assinatura.
+- **Status da tarefa:** `em_andamento` — badge «Aguardando assinatura».
+- **Title da Tarefa (lista):** Aguardando assinatura.
+- **Botão:** **Confirmar assinatura**.
+- **Timeline:** Aguardando assinatura / Assinatura confirmada por [usuário] em [data].
+
+### 5.2 Envio (ordem 2)
 
 - **Status da subtarefa (ativa):** `em_andamento` — span «Aguardando envio de documentos» (status-current)  
 - **Status da tarefa:** `em_andamento` — badge «Aguardando envio»  
@@ -49,14 +58,14 @@ O módulo **não** registra produtividade (`CartorioProdutividade`).
 - **Timeline (pendente):** Aguardando envio de documentos  
 - **Timeline (concluída):** Carta enviada para [tribunal]… / Envio realizado por [usuario] em [data]  
 
-### 5.2 Juntada de Termo de Envio (ordem 2)
+### 5.3 Juntada de Termo de Envio (ordem 3)
 
 - **Status da subtarefa ativa:** `em_andamento` — confirmação do comprovante de envio.
 - **Responsável:** o mesmo usuário definido pela regra de Envio.
 - **Botão:** **Juntar termo de envio**.
 - **Complemento:** transição de estado; não introduz upload de arquivo.
 
-### 5.3 Juntada/Devolução (ordem 3)
+### 5.4 Juntada/Devolução (ordem 4)
 
 - **Status da subtarefa (ativa):** `pendente` — span «Aguardando cumprimento» (status-pending)  
 - **Status da tarefa:** `aguardando cumprimento` — badge «Aguardando cumprimento» (status-pending)  
@@ -82,6 +91,7 @@ Fluxos antigos de duas etapas permanecem identificáveis até serem migrados ou 
 ## 6. Filtros da listagem
 
 - Aguardando envio (`em_andamento` + `aguardando envio`)  
+- Aguardando assinatura
 - Aguardando cumprimento  
 - Finalizada / Cancelada  
 

@@ -355,13 +355,14 @@ final class CartasExpedidasRepository
 
         if (isset($filters['status']) && $filters['status'] !== '') {
             $statusVal = trim($filters['status']);
-            $mapped = ['aguardando_envio'=>'em_andamento','aguardando envio'=>'em_andamento',
+            $mapped = ['aguardando_envio'=>'em_andamento','aguardando envio'=>'em_andamento','aguardando_assinatura'=>'em_andamento',
                 'aguardando_termo_envio'=>'aguardando juntada do termo de envio',
                 'aguardando_cumprimento'=>'aguardando cumprimento','concluida'=>'concluída'];
             $states = CartasExpedidasEstadoFluxo::consultaEstados();
             $effectiveStatus = CartasExpedidasEstadoFluxo::expressaoStatus();
-            $clauses[] = "EXISTS (SELECT 1 FROM ({$states}) fluxo WHERE fluxo.id={$prefix}`id` AND ({$effectiveStatus})=:status_efetivo)";
-            $params[':status_efetivo'] = $mapped[$statusVal] ?? $statusVal;
+            $stageClause = $statusVal === 'aguardando_assinatura' ? "fluxo.etapa='aguardando_assinatura'" : "({$effectiveStatus})=:status_efetivo";
+            $clauses[] = "EXISTS (SELECT 1 FROM ({$states}) fluxo WHERE fluxo.id={$prefix}`id` AND {$stageClause})";
+            if ($statusVal !== 'aguardando_assinatura') $params[':status_efetivo'] = $mapped[$statusVal] ?? $statusVal;
         } elseif ($excludeConcluidaCanceladaQuandoStatusVazio) {
             // Fluxos ambíguos permanecem na lista geral para reconciliação explícita.
             $states = CartasExpedidasEstadoFluxo::consultaEstados();

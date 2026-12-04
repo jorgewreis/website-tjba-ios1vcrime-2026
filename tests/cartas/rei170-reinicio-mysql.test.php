@@ -103,13 +103,13 @@ foreach ([
 ] as [$id,$type,$order,$stageStatus]) $newStages->execute([$id,'EXP-NEW',$type,$order,$stageStatus,null]);
 CartasReinicioService::reiniciar($db,'expedidas','EXP-NEW','USER-RESTART');
 $newCurrent = $db->query("SELECT tipo,ordem,status FROM cartas_expedidas_subtarefas WHERE carta_expedida_id='EXP-NEW' ORDER BY ordem")->fetchAll();
-if (array_column($newCurrent,'tipo') !== ['cadastro_expedicao','aguardando_envio','juntada_termo_envio','aguardando_devolucao']
-    || array_column($newCurrent,'ordem') !== [0,1,2,3]
-    || array_column($newCurrent,'status') !== ['em_andamento','pendente','pendente','pendente']) {
-    throw new RuntimeException('Reinício de carta nova não restabeleceu Cadastro/Expedição, ordem e responsável por etapa.');
+if (array_column($newCurrent,'tipo') !== ['cadastro_expedicao','aguardando_assinatura','aguardando_envio','juntada_termo_envio','aguardando_devolucao']
+    || array_column($newCurrent,'ordem') !== [0,1,2,3,4]
+    || array_column($newCurrent,'status') !== ['em_andamento','pendente','pendente','pendente','pendente']) {
+    throw new RuntimeException('Reinício de carta nova não restabeleceu Cadastro/Expedição, assinatura, ordem e responsável por etapa.');
 }
 $newHistory = CartasReinicioService::historico($db,'expedidas','EXP-NEW');
-if (count($newHistory)!==1 || count($newHistory[0]['dados']['subtasks']??[])!==4) throw new RuntimeException('Snapshot de carta nova não preservou as quatro etapas.');
+if (count($newHistory)!==1 || count($newHistory[0]['dados']['subtasks']??[])!==5) throw new RuntimeException('Snapshot de carta nova não preservou as cinco etapas.');
 
 foreach ([['expedidas','EXP-DELETE'],['recebidas','REC-DELETE']] as [$module,$id]) {
     $seed($db,$module,$id,$module === 'expedidas' ? 'aguardando_envio' : 'cumprimento',$module === 'expedidas' ? 'aguardando_devolucao' : 'devolucao',$module === 'expedidas' ? 'aguardando devolução' : 'aguardando devolução');
