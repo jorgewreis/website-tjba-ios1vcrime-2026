@@ -2,36 +2,20 @@
 declare(strict_types=1);
 
 /**
- * Abre o módulo do Fokus dentro do iframe de trabalho (ver app/services/FokusModuleBridge.php).
- * Incluída por public/frame.php, que já validou sessão, usuário ($userId) e permissão da página.
+ * Leva o usuário ao módulo Fokus em navegação de topo (ver FokusModuleBridge).
+ * Incluída por public/frame.php, que já validou sessão e permissão da página.
+ * O login do Fokus Cloud não roda dentro de iframe: por isso a página sai do frame.
  */
 require_once __DIR__ . '/../../services/FokusModuleBridge.php';
 
 header('Content-Type: text/html; charset=UTF-8');
 header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
 Security::requireAuthentication();
 
 $moduleUrl = FokusModuleBridge::moduleUrl();
-$assertion = null;
-$falha = null;
-
-if ($moduleUrl !== null && FokusModuleBridge::bridgeEnabled()) {
-    try {
-        $stmt = $connection->prepare('SELECT cpf, nome FROM usuarios WHERE id_usuario = ? AND COALESCE(cadastro_ativo, 1) = 1 LIMIT 1');
-        $stmt->execute([$userId]);
-        $cadastro = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-        if ($cadastro === null) {
-            $falha = 'Cadastro do usuário não encontrado.';
-        } else {
-            $assertion = FokusModuleBridge::issueAssertion((string) $userId, (string) $cadastro['cpf'], $cadastro['nome'] ?? null);
-        }
-    } catch (Throwable $e) {
-        error_log('Ponte do Fokus: ' . $e->getMessage());
-        $falha = 'Não foi possível preparar o acesso ao módulo.';
-    }
-} elseif ($moduleUrl !== null) {
-    header('Location: ' . $moduleUrl . '/', true, 302);
+if ($moduleUrl === null) {
+    http_response_code(404);
+    echo 'Página não encontrada';
     exit;
 }
 
@@ -43,31 +27,24 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <meta charset="utf-8">
     <title>Expedições (Fokus)</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
     <?php include __DIR__ . '/_internal_head_styles.php'; ?>
 </head>
 <body class="page-internal">
 <div class="spacing-top-page"></div>
-<div class="header-page">
-    <div class="location">
-        <span class="all">Interno - Fokus -</span>
-        <span class="specific">Expedições</span>
-    </div>
-    <h1 class="title-page">Expedições (Fokus)</h1>
-</div>
 <main style="padding: 1.5rem;">
-<?php if ($moduleUrl === null): ?>
-    <p>O módulo do Fokus ainda não está configurado neste ambiente.</p>
-<?php elseif ($assertion === null): ?>
-    <p><?= $h($falha ?? 'Não foi possível abrir o módulo.') ?></p>
-<?php else: ?>
-    <form id="fokus-bridge" method="post" action="<?= $h($moduleUrl . '/api/auth/legacy-bridge') ?>">
-        <input type="hidden" name="assertion" value="<?= $h($assertion) ?>">
-        <p>Abrindo o módulo do Fokus…</p>
-        <noscript><button type="submit" class="btn btn-primary">Continuar</button></noscript>
-    </form>
-    <script>document.getElementById('fokus-bridge').submit();</script>
-<?php endif; ?>
+    <p>Abrindo o módulo Expedições (Fokus). O acesso é feito com a conta do Fokus Cloud, com verificação em duas etapas.</p>
+    <p><a class="btn btn-primary" href="<?= $h($moduleUrl) ?>" target="_top" rel="noopener">Abrir o módulo</a></p>
 </main>
+<script>
+(function () {
+    var destino = <?= json_encode($moduleUrl, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
+    if (window.top && window.top !== window.self) {
+        window.top.location.replace(destino);
+    } else {
+        window.location.replace(destino);
+    }
+})();
+</script>
 </body>
 </html>
