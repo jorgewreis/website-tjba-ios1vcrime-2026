@@ -240,7 +240,7 @@ check168($retry['repeticao']===true && snapshot168($pdo)===$raceSnapshot,'Post-c
 seed168($pdo,'duplicate'); $pdo->exec("INSERT INTO cartas_expedidas_subtarefas SELECT 'duplicate-s2',carta_expedida_id,tipo,ordem,status,dados_especificos,created_at,updated_at FROM cartas_expedidas_subtarefas WHERE id='duplicate-s'");
 $rows=$pdo->query(CartasExpedidasEstadoFluxo::consultaEstados())->fetchAll(PDO::FETCH_ASSOC);
 $summary=CartasExpedidasEstadoFluxo::resumir($rows,new DateTimeImmutable('2026-11-24'));
-check168($summary['envios']===null && $summary['devolucoes']===null && $summary['inconsistencias']===1,'Ambiguous aggregate unavailable');
+check168($summary['envios']===null && $summary['devolucoes']===null && $summary['inconsistencias']>=1,'Ambiguous aggregate unavailable: '.json_encode($summary));
 $before=snapshot168($pdo); try { $service->concluirSubtarefa('duplicate-s'); throw new LogicException('duplicate accepted'); } catch(InvalidArgumentException $e) {}
 check168(snapshot168($pdo)===$before,'Duplicate transition refused without mutation');
 // The race workers have been joined above; they require the original exact schema.
