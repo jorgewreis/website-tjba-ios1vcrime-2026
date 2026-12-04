@@ -32,7 +32,7 @@ foreach (['->isSMTP()', '->setFrom(', '->addAddress(', '->send()'] as $call) {
 }
 
 $decision = (string) file_get_contents($root . '/docs/90-releases/phpmailer-6-avaliacao.md');
-if (!str_contains($decision, 'linha 7') || !str_contains($decision, 'v7.4.1')) {
+if (!str_contains($decision, 'PHPMailer v7.4.1')) {
     fwrite(STDERR, "A decisão de atualizar para o PHPMailer 7 não está registrada.\n");
     exit(1);
 }
