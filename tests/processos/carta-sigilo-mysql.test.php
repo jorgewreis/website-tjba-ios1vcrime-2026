@@ -234,7 +234,7 @@ $pdo->exec('DROP TRIGGER rei78_delay_idempotent');
 if ($childExit !== 0 || trim($childId) !== $concurrentId || $childError !== ''
     || (int) $pdo->query("SELECT COUNT(*) FROM cartas_expedidas WHERE idempotency_key = '" . $concurrentKey . "'")->fetchColumn() !== 1
     || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $raceLetterCount + 1
-    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 4) {
+    || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $raceSubtaskCount + 5) {
     throw new RuntimeException('Duas requisições simultâneas com a mesma chave não retornaram uma única carta: ' . trim($childError));
 }
 
