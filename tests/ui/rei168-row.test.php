@@ -50,4 +50,4 @@ $return['tipo']='AGUARDANDO_DEVOLUCAO'; $return['status']='PENDENTE';
 $html=renderLetter(array_replace($base,['SubtarefasAll'=>[$send,$return],'EtapaEfetiva'=>'devolucao']));
 expect(str_contains($html,'data-subtarefa-id="step-2"'), 'Normalized legacy return must retain correct action');
 expect(str_contains($html,'class="prazo-restante'), 'Normalized legacy return must retain deadline');
-echo "REI-168 row rendering: 15 assertions passed; no database.\n";
+echo "REI-168 row rendering: 17 assertions passed; no database.\n";
