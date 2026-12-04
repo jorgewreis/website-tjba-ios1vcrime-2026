@@ -317,7 +317,7 @@ $matrix = static function (bool $failure) use ($pdo, $service, $base, $existingC
         $after = $repository->findByNumero($existingCnj);
         if ($before === null || $after === null || (int) $after['sigiloso'] !== $initial || $pdo->inTransaction()
             || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn() !== $letters + ($failure ? 0 : 1)
-            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $subtasks + ($failure ? 0 : 4)
+            || (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn() !== $subtasks + ($failure ? 0 : 5)
             || ($failure && $before !== $after)) { throw new RuntimeException('Matriz de sigilo, transação ou rollback falhou.'); }
         if (!$failure) {
             $stmt = $pdo->prepare('SELECT processo_origem_id FROM cartas_expedidas WHERE id = ?');
