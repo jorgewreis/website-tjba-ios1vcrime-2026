@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../services/CejuscRegistrosService.php';
+require_once __DIR__ . '/../../helpers/CejuscWhatsappMessage.php';
 require_once __DIR__ . '/../../helpers/ProcessoBlocoListagemHelper.php';
 require_once __DIR__ . '/../../helpers/RegistroMetadataHelper.php';
 require_once __DIR__ . '/../../repositories/ProcessosPartesRepository.php';
@@ -112,7 +113,7 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                 $historicoTexto = is_array($historicoRecente) ? trim((string) ($historicoRecente['data_hora'] ?? '')) : '';
                 $historicoAutor = is_array($historicoRecente) ? trim((string) ($historicoRecente['autor'] ?? '')) : '';
                 if ($historicoAutor !== '') $historicoTexto .= ($historicoTexto !== '' ? ' | ' : '') . $historicoAutor;
-                $cejuscWhatsappTexto = trim((string) ($row['numero_processo'] ?? '')) . ' - Mandado de Medida Protetiva expedido e *aguardando assinatura* no BNMP';
+                $cejuscWhatsappTexto = CejuscWhatsappMessage::fromListRow($row);
                 ?>
                 <article class="register-line carta-expedida-v2-row cejusc-record" role="listitem" data-registro-id="<?php echo htmlspecialchars((string) $row['id'], ENT_QUOTES); ?>"<?php echo $processoIdBlocoCejusc !== '' ? ' data-processo-id="' . htmlspecialchars($processoIdBlocoCejusc, ENT_QUOTES) . '"' : ''; ?> id="<?php echo htmlspecialchars((string) $row['id'], ENT_QUOTES); ?>">
                     <div class="left carta-expedida-left">

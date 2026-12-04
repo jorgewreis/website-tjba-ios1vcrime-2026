@@ -67,6 +67,8 @@ jobs:
           php tests/processos/pauta-transaction.test.php
           php tests/pauta/create-classe-ausente.test.php
           php tests/pauta/rei131-rei334-integridade.test.php
+      - name: Confirmar texto de WhatsApp das medidas protetivas
+        run: php tests/cejusc/whatsapp-message.test.php
       - name: Confirmar tabelas das migrações no schema auxiliar
         run: php tests/ci/schema-partial-coverage.test.php
       - name: Confirmar o runner único das migrações pós-deploy
