@@ -132,7 +132,7 @@ final class CartasExpedidasEstadoFluxo
             {$where}
             GROUP BY p.id,p.status,p.prazo_dias{$createdAtGroup}";
         $closed="REPLACE(LOWER(TRIM(COALESCE(f.status,''))),'concluída','concluida') IN ('concluida','cancelada','finalizada')";
-        $badOrder="(assinaturas=1 AND (assinatura_ordem<>1 OR envio_ordem<>2 OR termo_ordem<>3 OR devolucao_ordem<>4)) OR (assinaturas=0 AND ((cadastros=1 AND (envio_ordem<>1 OR (termos=1 AND termo_ordem<>2) OR (devolucoes=1 AND NOT (termos=0 AND devolucoes_legadas=1) AND devolucao_ordem<>3))) OR (cadastros=0 AND (envio_ordem NOT IN (1,2) OR (termos=1 AND termo_ordem NOT IN (2,3)) OR (devolucoes=1 AND devolucao_ordem NOT IN (2,3)))))";
+        $badOrder="((assinaturas=1 AND (assinatura_ordem<>1 OR envio_ordem<>2 OR termo_ordem<>3 OR devolucao_ordem<>4)) OR (assinaturas=0 AND ((envios>0 AND envio_ordem<>1) OR (termos>0 AND termo_ordem<>2) OR (devolucoes>0 AND ((termos>0 AND devolucao_ordem<>3) OR (termos=0 AND devolucao_ordem NOT IN (2,3)))))))";
         return "SELECT f.*,CURRENT_DATE hoje, CASE WHEN cadastros=1 THEN 'etapa_presente' ELSE 'indisponivel' END cobertura_cadastro,
             CASE WHEN {$closed} THEN 'encerrada'
               WHEN cadastros>1 OR assinaturas>1 OR envios>1 OR termos>1 OR devolucoes>1 OR invalidos>0 OR envios=0 OR {$badOrder} THEN 'indeterminada'
