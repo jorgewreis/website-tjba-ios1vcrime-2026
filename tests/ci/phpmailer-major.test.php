@@ -6,8 +6,8 @@ $root = dirname(__DIR__, 2);
 $manifest = json_decode((string) file_get_contents($root . '/composer.json'), true);
 $lock = json_decode((string) file_get_contents($root . '/composer.lock'), true);
 $constraint = $manifest['require']['phpmailer/phpmailer'] ?? '';
-if (!is_string($constraint) || !str_starts_with($constraint, '^6.')) {
-    fwrite(STDERR, "A restrição do PHPMailer saiu da linha 6 sem a avaliação isolada de SMTP.\n");
+if (!is_string($constraint) || !str_starts_with($constraint, '^7.4')) {
+    fwrite(STDERR, "A restrição do PHPMailer não está na linha corrigida 7.4.\n");
     exit(1);
 }
 
@@ -18,8 +18,8 @@ foreach ($lock['packages'] ?? [] as $package) {
         break;
     }
 }
-if ($locked !== 'v6.12.0') {
-    fwrite(STDERR, "O lock do PHPMailer mudou de v6.12.0 para {$locked}.\n");
+if ($locked !== 'v7.4.1') {
+    fwrite(STDERR, "O lock do PHPMailer mudou de v7.4.1 para {$locked}.\n");
     exit(1);
 }
 
@@ -32,9 +32,9 @@ foreach (['->isSMTP()', '->setFrom(', '->addAddress(', '->send()'] as $call) {
 }
 
 $decision = (string) file_get_contents($root . '/docs/90-releases/phpmailer-6-avaliacao.md');
-if (!str_contains($decision, 'Permanecer na linha 6') || !str_contains($decision, 'v6.12.0')) {
-    fwrite(STDERR, "A decisão de permanecer no PHPMailer 6 não está registrada.\n");
+if (!str_contains($decision, 'linha 7') || !str_contains($decision, 'v7.4.1')) {
+    fwrite(STDERR, "A decisão de atualizar para o PHPMailer 7 não está registrada.\n");
     exit(1);
 }
 
-echo "PASS PHPMailer permanece em v6.12.0\n";
+echo "PASS PHPMailer corrigido em v7.4.1\n";
