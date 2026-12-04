@@ -48,7 +48,7 @@ jobs:
         run: php tests/ci/deploy-prod-artifacts.test.php
       - name: Confirmar ausência dos scripts descartáveis de reescrita
         run: php tests/ci/disposable-rewrite-scripts.test.php
-      - name: Confirmar decisão de permanecer no PHPMailer 6
+      - name: Confirmar atualização de segurança do PHPMailer
         run: php tests/ci/phpmailer-major.test.php
       - name: Confirmar PDF.js 6.5.438 na ferramenta de Markdown
         run: php tests/skills/pdf-intelligence-access.test.php

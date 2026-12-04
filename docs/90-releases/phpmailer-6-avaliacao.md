@@ -1,16 +1,14 @@
-# Avaliação do PHPMailer 7
+# Atualização de segurança do PHPMailer 7
 
-Registro da REI-382. Esta nota não troca a dependência.
+Registro da avaliação que substituiu a decisão da REI-382 de permanecer na linha 6.
 
-## Evidência conferida no lock
+## Evidência
 
-- `composer.json` exige `phpmailer/phpmailer: ^6.9`.
-- `composer.lock` resolve `v6.12.0`.
-- A auditoria de 30/11/2026 viu a linha 7 disponível e nenhum aviso do `composer audit` na versão travada.
-- `app/services/SmtpTransactionalMailer.php` usa a API estável: `isSMTP`, `Host`, `Port`, `SMTPAuth`, `SMTPSecure`, `setFrom`, `addAddress`, `addBCC`, `isHTML`, `Subject`, `Body`, `AltBody` e `send`.
+- O deploy de produção interrompeu o fluxo porque `composer audit --locked --no-dev` encontrou oito avisos de segurança no `phpmailer/phpmailer` v6.12.0.
+- `composer.json` exige `phpmailer/phpmailer: ^7.4` e `composer.lock` resolve v7.4.1, que passou no `composer audit --locked --no-dev --no-interaction` executado no Docker do PC local.
+- `app/services/SmtpTransactionalMailer.php` usa chamadas compatíveis com a API mantida: `isSMTP`, `Host`, `Port`, `SMTPAuth`, `SMTPSecure`, `setFrom`, `addAddress`, `addBCC`, `isHTML`, `Subject`, `Body`, `AltBody` e `send`.
+- O teste `tests/auth/smtp-capture.test.php` cobre a entrega de uma mensagem sintética ao Mailpit isolado.
 
 ## Decisão
 
-Permanecer na linha 6. O deploy de produção executa `composer install` a partir do lock. Subir para a versão 7 mudaria o envio transacional em produção sem um teste de SMTP isolado neste repositório. Não há vulnerabilidade conhecida registrada na evidência da auditoria para o `v6.12.0`.
-
-A troca para a linha 7 fica para uma pull request própria, com envio sintético que prove entrega, falha de autenticação e o modo sem criptografia restrito ao sandbox.
+Atualizar para PHPMailer v7.4.1 para remover os avisos que bloqueiam o deploy. A etapa de SMTP deve continuar restrita ao ambiente de teste isolado; a mudança não altera os parâmetros de produção.
