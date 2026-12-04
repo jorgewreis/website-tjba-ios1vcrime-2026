@@ -637,6 +637,13 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 ]
             },
             {
+                // REI-556: módulo do Fokus entre Cartório e Gabinete; só aparece com FOKUS_MODULE_URL configurada.
+                section: 'Fokus',
+                items: [
+                    { iconImage: '/assets/icons/Task-Checklist--Streamline-Ultimate.png', label: 'Expedições (Fokus)', target: 'fokusexpedicoes' }
+                ]
+            },
+            {
                 section: 'Gabinete',
                 items: [
                     { iconImage: '/assets/icons/Task-Checklist--Streamline-Ultimate.png', label: 'Gestão de Expedições', target: 'gestaoexpedicoes' },
@@ -701,6 +708,17 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             MENU_SECTIONS.forEach(section => {
                 section.items = section.items.filter(item => !String(item.target || '').startsWith('gestaoexpedicoes'));
             });
+        }
+
+        // Módulo do Fokus embutido: some do menu quando FOKUS_MODULE_URL não está configurada.
+        const FOKUS_MODULO_ATIVO = <?php
+            require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+            echo json_encode(FokusModuleBridge::moduleUrl() !== null);
+        ?>;
+        if (!FOKUS_MODULO_ATIVO) {
+            for (let i = MENU_SECTIONS.length - 1; i >= 0; i -= 1) {
+                if (MENU_SECTIONS[i].section === 'Fokus') MENU_SECTIONS.splice(i, 1);
+            }
         }
 
         const INITIAL_USER_PERFIS = <?php echo json_encode(array_values(array_filter(array_map(static function ($p) {
@@ -819,7 +837,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 return ['Consultas'];
             }
             if (norm.includes('ADMIN') || norm.includes('CHEFIA')) {
-                const comAcessoAmplo = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
+                const comAcessoAmplo = ['Cartório', 'Fokus', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
                 if (norm.includes('ADMIN')) {
                     comAcessoAmplo.push('Estudantes');
                 }
@@ -850,10 +868,12 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 }
             });
             if (hasComposite) {
+                // Mesmo critério de 'fokusexpedicoes' (all_internal) no PageAccessRegistry.
+                sections.push('Fokus');
                 sections.push('Consultas');
             }
             sections.push('Ferramentas');
-            const order = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
+            const order = ['Cartório', 'Fokus', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
             const uniq = [...new Set(sections)];
             const ordered = [];
             order.forEach((label) => {

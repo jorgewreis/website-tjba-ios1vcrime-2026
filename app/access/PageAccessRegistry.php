@@ -98,6 +98,8 @@ final class PageAccessRegistry
             'usuarioscreate' => ['kind' => 'gestao'],
             'usuariosedit' => ['kind' => 'gestao'],
             'skills' => ['kind' => 'all_internal'],
+            // Módulo do Fokus (Expedições): qualquer usuário interno; a autorização fina é do próprio módulo.
+            'fokusexpedicoes' => ['kind' => 'all_internal'],
             'skillspdfmarkdown' => ['kind' => 'all_internal'],
             'skillspdfintelligence' => ['kind' => 'all_internal'],
             'skillspdfsplit' => ['kind' => 'all_internal'],
