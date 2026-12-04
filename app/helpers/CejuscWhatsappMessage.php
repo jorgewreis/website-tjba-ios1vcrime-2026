@@ -7,10 +7,10 @@ final class CejuscWhatsappMessage
     public static function fromListRow(array $row): string
     {
         $number = trim((string) ($row['numero_processo'] ?? ''));
-        $defendant = trim((string) ($row['nome_parte'] ?? ''));
+        $defendant = mb_strtoupper(trim((string) ($row['nome_parte'] ?? '')), 'UTF-8');
         $issuedAt = self::formatIssuedAt((string) ($row['created_at'] ?? ''));
 
-        return $number . ' - Mandado de Medida Protetiva em desfavor de ' . $defendant
+        return $number . ' - Mandado de Medida Protetiva em desfavor de *' . $defendant . '*'
             . ', expedido em ' . $issuedAt . ' encontra-se *aguardando assinatura* no BNMP';
     }
 
@@ -20,7 +20,10 @@ final class CejuscWhatsappMessage
         if ($value === '') return 'data e hora não informadas';
 
         try {
-            return (new DateTimeImmutable($value))->format('d/m/Y à\s H:i');
+            $timezone = new DateTimeZone('America/Bahia');
+            return (new DateTimeImmutable($value, $timezone))
+                ->setTimezone($timezone)
+                ->format('d/m/Y à\s H:i');
         } catch (Throwable) {
             return 'data e hora não informadas';
         }
