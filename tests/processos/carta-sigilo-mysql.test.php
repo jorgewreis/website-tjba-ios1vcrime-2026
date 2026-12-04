@@ -142,7 +142,7 @@ foreach ($inputs as $case => $extra) {
 }
 $letterCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas')->fetchColumn();
 $subtaskCount = (int) $pdo->query('SELECT COUNT(*) FROM cartas_expedidas_subtarefas')->fetchColumn();
-if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 4
+if ($letterCount !== count($inputs) || $subtaskCount !== count($inputs) * 5
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='created'")->fetchColumn() !== count($inputs)
     || (int) $pdo->query("SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo='carta_expedida' AND evento='stage_started'")->fetchColumn() !== count($inputs)) {
     throw new RuntimeException('Criação completa de cartas/subtarefas não persistiu as quantidades esperadas.');
