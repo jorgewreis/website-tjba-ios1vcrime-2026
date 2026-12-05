@@ -30,6 +30,9 @@ if (FokusModuleBridge::moduleUrl() !== null) fail('URL com caminho deveria ser r
 $_ENV['FOKUS_MODULE_URL'] = 'https://law.fokuscloud.com.br/?x=1';
 if (FokusModuleBridge::moduleUrl() !== null) fail('URL com query deveria ser recusada');
 
+$_ENV['FOKUS_MODULE_URL'] = 'http://law.fokuscloud.com.br';
+if (FokusModuleBridge::moduleUrl() !== null) fail('origem HTTP deveria ser recusada (conteúdo misto)');
+
 $_ENV['FOKUS_MODULE_URL'] = 'javascript:alert(1)';
 if (FokusModuleBridge::moduleUrl() !== null) fail('esquema inválido deveria ser recusado');
 

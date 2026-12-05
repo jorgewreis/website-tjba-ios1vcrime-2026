@@ -10,7 +10,8 @@ declare(strict_types=1);
  * cookies do módulo sejam de primeira parte.
  *
  * Variável (.env do servidor):
- *   FOKUS_MODULE_URL  origem do módulo, ex.: https://law.ios1vcrime.com.br
+ *   FOKUS_MODULE_URL  origem HTTPS do módulo, ex.: https://law.ios1vcrime.com.br
+ *                    (HTTP é recusado: o shell de produção é HTTPS e o navegador bloquearia o iframe)
  */
 final class FokusModuleBridge
 {
@@ -22,7 +23,7 @@ final class FokusModuleBridge
         }
         $parts = parse_url($url);
         if (!is_array($parts)
-            || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)
+            || ($parts['scheme'] ?? '') !== 'https'
             || empty($parts['host'])
             || (isset($parts['path']) && $parts['path'] !== '' && $parts['path'] !== '/')
             || isset($parts['query'])

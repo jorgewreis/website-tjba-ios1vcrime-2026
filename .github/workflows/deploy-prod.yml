@@ -497,6 +497,49 @@ jobs:
 
             php scripts/schema-migrate.php --apply-deployed
 
+            # REI-544: o rsync não apaga o que saiu do repositório. Retire os
+            # arquivos da Gestão de Expedições.
+            rm -rf -- public/api/gestao-expedicoes app/views/internal/gestao-expedicoes
+            rm -f -- app/access/GestaoExpedicoesPages.php \
+              app/access/GestaoExpedicoesRecordAccess.php \
+              app/access/GestaoExpedicoesScope.php \
+              app/helpers/GestaoExpedicoesEstados.php \
+              app/helpers/GestaoExpedicoesHistoricoSchema.php \
+              app/helpers/GestaoExpedicoesTempoFila.php \
+              app/helpers/GestaoExpedicoesTitularCascata.php \
+              app/repositories/GestaoExpedicoesCatalogosRepository.php \
+              app/repositories/GestaoExpedicoesRegrasRepository.php \
+              app/repositories/GestaoExpedicoesRepository.php \
+              app/services/GestaoExpedicoesCatalogosService.php \
+              app/services/GestaoExpedicoesRegrasService.php \
+              app/services/GestaoExpedicoesService.php \
+              app/services/GestaoExpedicoesTituloTarefa.php \
+              app/views/internal/gestao-expedicoes-detail.php \
+              app/views/internal/gestao-expedicoes-list.php \
+              app/views/internal/gestao-expedicoes-shell.php \
+              public/assets/css/modules/gestao-expedicoes/detail.css \
+              public/assets/css/modules/gestao-expedicoes/page.css \
+              public/assets/icons/gestao-expedicoes/prioridade/preview-prioridades.png \
+              public/assets/icons/gestao-expedicoes/prioridade/priority-alta.png \
+              public/assets/icons/gestao-expedicoes/prioridade/priority-critico.png \
+              public/assets/icons/gestao-expedicoes/prioridade/priority-leve.png \
+              public/assets/icons/gestao-expedicoes/prioridade/priority-media.png \
+              public/assets/icons/gestao-expedicoes/prioridade/priority-urgente.png \
+              public/assets/icons/gestao-expedicoes/status/preview-status.png \
+              public/assets/icons/gestao-expedicoes/status/status-a-fazer.png \
+              public/assets/icons/gestao-expedicoes/status/status-cancelado.png \
+              public/assets/icons/gestao-expedicoes/status/status-concluido.png \
+              public/assets/icons/gestao-expedicoes/status/status-duplicado.png \
+              public/assets/icons/gestao-expedicoes/status/status-em-andamento.png \
+              public/assets/icons/gestao-expedicoes/status/status-em-revisao.png \
+              public/assets/icons/gestao-expedicoes/status/status-pendente.png \
+              public/assets/icons/gestao-expedicoes/status/status-planejado.png \
+              public/assets/js/internal/gestao-expedicoes-admin.js \
+              public/assets/js/internal/gestao-expedicoes-operacao.js \
+              public/assets/js/modules/gestao-expedicoes/detail.js \
+              public/assets/js/modules/gestao-expedicoes/page.js \
+              scripts/migrate-gestao-expedicoes.php
+
             # REI-351: o rsync não apaga o que saiu do repositório. Retire os
             # arquivos do Dashboard 2 e da tela paralela de Ofícios.
             rm -f -- app/helpers/Dashboard2Payload.php \

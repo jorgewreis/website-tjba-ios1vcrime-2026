@@ -50,16 +50,6 @@
 | PLG     | produtividade_log        |
 | PBG     | produtividade_badges     |
 | PBC     | produtividade_badges_concedidos |
-| EGV     | gestao_expedicoes_verbos |
-| ECA     | gestao_expedicoes_categorias |
-| ETP     | gestao_expedicoes_tipos_tarefa |
-| EDT     | gestao_expedicoes_destinos |
-| EME     | gestao_expedicoes_meios |
-| EGR     | gestao_expedicoes_regras_tarefas |
-| EET     | gestao_expedicoes_regra_etapas |
-| GEX     | gestao_expedicoes |
-| GET     | gestao_expedicoes_tarefas |
-| GEH     | gestao_expedicoes_historico |
 
 Ao criar **novas tabelas**, definir um prefixo de 3 letras único e documentá-lo aqui.
 
