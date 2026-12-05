@@ -101,6 +101,18 @@ foreach ($userPerfisDb as $p) {
     }
 }
 $defaultHomePage = $isUsuarioExterno ? 'dashboardexterno' : 'dashboard';
+/*
+ * Página aberta no iframe ao carregar o shell. Só aceita, por lista fechada, o módulo Fokus,
+ * para onde o login do Fokus Cloud devolve o usuário (home.php?abrir=fokusexpedicoes).
+ * O acesso à página é conferido de novo em frame.php.
+ */
+$initialFramePage = $defaultHomePage;
+if (!$isUsuarioExterno && ($_GET['abrir'] ?? null) === 'fokusexpedicoes') {
+    require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+    if (FokusModuleBridge::moduleUrl() !== null) {
+        $initialFramePage = 'fokusexpedicoes';
+    }
+}
 
 /** Nome completo e linha de perfil/lotação para o badge do avatar (navbar). */
 $userDisplayFullName = trim((string) ($userName ?? ''));
@@ -589,7 +601,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
 
                 <!-- CONTENT WRAPER -->
                 <div class="content-wrapper">
-                    <iframe class="target-page" id="frame" data-ficha-workspace title="Área de trabalho da Vara" src="/frame.php?page=<?php echo htmlspecialchars($defaultHomePage, ENT_QUOTES, 'UTF-8'); ?>"></iframe>
+                    <iframe class="target-page" id="frame" data-ficha-workspace title="Área de trabalho da Vara" src="/frame.php?page=<?php echo htmlspecialchars($initialFramePage, ENT_QUOTES, 'UTF-8'); ?>"></iframe>
                 </div>
             </div>            
         </div>        

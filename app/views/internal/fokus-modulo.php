@@ -35,7 +35,6 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
         html, body { height: 100%; margin: 0; }
         .fokus-modulo { display: flex; flex-direction: column; height: 100vh; }
         .fokus-modulo iframe { flex: 1 1 auto; width: 100%; border: 0; }
-        .fokus-modulo .fokus-modulo-aviso { padding: .5rem 1rem; font-size: .875rem; }
     </style>
 </head>
 <body class="page-internal">
@@ -46,9 +45,6 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
         referrerpolicy="strict-origin-when-cross-origin"
         allow="clipboard-write"
         loading="eager"></iframe>
-    <p class="fokus-modulo-aviso">
-        Se o módulo não carregar, <a href="<?= $h($moduleUrl) ?>/" target="_blank" rel="noopener">abra-o em outra aba</a>.
-    </p>
 </div>
 </body>
 </html>
