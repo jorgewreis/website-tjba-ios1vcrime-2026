@@ -627,7 +627,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             {
                 section: 'Cartório',
                 items: [
-                    { iconImage: '/assets/icons/Task-Checklist--Streamline-Ultimate.png', label: 'Gestão de Expedições', target: 'gestaoexpedicoes' },
                     { iconImage: '/assets/icons/Email-Action-Send-2--Streamline-Ultimate.png', label: 'Cartas Expedidas', target: 'cartasexpedidas' },
                     { iconImage: '/assets/icons/Email-Action-Read-Document--Streamline-Ultimate.png', label: 'Cartas Recebidas', target: 'cartasrecebidas' },
                     { iconImage: '/assets/icons/Newspaper-Fold--Streamline-Ultimate.png', label: 'Editais', target: 'editais' },
@@ -639,18 +638,10 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             {
                 section: 'Gabinete',
                 items: [
-                    { iconImage: '/assets/icons/Task-Checklist--Streamline-Ultimate.png', label: 'Gestão de Expedições', target: 'gestaoexpedicoes' },
                     { icon: 'fi fi-rs-license', label: 'Ofícios', target: 'oficiosgabinete' },
                     { icon: 'fi fi-rs-lock', label: 'Réus Presos', target: 'reuspresos' },
                     { icon: 'fi fi-rs-lock', label: 'Réus Presos - Substituto', target: 'reuspresossubstituto' },
                     { icon: 'fi fi-rs-sensor-on', label: 'Monitoramento', target: 'monitoramentogabinete'}
-                ]
-            },
-            {
-                section: 'Gestão de Expedições',
-                items: [
-                    { label: 'Expedições', target: 'gestaoexpedicoes' },
-                    { label: 'Regras de tarefas', target: 'gestaoexpedicoesregras', allowedPerfis: ['ADMIN', 'CHEFIA'] }
                 ]
             },
             {
@@ -691,17 +682,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 ]
             }
         ];
-
-        // REI-543: módulo desativado antes da retirada.
-        const GESTAO_EXPEDICOES_ATIVA = <?php
-            require_once __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
-            echo json_encode(GestaoExpedicoesPages::enabled());
-        ?>;
-        if (!GESTAO_EXPEDICOES_ATIVA) {
-            MENU_SECTIONS.forEach(section => {
-                section.items = section.items.filter(item => !String(item.target || '').startsWith('gestaoexpedicoes'));
-            });
-        }
 
         const INITIAL_USER_PERFIS = <?php echo json_encode(array_values(array_filter(array_map(static function ($p) {
             return trim((string) $p);
@@ -819,7 +799,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 return ['Consultas'];
             }
             if (norm.includes('ADMIN') || norm.includes('CHEFIA')) {
-                const comAcessoAmplo = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
+                const comAcessoAmplo = ['Cartório', 'Gabinete', 'Sala de Audiências', 'Consultas', 'Ferramentas'];
                 if (norm.includes('ADMIN')) {
                     comAcessoAmplo.push('Estudantes');
                 }
@@ -834,10 +814,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 if (m) {
                     if (m[2] === 'CARTORIO') {
                         sections.push('Cartório');
-                        sections.push('Gestão de Expedições');
                     } else if (m[2] === 'GABINETE') {
                         sections.push('Gabinete');
-                        sections.push('Gestão de Expedições');
                     } else {
                         sections.push('Sala de Audiências');
                     }
@@ -853,7 +831,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 sections.push('Consultas');
             }
             sections.push('Ferramentas');
-            const order = ['Cartório', 'Gabinete', 'Gestão de Expedições', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
+            const order = ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin'];
             const uniq = [...new Set(sections)];
             const ordered = [];
             order.forEach((label) => {
@@ -992,7 +970,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
 
         function buildMenuForSections(permittedSections, perfis) {
             const menuRoot = document.querySelector('.menu-inner');
-            let gestaoExpedicoesAdicionada = false;
 
             if (!menuRoot) {
                 return;
@@ -1005,9 +982,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
 
                 const visibleItems = [];
                 section.items.forEach(item => {
-                    if (item.target === 'gestaoexpedicoes' && gestaoExpedicoesAdicionada) {
-                        return;
-                    }
                     if (!itemVisibleForUser(item, perfis)) {
                         return;
                     }
@@ -1019,9 +993,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                         visibleItems.push(Object.assign({}, item, { children }));
                     } else {
                         visibleItems.push(item);
-                        if (item.target === 'gestaoexpedicoes') {
-                            gestaoExpedicoesAdicionada = true;
-                        }
                     }
                 });
 

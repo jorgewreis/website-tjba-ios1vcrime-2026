@@ -68,8 +68,6 @@ $allowed_pages = [
     'regrasalocacao'        => $PAGES . '/cartorio-regras-alocacao.php',
     'cartasexpedidasedit'   => $PAGES . '/cartorio-cartas-expedidas-edit.php',
     'cartasexpedidascreate' => $PAGES . '/cartorio-cartas-expedidas-create.php',
-    'gestaoexpedicoes'      => $PAGES . '/gestao-expedicoes-list.php',
-    'gestaoexpedicoesdetail'=> $PAGES . '/gestao-expedicoes-detail.php',
     'cartasrecebidas'       => $PAGES . '/cartorio-cartas-recebidas-list.php',
     'cartasrecebidasedit'   => $PAGES . '/cartorio-cartas-recebidas-edit.php',
     'cartasrecebidascreate' => $PAGES . '/cartorio-cartas-recebidas-create.php',
@@ -106,14 +104,6 @@ $allowed_pages = [
     '500'=> $ERRORS . '/500.php',
     '503'=> $ERRORS . '/503.php'
 ];
-
-$gestaoPagesFile = __DIR__ . '/../app/access/GestaoExpedicoesPages.php';
-if (is_file($gestaoPagesFile)) {
-    require_once $gestaoPagesFile;
-    foreach (GestaoExpedicoesPages::viewPaths() as $gestaoPage => $gestaoView) {
-        $allowed_pages[$gestaoPage] = $PAGES . '/' . $gestaoView;
-    }
-}
 
 /**
  * Responde com página de erro correspondente ao status HTTP.
@@ -186,15 +176,6 @@ do {
     }
 
     if (!isset($allowed_pages[$page])) {
-        $validationStatus = 404;
-        $validationMessage = 'Página não encontrada';
-        break;
-    }
-
-    // REI-543: módulo desativado antes da retirada.
-    if (str_starts_with((string) $page, 'gestaoexpedicoes')
-        && (!class_exists('GestaoExpedicoesPages') || !GestaoExpedicoesPages::enabled())
-    ) {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
         break;
