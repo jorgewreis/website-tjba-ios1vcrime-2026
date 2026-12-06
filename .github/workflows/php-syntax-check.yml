@@ -42,6 +42,8 @@ jobs:
         run: php tests/deploy-dev-migrations.test.php
       - name: Confirmar ausência do htaccess obsoleto
         run: php tests/htaccess-document-root.test.php
+      - name: Confirmar a ponte do módulo Fokus
+        run: php tests/fokus/module-bridge.test.php
       - name: Confirmar restrição de PHP do Composer
         run: php tests/composer-platform.test.php
       - name: Confirmar que o deploy não envia artefatos de desenvolvimento

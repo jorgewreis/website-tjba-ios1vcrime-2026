@@ -98,6 +98,8 @@ $allowed_pages = [
     'partesinstituicoescreate'  => $PAGES . '/partes-instituicoes-create.php',
     'partesinstituicoesedit'    => $PAGES . '/partes-instituicoes-edit.php',
 
+    'fokusexpedicoes'       => $PAGES . '/fokus-modulo.php',
+
     '401'=> $ERRORS . '/401.php',
     '403'=> $ERRORS . '/403.php',
     '404'=> $ERRORS . '/404.php',
@@ -179,6 +181,15 @@ do {
         $validationStatus = 404;
         $validationMessage = 'Página não encontrada';
         break;
+    }
+
+    if ($page === 'fokusexpedicoes') {
+        require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+        if (FokusModuleBridge::moduleUrl() === null) {
+            $validationStatus = 404;
+            $validationMessage = 'Página não encontrada';
+            break;
+        }
     }
 
     if ($page === 'skillspdfintelligence' && envValue('PDF_INTELLIGENCE_ENABLED', '1') !== '1') {
