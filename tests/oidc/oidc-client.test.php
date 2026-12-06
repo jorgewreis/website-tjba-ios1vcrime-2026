@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Testes do cliente OIDC do legado (REI-560), sem rede e sem banco.
-// Uso: php tests/auth/oidc-client.test.php
+// Uso: php tests/oidc/oidc-client.test.php
 
 require_once dirname(__DIR__, 2) . '/app/services/OidcClient.php';
 
