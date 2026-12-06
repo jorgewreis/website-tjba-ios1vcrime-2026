@@ -175,6 +175,60 @@ final class Usuario
         return $updated;
     }
 
+    /**
+     * Vínculo OIDC (REI-560): localiza o servidor pelo CPF validado no id_token do Fokus Cloud.
+     * Não lê nem compara senha local; a conta precisa existir e estar com cadastro ativo.
+     */
+    public function autenticarPorCpfOidc(string $cpf): array
+    {
+        $cpfNumerico = Security::normalizeCPF($cpf);
+        if (!Security::validarCPF($cpfNumerico)) {
+            return ['success' => false];
+        }
+
+        $stmt = $this->pdo->prepare("
+            SELECT id_usuario, nome, COALESCE(cadastro_ativo, 1) AS cadastro_ativo
+            FROM usuarios
+            WHERE cpf = ?
+            LIMIT 1
+        ");
+        $stmt->execute([Security::formatCPF($cpfNumerico)]);
+        $usuario = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$usuario) {
+            return ['success' => false, 'not_linked' => true];
+        }
+
+        if (empty($usuario['cadastro_ativo'])) {
+            return ['success' => false, 'inactive' => true];
+        }
+
+        $perfis = $this->getPerfisUsuario($usuario['id_usuario']);
+
+        return [
+            'success'    => true,
+            'id_usuario' => $usuario['id_usuario'],
+            'nome'       => $usuario['nome'],
+            'perfil'     => $this->perfilPrincipal($perfis),
+            'perfis'     => $perfis,
+        ];
+    }
+
+    /** Persiste o token de sessão emitido após o vínculo OIDC. */
+    public function atualizarTokenOidc(string $idUsuario, string $token, int $horasValidade): bool
+    {
+        $expira = date('Y-m-d H:i:s', strtotime("+{$horasValidade} hours"));
+
+        $stmt = $this->pdo->prepare("
+            UPDATE usuarios
+            SET token_acesso = ?, token_expira = ?
+            WHERE id_usuario = ?
+        ");
+        $stmt->execute([Security::hashAccessToken($token), $expira, $idUsuario]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     public function registrarUltimoAcesso(string $idUsuario): void
     {
         $stmt = $this->pdo->prepare("
