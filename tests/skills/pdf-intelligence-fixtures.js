@@ -281,7 +281,30 @@
         return concatBytes(parts);
     }
 
+    // JPEG 1x1 sintético válido (estrutura do PDF; o OCR real usa canvas no smoke de navegador).
+    function createMinimalJpegBytes() {
+        return Uint8Array.from([
+            0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+            0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
+            0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0a, 0x0c, 0x14, 0x0d, 0x0c, 0x0b, 0x0b, 0x0c, 0x19, 0x12,
+            0x13, 0x0f, 0x14, 0x1d, 0x1a, 0x1f, 0x1e, 0x1d, 0x1a, 0x1c, 0x1c, 0x20, 0x24, 0x2e, 0x27, 0x20,
+            0x22, 0x2c, 0x23, 0x1c, 0x1c, 0x28, 0x37, 0x29, 0x2c, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1f, 0x27,
+            0x39, 0x3d, 0x38, 0x32, 0x3c, 0x2e, 0x33, 0x34, 0x32, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01,
+            0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xff, 0xc4, 0x00, 0x14,
+            0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x37, 0xff, 0xd9
+        ]);
+    }
+
     function createCorpus() {
+        var hearingJpeg = createMinimalJpegBytes();
+        var rasterFooterHybrid = createRasterOverlayPdf(hearingJpeg, 1100, 260, [
+            { text: 'RODAPE FICTICIO - PAGINA 1', x: 50, y: 14, size: 18 }
+        ]);
+        var staleOcrTimeConflict = createRasterOverlayPdf(hearingJpeg, 1100, 260, [
+            { text: 'AUDIENCIA FICTICIA 2026 DATA 18/12/2026 HORARIO 14h00', x: 24, y: 220, size: 18, invisible: true }
+        ]);
         return {
             groundTruth: {
                 nativeMultipage: [
@@ -295,7 +318,26 @@
                 criticalFields: { process: '0000000-00.2026.8.05.0001', amount: 'R$ 100,00' },
                 scannedTableFields: { firstItem: 'SERVICO A', firstQuantity: '2', firstAmount: 'R$ 100,00', secondItem: 'SERVICO B', secondQuantity: '3', secondAmount: 'R$ 200,00' },
                 multirowTable: 'ITEM QTD VALOR SERVICO A 2 R$ 100,00 SERVICO B 3 R$ 200,00',
-                multirowTableFields: { firstQuantity: '2', secondItem: 'SERVICO B', secondAmount: 'R$ 200,00' }
+                multirowTableFields: { firstQuantity: '2', secondItem: 'SERVICO B', secondAmount: 'R$ 200,00' },
+                rasterFooterHybrid: {
+                    pageNumber: 1,
+                    date: '18/12/2026',
+                    time: '14h30',
+                    footer: 'RODAPE FICTICIO - PAGINA 1',
+                    footerOccurrences: 1,
+                    body: ['AUDIENCIA FICTICIA 2026', 'DATA 18/12/2026', 'HORARIO 14h30'],
+                    selectedEngine: 'tesseract.js',
+                    nativeEngine: 'pdf.js'
+                },
+                staleOcrTimeConflict: {
+                    pageNumber: 1,
+                    visibleTime: '14h30',
+                    staleNativeTime: '14h00',
+                    date: '18/12/2026',
+                    confirmedTime: null,
+                    engines: ['pdf.js', 'tesseract.js'],
+                    occurrenceCode: 'critical-field-divergence:time'
+                }
             },
             nativeMultipage: createTextPdf([
                 { lines: [
@@ -329,11 +371,13 @@
                 { text: 'SERVICO B', x: 72, y: 670 }, { text: '3', x: 260, y: 670 }, { text: 'R$ 200,00', x: 440, y: 670 },
                 { text: 'CARIMBO FICTICIO', x: 72, y: 630 }
             ] }]),
+            rasterFooterHybrid: rasterFooterHybrid,
+            staleOcrTimeConflict: staleOcrTimeConflict,
             corrupt: createCorruptPdf(),
             truncated: createTruncatedPdf(),
             overLimit: createTextPdf(Array.from({ length: 501 }, function () { return { lines: [] }; }))
         };
     }
 
-    return { createTextPdf: createTextPdf, createAnnotatedPdf: createAnnotatedPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createJpegPagesPdf: createJpegPagesPdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createCorpus: createCorpus };
+    return { createTextPdf: createTextPdf, createAnnotatedPdf: createAnnotatedPdf, createCorruptPdf: createCorruptPdf, createTruncatedPdf: createTruncatedPdf, createJpegImagePdf: createJpegImagePdf, createJpegPagesPdf: createJpegPagesPdf, createHybridPdf: createHybridPdf, createRasterOverlayPdf: createRasterOverlayPdf, createMinimalJpegBytes: createMinimalJpegBytes, createCorpus: createCorpus };
 }));
