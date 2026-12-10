@@ -10,7 +10,7 @@
  * véu, vidro e destaques mudam com transição quando a alternância troca de sistema.
  */
 @property --entrada-roxo { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
-@property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .7); }
+@property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .2); }
 @property --entrada-oliva { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
 @property --entrada-botao { syntax: '<color>'; inherits: true; initial-value: #8b9926; }
 @property --entrada-botao-texto { syntax: '<color>'; inherits: true; initial-value: #fff; }
@@ -21,7 +21,7 @@
 
 :root {
     --entrada-roxo: #2b1544;
-    --entrada-roxo-vidro: rgb(43 21 68 / .7);
+    --entrada-roxo-vidro: rgb(43 21 68 / .2);
     --entrada-oliva: #b7be7e;
     --entrada-oliva-claro: #e7ebc9;
     --entrada-botao: #8b9926;
@@ -35,7 +35,7 @@
 }
 :root.sistema-lead {
     --entrada-roxo: #071b2d;
-    --entrada-roxo-vidro: rgb(16 42 67 / .72);
+    --entrada-roxo-vidro: rgb(16 42 67 / .2);
     --entrada-oliva: #e9a27f;
     --entrada-oliva-claro: #f5efe7;
     --entrada-botao: #db5d29;
@@ -47,6 +47,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
+/* O cartão espera a abertura fora da tela (translateX 120%) e a faixa do véu tem 200vw: sem isto a página mostrava
+   uma barra de rolagem horizontal durante os primeiros 3 s. */
+html { overflow-x: hidden; }
+body.entrada { overflow-x: clip; }
 
 body.entrada {
     min-height: 100vh;
