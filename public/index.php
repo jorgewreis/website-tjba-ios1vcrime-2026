@@ -16,7 +16,8 @@ if (Security::isAuthenticated()) {
     exit;
 }
 
-$iframeSrc = '/views/public/login-form.php';
+$iframeSrc = '/views/public/login-form.php?visual=vidro';
+$layoutVisual = 'vidro';
 $pageTitle  = 'Primeira Vara Crime de Ilhéus - Sistema de Gestão';
 
 include __DIR__ . '/_layout_login.php';
