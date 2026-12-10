@@ -1,0 +1,88 @@
+/*
+ * Formulário de CPF e senha dentro do cartão de vidro da página de entrada (index.php, ?visual=vidro).
+ * Fundo transparente: quem desenha o vidro é a página de fora.
+ */
+/* Cores do sistema escolhido na página de fora (Law roxo/oliva, Lead azul/terracota), com transição. */
+@property --form-acento { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
+@property --form-acento-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
+@property --form-tinta { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
+html:has(body.login-form-page--vidro) {
+    --form-acento: #b7be7e; --form-acento-claro: #e7ebc9; --form-tinta: #2b1544;
+    transition: --form-acento 1.2s ease, --form-acento-claro 1.2s ease, --form-tinta 1.2s ease;
+}
+html.sistema-lead:has(body.login-form-page--vidro) { --form-acento: #e9a27f; --form-acento-claro: #f5efe7; --form-tinta: #071b2d; }
+@media (prefers-reduced-motion: reduce) { html:has(body.login-form-page--vidro) { transition: none; } }
+
+html:has(body.login-form-page--vidro),
+body.login-form-page--vidro {
+    background: transparent !important;
+    color: #fff;
+    font-family: 'Google Sans Flex', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+body.login-form-page--vidro .title-page,
+body.login-form-page--vidro #themeSelect,
+body.login-form-page--vidro .row:has(> #themeSelect) { display: none !important; }
+
+body.login-form-page--vidro .form-login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: none; margin: 0; padding: 12px 0 0; background: transparent; box-shadow: none; }
+body.login-form-page--vidro .form-login .row { width: 100% !important; max-width: none !important; justify-self: stretch; margin: 0; padding: 0 !important; border: 0 !important; }
+body.login-form-page--vidro .form-login .col { width: 100%; display: grid; gap: 7px; justify-content: stretch; justify-items: stretch; text-align: left; }
+/* As classes width-400 e width-500 do formulário antigo limitam a largura: aqui os campos ocupam o cartão todo. */
+body.login-form-page--vidro .form-login .col > input.width-400,
+body.login-form-page--vidro .form-login .col > input.width-500 { width: 100% !important; max-width: none !important; min-width: 0 !important; }
+
+body.login-form-page--vidro .form-login .row.justify-between { display: flex !important; flex-direction: row; align-items: center; justify-content: space-between; }
+body.login-form-page--vidro .form-login .row.justify-between .col { width: auto; display: block; }
+body.login-form-page--vidro .form-login label { margin: 0; padding: 0; }
+body.login-form-page--vidro .form-login input { margin: 0; }
+
+body.login-form-page--vidro label { color: rgb(255 255 255 / .8); font-size: 12px; font-weight: 600; }
+
+body.login-form-page--vidro input[type="text"],
+body.login-form-page--vidro input[type="password"] {
+    width: 100% !important;
+    height: 46px;
+    padding: 0 16px;
+    border: 1px solid rgb(255 255 255 / .16);
+    border-radius: 14px;
+    color: #fff;
+    background: rgb(255 255 255 / .07);
+    font-family: inherit; font-size: 14px; font-weight: 400;
+    outline: none;
+    box-shadow: none;
+}
+body.login-form-page--vidro input[type="text"]:focus,
+body.login-form-page--vidro input[type="password"]:focus { border-color: var(--form-acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--form-acento) 18%, transparent); }
+
+body.login-form-page--vidro .checkbox-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; }
+body.login-form-page--vidro .checkbox-label input { width: 14px; height: 14px; accent-color: var(--form-acento); }
+body.login-form-page--vidro .link-like { padding: 0; border: 0; color: var(--form-acento-claro); background: none; font: inherit; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
+body.login-form-page--vidro .link-like:hover { text-decoration: underline; }
+
+body.login-form-page--vidro .btn.btn-primary {
+    width: 100% !important;
+    height: 46px;
+    border: 1px solid color-mix(in srgb, var(--form-acento-claro) 50%, transparent);
+    border-radius: 999px;
+    color: var(--form-acento-claro);
+    background: transparent;
+    font-family: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer;
+}
+body.login-form-page--vidro .btn.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--form-acento-claro) 10%, transparent); }
+body.login-form-page--vidro .btn.btn-primary:disabled { opacity: .55; cursor: not-allowed; }
+
+body.login-form-page--vidro .alert-heading { width: 100%; margin: 0; border-radius: 12px; }
+
+body.login-form-page--vidro .btn.btn-primary-outline { padding: 0; border: 0; color: var(--form-acento-claro); background: none; font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+body.login-form-page--vidro .btn.btn-primary-outline + label { color: rgb(255 255 255 / .55); font-size: 12px; font-weight: 400; line-height: 1.45; }
+body.login-form-page--vidro .row:has(.btn-primary-outline) { padding-top: 12px !important; border-top: 1px solid rgb(255 255 255 / .1) !important; }
+body.login-form-page--vidro .row:has(.btn-primary-outline) .col { gap: 4px; }
+
+/* Sem o login pelo Cloud, o botão local é o principal da página. */
+body.login-form-page--principal .btn.btn-primary { border-color: transparent; color: var(--form-tinta); background: var(--form-acento); }
+body.login-form-page--principal .btn.btn-primary:hover:not(:disabled) { background: var(--form-acento); filter: brightness(1.06); }
+body.login-form-page--vidro .row:has(.btn-primary-outline) .col { justify-items: start; text-align: left; }
