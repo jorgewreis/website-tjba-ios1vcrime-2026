@@ -12,6 +12,8 @@
 @property --entrada-roxo { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
 @property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .7); }
 @property --entrada-oliva { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
+@property --entrada-botao { syntax: '<color>'; inherits: true; initial-value: #8d9a4a; }
+@property --entrada-botao-texto { syntax: '<color>'; inherits: true; initial-value: #fff; }
 @property --entrada-oliva-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
 @property --veu-forte { syntax: '<color>'; inherits: true; initial-value: rgb(27 12 46 / .82); }
 @property --veu-medio { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .42); }
@@ -22,11 +24,13 @@
     --entrada-roxo-vidro: rgb(43 21 68 / .7);
     --entrada-oliva: #b7be7e;
     --entrada-oliva-claro: #e7ebc9;
+    --entrada-botao: #8d9a4a;
+    --entrada-botao-texto: #fff;
     --veu-forte: rgb(27 12 46 / .82);
     --veu-medio: rgb(43 21 68 / .42);
     --veu-leve: rgb(43 21 68 / .18);
     --entrada-fonte: 'Google Sans Flex', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    transition: --entrada-roxo 1.2s ease, --entrada-roxo-vidro 1.2s ease, --entrada-oliva 1.2s ease, --entrada-oliva-claro 1.2s ease,
+    transition: --entrada-botao 1.2s ease, --entrada-botao-texto 1.2s ease, --entrada-roxo 1.2s ease, --entrada-roxo-vidro 1.2s ease, --entrada-oliva 1.2s ease, --entrada-oliva-claro 1.2s ease,
         --veu-forte 1.2s ease, --veu-medio 1.2s ease, --veu-leve 1.2s ease;
 }
 :root.sistema-lead {
@@ -34,6 +38,8 @@
     --entrada-roxo-vidro: rgb(16 42 67 / .72);
     --entrada-oliva: #e9a27f;
     --entrada-oliva-claro: #f5efe7;
+    --entrada-botao: #c96f4a;
+    --entrada-botao-texto: #fff;
     --veu-forte: rgb(7 27 45 / .82);
     --veu-medio: rgb(16 42 67 / .42);
     --veu-leve: rgb(16 42 67 / .18);
@@ -150,7 +156,7 @@ body.entrada {
 .entrada__botao {
     display: flex; align-items: center; justify-content: center; gap: 10px;
     height: 50px; border-radius: 999px;
-    color: var(--entrada-roxo); background: var(--entrada-oliva);
+    color: var(--entrada-botao-texto); background: var(--entrada-botao);
     font-size: 14px; font-weight: 700; text-decoration: none;
     transition: filter .16s ease, transform .16s ease;
 }
@@ -203,3 +209,20 @@ body.entrada {
     .entrada--abertura .entrada__fundo, .entrada--abertura .entrada__veu, .entrada--abertura .entrada__embacado,
     .entrada--abertura .entrada__cartao, .entrada--abertura .entrada__rodape { animation: none; }
 }
+
+/* Nome do sistema em letras grandes no lado da foto que fica livre (pedido de 10/12/2026). Aparece depois que o
+   cartão entra e some ao clicar em Entrar ou na alternância. A caixa do texto é compensada pelo recuo lateral
+   da primeira e da última letra (e pelo espaçamento após a última), para a borda visível alinhar com o subtítulo. */
+.entrada__nome { position: fixed; top: 50%; z-index: 1; pointer-events: none; white-space: nowrap; transform: translateY(-50%);
+    text-shadow: 0 6px 36px rgb(10 4 20 / .6); opacity: 0; filter: blur(8px); transition: opacity .6s ease, filter .6s ease; }
+.entrada__nome--law { left: 4vw; }
+.entrada__nome--lead { right: 4vw; text-align: right; }
+.entrada__nome b { display: block; font: 400 clamp(80px, 10.5vw, 190px)/.9 'Bebas Neue', sans-serif; letter-spacing: .05em; color: rgb(255 255 255 / .58); }
+.entrada__nome span { display: block; margin-top: .9rem; font: 600 clamp(12px, 1.15vw, 17px)/1 var(--entrada-fonte); letter-spacing: .32em; text-transform: uppercase; }
+.entrada__nome--law b { margin-left: -.04em; }
+.entrada__nome--law span { color: rgb(231 235 201 / .96); }
+.entrada__nome--lead b { margin-right: -.08em; }
+.entrada__nome--lead span { margin-right: -.32em; color: rgb(245 239 231 / .96); }
+html.nome-visivel:not(.sistema-lead) .entrada__nome--law, html.nome-visivel.sistema-lead .entrada__nome--lead { opacity: 1; filter: none; }
+@media (max-width: 620px) { .entrada__nome { display: none; } }
+@media (prefers-reduced-motion: reduce) { .entrada__nome { transition: none; filter: none; } }

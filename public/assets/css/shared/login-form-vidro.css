@@ -5,12 +5,14 @@
 /* Cores do sistema escolhido na página de fora (Law roxo/oliva, Lead azul/terracota), com transição. */
 @property --form-acento { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
 @property --form-acento-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
+@property --form-botao { syntax: '<color>'; inherits: true; initial-value: #8d9a4a; }
+@property --form-botao-texto { syntax: '<color>'; inherits: true; initial-value: #fff; }
 @property --form-tinta { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
 html:has(body.login-form-page--vidro) {
-    --form-acento: #b7be7e; --form-acento-claro: #e7ebc9; --form-tinta: #2b1544;
-    transition: --form-acento 1.2s ease, --form-acento-claro 1.2s ease, --form-tinta 1.2s ease;
+    --form-acento: #b7be7e; --form-acento-claro: #e7ebc9; --form-tinta: #2b1544; --form-botao: #8d9a4a; --form-botao-texto: #fff;
+    transition: --form-botao 1.2s ease, --form-botao-texto 1.2s ease, --form-acento 1.2s ease, --form-acento-claro 1.2s ease, --form-tinta 1.2s ease;
 }
-html.sistema-lead:has(body.login-form-page--vidro) { --form-acento: #e9a27f; --form-acento-claro: #f5efe7; --form-tinta: #071b2d; }
+html.sistema-lead:has(body.login-form-page--vidro) { --form-acento: #e9a27f; --form-acento-claro: #f5efe7; --form-tinta: #071b2d; --form-botao: #c96f4a; --form-botao-texto: #fff; }
 @media (prefers-reduced-motion: reduce) { html:has(body.login-form-page--vidro) { transition: none; } }
 
 html:has(body.login-form-page--vidro),
@@ -83,6 +85,6 @@ body.login-form-page--vidro .row:has(.btn-primary-outline) { padding-top: 12px !
 body.login-form-page--vidro .row:has(.btn-primary-outline) .col { gap: 4px; }
 
 /* Sem o login pelo Cloud, o botão local é o principal da página. */
-body.login-form-page--principal .btn.btn-primary { border-color: transparent; color: var(--form-tinta); background: var(--form-acento); }
-body.login-form-page--principal .btn.btn-primary:hover:not(:disabled) { background: var(--form-acento); filter: brightness(1.06); }
+body.login-form-page--principal .btn.btn-primary { border-color: transparent; color: var(--form-botao-texto); background: var(--form-botao); }
+body.login-form-page--principal .btn.btn-primary:hover:not(:disabled) { background: var(--form-botao); filter: brightness(1.06); }
 body.login-form-page--vidro .row:has(.btn-primary-outline) .col { justify-items: start; text-align: left; }
