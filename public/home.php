@@ -100,6 +100,14 @@ foreach ($userPerfisDb as $p) {
         break;
     }
 }
+// Fokus como casca (FOKUS_SHELL_ENTRADA=1): o usuário interno segue para o módulo, onde as telas antigas
+// abrem no círculo "Antigo". Quem vem de "abrir=fokusexpedicoes" já está no fluxo do Fokus; "?legado=1" mantém esta home.
+require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+$fokusShellUrl = FokusModuleBridge::shellEntryUrl($isUsuarioExterno, isset($_GET['legado']));
+if ($fokusShellUrl !== null) {
+    header('Location: ' . $fokusShellUrl . '/', true, 302);
+    exit;
+}
 $defaultHomePage = $isUsuarioExterno ? 'dashboardexterno' : 'dashboard';
 /*
  * Página aberta no iframe ao carregar o shell. Só aceita, por lista fechada, o módulo Fokus,
