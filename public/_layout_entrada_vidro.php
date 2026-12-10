@@ -67,10 +67,9 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
 
             <h1 class="entrada__titulo" id="entrada-titulo">Bem-vindo de volta.</h1>
 
-            <div class="entrada__acesso-law">
             <?php if ($_cloudLigado): ?>
                 <p class="entrada__texto">Entre com a sua conta do Fokus Cloud, com verificação em duas etapas. O sistema e a unidade são escolhidos em seguida.</p>
-                <a class="entrada__botao" id="entrada-cloud" href="/oidc_start.php">Entrar com Fokus Cloud <span aria-hidden="true">→</span></a>
+                <a class="entrada__botao" id="entrada-cloud" href="/oidc_start.php" data-href-law="/oidc_start.php"<?php if ($_leadHref !== ''): ?> data-href-lead="<?php echo $_h($_leadHref); ?>"<?php endif; ?>>Entrar com Fokus Cloud <span aria-hidden="true">→</span></a>
                 <p class="entrada__separador"><span>ou entre com CPF e senha</span></p>
             <?php else: ?>
                 <p class="entrada__texto">Entre com o seu CPF e a sua senha.</p>
@@ -82,14 +81,7 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
                 src="<?php echo $_h($_formularioSrc); ?>"
                 title="Entrar com CPF e senha"
             ></iframe>
-            </div>
 
-            <?php if ($_leadHref !== ''): ?>
-            <div class="entrada__acesso-lead">
-                <p class="entrada__texto">O Fokus Lead é acessado pela conta do Fokus Cloud, com verificação em duas etapas.</p>
-                <a class="entrada__botao" id="entrada-lead" href="<?php echo $_h($_leadHref); ?>">Entrar no Fokus Lead <span aria-hidden="true">→</span></a>
-            </div>
-            <?php endif; ?>
         </section>
     </main>
 
@@ -105,7 +97,6 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             var cartao = document.getElementById('entrada-cartao');
             var formulario = document.getElementById('login-iframe');
             var cloud = document.getElementById('entrada-cloud');
-            var lead = document.getElementById('entrada-lead');
             var raiz = document.documentElement;
             var chaves = Array.prototype.slice.call(document.querySelectorAll('.entrada__sistemas [data-sistema]'));
             var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -113,8 +104,11 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             // Alternância Fokus Law / Fokus Lead (10/12/2026): no Lead a foto mostra o lado direito e o
             // cartão passa para a esquerda. A escolha fica guardada para a próxima visita.
             function sistemaAtual() { return raiz.classList.contains('sistema-lead') ? 'lead' : 'law'; }
+            // O cartão é o mesmo nos dois sistemas: só o destino do botão do Cloud muda.
             function pintarChaves() {
                 chaves.forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-sistema') === sistemaAtual())); });
+                var destino = cloud && cloud.getAttribute('data-href-' + sistemaAtual());
+                if (destino) cloud.setAttribute('href', destino);
             }
             function escolher(codigo) {
                 if (codigo === sistemaAtual()) return;
@@ -149,13 +143,6 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
                 }, reduzido ? 0 : 260);
             }
 
-            if (lead) {
-                lead.addEventListener('click', function (e) {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                    e.preventDefault();
-                    sair(lead.getAttribute('href'), false);
-                });
-            }
             if (cloud) {
                 cloud.addEventListener('click', function (e) {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

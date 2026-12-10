@@ -109,9 +109,6 @@ body.entrada {
 .entrada__sistemas button[aria-checked="true"] { opacity: 1; }
 .entrada__sistemas button:hover { opacity: .9; }
 .entrada__sistemas button:focus-visible { outline: 2px solid var(--entrada-oliva-claro); outline-offset: 4px; border-radius: 4px; }
-.entrada__acesso-lead { display: none; }
-.sistema-lead .entrada__acesso-law { display: none; }
-.sistema-lead .entrada__acesso-lead { display: block; }
 .sistema-lead .entrada__fundo { background-position: right center; }
 .sistema-lead .entrada__veu { transform: none; }
 .sistema-lead .entrada__embacado { -webkit-mask-position: 0 0; mask-position: 0 0; }
