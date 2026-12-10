@@ -69,7 +69,7 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
 
             <?php if ($_cloudLigado): ?>
                 <p class="entrada__texto">Entre com a sua conta do Fokus Cloud, com verificação em duas etapas. O sistema e a unidade são escolhidos em seguida.</p>
-                <a class="entrada__botao" id="entrada-cloud" href="/oidc_start.php" data-href-law="/oidc_start.php"<?php if ($_leadHref !== ''): ?> data-href-lead="<?php echo $_h($_leadHref); ?>"<?php endif; ?>>Entrar com Fokus Cloud <span aria-hidden="true">→</span></a>
+                <a class="entrada__botao" id="entrada-cloud" href="/oidc_start.php" data-href-law="/oidc_start.php"<?php if ($_leadHref !== ''): ?> data-href-lead="<?php echo $_h($_leadHref); ?>"<?php endif; ?>>Entrar com Fokus Cloud</a>
                 <p class="entrada__separador"><span>ou entre com CPF e senha</span></p>
             <?php else: ?>
                 <p class="entrada__texto">Entre com o seu CPF e a sua senha.</p>
