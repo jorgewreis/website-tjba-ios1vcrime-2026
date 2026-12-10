@@ -16,8 +16,8 @@ body.login-form-page--vidro .title-page,
 body.login-form-page--vidro #themeSelect,
 body.login-form-page--vidro .row:has(> #themeSelect) { display: none !important; }
 
-body.login-form-page--vidro .form-login { display: grid; gap: 12px; width: 100%; max-width: none; margin: 0; padding: 12px 0 0; background: transparent; box-shadow: none; }
-body.login-form-page--vidro .form-login .row { width: 100%; margin: 0; padding: 0 !important; border: 0 !important; }
+body.login-form-page--vidro .form-login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: none; margin: 0; padding: 12px 0 0; background: transparent; box-shadow: none; }
+body.login-form-page--vidro .form-login .row { width: 100% !important; max-width: none !important; justify-self: stretch; margin: 0; padding: 0 !important; border: 0 !important; }
 body.login-form-page--vidro .form-login .col { width: 100%; display: grid; gap: 7px; justify-content: stretch; justify-items: stretch; text-align: left; }
 /* As classes width-400 e width-500 do formulário antigo limitam a largura: aqui os campos ocupam o cartão todo. */
 body.login-form-page--vidro .form-login .col > input.width-400,

@@ -132,12 +132,16 @@ try {
             </div>
         </div>
 
+        <?php if (!$_visualVidro): ?>
+        <?php /* Na entrada neutra (vidro) o cadastro de estudantes não aparece: pertence ao módulo de audiências,
+                 que nem toda unidade tem, e só pode surgir depois da escolha da unidade (decisão de 10/12/2026). */ ?>
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
             <div class="col">
                 <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php">Cadastro de estudantes</button>
                 <label>Estudantes de Direito devem se cadastrar para acompanhamento de audiências.</label>
             </div>
         </div>
+        <?php endif; ?>
     </form>
 
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
