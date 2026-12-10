@@ -105,7 +105,12 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             // "left center". Se a classe ficasse, a troca Law/Lead reiniciaria o fundo a partir do centro e ele
             // daria um pulo. Ao fim da abertura (ou na primeira troca) a classe sai e vale o estado estático,
             // idêntico ao último quadro da abertura.
-            function encerrarAbertura() { raiz.classList.remove('entrada--abertura'); }
+            // O cartão congela no último quadro (is-trocando = animation:none) antes de a classe sair; sem isso, no
+            // Lead o nome da animação de entrada mudaria e o cartão já visível reapareceria.
+            function encerrarAbertura() {
+                cartao.classList.add('is-trocando');
+                raiz.classList.remove('entrada--abertura');
+            }
             if (raiz.classList.contains('entrada--abertura')) window.setTimeout(encerrarAbertura, 3300);
 
             // Alternância Fokus Law / Fokus Lead (10/12/2026): no Lead a foto mostra o lado direito e o
