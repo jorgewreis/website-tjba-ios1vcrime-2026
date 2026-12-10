@@ -32,17 +32,16 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
     <link rel="stylesheet" href="/assets/css/shared/entrada-vidro.css?v=<?php echo (int) (@filemtime($_cssEntrada) ?: time()); ?>">
     <link rel="icon" type="image/x-icon" href="/assets/img/favicon.ico">
     <script>
-        // A abertura animada roda só na primeira visita da sessão e nunca com movimento reduzido.
+        // A abertura animada roda em toda entrada na tela (pedido de 10/12/2026), exceto com movimento reduzido.
         (function () {
             try {
                 var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 <?php if ($_leadHref !== ''): ?>
                 if (window.localStorage.getItem('entradaSistema') === 'lead') document.documentElement.classList.add('sistema-lead');
                 <?php endif; ?>
-                if (reduzido || window.sessionStorage.getItem('entradaAbertura') === '1') return;
-                window.sessionStorage.setItem('entradaAbertura', '1');
+                if (reduzido) return;
                 document.documentElement.classList.add('entrada--abertura');
-            } catch (e) { /* sem sessionStorage: abre direto no estado final */ }
+            } catch (e) { /* sem armazenamento: abre direto no estado final */ }
         })();
     </script>
 </head>
