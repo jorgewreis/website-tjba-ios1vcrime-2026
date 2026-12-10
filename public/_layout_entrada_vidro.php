@@ -84,8 +84,8 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
         </section>
     </main>
 
-    <div class="entrada__nome entrada__nome--law" aria-hidden="true"><b>Fokus Law</b><span>Sistema de Gestão Judicial</span></div>
-    <div class="entrada__nome entrada__nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Sistema de Gestão Imobiliária</span></div>
+    <div class="entrada__nome entrada__nome--law" aria-hidden="true"><b>Fokus Law</b><span>Gestão Jurídica</span></div>
+    <div class="entrada__nome entrada__nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Gestão Imobiliária</span></div>
 
     <footer class="entrada__rodape">
         <span class="entrada__versao">Fokus Cloud · Versão <?php echo $_h($_siteVersion); ?> · Atualizado em <?php echo $_h($_siteUpdatedAtLabel); ?></span>
