@@ -12,7 +12,7 @@
 @property --entrada-roxo { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
 @property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .7); }
 @property --entrada-oliva { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
-@property --entrada-botao { syntax: '<color>'; inherits: true; initial-value: #8d9a4a; }
+@property --entrada-botao { syntax: '<color>'; inherits: true; initial-value: #8b9926; }
 @property --entrada-botao-texto { syntax: '<color>'; inherits: true; initial-value: #fff; }
 @property --entrada-oliva-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
 @property --veu-forte { syntax: '<color>'; inherits: true; initial-value: rgb(27 12 46 / .82); }
@@ -24,7 +24,7 @@
     --entrada-roxo-vidro: rgb(43 21 68 / .7);
     --entrada-oliva: #b7be7e;
     --entrada-oliva-claro: #e7ebc9;
-    --entrada-botao: #8d9a4a;
+    --entrada-botao: #8b9926;
     --entrada-botao-texto: #fff;
     --veu-forte: rgb(27 12 46 / .82);
     --veu-medio: rgb(43 21 68 / .42);
@@ -38,7 +38,7 @@
     --entrada-roxo-vidro: rgb(16 42 67 / .72);
     --entrada-oliva: #e9a27f;
     --entrada-oliva-claro: #f5efe7;
-    --entrada-botao: #c96f4a;
+    --entrada-botao: #db5d29;
     --entrada-botao-texto: #fff;
     --veu-forte: rgb(7 27 45 / .82);
     --veu-medio: rgb(16 42 67 / .42);
