@@ -17,6 +17,9 @@ $_cloudLigado = function_exists('envValue') && envValue('OIDC_ENABLED', '') === 
 $_cssEntrada = __DIR__ . '/assets/css/shared/entrada-vidro.css';
 // Com o Cloud ligado, o botão dele é o principal e o formulário local fica como alternativa.
 $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
+// O Fokus Lead não tem login local: quem escolhe o Lead segue para o login do Cloud com o sistema já marcado.
+$_cloudOrigem = function_exists('envValue') ? rtrim((string) envValue('OIDC_ISSUER', ''), '/') : '';
+$_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOrigem . '/entrar?sistema=lead' : '';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -33,6 +36,9 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
         (function () {
             try {
                 var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                <?php if ($_leadHref !== ''): ?>
+                if (window.localStorage.getItem('entradaSistema') === 'lead') document.documentElement.classList.add('sistema-lead');
+                <?php endif; ?>
                 if (reduzido || window.sessionStorage.getItem('entradaAbertura') === '1') return;
                 window.sessionStorage.setItem('entradaAbertura', '1');
                 document.documentElement.classList.add('entrada--abertura');
@@ -50,12 +56,18 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
     </div>
     <main class="entrada__cena">
         <section class="entrada__cartao" id="entrada-cartao" aria-labelledby="entrada-titulo">
-            <header class="entrada__marca">
-                <span class="entrada__nome">Fokus Cloud<small>Sistemas de Gestão Corporativa</small></span>
-            </header>
+            <?php if ($_leadHref !== ''): ?>
+            <div class="entrada__sistemas" role="radiogroup" aria-label="Sistema de acesso">
+                <button type="button" role="radio" aria-checked="true" data-sistema="law">Fokus Law</button>
+                <button type="button" role="radio" aria-checked="false" data-sistema="lead">Fokus Lead</button>
+            </div>
+            <?php else: ?>
+            <div class="entrada__sistemas"><span aria-current="true">Fokus Law</span></div>
+            <?php endif; ?>
 
             <h1 class="entrada__titulo" id="entrada-titulo">Bem-vindo de volta.</h1>
 
+            <div class="entrada__acesso-law">
             <?php if ($_cloudLigado): ?>
                 <p class="entrada__texto">Entre com a sua conta do Fokus Cloud, com verificação em duas etapas. O sistema e a unidade são escolhidos em seguida.</p>
                 <a class="entrada__botao" id="entrada-cloud" href="/oidc_start.php">Entrar com Fokus Cloud <span aria-hidden="true">→</span></a>
@@ -70,6 +82,14 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
                 src="<?php echo $_h($_formularioSrc); ?>"
                 title="Entrar com CPF e senha"
             ></iframe>
+            </div>
+
+            <?php if ($_leadHref !== ''): ?>
+            <div class="entrada__acesso-lead">
+                <p class="entrada__texto">O Fokus Lead é acessado pela conta do Fokus Cloud, com verificação em duas etapas.</p>
+                <a class="entrada__botao" id="entrada-lead" href="<?php echo $_h($_leadHref); ?>">Entrar no Fokus Lead <span aria-hidden="true">→</span></a>
+            </div>
+            <?php endif; ?>
         </section>
     </main>
 
@@ -85,17 +105,57 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
             var cartao = document.getElementById('entrada-cartao');
             var formulario = document.getElementById('login-iframe');
             var cloud = document.getElementById('entrada-cloud');
+            var lead = document.getElementById('entrada-lead');
+            var raiz = document.documentElement;
+            var chaves = Array.prototype.slice.call(document.querySelectorAll('.entrada__sistemas [data-sistema]'));
+            var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            // Alternância Fokus Law / Fokus Lead (10/12/2026): no Lead a foto mostra o lado direito e o
+            // cartão passa para a esquerda. A escolha fica guardada para a próxima visita.
+            function sistemaAtual() { return raiz.classList.contains('sistema-lead') ? 'lead' : 'law'; }
+            function pintarChaves() {
+                chaves.forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-sistema') === sistemaAtual())); });
+            }
+            function escolher(codigo) {
+                if (codigo === sistemaAtual()) return;
+                var antes = cartao.getBoundingClientRect();
+                cartao.classList.add('is-trocando');
+                raiz.classList.toggle('sistema-lead', codigo === 'lead');
+                pintarChaves();
+                try { window.localStorage.setItem('entradaSistema', codigo); } catch (e) { /* sem armazenamento */ }
+                if (reduzido || !cartao.animate) return;
+                var depois = cartao.getBoundingClientRect();
+                cartao.animate([{ transform: 'translate(' + (antes.left - depois.left) + 'px,' + (antes.top - depois.top) + 'px)' }, { transform: 'none' }],
+                    { duration: 900, easing: 'cubic-bezier(.65,0,.25,1)' });
+            }
+            chaves.forEach(function (b) {
+                b.addEventListener('click', function () { escolher(b.getAttribute('data-sistema')); });
+                b.addEventListener('keydown', function (e) {
+                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                    e.preventDefault();
+                    var proximo = b.getAttribute('data-sistema') === 'law' ? 'lead' : 'law';
+                    escolher(proximo);
+                    chaves.forEach(function (x) { if (x.getAttribute('data-sistema') === proximo) x.focus(); });
+                });
+            });
+            pintarChaves();
 
             // O cartão sai pela direita antes de deixar a página, e volta se a saída não acontecer.
             function sair(destino, substituir) {
                 cartao.classList.add('is-saindo');
-                var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 window.setTimeout(function () {
                     if (substituir) window.location.replace(destino); else window.location.href = destino;
                     window.setTimeout(function () { cartao.classList.remove('is-saindo'); }, 4000);
                 }, reduzido ? 0 : 260);
             }
 
+            if (lead) {
+                lead.addEventListener('click', function (e) {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    sair(lead.getAttribute('href'), false);
+                });
+            }
             if (cloud) {
                 cloud.addEventListener('click', function (e) {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

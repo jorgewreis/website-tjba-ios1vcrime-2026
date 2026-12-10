@@ -36,14 +36,23 @@ body.entrada {
 .entrada__fundo {
     background: url('/assets/img/backgrounds/entrada-praca-forum.webp') left center / cover no-repeat;
     transform-origin: 30% 50%;
+    transition: background-position 1.2s cubic-bezier(.65, 0, .25, 1);
 }
-.entrada__veu { background: linear-gradient(100deg, rgb(43 21 68 / .18), rgb(43 21 68 / .42) 50%, rgb(27 12 46 / .82)); }
-/* Embaça só a metade direita, onde fica o cartão, com transição suave a partir do centro. */
+/* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
+.entrada__veu {
+    right: auto; width: 200vw;
+    background: linear-gradient(90deg, rgb(27 12 46 / .82), rgb(43 21 68 / .42) 25%, rgb(43 21 68 / .18) 50%, rgb(43 21 68 / .42) 75%, rgb(27 12 46 / .82));
+    transform: translateX(-100vw);
+    transition: transform 1.2s cubic-bezier(.65, 0, .25, 1);
+}
 .entrada__embacado {
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
-    -webkit-mask-image: linear-gradient(90deg, transparent 42%, #000 68%);
-    mask-image: linear-gradient(90deg, transparent 42%, #000 68%);
+    -webkit-mask-image: linear-gradient(90deg, #000 16%, transparent 29%, transparent 71%, #000 84%);
+    mask-image: linear-gradient(90deg, #000 16%, transparent 29%, transparent 71%, #000 84%);
+    -webkit-mask-size: 200% 100%; mask-size: 200% 100%;
+    -webkit-mask-position: 100% 0; mask-position: 100% 0;
+    transition: -webkit-mask-position 1.2s cubic-bezier(.65, 0, .25, 1), mask-position 1.2s cubic-bezier(.65, 0, .25, 1);
 }
 
 .entrada__abertura {
@@ -60,6 +69,8 @@ body.entrada {
 .entrada--abertura .entrada__embacado { animation: abertura-surge .9s ease 2s both; }
 .entrada--abertura .entrada__veu { animation: abertura-veu 1.5s ease 1.5s both; }
 .entrada--abertura .entrada__cartao { animation: entrada-chega .7s cubic-bezier(.2, .8, .2, 1) 2.2s both; }
+.entrada--abertura.sistema-lead .entrada__cartao { animation-name: entrada-chega-esq; }
+.entrada--abertura.sistema-lead .entrada__fundo { animation-name: abertura-fundo-lead; }
 .entrada--abertura .entrada__rodape { animation: abertura-surge .6s ease 2.6s both; }
 
 @keyframes abertura-marca {
@@ -91,9 +102,22 @@ body.entrada {
 }
 .entrada__cartao.is-saindo { transform: translateX(120%); opacity: 0; }
 
-.entrada__marca { display: block; margin-bottom: 24px; }
-.entrada__nome { font-size: 12px; font-weight: 700; letter-spacing: .14em; line-height: 1.35; text-transform: uppercase; }
-.entrada__nome small { display: block; color: var(--entrada-oliva); font-size: inherit; }
+/* Alternância Fokus Law / Fokus Lead (10/12/2026): Law à esquerda, Lead à direita, o inativo com opacidade .6. */
+.entrada__sistemas { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.entrada__sistemas button, .entrada__sistemas span { padding: 0; border: 0; color: #fff; background: none; font: 700 12px/1.35 var(--entrada-fonte); letter-spacing: .14em; text-transform: uppercase; }
+.entrada__sistemas button { cursor: pointer; opacity: .6; transition: opacity .2s; }
+.entrada__sistemas button[aria-checked="true"] { opacity: 1; }
+.entrada__sistemas button:hover { opacity: .9; }
+.entrada__sistemas button:focus-visible { outline: 2px solid var(--entrada-oliva-claro); outline-offset: 4px; border-radius: 4px; }
+.entrada__acesso-lead { display: none; }
+.sistema-lead .entrada__acesso-law { display: none; }
+.sistema-lead .entrada__acesso-lead { display: block; }
+.sistema-lead .entrada__fundo { background-position: right center; }
+.sistema-lead .entrada__veu { transform: none; }
+.sistema-lead .entrada__embacado { -webkit-mask-position: 0 0; mask-position: 0 0; }
+.sistema-lead .entrada__cena { justify-content: flex-start; }
+.sistema-lead .entrada__cartao.is-saindo { transform: translateX(-120%); }
+.entrada__cartao.is-trocando { animation: none; }
 
 
 .entrada__titulo { margin: 8px 0 12px; font: 400 46px/.92 'Bebas Neue', sans-serif; letter-spacing: .03em; }
@@ -120,10 +144,22 @@ body.entrada {
 .entrada__versao { color: rgb(255 255 255 / .5); font-size: 11px; }
 
 @keyframes entrada-chega { from { transform: translateX(120%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes entrada-chega-esq { from { transform: translateX(-120%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes abertura-fundo-lead {
+    from { background-position: center center; transform: scale(1.06); }
+    to { background-position: right center; transform: none; }
+}
 
 @media (max-width: 720px) {
     .entrada__fundo { background-position: 22% center; }
-    .entrada__embacado { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 55%); mask-image: linear-gradient(180deg, transparent 30%, #000 55%); }
+    .sistema-lead .entrada__fundo { background-position: 78% center; }
+    .entrada__veu, .sistema-lead .entrada__veu { width: 100vw; transform: none; background: linear-gradient(180deg, rgb(43 21 68 / .25), rgb(27 12 46 / .7)); }
+    .sistema-lead .entrada__cena { justify-content: center; }
+    @keyframes abertura-fundo-lead {
+        from { background-position: center center; transform: scale(1.06); }
+        to { background-position: 78% center; transform: none; }
+    }
+    .entrada__embacado, .sistema-lead .entrada__embacado { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 55%); mask-image: linear-gradient(180deg, transparent 30%, #000 55%); -webkit-mask-size: auto; mask-size: auto; -webkit-mask-position: 0 0; mask-position: 0 0; }
     .entrada__abertura-nome { font-size: 44px; }
     @keyframes abertura-fundo {
         from { background-position: center center; transform: scale(1.06); }
@@ -137,6 +173,7 @@ body.entrada {
 
 @media (prefers-reduced-motion: reduce) {
     .entrada__cartao { animation: none; transition: none; }
+    .entrada__fundo, .entrada__veu, .entrada__embacado { transition: none; }
     .entrada--abertura .entrada__abertura { display: none; }
     .entrada--abertura .entrada__fundo, .entrada--abertura .entrada__veu, .entrada--abertura .entrada__embacado,
     .entrada--abertura .entrada__cartao, .entrada--abertura .entrada__rodape { animation: none; }
