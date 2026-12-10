@@ -50,7 +50,6 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
     <main class="entrada__cena">
         <section class="entrada__cartao" id="entrada-cartao" aria-labelledby="entrada-titulo">
             <header class="entrada__marca">
-                <span class="entrada__selo" aria-hidden="true">1ª</span>
                 <span class="entrada__nome">Primeira Vara Criminal<small>Comarca de Ilhéus</small></span>
             </header>
 

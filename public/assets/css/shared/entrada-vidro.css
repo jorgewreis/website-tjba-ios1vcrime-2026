@@ -98,8 +98,7 @@ body.entrada {
 }
 .entrada__cartao.is-saindo { transform: translateX(120%); opacity: 0; }
 
-.entrada__marca { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-.entrada__selo { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid rgb(255 255 255 / .35); border-radius: 50%; font-weight: 700; }
+.entrada__marca { display: block; margin-bottom: 24px; }
 .entrada__nome { font-size: 12px; font-weight: 700; letter-spacing: .14em; line-height: 1.35; text-transform: uppercase; }
 .entrada__nome small { display: block; color: var(--entrada-oliva); font-size: inherit; }
 
