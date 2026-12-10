@@ -101,6 +101,18 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             var chaves = Array.prototype.slice.call(document.querySelectorAll('.entrada__sistemas [data-sistema]'));
             var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+            // A abertura dura cerca de 3 s e os keyframes dela usam fill-mode "both", segurando o fundo em
+            // "left center". Se a classe ficasse, a troca Law/Lead reiniciaria o fundo a partir do centro e ele
+            // daria um pulo. Ao fim da abertura (ou na primeira troca) a classe sai e vale o estado estático,
+            // idêntico ao último quadro da abertura.
+            // O cartão congela no último quadro (is-trocando = animation:none) antes de a classe sair; sem isso, no
+            // Lead o nome da animação de entrada mudaria e o cartão já visível reapareceria.
+            function encerrarAbertura() {
+                cartao.classList.add('is-trocando');
+                raiz.classList.remove('entrada--abertura');
+            }
+            if (raiz.classList.contains('entrada--abertura')) window.setTimeout(encerrarAbertura, 3300);
+
             // Alternância Fokus Law / Fokus Lead (10/12/2026): no Lead a foto mostra o lado direito e o
             // cartão passa para a esquerda. A escolha fica guardada para a próxima visita.
             function sistemaAtual() { return raiz.classList.contains('sistema-lead') ? 'lead' : 'law'; }
@@ -114,6 +126,7 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             function escolher(codigo) {
                 if (codigo === sistemaAtual()) return;
                 var antes = cartao.getBoundingClientRect();
+                encerrarAbertura();
                 cartao.classList.add('is-trocando');
                 raiz.classList.toggle('sistema-lead', codigo === 'lead');
                 pintarChaves();
