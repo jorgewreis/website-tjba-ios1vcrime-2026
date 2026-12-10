@@ -4,12 +4,39 @@
  */
 @font-face { font-family: 'Bebas Neue'; font-style: normal; font-weight: 400; font-display: swap; src: url('/assets/fonts/bebas-neue/bebas-neue-latin.woff2') format('woff2'); }
 
+/*
+ * Paleta por sistema (10/12/2026): Law em roxo com oliva; Lead na paleta azul do Fokus Lead (navy #102a43,
+ * #071b2d, azul #2f638c, terracota clara #e9a27f, creme #f5efe7). As cores são propriedades registradas, então
+ * véu, vidro e destaques mudam com transição quando a alternância troca de sistema.
+ */
+@property --entrada-roxo { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
+@property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .7); }
+@property --entrada-oliva { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
+@property --entrada-oliva-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
+@property --veu-forte { syntax: '<color>'; inherits: true; initial-value: rgb(27 12 46 / .82); }
+@property --veu-medio { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .42); }
+@property --veu-leve { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .18); }
+
 :root {
     --entrada-roxo: #2b1544;
     --entrada-roxo-vidro: rgb(43 21 68 / .7);
     --entrada-oliva: #b7be7e;
     --entrada-oliva-claro: #e7ebc9;
+    --veu-forte: rgb(27 12 46 / .82);
+    --veu-medio: rgb(43 21 68 / .42);
+    --veu-leve: rgb(43 21 68 / .18);
     --entrada-fonte: 'Google Sans Flex', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    transition: --entrada-roxo 1.2s ease, --entrada-roxo-vidro 1.2s ease, --entrada-oliva 1.2s ease, --entrada-oliva-claro 1.2s ease,
+        --veu-forte 1.2s ease, --veu-medio 1.2s ease, --veu-leve 1.2s ease;
+}
+:root.sistema-lead {
+    --entrada-roxo: #071b2d;
+    --entrada-roxo-vidro: rgb(16 42 67 / .72);
+    --entrada-oliva: #e9a27f;
+    --entrada-oliva-claro: #f5efe7;
+    --veu-forte: rgb(7 27 45 / .82);
+    --veu-medio: rgb(16 42 67 / .42);
+    --veu-leve: rgb(16 42 67 / .18);
 }
 
 * { box-sizing: border-box; }
@@ -41,7 +68,7 @@ body.entrada {
 /* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
 .entrada__veu {
     right: auto; width: 200vw;
-    background: linear-gradient(90deg, rgb(27 12 46 / .82), rgb(43 21 68 / .42) 25%, rgb(43 21 68 / .18) 50%, rgb(43 21 68 / .42) 75%, rgb(27 12 46 / .82));
+    background: linear-gradient(90deg, var(--veu-forte), var(--veu-medio) 25%, var(--veu-leve) 50%, var(--veu-medio) 75%, var(--veu-forte));
     transform: translateX(-100vw);
     transition: transform 1.2s cubic-bezier(.65, 0, .25, 1);
 }
@@ -150,7 +177,7 @@ body.entrada {
 @media (max-width: 720px) {
     .entrada__fundo { background-position: 22% center; }
     .sistema-lead .entrada__fundo { background-position: 78% center; }
-    .entrada__veu, .sistema-lead .entrada__veu { width: 100vw; transform: none; background: linear-gradient(180deg, rgb(43 21 68 / .25), rgb(27 12 46 / .7)); }
+    .entrada__veu, .sistema-lead .entrada__veu { width: 100vw; transform: none; background: linear-gradient(180deg, var(--veu-medio), var(--veu-forte)); }
     .sistema-lead .entrada__cena { justify-content: center; }
     @keyframes abertura-fundo-lead {
         from { background-position: center center; transform: scale(1.06); }
@@ -171,6 +198,7 @@ body.entrada {
 @media (prefers-reduced-motion: reduce) {
     .entrada__cartao { animation: none; transition: none; }
     .entrada__fundo, .entrada__veu, .entrada__embacado { transition: none; }
+    :root { transition: none; }
     .entrada--abertura .entrada__abertura { display: none; }
     .entrada--abertura .entrada__fundo, .entrada--abertura .entrada__veu, .entrada--abertura .entrada__embacado,
     .entrada--abertura .entrada__cartao, .entrada--abertura .entrada__rodape { animation: none; }

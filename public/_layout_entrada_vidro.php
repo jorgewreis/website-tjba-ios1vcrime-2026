@@ -109,6 +109,7 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
                 chaves.forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-sistema') === sistemaAtual())); });
                 var destino = cloud && cloud.getAttribute('data-href-' + sistemaAtual());
                 if (destino) cloud.setAttribute('href', destino);
+                if (formulario.contentWindow) formulario.contentWindow.postMessage({ type: 'APP_SISTEMA', sistema: sistemaAtual() }, window.location.origin);
             }
             function escolher(codigo) {
                 if (codigo === sistemaAtual()) return;

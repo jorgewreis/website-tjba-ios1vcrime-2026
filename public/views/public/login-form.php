@@ -259,6 +259,13 @@ try {
                 window.parent.postMessage({ type: 'APP_FORM_HEIGHT', height: altura }, window.location.origin);
             }
             window.addEventListener('load', avisar);
+            // A página de fora avisa o sistema escolhido (Law ou Lead) para o formulário trocar de cores.
+            window.addEventListener('message', function (e) {
+                if (e.origin !== window.location.origin || e.source !== window.parent) return;
+                if (!e.data || e.data.type !== 'APP_SISTEMA') return;
+                document.documentElement.classList.toggle('sistema-lead', e.data.sistema === 'lead');
+            });
+            try { if (window.localStorage.getItem('entradaSistema') === 'lead') document.documentElement.classList.add('sistema-lead'); } catch (e) { /* sem armazenamento */ }
             if (window.ResizeObserver) new ResizeObserver(avisar).observe(document.body);
         })();
     </script>
