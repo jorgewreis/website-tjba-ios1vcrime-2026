@@ -47,6 +47,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
+/* O cartão espera a abertura fora da tela (translateX 120%) e a faixa do véu tem 200vw: sem isto a página mostrava
+   uma barra de rolagem horizontal durante os primeiros 3 s. */
+html { overflow-x: hidden; }
+body.entrada { overflow-x: clip; }
 
 body.entrada {
     min-height: 100vh;
