@@ -70,6 +70,9 @@ body.entrada {
     background: url('/assets/img/backgrounds/entrada-praca-forum.webp') left center / cover no-repeat;
     transform-origin: 30% 50%;
     transition: background-position 1.2s cubic-bezier(.65, 0, .25, 1);
+    /* Camada própria permanente: ao fim da abertura a classe .entrada--abertura sai e a camada animada deixaria de
+       existir, o que re-rasteriza a foto e dá um pequeno pulo. Com will-change ela é a mesma antes e depois. */
+    will-change: transform;
 }
 /* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
 .entrada__veu {
@@ -77,6 +80,7 @@ body.entrada {
     background: linear-gradient(90deg, var(--veu-forte), var(--veu-medio) 25%, var(--veu-leve) 50%, var(--veu-medio) 75%, var(--veu-forte));
     transform: translateX(-100vw);
     transition: transform 1.2s cubic-bezier(.65, 0, .25, 1);
+    will-change: transform, opacity;
 }
 .entrada__embacado {
     -webkit-backdrop-filter: blur(10px);
@@ -86,6 +90,7 @@ body.entrada {
     -webkit-mask-size: 200% 100%; mask-size: 200% 100%;
     -webkit-mask-position: 100% 0; mask-position: 100% 0;
     transition: -webkit-mask-position 1.2s cubic-bezier(.65, 0, .25, 1), mask-position 1.2s cubic-bezier(.65, 0, .25, 1);
+    will-change: opacity;
 }
 
 .entrada__abertura {
