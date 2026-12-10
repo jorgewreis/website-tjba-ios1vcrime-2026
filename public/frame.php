@@ -10,6 +10,12 @@ require_once __DIR__ . '/../app/access/AccessEvaluator.php';
 require_once __DIR__ . '/../app/access/AccessPolicyVersion.php';
 require_once __DIR__ . '/../app/helpers/UsuarioPerfisAutorizacao.php';
 
+// O Fokus, configurado em FOKUS_MODULE_URL, pode emoldurar estas telas (círculo "Antigo"). O CSP
+// frame-ancestors prevalece sobre X-Frame-Options nos navegadores atuais, mas o antigo sai para não conflitar.
+require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+header_remove('X-Frame-Options');
+header('Content-Security-Policy: ' . FokusModuleBridge::frameAncestorsPolicy());
+
 // Página solicitada (padrão: dashboard).
 $page = $_GET['page'] ?? 'dashboard';
 $page = is_string($page) ? trim($page) : 'dashboard';
