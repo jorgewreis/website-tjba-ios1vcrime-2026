@@ -52,13 +52,6 @@ body.entrada {
     pointer-events: none; text-align: center;
     background: radial-gradient(ellipse 38% 34% at 50% 50%, rgb(27 12 46 / .62), transparent 72%);
 }
-.entrada__abertura-logo {
-    display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto;
-    border: 1px solid rgb(255 255 255 / .45); border-radius: 50%;
-    color: var(--entrada-roxo); background: var(--entrada-oliva);
-    font: 400 44px/1 'Bebas Neue', sans-serif;
-    box-shadow: 0 18px 50px rgb(10 4 20 / .45);
-}
 .entrada__abertura-nome { margin: 0; font: 400 64px/1 'Bebas Neue', sans-serif; letter-spacing: .22em; text-indent: .22em; text-shadow: 0 6px 30px rgb(10 4 20 / .55); }
 .entrada__abertura-lema { margin: 0; color: var(--entrada-oliva-claro); font-size: 12px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; }
 
@@ -133,7 +126,6 @@ body.entrada {
 @media (max-width: 720px) {
     .entrada__fundo { background-position: 22% center; }
     .entrada__embacado { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 55%); mask-image: linear-gradient(180deg, transparent 30%, #000 55%); }
-    .entrada__abertura-logo { width: 60px; height: 60px; font-size: 34px; }
     .entrada__abertura-nome { font-size: 44px; }
     @keyframes abertura-fundo {
         from { background-position: center center; transform: scale(1.06); }

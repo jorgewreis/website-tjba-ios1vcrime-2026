@@ -43,7 +43,6 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
     <div class="entrada__veu" aria-hidden="true"></div>
     <div class="entrada__embacado" aria-hidden="true"></div>
     <div class="entrada__abertura" aria-hidden="true">
-        <span class="entrada__abertura-logo">F</span>
         <p class="entrada__abertura-nome">Fokus Cloud</p>
         <p class="entrada__abertura-lema">Gestão para a Justiça</p>
     </div>
