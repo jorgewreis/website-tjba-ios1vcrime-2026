@@ -85,6 +85,9 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
         </section>
     </main>
 
+    <div class="entrada__nome entrada__nome--law" aria-hidden="true"><b>Fokus Law</b><span>Sistema de Gestão Judicial</span></div>
+    <div class="entrada__nome entrada__nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Sistema de Gestão Imobiliária</span></div>
+
     <footer class="entrada__rodape">
         <span class="entrada__versao">Fokus Cloud · Versão <?php echo $_h($_siteVersion); ?> · Atualizado em <?php echo $_h($_siteUpdatedAtLabel); ?></span>
     </footer>
@@ -113,6 +116,12 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             }
             if (raiz.classList.contains('entrada--abertura')) window.setTimeout(encerrarAbertura, 3300);
 
+            // Nome grande do sistema na foto: aparece depois que o cartão entra e some ao clicar em Entrar ou na alternância.
+            var temporizadorNome = null;
+            function esconderNome() { window.clearTimeout(temporizadorNome); raiz.classList.remove('nome-visivel'); }
+            function mostrarNome(atraso) { window.clearTimeout(temporizadorNome); temporizadorNome = window.setTimeout(function () { raiz.classList.add('nome-visivel'); }, atraso); }
+            mostrarNome(raiz.classList.contains('entrada--abertura') ? 2900 : 200);
+
             // Alternância Fokus Law / Fokus Lead (10/12/2026): no Lead a foto mostra o lado direito e o
             // cartão passa para a esquerda. A escolha fica guardada para a próxima visita.
             function sistemaAtual() { return raiz.classList.contains('sistema-lead') ? 'lead' : 'law'; }
@@ -126,6 +135,8 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             function escolher(codigo) {
                 if (codigo === sistemaAtual()) return;
                 var antes = cartao.getBoundingClientRect();
+                esconderNome();
+                mostrarNome(reduzido ? 0 : 1000);
                 encerrarAbertura();
                 cartao.classList.add('is-trocando');
                 raiz.classList.toggle('sistema-lead', codigo === 'lead');
@@ -151,9 +162,10 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
             // O cartão sai pela direita antes de deixar a página, e volta se a saída não acontecer.
             function sair(destino, substituir) {
                 cartao.classList.add('is-saindo');
+                esconderNome();
                 window.setTimeout(function () {
                     if (substituir) window.location.replace(destino); else window.location.href = destino;
-                    window.setTimeout(function () { cartao.classList.remove('is-saindo'); }, 4000);
+                    window.setTimeout(function () { cartao.classList.remove('is-saindo'); mostrarNome(200); }, 4000);
                 }, reduzido ? 0 : 260);
             }
 
