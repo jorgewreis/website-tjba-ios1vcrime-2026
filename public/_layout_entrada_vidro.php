@@ -44,7 +44,7 @@ $_formularioSrc = $iframeSrc . ($_cloudLigado ? '&cloud=1' : '');
     <div class="entrada__embacado" aria-hidden="true"></div>
     <div class="entrada__abertura" aria-hidden="true">
         <p class="entrada__abertura-nome">Fokus Cloud</p>
-        <p class="entrada__abertura-lema">Gestão para a Justiça</p>
+        <p class="entrada__abertura-lema">Sistemas de Gestão Corporativa</p>
     </div>
     <main class="entrada__cena">
         <section class="entrada__cartao" id="entrada-cartao" aria-labelledby="entrada-titulo">
