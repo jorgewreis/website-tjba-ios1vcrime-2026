@@ -32,7 +32,11 @@ final class DjenService
             $result = $this->request($numero, $page);
             $status = $result['status'] ?? 0;
             if (($result['transport_error'] ?? false) === true) throw new DjenUpstreamException('transport');
-            if ($status === 429) throw new DjenUpstreamException('throttled', $result['retry_after'] ?? 60);
+            if ($status === 429) {
+                if (($result['retry_after'] ?? null) === false) throw new DjenUpstreamException('retry_unrepresentable');
+                // O Swagger do CNJ recomenda aguardar pelo menos um minuto após 429.
+                throw new DjenUpstreamException('throttled', max(60, $result['retry_after'] ?? 60));
+            }
             if ($status !== 200) throw new DjenUpstreamException('unavailable');
             $body = $result['body'] ?? null;
             if (!is_array($body) || !is_int($body['count'] ?? null) || $body['count'] < 0
@@ -91,6 +95,23 @@ final class DjenService
         return is_string($value) && preg_match('/^[0-9]{1,20}$/D', trim($value)) ? trim($value) : null;
     }
 
+    /** Segundos seguros para PHP e JSON/JavaScript; false sinaliza espera impossível de representar sem reduzi-la. */
+    public static function retryAfter(?string $value, ?int $now = null): int|false|null
+    {
+        $value = trim($value ?? '');
+        if (preg_match('/^[0-9]+$/D', $value) === 1) {
+            $number = ltrim($value, '0');
+            if ($number === '') return 0;
+            $limit = (string) min(PHP_INT_MAX, 9007199254740991);
+            if (strlen($number) > strlen($limit) || (strlen($number) === strlen($limit) && strcmp($number, $limit) > 0)) return false;
+            return (int) $number;
+        }
+        if (preg_match('/^[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/D', $value) !== 1) return null;
+        $date = DateTimeImmutable::createFromFormat('!D, d M Y H:i:s T', $value);
+        if (!$date || $date->format('D, d M Y H:i:s \\G\\M\\T') !== $value) return null;
+        return max(0, $date->getTimestamp() - ($now ?? time()));
+    }
+
     private function request(string $numero, int $page): array
     {
         if ($this->transport !== null) return ($this->transport)($numero, $page, self::PAGE_SIZE);
@@ -105,8 +126,7 @@ final class DjenService
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retry): int {
                 if (stripos($line, 'Retry-After:') === 0) {
-                    $value = trim(substr($line, 12));
-                    if (ctype_digit($value)) $retry = max(1, min(3600, (int) $value));
+                    $retry = self::retryAfter(substr($line, 12));
                 }
                 return strlen($line);
             },

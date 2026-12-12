@@ -1,0 +1,9 @@
+# Catálogo histórico de origem CNJ
+
+O catálogo contém 279 associações da Justiça Estadual da Bahia (segmento `8`, tribunal `05`) extraídas da planilha [forosCNJ](https://github.com/abjur/forosCNJ/blob/7d24f1ed9c9179f2d087f43c8bf8c78217137dfe/data-raw/xlsx/codigos_tribunais_publico.xlsx), da Associação Brasileira de Jurimetria (ABJ). É uma referência histórica, não uma fonte oficial atual nem prova da unidade de tramitação. A data exibida, 30/03/2021, é a data da revisão do repositório consultado; não comprova a data de cada associação.
+
+A planilha original tem SHA-256 `c017fd884e25159b03121fa40e96d1e5aec57261a976258be3b9a96ed7950d08`. A extração seleciona as colunas de segmento, tribunal, código e descrição original; não utiliza os nomes normalizados nem o IBGE, que na fonte passam por associação geográfica. O prefixo `Comarca de ` foi removido dos nomes para apresentação. Os registros `0000` (tribunal) e `9000` (turmas recursais) não são tratados como comarcas. Os códigos de quatro dígitos são preservados como texto. Por exemplo, `0086` conserva a denominação histórica Governador Lomanto Júnior na descrição original, sem inferir sua situação atual.
+
+Fonte: forosCNJ, autores e detentora identificados no [DESCRIPTION](https://github.com/abjur/forosCNJ/blob/7d24f1ed9c9179f2d087f43c8bf8c78217137dfe/DESCRIPTION); projeto sob GPL-3, cuja [licença acompanha esta cópia](../third-party/forosCNJ-LICENSE.md). Os dados foram adaptados em 06/12/2026 para o formato PHP do catálogo. A adequação da licença e quaisquer obrigações de distribuição exigem avaliação antes da publicação; a inclusão da licença não constitui parecer de compatibilidade.
+
+O catálogo de origem é separado do [catálogo de comarcas e unidades TJBA](catalogo-tjba.md). A ausência de correspondência mantém o código sem nome. Atualizações dependem de validação de fonte, versão, cobertura e ambiguidades, sem presumir que o foro original seja a unidade atual do processo.

@@ -54,7 +54,7 @@ final class ProcessoDataJudBackgroundWorker
                 $this->fail((int) $job['id']);
                 $failed++;
                 error_log('datajud background sync falhou: ' . get_class($e));
-                if ($e instanceof DataJudUpstreamException && in_array($e->reason, ['throttled', 'authorization', 'unavailable', 'transport', 'incomplete'], true)) {
+                if ($e instanceof DataJudUpstreamException && in_array($e->reason, ['throttled', 'authorization', 'unavailable', 'transport', 'incomplete', 'retry_unrepresentable'], true)) {
                     // Deixe os outros itens para a próxima execução, sem consumir
                     // suas tentativas durante uma indisponibilidade da origem.
                     break;

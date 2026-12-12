@@ -83,3 +83,14 @@
 
 .ficha-editor.card-page #processo-sigilo-confirmei-pje { width:auto; }
 .ficha-catalogo-texto { margin:3px 0 0; color:var(--ficha-ink); overflow-wrap:anywhere; }
+
+.ficha-registros-lista { display:grid; gap:9px; margin:14px 0; padding:0; border:0; min-width:0; }
+.ficha-registros-lista legend { margin-bottom:9px; font-weight:650; }
+.ficha-registro { display:flex; align-items:flex-start; gap:11px; padding:13px; border:1px solid var(--ficha-line); border-radius:9px; background:#fff; cursor:pointer; }
+.ficha-registro:has(input:checked) { border-color:var(--ficha-accent); box-shadow:inset 3px 0 var(--ficha-accent); background:#faf9ff; }
+.ficha-registro input { width:auto !important; margin:4px 0 0; accent-color:var(--ficha-accent); flex:0 0 auto; }
+.ficha-registro strong,.ficha-registro small { display:block; overflow-wrap:anywhere; }
+.ficha-registro small { color:var(--ficha-muted); line-height:1.45; margin-top:3px; }
+.ficha-registros-aviso { padding:12px; border-radius:8px; background:#f1f1fa; line-height:1.45; }
+.ficha-movimento-codigo { display:inline-block; margin-top:5px; padding:2px 7px; color:#393479; background:#e4e2f5; border-radius:5px; font-size:.78rem; }
+@media (max-width:520px) { .ficha-registro { padding:11px; } .ficha-registros > .ficha-button { width:100%; } }

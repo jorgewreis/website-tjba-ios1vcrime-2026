@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='djen-vinculo-http-') as tmp:
         shutil.copyfile(ROOT / path, f)
     for name in ('public/api/processos/djen-vincular.php','public/api/processos/datajud-ficha.php','app/services/ProcessoDjenVinculoService.php',
                  'app/helpers/CnjValidator.php','app/helpers/TextFormatter.php','app/helpers/IdGenerator.php','app/helpers/ProcessoDataJudSessao.php',
-                 'app/helpers/ProcessoFicha.php','app/helpers/ProcessoNivelSigilo.php','app/DataJud/DataJudTribunalResolver.php',
+                 'app/helpers/ProcessoFicha.php','app/helpers/OrigemCnjCatalogo.php','app/helpers/ProcessoNivelSigilo.php','app/DataJud/DataJudTribunalResolver.php','app/DataJud/catalogo-origem-cnj.php',
                  'app/repositories/ClassesRepository.php'):
         copy(name)
     put('app/helpers/ApiAccessGuard.php', '''<?php
@@ -45,7 +45,7 @@ class Conection { private static $i; private PDO $db;
 class ProcessoSetorAuthorization { static function canModifyProcess($db,$actor,$id,$lock) { static $calls=0; $calls++;
  if (!$lock || !$db->inTransaction() || $actor!=='U1') return false;
  $case=$_SERVER['HTTP_X_CASE']??''; return $case!=='denied' && !($case==='revoked' && $calls===2);
-} }
+} static function canAccessProcess($db,$actor,$id,$lock) { return $actor==='U1' && $id==='P1' && !$lock; } }
 ''')
     put('app/repositories/ProcessosRepository.php', '''<?php
 class ProcessosRepository { function __construct(private PDO $db) {} function findById($id,$lock=false) {
@@ -64,16 +64,31 @@ class DjenService { function consultar($numero) {
 } }
 ''')
     put('app/services/DataJudService.php', '''<?php
-class DataJudUpstreamException extends RuntimeException { public string $reason='throttled'; public ?int $retryAfter=60; function emitRetryHeader() {} function httpStatus(){return 503;} }
+class DataJudUpstreamException extends RuntimeException { public string $reason; public ?int $retryAfter=60; function __construct($reason='throttled') { $this->reason=$reason; } function emitRetryHeader() {} function httpStatus(){return 503;} }
 class DataJudAmbiguousResponseException extends RuntimeException {}
 class DataJudService { function __construct($config) {} function consultarFichaPublica($numero) {
  $case=$_SERVER['HTTP_X_CASE']??'';
  if ($case==='throttled') throw new DataJudUpstreamException();
+ if (in_array($case,['transport','authorization','unavailable','local_throttled','pace_unavailable','retry_unrepresentable','incomplete'],true)) throw new DataJudUpstreamException($case);
+ if ($case==='ambiguous') throw new DataJudAmbiguousResponseException();
+ if ($case==='unexpected') throw new RuntimeException('PRIVATE_SENTINEL');
  if ($case==='restricted') return ['sigilo_restrito'=>true];
+ if ($case==='no-hits') return ['indisponivel_na_base_publica'=>true];
+ if ($case==='indeterminate') return ['resultado_unico_verificado'=>true];
  return ['resultado_unico_verificado'=>true,'sigilo_ausencia_verificada'=>true,'classe'=>['descricao'=>'Classe fictícia'],'movimentos'=>[]];
+} function consultarRegistrosPublicos($numero) {
+ $case=$_SERVER['HTTP_X_CASE']??'';
+ if (in_array($case,['throttled','transport','authorization','unavailable','local_throttled','pace_unavailable','retry_unrepresentable','incomplete','restricted','indeterminate','wrong-tribunal','missing-tribunal'],true)) {
+   $reason=in_array($case,['restricted','indeterminate','wrong-tribunal','missing-tribunal'],true) ? 'incomplete' : $case;
+   throw new DataJudUpstreamException($reason);
+ }
+ if ($case==='ambiguous') return ['estado'=>'disponivel','registros'=>[[],[]]];
+ if ($case==='no-hits') return ['estado'=>'indisponivel','registros'=>[]];
+ if ($case==='unexpected') throw new RuntimeException('PRIVATE_SENTINEL');
+ return ['estado'=>'disponivel','registros'=>[[]]];
 } }
 ''')
-    put('public/api/datajud/config.php', "<?php return ['api_key'=>'fixture'];")
+    put('public/api/datajud/config.php', "<?php $c=$_SERVER['HTTP_X_CASE']??''; if ($c==='invalid-config') return 'invalid'; if ($c==='invalid-key') return ['api_key'=>[]]; return ['api_key'=>$c==='no-config' ? '' : 'fixture'];")
     with socket.socket() as s:
         s.bind(('127.0.0.1',0)); port=s.getsockname()[1]
     env={k:os.environ[k] for k in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP') if k in os.environ}
@@ -100,7 +115,7 @@ class DataJudService { function __construct($config) {} function consultarFichaP
             status, body=request(case)
             assert status==409 and body['estado']=='indisponivel', (case,status,body)
         status, body=request()
-        assert status==200 and body['alterados']==['classe','vara'] and body['classe']=='Classe oficial', (status,body)
+        assert status==200 and body['alterados']==['classe','vara'] and body['classe']=='Classe oficial' and body['datajud_verificacao']=='confirmado', (status,body)
         status, body=request(fields=['vara'])
         assert status==200 and body['alterados']==['vara'] and body['classe'] is None, (status,body)
         assert request('restricted',endpoint='datajud-ficha.php')[1]['estado']=='restrito'
@@ -110,6 +125,18 @@ class DataJudService { function __construct($config) {} function consultarFichaP
         assert request(endpoint='datajud-ficha.php')[1]['estado']=='disponivel'
         assert request()[1]['estado']=='vinculado'
         assert request('pending')[1]['code']=='processo_restrito'
+        for case in ('restricted','ambiguous','incomplete','no-hits','indeterminate','wrong-tribunal','missing-tribunal'):
+            opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            status, body = request(case)
+            assert status==409 and body['code']=='processo_restrito', (case,status,body)
+        for case in ('throttled','transport','authorization','unavailable','local_throttled','pace_unavailable','retry_unrepresentable','no-config'):
+            opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            status, body = request(case)
+            assert status==200 and body['datajud_verificacao']=='indisponivel', (case,status,body)
+        opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        for case in ('unexpected','invalid-config','invalid-key'):
+            status, body = request(case)
+            assert status==503 and body['code']=='vinculo_indisponivel' and 'PRIVATE_SENTINEL' not in json.dumps(body), case
         print('DJEN vínculo HTTP sintético: PASS')
     finally:
         server.terminate(); server.wait(timeout=10)

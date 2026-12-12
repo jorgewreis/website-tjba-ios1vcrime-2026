@@ -21,6 +21,17 @@ $origem = ProcessoFicha::origem(cnj('8050103'));
 check($origem['comarca'] === 'Ilhéus' && $origem['unidade'] === '0103' && $origem['ano'] === '2026', 'origem TJBA');
 check($origem['tribunal'] === 'Tribunal de Justiça da Bahia (TJBA)', 'rótulo Tribunal TJBA');
 check(ProcessoFicha::origem(cnj('8260103'))['comarca'] === null, 'não reutilizar código do TJBA em outro tribunal');
+check(ProcessoFicha::origem(cnj('4050103'))['comarca'] === null, 'não reutilizar código do TJBA em outro segmento');
+check(ProcessoFicha::origem(cnj('8050000'))['comarca'] === null, 'código de tribunal não é comarca');
+check(ProcessoFicha::origem(cnj('8059999'))['comarca'] === null, 'origem sem correspondência não deve ser inferida');
+check(OrigemCnjCatalogo::localizar('8', '05', '0103')['nome'] === 'Ilhéus', 'catálogo preserva chave e zeros');
+check(ProcessoFicha::origem(cnj('8050001'))['comarca'] === 'Salvador', 'comarca reconhecida por referência histórica');
+check(ProcessoFicha::origem(cnj('8050086'))['comarca'] === 'Governador Lomanto Júnior', 'nome histórico preservado sem troca por município suposto');
+check(ProcessoFicha::origem(cnj('8050103'))['origem_referencia']['carater'] === 'historico', 'ficha identifica referência histórica');
+check(ProcessoFicha::origem(cnj('8059000'))['comarca'] === null, 'turma recursal não é comarca');
+foreach ([['8', '5', '0103'], ['8', '05', '103'], ['8', '05', '0103 '], ['08', '05', '0103']] as $partes) {
+    check(OrigemCnjCatalogo::localizar(...$partes) === null, 'catálogo recusa chave incompleta ou malformada');
+}
 check(ProcessoFicha::origem(cnj('4020001'))['tribunal'] === 'Tribunal Regional Federal da 2ª Região (TRF2)', 'tribunal federal');
 check(ProcessoFicha::origem('número inválido')['unidade'] === null, 'não inferir de número inválido');
 

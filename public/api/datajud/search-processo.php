@@ -49,9 +49,62 @@ try {
     respond(['error' => $message], 502);
 }
 
-$sigiloRestrito = !empty($data['sigilo_restrito']);
+$nivelSigilo = $data['nivel_sigilo'] ?? null;
+$nivelRestritoConhecido = (is_int($nivelSigilo) && $nivelSigilo >= 1 && $nivelSigilo <= 5)
+    || (is_string($nivelSigilo) && preg_match('/^[1-5]$/D', $nivelSigilo) === 1);
+$sigiloRestrito = ($data['sigilo_restrito'] ?? null) === true && $nivelRestritoConhecido;
+$indisponivelPublico = ($data['indisponivel_na_base_publica'] ?? null) === true;
+
+// Não devolva campos processuais quando a fonte indicar restrição. O número
+// consultado já é conhecido pelo solicitante; nenhum dado do hit é necessário.
+if ($sigiloRestrito) {
+    respond([
+        'data' => [],
+        'sigilo_restrito' => true,
+        'sigilo_mensagem' => 'Os dados deste processo não estão disponíveis para consulta pública.',
+        'indisponivel_na_base_publica' => false,
+    ]);
+}
+
+// Zero resultados completos é indisponibilidade na base pública, não prova de
+// sigilo. Construa a resposta localmente sem repassar conteúdo do resultado.
+if ($indisponivelPublico) {
+    respond([
+        'data' => [
+            'numero' => $numero, 'tribunal' => null,
+            'classe' => ['codigo' => null, 'descricao' => null],
+            'assuntos' => [], 'assuntos_estado' => 'indisponivel', 'assuntos_completos' => false,
+            'prioridades' => [], 'polo_passivo' => [], 'movimentos' => [], 'orgao_julgador' => [],
+            'nivel_sigilo' => null, 'grau' => null, 'formato' => [], 'sistema' => [],
+            'data_ajuizamento' => null, 'ultima_atualizacao' => null, 'id' => null,
+            'indisponivel_na_base_publica' => true, 'sigilo_ausencia_verificada' => false,
+            'resultado_unico_verificado' => false, 'fonte_confirmada_para_sincronizacao' => false,
+        ],
+        'sigilo_restrito' => false,
+        'sigilo_mensagem' => 'Não há dados disponíveis na base pública do DataJud para este processo.',
+        'indisponivel_na_base_publica' => true,
+    ]);
+}
+
+// A ausência de marcador explícito não torna o processo público nem sigiloso.
+if (($data['sigilo_restrito'] ?? null) !== false
+    || ($data['sigilo_ausencia_verificada'] ?? null) !== true) {
+    respond([
+        'error' => 'Não foi possível confirmar o nível de sigilo informado pelo DataJud.',
+        'code' => 'datajud_sigilo_indeterminado',
+    ], 503);
+}
+
+// Mesmo público, um resultado sem prova de unicidade e execução completa não
+// pode ser apresentado como uma consulta confiável nem como ausência.
+if (($data['resultado_unico_verificado'] ?? null) !== true) {
+    respond([
+        'error' => 'O DataJud retornou uma consulta incompleta. Aguarde e tente novamente.',
+        'code' => 'datajud_incomplete',
+    ], 503);
+}
+
 $sigiloMensagem = isset($data['sigilo_mensagem']) ? $data['sigilo_mensagem'] : null;
-$indisponivelPublico = !empty($data['indisponivel_na_base_publica']);
 unset($data['sigilo_restrito'], $data['sigilo_mensagem']);
 
 respond([

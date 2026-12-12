@@ -28,7 +28,8 @@
                             ? $origemFicha['unidade'] . ' - ' . $origemFicha['comarca']
                             : ($origemFicha['unidade'] ?? 'Não identificada');
                         echo $eFicha($origemRotulo);
-                    ?></dd>
+                    ?><?php if (($origemFicha['origem_referencia']['carater'] ?? '') === 'historico' && $origemFicha['comarca'] !== null): ?>
+                        <br><small class="ficha-secundario">Referência histórica: <?= $eFicha($origemFicha['origem_referencia']['fonte']) ?>, versão de <?= $eFicha($origemFicha['origem_referencia']['data_referencia']) ?>. Não indica a vara atual.</small><?php endif; ?></dd>
                     <dt>Vara</dt><dd data-ficha-vara><?= $eFicha($orgaoDataJud['nome'] ?? $varaLocal ?? 'Não informada') ?></dd>
                     <?php if ($orgaoDataJud['municipio_ibge'] !== null): ?>
                         <dt>Último município informado (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
@@ -46,6 +47,17 @@
                         echo $eFicha($rotulosPrioridades ? implode('; ', $rotulosPrioridades) : 'Nenhuma registrada');
                     ?></dd>
                 </dl>
+            </section>
+            <?php if (!$sigilosoFicha): ?>
+            <section class="ficha-secao ficha-registros" data-ficha-registros hidden aria-labelledby="ficha-registros-titulo">
+                <h2 id="ficha-registros-titulo">Registros encontrados</h2>
+                <p class="ficha-secundario">Compare o grau e o órgão antes de visualizar os movimentos.</p>
+                <p class="ficha-registros-aviso">Foram encontrados registros para o mesmo número. A seleção serve apenas para visualização; nenhuma atualização será feita automaticamente.</p>
+                <fieldset class="ficha-registros-lista" data-ficha-registros-lista><legend>Selecione um registro</legend></fieldset>
+                <button type="button" class="ficha-button" data-ficha-visualizar disabled>Visualizar movimentações</button>
+            </section>
+            <?php endif; ?>
+            <section class="ficha-secao">
                 <h3>Partes cadastradas</h3>
                 <?php if ($partesAgrupadasFicha === []): ?><p class="ficha-secundario">Nenhuma parte vinculada.</p><?php else: ?>
                     <?php foreach ($partesAgrupadasFicha as $polo => $grupoFicha): ?>

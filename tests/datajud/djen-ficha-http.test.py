@@ -20,13 +20,24 @@ with tempfile.TemporaryDirectory(prefix='djen-ficha-http-') as tmp:
     target = base / 'public/api/processos/djen-ficha.php'
     target.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / 'public/api/processos/djen-ficha.php', target)
+    target = base / 'app/helpers/ProcessoDataJudSessao.php'
+    target.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / 'app/helpers/ProcessoDataJudSessao.php', target)
     put('app/helpers/ApiAccessGuard.php', '''<?php
 class ApiErrorReporter { static function register($x) {} static function logUnexpected($a,$b) {} }
 class ApiAccessGuard { static function requireAccess($pages,$write) {
  if ($pages !== ['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
  || ($_SERVER['HTTP_X_FIXTURE_AUTH'] ?? '') !== 'ok') { http_response_code(403); exit; }
+ session_start(); $_SESSION['id_usuario']='U1';
 } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return null; } }
+''')
+    put('app/helpers/ProcessoSetorAuthorization.php', '''<?php
+class ProcessoSetorAuthorization { static int $checks=0; static function canAccessProcess($db,$user,$id,$lock=true) {
+ self::$checks++; $case=$_SERVER['HTTP_X_FIXTURE_CASE'] ?? '';
+ return $user==='U1' && $id==='SYNTHETIC' && $lock===false && $case!=='denied'
+   && !($case==='revoked' && self::$checks===2);
+} }
 ''')
     put('app/repositories/ProcessosRepository.php', '''<?php
 class ProcessosRepository {
@@ -36,14 +47,14 @@ class ProcessosRepository {
   $this->reads++; $case = $_SERVER['HTTP_X_FIXTURE_CASE'] ?? '';
   if ($case === 'missing' || ($case === 'deleted' && $this->reads === 2)) return null;
   return ['numero_processo'=>$case === 'changed' && $this->reads === 2 ? 'other' : 'synthetic',
-   'sigiloso'=>$case === 'secret' || ($case === 'became-secret' && $this->reads === 2)];
+   'sigiloso'=>$case === 'unknown' ? null : ($case === 'secret' || ($case === 'became-secret' && $this->reads === 2))];
  }
 }
 ''')
     put('app/services/DjenService.php', '''<?php
 class DjenUpstreamException extends RuntimeException { public string $reason; public ?int $retryAfter; }
 class DjenService { function consultar($numero) {
- if (($_SERVER['HTTP_X_FIXTURE_CASE'] ?? '') === 'secret') throw new RuntimeException('sigilo consultado');
+ if (in_array($_SERVER['HTTP_X_FIXTURE_CASE'] ?? '', ['secret','unknown','denied'], true)) throw new RuntimeException('consulta indevida');
  return ['estado'=>'encontrado','publicacao'=>['classe'=>'Classe fictícia','orgao'=>'Vara fictícia','tribunal'=>'TJBA','data'=>'2026-01-01']];
 } }
 ''')
@@ -60,6 +71,7 @@ class DjenService { function consultar($numero) {
         for _ in range(100):
             try:
                 with urllib.request.urlopen(req,timeout=2) as res:
+                    assert res.headers.get('Cache-Control') == 'no-store'
                     return res.status, json.loads(res.read())
             except urllib.error.HTTPError as e:
                 return e.code, json.loads(e.read() or b'{}')
@@ -70,8 +82,10 @@ class DjenService { function consultar($numero) {
     try:
         assert request(auth='denied')[0] == 403
         assert request('missing')[0] == 404
+        assert request('denied') == (403, {'estado':'indisponivel'})
         assert request('secret')[1]['estado'] == 'restrito'
-        for case in ('deleted','changed','became-secret'):
+        assert request('unknown')[1]['estado'] == 'restrito'
+        for case in ('deleted','changed','became-secret','revoked'):
             assert request(case)[1]['estado'] == 'indisponivel', case
         status, result = request()
         assert status == 200 and result['publicacao']['classe'] == 'Classe fictícia'
