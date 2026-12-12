@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0032
+
+**Data:** 2026-12-11 23:45:43 | **Commit:** `777ac4a6` | **Tipo:** `patch`
+
+- fix(datajud): só níveis de sigilo explicitamente públicos autorizam sincronização
+
 ## V. 1.91.0031
 
 **Data:** 2026-12-11 23:36:27 | **Commit:** `7db7888a` | **Tipo:** `patch`
@@ -8749,6 +8755,7 @@
 
 
 \n
+
 
 
 

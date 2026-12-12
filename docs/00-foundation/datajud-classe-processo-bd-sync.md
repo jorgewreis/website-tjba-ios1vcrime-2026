@@ -1,5 +1,7 @@
 # DataJud + classe processual: BD primeiro e sincronização automática
 
+> **Atualização da implementação:** o fluxo descrito abaixo conserva decisões e comportamento históricos. Desde o commit `fea454c7` (REI-108), `datajud-api.js` apenas lê a classe local após `cnjValidated`; esse evento não consulta o DataJud nem inicia sincronização automática. A ficha e as ações explícitas possuem fluxos próprios. Confirme os consumidores e as permissões no código antes de aplicar os cenários históricos deste documento.
+
 Documento **canônico** do fluxo: decisões de produto, implementação, APIs, UI e QA. Demais referências (`README` do módulo, regra Cursor, `create-processo-classe-reu-standard.md`) devem remeter a este arquivo quando houver divergência.
 
 ---
