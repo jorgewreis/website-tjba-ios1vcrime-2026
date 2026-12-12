@@ -12,6 +12,10 @@ if (Security::isAuthenticated()) {
 
 $csrfToken = Security::generateCSRFToken();
 
+// Versão transparente, usada dentro do cartão de vidro da página de entrada (index.php).
+$_visualVidro = ($_GET['visual'] ?? '') === 'vidro';
+$_vidroPrincipal = $_visualVidro && ($_GET['cloud'] ?? '') !== '1';
+
 // Verifica se o banco de dados está acessível
 $_sistemaOnline = false;
 try {
@@ -49,6 +53,9 @@ try {
         })();
     </script>
 
+    <?php if ($_visualVidro): ?>
+    <link rel="stylesheet" href="/assets/css/shared/login-form-vidro.css?v=<?php echo (int) (@filemtime(dirname(__DIR__, 2) . '/assets/css/shared/login-form-vidro.css') ?: time()); ?>">
+    <?php endif; ?>
     <style>
         html, body {
             margin: 0;
@@ -61,7 +68,7 @@ try {
         }
     </style>
 </head>
-<body class="login-form-page">
+<body class="login-form-page<?php echo $_visualVidro ? ' login-form-page--vidro' : ''; ?><?php echo $_vidroPrincipal ? ' login-form-page--principal' : ''; ?>">
 
     <div class="title-page" style="margin-top: 30px;">
         <?php if ($_sistemaOnline): ?>
@@ -125,12 +132,16 @@ try {
             </div>
         </div>
 
+        <?php if (!$_visualVidro): ?>
+        <?php /* Na entrada neutra (vidro) o cadastro de estudantes não aparece: pertence ao módulo de audiências,
+                 que nem toda unidade tem, e só pode surgir depois da escolha da unidade (decisão de 10/12/2026). */ ?>
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
             <div class="col">
                 <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php">Cadastro de estudantes</button>
                 <label>Estudantes de Direito devem se cadastrar para acompanhamento de audiências.</label>
             </div>
         </div>
+        <?php endif; ?>
     </form>
 
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
@@ -236,6 +247,29 @@ try {
             });
         });
     </script>
+
+    <?php if ($_visualVidro): ?>
+    <script>
+        // Informa a altura do formulário à página de entrada, que ajusta o iframe sem barra de rolagem.
+        (function () {
+            if (window.parent === window) return;
+            function avisar() {
+                var form = document.getElementById('loginForm');
+                var altura = form ? form.getBoundingClientRect().bottom + window.scrollY + 4 : document.body.scrollHeight;
+                window.parent.postMessage({ type: 'APP_FORM_HEIGHT', height: altura }, window.location.origin);
+            }
+            window.addEventListener('load', avisar);
+            // A página de fora avisa o sistema escolhido (Law ou Lead) para o formulário trocar de cores.
+            window.addEventListener('message', function (e) {
+                if (e.origin !== window.location.origin || e.source !== window.parent) return;
+                if (!e.data || e.data.type !== 'APP_SISTEMA') return;
+                document.documentElement.classList.toggle('sistema-lead', e.data.sistema === 'lead');
+            });
+            try { if (window.localStorage.getItem('entradaSistema') === 'lead') document.documentElement.classList.add('sistema-lead'); } catch (e) { /* sem armazenamento */ }
+            if (window.ResizeObserver) new ResizeObserver(avisar).observe(document.body);
+        })();
+    </script>
+    <?php endif; ?>
 
     <?php if (!$_sistemaOnline): ?>
     <script>

@@ -1,0 +1,237 @@
+/*
+ * Página de entrada no modelo do Fokus (vidro roxo, 10/12/2026).
+ * Foto de fundo enquadrada no lado esquerdo (fórum, Fokus Law). O lado direito da mesma foto fica para o Fokus Lead.
+ */
+@font-face { font-family: 'Bebas Neue'; font-style: normal; font-weight: 400; font-display: swap; src: url('/assets/fonts/bebas-neue/bebas-neue-latin.woff2') format('woff2'); }
+
+/*
+ * Paleta por sistema (10/12/2026): Law em roxo com oliva; Lead na paleta azul do Fokus Lead (navy #102a43,
+ * #071b2d, azul #2f638c, terracota clara #e9a27f, creme #f5efe7). As cores são propriedades registradas, então
+ * véu, vidro e destaques mudam com transição quando a alternância troca de sistema.
+ */
+@property --entrada-roxo { syntax: '<color>'; inherits: true; initial-value: #2b1544; }
+@property --entrada-roxo-vidro { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .2); }
+@property --entrada-oliva { syntax: '<color>'; inherits: true; initial-value: #b7be7e; }
+@property --entrada-botao { syntax: '<color>'; inherits: true; initial-value: #8b9926; }
+@property --entrada-botao-texto { syntax: '<color>'; inherits: true; initial-value: #fff; }
+@property --entrada-oliva-claro { syntax: '<color>'; inherits: true; initial-value: #e7ebc9; }
+@property --veu-forte { syntax: '<color>'; inherits: true; initial-value: rgb(27 12 46 / .82); }
+@property --veu-medio { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .42); }
+@property --veu-leve { syntax: '<color>'; inherits: true; initial-value: rgb(43 21 68 / .18); }
+
+:root {
+    --entrada-roxo: #2b1544;
+    --entrada-roxo-vidro: rgb(43 21 68 / .2);
+    --entrada-oliva: #b7be7e;
+    --entrada-oliva-claro: #e7ebc9;
+    --entrada-botao: #8b9926;
+    --entrada-botao-texto: #fff;
+    --veu-forte: rgb(27 12 46 / .82);
+    --veu-medio: rgb(43 21 68 / .42);
+    --veu-leve: rgb(43 21 68 / .18);
+    --entrada-fonte: 'Google Sans Flex', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    transition: --entrada-botao 1.2s ease, --entrada-botao-texto 1.2s ease, --entrada-roxo 1.2s ease, --entrada-roxo-vidro 1.2s ease, --entrada-oliva 1.2s ease, --entrada-oliva-claro 1.2s ease,
+        --veu-forte 1.2s ease, --veu-medio 1.2s ease, --veu-leve 1.2s ease;
+}
+:root.sistema-lead {
+    --entrada-roxo: #071b2d;
+    --entrada-roxo-vidro: rgb(16 42 67 / .2);
+    --entrada-oliva: #e9a27f;
+    --entrada-oliva-claro: #f5efe7;
+    --entrada-botao: #db5d29;
+    --entrada-botao-texto: #fff;
+    --veu-forte: rgb(7 27 45 / .82);
+    --veu-medio: rgb(16 42 67 / .42);
+    --veu-leve: rgb(16 42 67 / .18);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+/* O cartão espera a abertura fora da tela (translateX 120%) e a faixa do véu tem 200vw: sem isto a página mostrava
+   uma barra de rolagem horizontal durante os primeiros 3 s. */
+html { overflow-x: hidden; }
+body.entrada { overflow-x: clip; }
+
+body.entrada {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    color: #fff;
+    font-family: var(--entrada-fonte);
+    background: var(--entrada-roxo);
+}
+
+/*
+ * Abertura (10/12/2026): a página abre no centro da foto com a marca Fokus Cloud surgindo ao centro.
+ * Depois de 1,6 s a foto desliza para a direita até mostrar o lado esquerdo (o fórum), a faixa sob o
+ * cartão embaça e o cartão entra pela direita. O estado final é o padrão: sem JavaScript, com movimento
+ * reduzido ou numa segunda visita da sessão, a página já abre pronta (a classe .entrada--abertura no
+ * <html> é quem liga a sequência).
+ */
+.entrada__fundo, .entrada__veu, .entrada__embacado { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.entrada__fundo {
+    background: url('/assets/img/backgrounds/entrada-praca-forum.webp') left center / cover no-repeat;
+    transform-origin: 30% 50%;
+    transition: background-position 1.2s cubic-bezier(.65, 0, .25, 1);
+    /* Camada própria permanente: ao fim da abertura a classe .entrada--abertura sai e a camada animada deixaria de
+       existir, o que re-rasteriza a foto e dá um pequeno pulo. Com will-change ela é a mesma antes e depois. */
+    will-change: transform;
+}
+/* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
+.entrada__veu {
+    right: auto; width: 200vw;
+    background: linear-gradient(90deg, var(--veu-forte), var(--veu-medio) 25%, var(--veu-leve) 50%, var(--veu-medio) 75%, var(--veu-forte));
+    transform: translateX(-100vw);
+    transition: transform 1.2s cubic-bezier(.65, 0, .25, 1);
+    will-change: transform, opacity;
+}
+.entrada__embacado {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(90deg, #000 16%, transparent 29%, transparent 71%, #000 84%);
+    mask-image: linear-gradient(90deg, #000 16%, transparent 29%, transparent 71%, #000 84%);
+    -webkit-mask-size: 200% 100%; mask-size: 200% 100%;
+    -webkit-mask-position: 100% 0; mask-position: 100% 0;
+    transition: -webkit-mask-position 1.2s cubic-bezier(.65, 0, .25, 1), mask-position 1.2s cubic-bezier(.65, 0, .25, 1);
+    will-change: opacity;
+}
+
+.entrada__abertura {
+    position: fixed; inset: 0; z-index: 5;
+    display: none; place-items: center; align-content: center; gap: 14px;
+    pointer-events: none; text-align: center;
+    background: radial-gradient(ellipse 38% 34% at 50% 50%, rgb(27 12 46 / .62), transparent 72%);
+}
+.entrada__abertura-nome { margin: 0; font: 400 64px/1 'Bebas Neue', sans-serif; letter-spacing: .22em; text-indent: .22em; text-shadow: 0 6px 30px rgb(10 4 20 / .55); }
+.entrada__abertura-lema { margin: 0; color: var(--entrada-oliva-claro); font-size: 12px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; }
+
+.entrada--abertura .entrada__abertura { display: grid; animation: abertura-marca 2.3s ease both; }
+.entrada--abertura .entrada__fundo { animation: abertura-fundo 1.5s cubic-bezier(.65, 0, .25, 1) 1.5s both; }
+.entrada--abertura .entrada__embacado { animation: abertura-surge .9s ease 2s both; }
+.entrada--abertura .entrada__veu { animation: abertura-veu 1.5s ease 1.5s both; }
+.entrada--abertura .entrada__cartao { animation: entrada-chega .7s cubic-bezier(.2, .8, .2, 1) 2.2s both; }
+.entrada--abertura.sistema-lead .entrada__cartao { animation-name: entrada-chega-esq; }
+.entrada--abertura.sistema-lead .entrada__fundo { animation-name: abertura-fundo-lead; }
+.entrada--abertura .entrada__rodape { animation: abertura-surge .6s ease 2.6s both; }
+
+@keyframes abertura-marca {
+    0% { opacity: 0; filter: blur(14px); transform: scale(.96); }
+    35% { opacity: 1; filter: blur(0); transform: none; }
+    68% { opacity: 1; filter: blur(0); transform: none; }
+    100% { opacity: 0; filter: blur(12px); transform: scale(1.04); }
+}
+@keyframes abertura-fundo {
+    from { background-position: center center; transform: scale(1.06); }
+    to { background-position: left center; transform: none; }
+}
+@keyframes abertura-veu { from { opacity: .55; } to { opacity: 1; } }
+@keyframes abertura-surge { from { opacity: 0; } to { opacity: 1; } }
+
+.entrada__cena { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; padding: 28px 7vw 12px; }
+
+.entrada__cartao {
+    width: min(420px, 100%);
+    padding: 28px 32px 18px;
+    border: 1px solid rgb(255 255 255 / .16);
+    border-radius: 24px;
+    background: var(--entrada-roxo-vidro);
+    box-shadow: 0 30px 80px rgb(10 4 20 / .45);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
+    animation: entrada-chega .48s cubic-bezier(.2, .8, .2, 1) both;
+    transition: transform .26s ease-in, opacity .26s ease-in;
+}
+.entrada__cartao.is-saindo { transform: translateX(120%); opacity: 0; }
+
+/* Alternância Fokus Law / Fokus Lead (10/12/2026): Law à esquerda, Lead à direita, o inativo com opacidade .6. */
+.entrada__sistemas { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.entrada__sistemas button, .entrada__sistemas span { padding: 0; border: 0; color: #fff; background: none; font: 700 12px/1.35 var(--entrada-fonte); letter-spacing: .14em; text-transform: uppercase; }
+.entrada__sistemas button { cursor: pointer; opacity: .6; transition: opacity .2s; }
+.entrada__sistemas button[aria-checked="true"] { opacity: 1; }
+.entrada__sistemas button:hover { opacity: .9; }
+.entrada__sistemas button:focus-visible { outline: 2px solid var(--entrada-oliva-claro); outline-offset: 4px; border-radius: 4px; }
+.sistema-lead .entrada__fundo { background-position: right center; }
+.sistema-lead .entrada__veu { transform: none; }
+.sistema-lead .entrada__embacado { -webkit-mask-position: 0 0; mask-position: 0 0; }
+.sistema-lead .entrada__cena { justify-content: flex-start; }
+.sistema-lead .entrada__cartao.is-saindo { transform: translateX(-120%); }
+.entrada__cartao.is-trocando { animation: none; }
+
+
+.entrada__titulo { margin: 8px 0 12px; font: 400 46px/.92 'Bebas Neue', sans-serif; letter-spacing: .03em; }
+.entrada__texto { margin: 0 0 18px; color: rgb(255 255 255 / .7); font-size: 14px; line-height: 1.55; }
+
+.entrada__botao {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    height: 50px; border-radius: 999px;
+    color: var(--entrada-botao-texto); background: var(--entrada-botao);
+    font-size: 14px; font-weight: 700; text-decoration: none;
+    transition: filter .16s ease, transform .16s ease;
+}
+.entrada__botao:hover { filter: brightness(1.06); }
+.entrada__botao:active { transform: translateY(1px); }
+.entrada__botao:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.entrada__separador { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; color: rgb(255 255 255 / .5); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.entrada__separador::before, .entrada__separador::after { content: ''; flex: 1; height: 1px; background: rgb(255 255 255 / .14); }
+
+.entrada__formulario { display: block; width: 100%; height: 330px; border: 0; background: transparent; color-scheme: normal; }
+
+.entrada__rodape { display: flex; flex-direction: column; gap: 2px; padding: 14px 28px 16px; color: rgb(255 255 255 / .74); background: linear-gradient(0deg, rgb(20 8 34 / .72), transparent); font-size: 12px; line-height: 1.5; }
+.entrada__rodape strong { color: var(--entrada-oliva-claro); font-weight: 600; }
+.entrada__versao { color: rgb(255 255 255 / .5); font-size: 11px; }
+
+@keyframes entrada-chega { from { transform: translateX(120%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes entrada-chega-esq { from { transform: translateX(-120%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes abertura-fundo-lead {
+    from { background-position: center center; transform: scale(1.06); }
+    to { background-position: right center; transform: none; }
+}
+
+@media (max-width: 720px) {
+    .entrada__fundo { background-position: 22% center; }
+    .sistema-lead .entrada__fundo { background-position: 78% center; }
+    .entrada__veu, .sistema-lead .entrada__veu { width: 100vw; transform: none; background: linear-gradient(180deg, var(--veu-medio), var(--veu-forte)); }
+    .sistema-lead .entrada__cena { justify-content: center; }
+    @keyframes abertura-fundo-lead {
+        from { background-position: center center; transform: scale(1.06); }
+        to { background-position: 78% center; transform: none; }
+    }
+    .entrada__embacado, .sistema-lead .entrada__embacado { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 55%); mask-image: linear-gradient(180deg, transparent 30%, #000 55%); -webkit-mask-size: auto; mask-size: auto; -webkit-mask-position: 0 0; mask-position: 0 0; }
+    .entrada__abertura-nome { font-size: 44px; }
+    @keyframes abertura-fundo {
+        from { background-position: center center; transform: scale(1.06); }
+        to { background-position: 22% center; transform: none; }
+    }
+    .entrada__cena { align-items: flex-end; justify-content: center; padding: 96px 14px 12px; }
+    .entrada__cartao { padding: 26px 22px 16px; }
+    .entrada__titulo { font-size: 44px; }
+    .entrada__rodape { padding: 10px 16px 14px; font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .entrada__cartao { animation: none; transition: none; }
+    .entrada__fundo, .entrada__veu, .entrada__embacado { transition: none; }
+    :root { transition: none; }
+    .entrada--abertura .entrada__abertura { display: none; }
+    .entrada--abertura .entrada__fundo, .entrada--abertura .entrada__veu, .entrada--abertura .entrada__embacado,
+    .entrada--abertura .entrada__cartao, .entrada--abertura .entrada__rodape { animation: none; }
+}
+
+/* Nome do sistema em letras grandes no lado da foto que fica livre (pedido de 10/12/2026). Aparece depois que o
+   cartão entra e some ao clicar em Entrar ou na alternância. A caixa do texto é compensada pelo recuo lateral
+   da primeira e da última letra (e pelo espaçamento após a última), para a borda visível alinhar com o subtítulo. */
+.entrada__nome { position: fixed; top: 50%; z-index: 1; pointer-events: none; white-space: nowrap; transform: translateY(-50%);
+    text-shadow: 0 6px 36px rgb(10 4 20 / .6); opacity: 0; filter: blur(8px); transition: opacity .6s ease, filter .6s ease; }
+.entrada__nome--law { left: 4vw; }
+.entrada__nome--lead { right: 4vw; text-align: right; }
+.entrada__nome b { display: block; font: 400 clamp(80px, 10.5vw, 190px)/.9 'Bebas Neue', sans-serif; letter-spacing: .05em; color: rgb(255 255 255 / .58); }
+.entrada__nome span { display: block; margin-top: .9rem; font: 600 clamp(12px, 1.15vw, 17px)/1 var(--entrada-fonte); letter-spacing: .32em; text-transform: uppercase; }
+.entrada__nome--law b { margin-left: -.04em; }
+.entrada__nome--law span { color: rgb(231 235 201 / .96); }
+.entrada__nome--lead b { margin-right: -.08em; }
+.entrada__nome--lead span { margin-right: -.32em; color: rgb(245 239 231 / .96); }
+html.nome-visivel:not(.sistema-lead) .entrada__nome--law, html.nome-visivel.sistema-lead .entrada__nome--lead { opacity: 1; filter: none; }
+@media (max-width: 1000px) { .entrada__nome { display: none; } }
+@media (prefers-reduced-motion: reduce) { .entrada__nome { transition: none; filter: none; } }

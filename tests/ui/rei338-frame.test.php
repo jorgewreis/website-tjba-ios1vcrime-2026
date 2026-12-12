@@ -11,7 +11,8 @@ foreach ($routes as [, $key, $group, $file]) {
 $tmp = sys_get_temp_dir() . '/rei338-' . bin2hex(random_bytes(8));
 $files = [
     'public/frame.php' => $frame,
-    'config/config.php' => '<?php',
+    'config/config.php' => '<?php function envValue(string $key, mixed $default = null): mixed { return getenv($key) === false ? $default : getenv($key); }',
+    'app/services/FokusModuleBridge.php' => file_get_contents($root . '/app/services/FokusModuleBridge.php'),
     'config/security.php' => '<?php class Security { static function requireAuthentication():void {} }',
     'app/helpers/bootstrap.php' => '<?php',
     'app/helpers/UserAccessHelper.php' => '<?php class UserAccessHelper { static function isUsuarioExterno(array $profiles): bool { return false; } }',

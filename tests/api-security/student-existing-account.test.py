@@ -28,7 +28,21 @@ with tempfile.TemporaryDirectory(prefix='student-account-') as tmp:
     put(root, 'config/security.php', '''<?php class Security {
  static function normalizeCPF($v) { return $v; } static function validarCPF($v) { return true; }
  static function formatCPF($v) { return $v; } static function validatePasswordPolicy($v) { return ['valid'=>true]; }
+ static function getClientIp() { return '203.0.113.9'; }
  static function hashPassword($v) { SyntheticConnection::$events[] = 'HASH'; return 'synthetic-hash'; } }''')
+    put(root, 'app/helpers/BootstrapHelper.php', '''<?php
+function bootstrapRequireTrustedPostRequest(): bool { return getenv('CASE') !== 'untrusted_origin'; }''')
+    put(root, 'app/services/LoginRateLimiter.php', '''<?php
+class LoginRateLimiter {
+ public function __construct(PDO $pdo, string $scopePrefix = '') { SyntheticConnection::$events[] = 'LIMITER_SCOPE:' . $scopePrefix; }
+ public function canAttempt(string $cpf, string $ip): array {
+  SyntheticConnection::$events[] = 'LIMITER_CAN';
+  if (getenv('CASE') === 'limiter_down') throw new RuntimeException('storage down');
+  if (getenv('CASE') === 'rate_limited') return ['allowed' => false, 'message' => 'Muitas tentativas.', 'retryAfter' => 900];
+  return ['allowed' => true, 'message' => null, 'retryAfter' => 0];
+ }
+ public function registerFailure(string $cpf, string $ip): int { SyntheticConnection::$events[] = 'LIMITER_REGISTER'; return 0; }
+}''')
     put(root, 'app/helpers/TextFormatter.php', '<?php class TextFormatter { static function formatProperName($v,$n) { return $v; } }')
     put(root, 'app/helpers/SexoHelper.php', '<?php class SexoHelper { static function normalize($v) { return $v; } static function isValid($v) { return true; } }')
     put(root, 'app/helpers/Conection.php', '''<?php
@@ -77,7 +91,7 @@ register_shutdown_function(function() { file_put_contents(getenv('EVENTS_PATH'),
             'if (getenv("CASE") === "new_other_cpf") $_POST["cpf"]="456"; '
             'require ' + repr(endpoint.as_posix()) + ';')
     results = {}
-    for case in ('existing_no_profile', 'existing_student', 'existing_internal', 'new', 'new_other_cpf', 'duplicate_cpf', 'duplicate_other', 'lock_busy'):
+    for case in ('existing_no_profile', 'existing_student', 'existing_internal', 'new', 'new_other_cpf', 'duplicate_cpf', 'duplicate_other', 'lock_busy', 'untrusted_origin', 'rate_limited', 'limiter_down'):
         events = root / ('events-' + case + '.json')
         env = os.environ.copy()
         env.update(CASE=case, EVENTS_PATH=str(events))
@@ -112,5 +126,18 @@ register_shutdown_function(function() { file_put_contents(getenv('EVENTS_PATH'),
     assert other_lock != lock_events[0] and '456' not in other_lock
     assert results['lock_busy'][0]['success'] is False
     assert not any(event.lstrip().startswith(('INSERT', 'UPDATE', 'DELETE')) for event in results['lock_busy'][1])
+
+    # Novos controles do endpoint público: negam cedo, antes de hash, bloqueio nomeado ou escrita.
+    for case in ('untrusted_origin', 'rate_limited', 'limiter_down'):
+        events = results[case][1]
+        assert results[case][0]['success'] is False, case
+        assert 'HASH' not in events and not any('GET_LOCK' in e for e in events), case
+        assert not any(e.lstrip().startswith(('INSERT', 'UPDATE', 'DELETE')) for e in events), case
+    assert 'LIMITER_CAN' not in results['untrusted_origin'][1]
+    assert 'LIMITER_REGISTER' not in results['rate_limited'][1]
+    # Caminho normal: escopo próprio 'cadest', tentativa registrada antes do Argon2id.
+    ev = results['new'][1]
+    assert 'LIMITER_SCOPE:cadest' in ev and 'LIMITER_REGISTER' in ev
+    assert ev.index('LIMITER_REGISTER') < ev.index('HASH')
 
 print('PASS contas existentes, cadastro novo, conflito e lock (PDO simulada; sem rede)')

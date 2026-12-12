@@ -12,6 +12,7 @@ $copy = [
     'app/helpers/UsuarioPerfisAutorizacao.php' => '<?php class UsuarioPerfisAutorizacao { static function perfisDoUsuario(string $id): array { return $_SESSION["profiles"] ?? []; } }',
     'app/models/Usuario.php' => '<?php class Usuario { function validarToken(string $token): array { return ["id_usuario" => "synthetic"]; } }',
     'app/helpers/Conection.php' => '<?php class Conection { static function getInstance(): self { return new self; } function getConnection(): mixed { return null; } }',
+    'app/services/FokusModuleBridge.php' => file_get_contents($root . '/app/services/FokusModuleBridge.php'),
     'app/access/AccessEvaluator.php' => file_get_contents($root . '/app/access/AccessEvaluator.php'),
     'app/access/AccessPolicyVersion.php' => file_get_contents($root . '/app/access/AccessPolicyVersion.php'),
     'app/access/PageAccessRegistry.php' => file_get_contents($root . '/app/access/PageAccessRegistry.php'),

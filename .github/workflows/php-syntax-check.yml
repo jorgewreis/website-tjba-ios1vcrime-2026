@@ -116,6 +116,7 @@ jobs:
           php tests/processos/sigilo-cadastro-sintetico.test.php
           node tests/datajud/ficha-datajud-ui.test.cjs
           node tests/processos-partes/responsible-sector-ui.test.js
+          node tests/pauta/create-recovery.test.js
           php tests/instituicoes-publicas/access-policy.test.php
           php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php

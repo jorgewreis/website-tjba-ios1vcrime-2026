@@ -213,6 +213,15 @@ Homologação requer fixtures de referência, testes unitários e de integraçã
 
 Em continuidade, o validador agora também detecta cercas de código não fechadas ou fora do formato canônico, links sem protocolo, imagens sem texto alternativo, URLs fora de uma seção de referências e linhas GFM com quantidade de colunas inconsistente. Essas verificações são estruturais e não constituem parser completo CommonMark/GFM nem atestam a fidelidade do conteúdo; a suíte passou a 48 testes.
 
+## Continuação — corpus híbrido com gabaritos (REI-352)
+
+Em 08/12/2026 o corpus sintético versionado passou a expor explicitamente:
+
+1. `rasterFooterHybrid`: uma página com rodapé selecionável e corpo rasterizado de audiência fictícia; o híbrido deve extrair `18/12/2026` e `14h30`, preservar a referência à página 1 e manter o rodapé uma única vez.
+2. `staleOcrTimeConflict`: horário visível `14h30` com camada OCR antiga selecionável `14h00`; prévia/Markdown/JSON devem exibir as duas leituras com origem e página, sem confirmar horário automaticamente.
+
+Os asserts de contrato (página, ordem, tipo, texto, coordenadas, motor/versão e qualidade) e o smoke local focado `tests/skills/pdf-intelligence-hybrid-smoke.cjs` cobrem esses casos sem enviar PDF a host externo. OXR permanece desabilitado (`PDF_INTELLIGENCE_OXR_ENABLED=0`). A ferramenta original `skillspdfmarkdown` continua disponível em paralelo. Homologação formal, substituição da página original e ativação OXR continuam fora de escopo.
+
 ## Situação das etapas
 
 | Etapa | Estado | Evidência ou dependência |
@@ -220,8 +229,8 @@ Em continuidade, o validador agora também detecta cercas de código não fechad
 | Planejamento | Parcial | Critérios e gates documentados; acompanhamento criado em [REI-352](https://linear.app/reis-developer/issue/REI-352/webapp-2026-evoluir-pdf-para-markdown-com-extracao-hibrida). |
 | Auditoria do repositório | Parcial | O código e o deploy de `origin/main` estão correlacionados em `3d20fba5a7cc5c334f99ea2e75f5d4d195e7d094` / deploy #46307782817. Infraestrutura privada OXR continua sem capacidade/runtime confirmados. |
 | Benchmark | Parcial | Smoke e corpus exploratório sintético medem CER/WER, campos críticos, matrizes de tabelas, tempo e pico de memória em condições limitadas; faltam corpus representativo maior, gabaritos revisados por pessoa e comparações independentes/sustentadas. |
-| Desenvolvimento | Parcial | Contrato, adaptadores PDF.js 6.5.438 ESM/Tesseract.js, página paralela e BFF OXR same-origin autenticado estão implementados e publicados; OXR permanece desabilitado. PaddleOCR não está integrado. O conversor original continua disponível com PDF.js 3.11.174. |
-| Testes e correções | Parcial | Testes Node/PHP, smoke browser sintético, testes do gateway e regressão do conversor original passaram no CI; a job `authenticated-gateway-http` passou no PR #650. Em produção, probes públicos confirmam os assets e a recusa JSON 401 sem sessão. Revisão ampla de segurança, gabaritos de qualidade e desempenho continuam pendentes. |
+| Desenvolvimento | Parcial | Contrato, adaptadores PDF.js 6.5.438 ESM/Tesseract.js, página paralela e BFF OXR same-origin autenticado estão implementados e publicados; OXR permanece desabilitado. PaddleOCR não está integrado. O conversor original continua disponível em paralelo. |
+| Testes e correções | Parcial | Testes Node/PHP, smoke browser sintético, testes do gateway, corpus híbrido com gabaritos de data/hora e regressão do conversor original. Revisão ampla de segurança e desempenho em documentos reais continuam pendentes. |
 | Homologação | Pendente | Requer gates de segurança, qualidade, desempenho e aprovação formal. |
 
 ## Considerações finais
