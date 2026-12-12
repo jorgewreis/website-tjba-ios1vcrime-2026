@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0033
+
+**Data:** 2026-12-12 09:05:17 | **Commit:** `7bcfb4b5` | **Tipo:** `patch`
+
+- fix(auth): normaliza e limita entradas do limite de login e usa uma só fonte de tempo
+
 ## V. 1.91.0032
 
 **Data:** 2026-12-11 23:45:43 | **Commit:** `777ac4a6` | **Tipo:** `patch`
@@ -8755,6 +8761,7 @@
 
 
 \n
+
 
 
 
