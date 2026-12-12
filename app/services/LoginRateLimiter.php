@@ -10,9 +10,18 @@ final class LoginRateLimiter
     private bool $storageChecked = false;
     private bool $storageReady = false;
     private string $scopePrefix;
+    private ?int $ipMaxAttempts;
 
-    public function __construct(PDO $pdo, string $scopePrefix = '')
+    /**
+     * @param int|null $ipMaxAttempts Teto próprio só para o escopo de IP (ex.: NAT compartilhado);
+     *                                null mantém LOGIN_RATE_LIMIT_MAX_ATTEMPTS. O escopo de CPF não muda.
+     */
+    public function __construct(PDO $pdo, string $scopePrefix = '', ?int $ipMaxAttempts = null)
     {
+        if ($ipMaxAttempts !== null && $ipMaxAttempts < 1) {
+            throw new InvalidArgumentException('Limite de IP do rate limit inválido.');
+        }
+        $this->ipMaxAttempts = $ipMaxAttempts;
         $this->pdo = $pdo;
         $scopePrefix = strtolower(trim($scopePrefix));
         if ($scopePrefix !== '' && !preg_match('/^[a-z][a-z0-9_]{0,15}$/', $scopePrefix)) {
@@ -260,7 +269,10 @@ final class LoginRateLimiter
 
             $attemptCount++;
 
-            if ($attemptCount >= LOGIN_RATE_LIMIT_MAX_ATTEMPTS) {
+            $maxAttempts = ($this->ipMaxAttempts !== null && $type === $this->scopeType('ip'))
+                ? $this->ipMaxAttempts
+                : LOGIN_RATE_LIMIT_MAX_ATTEMPTS;
+            if ($attemptCount >= $maxAttempts) {
                 $lockLevel++;
                 $lockSeconds = min(
                     LOGIN_RATE_LIMIT_BASE_LOCK_SECONDS * (2 ** max(0, $lockLevel - 1)),
