@@ -7,7 +7,9 @@ require dirname(__DIR__, 2) . '/app/helpers/Conection.php';
 $pdo = Conection::getInstance()->getConnection();
 $database = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
 $cpf = '52998224725';
-$lock = 'fokus_login_' . substr(hash('sha256', $database . "\0cpf\0" . $cpf), 0, 52);
+// REI-752: o CPF isolado não é mais travado; o endpoint serializa por IP (e CPF+IP).
+// O lock observado é o do IP de origem real desta conexão (definido após conectar).
+$lock = null;
 $owned = false;
 $socket = null;
 try {
@@ -18,12 +20,19 @@ try {
     foreach ($headers as $header) if (preg_match('/^Set-Cookie:\s*PHPSESSID=([^;\r\n]+)/i', $header, $m)) $cookie = $m[1];
     if ($cookie === '') throw new RuntimeException('Sessão sintética indisponível.');
 
+    $socket = fsockopen('app', 8080, $code, $error, 10);
+    if ($socket === false) throw new RuntimeException('Conexão HTTP indisponível.');
+    $local = stream_socket_get_name($socket, false);
+    $sourceIp = is_string($local) ? substr($local, 0, (int) strrpos($local, ':')) : '';
+    $sourceIp = trim($sourceIp, '[]');
+    $packed = $sourceIp !== '' ? @inet_pton($sourceIp) : false;
+    if ($packed === false) throw new RuntimeException('IP de origem sintético indisponível.');
+    $sourceIp = strtolower((string) inet_ntop($packed)); // mesma normalização do LoginRateLimiter
+    $lock = 'fokus_login_' . substr(hash('sha256', $database . "\0ip\0" . $sourceIp), 0, 52);
     $stmt = $pdo->prepare('SELECT GET_LOCK(?, 0)');
     $stmt->execute([$lock]);
     if ((int)$stmt->fetchColumn() !== 1) throw new RuntimeException('Trava sintética indisponível.');
     $owned = true;
-    $socket = fsockopen('app', 8080, $code, $error, 10);
-    if ($socket === false) throw new RuntimeException('Conexão HTTP indisponível.');
     stream_set_timeout($socket, 15);
     $body = http_build_query(['cpf' => $cpf, 'senha' => 'senha-incorreta-sintetica', 'csrf_token' => html_entity_decode($csrf[1], ENT_QUOTES, 'UTF-8')]);
     fwrite($socket, "POST /login.php HTTP/1.1\r\nHost: app:8080\r\nCookie: PHPSESSID=$cookie\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n$body");
