@@ -37,3 +37,28 @@ contas inativas, tokens revogados e tokens expirados não são aceitos.
 
 Teste: `tests/auth/login-rate-limiter-scopes.test.php` (exige um MySQL local
 descartável, banco `rl_test*`; variáveis `RL_TEST_*` no cabeçalho do arquivo).
+
+## Bloqueio por IP e por CPF+IP; CPF só desacelera (REI-752)
+
+No login, três escopos são gravados a cada falha:
+
+| Escopo (`scope_type`) | Valor | Efeito |
+|---|---|---|
+| `ip` | IP do cliente | bloqueio duro (5 falhas em 15 min; 15 min dobrando até 8 h) |
+| `cpfip` | `<cpf>@<ip>` | bloqueio duro, mesmos parâmetros |
+| `cpf` | CPF (11 dígitos) | **nunca bloqueia**; conta falhas na janela de 15 min |
+
+Com 5 ou mais falhas no CPF (de qualquer IP), cada tentativa seguinte espera
+1, 2, 4 e no máximo 4 segundos antes de verificar a senha. O titular continua
+podendo entrar; um terceiro que apenas conheça o CPF não consegue travar a conta.
+A mensagem de recusa continua genérica (`CPF ou senha inválidos.` ou a de excesso
+de tentativas, que não cita CPF).
+
+Reset de senha e cadastro de estudantes (limitador com prefixo de escopo) mantêm
+o bloqueio por CPF: ali ele impede inundar a vítima de e-mails.
+
+Limite conhecido: um ataque distribuído por muitos IPs contra um único CPF não é
+mais cortado após 5 tentativas, só desacelerado e limitado a 5 tentativas por IP.
+Linhas antigas de escopo `cpf` com bloqueio gravado antes desta versão deixam de
+valer no login e expiram pela rotina de limpeza. Desbloqueio administrativo não é
+necessário para o CPF; um IP ou par CPF+IP bloqueado expira sozinho (máx. 8 h).

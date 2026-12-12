@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0034
+
+**Data:** 2026-12-12 09:07:08 | **Commit:** `34c14465` | **Tipo:** `patch`
+
+- fix(auth): bloqueia login por IP e CPF+IP e só desacelera por CPF
+
 ## V. 1.91.0033
 
 **Data:** 2026-12-12 09:05:17 | **Commit:** `7bcfb4b5` | **Tipo:** `patch`
@@ -8761,6 +8767,7 @@
 
 
 \n
+
 
 
 

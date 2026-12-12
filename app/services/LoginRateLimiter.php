@@ -11,6 +11,8 @@ final class LoginRateLimiter
     private const ROW_EXPIRY_SECONDS = 86400;
     private const PURGE_BATCH_SIZE = 500;
     private const PURGE_ONE_IN = 100;
+    /** Teto do atraso progressivo por CPF (fluxo de login); não nega acesso, apenas desacelera. */
+    private const CPF_DELAY_MAX_SECONDS = 4;
 
     private PDO $pdo;
     private bool $storageChecked = false;
@@ -37,7 +39,12 @@ final class LoginRateLimiter
     }
 
     /**
-     * @return array{allowed:bool,message:?string,retryAfter:int}
+     * Fluxo de login (sem prefixo de escopo): bloqueio duro por IP e por par CPF+IP;
+     * o CPF sozinho nunca bloqueia, só gera `delaySeconds` progressivo, para que
+     * tentativas de terceiros não neguem o acesso do titular. Fluxos com prefixo
+     * (reset de senha, cadastro) mantêm o bloqueio por CPF e por IP.
+     *
+     * @return array{allowed:bool,message:?string,retryAfter:int,delaySeconds:int}
      */
     public function canAttempt(string $cpf, string $ip): array
     {
@@ -46,9 +53,15 @@ final class LoginRateLimiter
         }
 
         $now = $this->databaseNow();
-        $lockedUntil = $this->getMaximumLockedUntil($this->buildScopes($cpf, $ip), $now);
+        $scopes = $this->buildScopes($cpf, $ip);
+        $lockedUntil = $this->getMaximumLockedUntil($scopes, $now);
         if ($lockedUntil === null) {
-            return ['allowed' => true, 'message' => null, 'retryAfter' => 0];
+            return [
+                'allowed' => true,
+                'message' => null,
+                'retryAfter' => 0,
+                'delaySeconds' => $this->progressiveDelaySeconds($scopes, $now),
+            ];
         }
 
         $retryAfter = max(1, $lockedUntil->getTimestamp() - $now->getTimestamp());
@@ -56,11 +69,12 @@ final class LoginRateLimiter
             'allowed' => false,
             'message' => $this->buildLockedMessage($retryAfter),
             'retryAfter' => $retryAfter,
+            'delaySeconds' => 0,
         ];
     }
 
     /**
-     * @return array{allowed:bool,message:?string,retryAfter:int}
+     * @return array{allowed:bool,message:?string,retryAfter:int,delaySeconds:int}
      */
     public function registerFailure(string $cpf, string $ip): array
     {
@@ -72,7 +86,7 @@ final class LoginRateLimiter
         $retryAfter = 0;
 
         foreach ($scopes as $scope) {
-            $retryAfter = max($retryAfter, $this->registerFailureForScope($scope['type'], $scope['value']));
+            $retryAfter = max($retryAfter, $this->registerFailureForScope($scope['type'], $scope['value'], $scope['mode'] === 'count'));
         }
 
         $this->purgeExpiredOpportunistically();
@@ -82,10 +96,11 @@ final class LoginRateLimiter
                 'allowed' => false,
                 'message' => $this->buildLockedMessage($retryAfter),
                 'retryAfter' => $retryAfter,
+                'delaySeconds' => 0,
             ];
         }
 
-        return ['allowed' => true, 'message' => null, 'retryAfter' => 0];
+        return ['allowed' => true, 'message' => null, 'retryAfter' => 0, 'delaySeconds' => 0];
     }
 
     public function clear(string $cpf, string $ip): void
@@ -172,6 +187,9 @@ final class LoginRateLimiter
 
         $lockNames = [];
         foreach ($this->buildScopes($cpf, $ip) as $scope) {
+            if ($scope['mode'] !== 'lock') {
+                continue; // contador sem bloqueio: o FOR UPDATE da linha basta
+            }
             // IPv6 hex digits are case-insensitive, as is the scope column's
             // documented collation. Equal IP scopes must share the same lock.
             $lockValue = $scope['type'] === 'ip' ? strtolower($scope['value']) : $scope['value'];
@@ -238,13 +256,16 @@ final class LoginRateLimiter
     }
 
     /**
-     * @param array<int,array{type:string,value:string}> $scopes
+     * @param array<int,array{type:string,value:string,mode:string}> $scopes
      */
     private function getMaximumLockedUntil(array $scopes, DateTimeImmutable $now): ?DateTimeImmutable
     {
         $maxLockedUntil = null;
 
         foreach ($scopes as $scope) {
+            if ($scope['mode'] !== 'lock') {
+                continue; // escopo só de contagem nunca bloqueia (REI-752)
+            }
             $row = $this->findScope($scope['type'], $scope['value']);
             if ($row === null) {
                 continue;
@@ -263,7 +284,38 @@ final class LoginRateLimiter
         return $maxLockedUntil;
     }
 
-    private function registerFailureForScope(string $type, string $value): int
+    /**
+     * Atraso (segundos) por falhas recentes no CPF, vindas de qualquer IP. Zero até
+     * LOGIN_RATE_LIMIT_MAX_ATTEMPTS falhas na janela; depois 1, 2, 4... até o teto.
+     *
+     * @param array<int,array{type:string,value:string,mode:string}> $scopes
+     */
+    private function progressiveDelaySeconds(array $scopes, DateTimeImmutable $now): int
+    {
+        foreach ($scopes as $scope) {
+            if ($scope['mode'] !== 'count') {
+                continue;
+            }
+            $row = $this->findScope($scope['type'], $scope['value']);
+            if ($row === null) {
+                return 0;
+            }
+            $windowStartedAt = $this->parseDatabaseDate((string) ($row['window_started_at'] ?? ''));
+            if ($windowStartedAt === null || ($now->getTimestamp() - $windowStartedAt->getTimestamp()) > LOGIN_RATE_LIMIT_WINDOW_SECONDS) {
+                return 0;
+            }
+            $excess = (int) ($row['attempt_count'] ?? 0) - LOGIN_RATE_LIMIT_MAX_ATTEMPTS;
+            if ($excess < 0) {
+                return 0;
+            }
+
+            return min(self::CPF_DELAY_MAX_SECONDS, 2 ** min($excess, 10));
+        }
+
+        return 0;
+    }
+
+    private function registerFailureForScope(string $type, string $value, bool $countOnly = false): int
     {
         $this->pdo->beginTransaction();
 
@@ -320,7 +372,7 @@ final class LoginRateLimiter
             $maxAttempts = ($this->ipMaxAttempts !== null && $type === $this->scopeType('ip'))
                 ? $this->ipMaxAttempts
                 : LOGIN_RATE_LIMIT_MAX_ATTEMPTS;
-            if ($attemptCount >= $maxAttempts) {
+            if (!$countOnly && $attemptCount >= $maxAttempts) {
                 $lockLevel++;
                 $lockSeconds = min(
                     LOGIN_RATE_LIMIT_BASE_LOCK_SECONDS * (2 ** max(0, $lockLevel - 1)),
@@ -388,15 +440,26 @@ final class LoginRateLimiter
      * entrada (vazia, curta ou longa) não grava linha de CPF e fica sujeita apenas
      * ao escopo de IP. O IP é validado e canonizado antes de ser gravado.
      *
-     * @return array<int,array{type:string,value:string}>
+     * Login (sem prefixo): `ip` e `cpfip` (CPF+IP) bloqueiam; `cpf` só conta.
+     * Demais fluxos: `<prefixo>_ip` e `<prefixo>_cpf` bloqueiam.
+     *
+     * @return array<int,array{type:string,value:string,mode:string}>
      */
     private function buildScopes(string $cpf, string $ip): array
     {
-        $scopes = [['type' => $this->scopeType('ip'), 'value' => $this->normalizeIpScope($ip)]];
+        $ipValue = $this->normalizeIpScope($ip);
+        $scopes = [['type' => $this->scopeType('ip'), 'value' => $ipValue, 'mode' => 'lock']];
 
-        $normalizedCpf = $this->normalizeCpfScope($cpf);
-        if ($normalizedCpf !== null) {
-            $scopes[] = ['type' => $this->scopeType('cpf'), 'value' => $normalizedCpf];
+        $cpfValue = $this->normalizeCpfScope($cpf);
+        if ($cpfValue === null) {
+            return $scopes;
+        }
+
+        if ($this->scopePrefix === '') {
+            $scopes[] = ['type' => 'cpfip', 'value' => $cpfValue . '@' . $ipValue, 'mode' => 'lock'];
+            $scopes[] = ['type' => 'cpf', 'value' => $cpfValue, 'mode' => 'count'];
+        } else {
+            $scopes[] = ['type' => $this->scopeType('cpf'), 'value' => $cpfValue, 'mode' => 'lock'];
         }
 
         return $scopes;
@@ -467,13 +530,14 @@ final class LoginRateLimiter
         return 'Muitas tentativas de login. Tente novamente em ' . $minutes . ' minuto(s).';
     }
 
-    /** @return array{allowed:bool,message:?string,retryAfter:int} */
+    /** @return array{allowed:bool,message:?string,retryAfter:int,delaySeconds:int} */
     private function storageUnavailable(): array
     {
         return [
             'allowed' => false,
             'message' => 'Login temporariamente indisponível. Tente novamente mais tarde.',
             'retryAfter' => 0,
+            'delaySeconds' => 0,
         ];
     }
 }

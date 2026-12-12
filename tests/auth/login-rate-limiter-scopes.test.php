@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 /**
  * REI-754: entrada normalizada e limitada, tabela com expiração e uma só fonte de tempo.
+ * REI-752: CPF isolado não bloqueia o login (atraso progressivo); bloqueio duro por IP e CPF+IP.
  *
  * Teste autocontido e sintético (CPFs de teste, IPs de documentação). Não usa o
  * sandbox atestado da suíte E2E: exige um MySQL descartável e local, informado por
@@ -95,7 +96,7 @@ foreach (rlRows($pdo) as $row) {
     rlAssert(strlen($row['scope_value']) <= 45, 'Valor de escopo acima de 45 caracteres.');
     $tipos[$row['scope_type'] . ':' . $row['scope_value']] = true;
 }
-rlAssert(isset($tipos['ip:0.0.0.0'], $tipos['cpf:' . $cpfDigitos]) && count($tipos) === 2, 'IP inválido deve cair em 0.0.0.0 e o CPF válido deve ter uma única linha.');
+rlAssert(isset($tipos['ip:0.0.0.0'], $tipos['cpf:' . $cpfDigitos], $tipos['cpfip:' . $cpfDigitos . '@0.0.0.0']) && count($tipos) === 3, 'IP inválido deve cair em 0.0.0.0 e o CPF válido deve ter uma única linha por escopo.');
 
 /* 3. IPv6 é canonizado: formas equivalentes dividem a mesma linha. */
 rlReset($pdo);
@@ -166,7 +167,7 @@ $limiter->registerFailure('11144477735', '203.0.113.99');
 $limiter->clear($cpfSintetico, $ipDoc);
 $restantes = array_map(static fn(array $r): string => $r['scope_type'] . ':' . $r['scope_value'], rlRows($pdo));
 sort($restantes);
-rlAssert($restantes === ['cpf:11144477735', 'ip:203.0.113.99'], 'clear deve remover só os escopos do par informado.');
+rlAssert($restantes === ['cpf:11144477735', 'cpfip:11144477735@203.0.113.99', 'ip:203.0.113.99'], 'clear deve remover só os escopos do par informado.');
 
 /* 8. A trava de admissão do login usa só os escopos válidos e devolve o resultado do callback. */
 rlReset($pdo);
@@ -175,6 +176,75 @@ $resultado = $limiter->withLoginAttemptLock('lixo', $ipDoc, static fn(): string 
 rlAssert($resultado === 'ok', 'withLoginAttemptLock deve funcionar com CPF inválido (somente IP).');
 $resultado = $limiter->withLoginAttemptLock($cpfDigitos, $ipDoc, static fn(): string => 'ok2');
 rlAssert($resultado === 'ok2', 'withLoginAttemptLock deve funcionar com CPF válido.');
+
+/* ---- REI-752: o CPF sozinho não bloqueia; só desacelera. ---- */
+
+/* 9. Falhas de terceiros (30 IPs distintos) não impedem o titular; há atraso progressivo limitado. */
+rlReset($pdo);
+$limiter = new LoginRateLimiter($pdo);
+$titularIp = '198.51.100.7';
+$atrasos = [];
+for ($i = 1; $i <= 30; $i++) {
+    $limiter->registerFailure($cpfDigitos, '192.0.2.' . $i);
+    $atrasos[$i] = $limiter->canAttempt($cpfDigitos, $titularIp)['delaySeconds'];
+}
+$gate = $limiter->canAttempt($cpfDigitos, $titularIp);
+rlAssert($gate['allowed'] === true, 'O titular, de outro IP, não pode ser bloqueado por falhas de terceiros.');
+rlAssert($atrasos[4] === 0 && $atrasos[5] === 1 && $atrasos[6] === 2 && $atrasos[7] === 4 && $atrasos[30] === 4, 'Atraso deve ser 0 até 4 falhas, depois 1, 2, 4 e teto de 4 s: ' . json_encode(array_slice($atrasos, 3, 5, true)));
+$cpfRow = $pdo->query("SELECT locked_until, lock_level FROM login_rate_limits WHERE scope_type = 'cpf'")->fetch();
+rlAssert($cpfRow['locked_until'] === null && (int) $cpfRow['lock_level'] === 0, 'O escopo de CPF nunca pode gravar bloqueio.');
+$resposta = $limiter->registerFailure($cpfDigitos, '192.0.2.250');
+rlAssert($resposta['allowed'] === true && $resposta['message'] === null, 'Falha de terceiro em IP novo não pode devolver mensagem de bloqueio.');
+
+/* 10. Bloqueio duro por CPF+IP e por IP continua contendo força bruta a partir de um mesmo IP. */
+rlReset($pdo);
+$limiter = new LoginRateLimiter($pdo);
+$atacante = '192.0.2.99';
+for ($i = 0; $i < 5; $i++) {
+    $status = $limiter->registerFailure($cpfDigitos, $atacante);
+}
+rlAssert($status['allowed'] === false && $status['retryAfter'] === 900, 'Cinco falhas do mesmo IP no mesmo CPF devem bloquear 15 min.');
+rlAssert($limiter->canAttempt($cpfDigitos, $atacante)['allowed'] === false, 'O IP do atacante fica bloqueado para o CPF.');
+rlAssert($limiter->canAttempt('11144477735', $atacante)['allowed'] === false, 'O IP do atacante fica bloqueado também para outros CPFs (escopo de IP).');
+rlAssert($limiter->canAttempt($cpfDigitos, $titularIp)['allowed'] === true, 'Outro IP continua podendo tentar o mesmo CPF.');
+$mensagemBloqueio = $limiter->canAttempt($cpfDigitos, $atacante)['message'];
+rlAssert(is_string($mensagemBloqueio) && !str_contains($mensagemBloqueio, $cpfDigitos), 'A mensagem de bloqueio é genérica e não ecoa o CPF.');
+
+/* 11. Escopo antigo de CPF com bloqueio herdado não bloqueia mais o login. */
+rlReset($pdo);
+$limiter = new LoginRateLimiter($pdo);
+$insert = $pdo->prepare('INSERT INTO login_rate_limits (id_rate_limit, scope_type, scope_value, attempt_count, lock_level, window_started_at, last_attempt_at, locked_until) VALUES (?, ?, ?, 0, 3, NOW(), NOW(), DATE_ADD(NOW(), INTERVAL 4 HOUR))');
+$insert->execute(['RLT-LEG1', 'cpf', $cpfDigitos]);
+rlAssert($limiter->canAttempt($cpfDigitos, $titularIp)['allowed'] === true, 'Bloqueio herdado do escopo de CPF não pode negar o titular.');
+
+/* 12. O atraso expira com a janela. */
+rlReset($pdo);
+$limiter = new LoginRateLimiter($pdo);
+for ($i = 1; $i <= 8; $i++) {
+    $limiter->registerFailure($cpfDigitos, '192.0.2.' . $i);
+}
+rlAssert($limiter->canAttempt($cpfDigitos, $titularIp)['delaySeconds'] === 4, 'Oito falhas devem produzir o atraso máximo.');
+$pdo->exec("UPDATE login_rate_limits SET window_started_at = DATE_SUB(NOW(), INTERVAL 901 SECOND) WHERE scope_type = 'cpf'");
+rlAssert($limiter->canAttempt($cpfDigitos, $titularIp)['delaySeconds'] === 0, 'Janela vencida zera o atraso.');
+
+/* 13. Fluxos com prefixo (reset de senha, cadastro) mantêm bloqueio por CPF, para não permitir inundar a vítima de e-mails. */
+rlReset($pdo);
+$reset = new LoginRateLimiter($pdo, 'reset');
+for ($i = 1; $i <= 5; $i++) {
+    $status = $reset->registerFailure($cpfDigitos, '192.0.2.' . $i);
+}
+rlAssert($status['allowed'] === false, 'O fluxo com prefixo deve continuar bloqueando por CPF.');
+rlAssert($reset->canAttempt($cpfDigitos, $titularIp)['allowed'] === false, 'No fluxo com prefixo o CPF bloqueado vale para qualquer IP.');
+$tiposReset = array_column(rlRows($pdo), 'scope_type');
+rlAssert(!in_array('cpfip', $tiposReset, true) && in_array('reset_cpf', $tiposReset, true), 'Fluxo com prefixo não usa o escopo cpfip.');
+
+/* 14. Sucesso limpa os três escopos do par. */
+rlReset($pdo);
+$limiter = new LoginRateLimiter($pdo);
+$limiter->registerFailure($cpfDigitos, $titularIp);
+rlAssert(count(rlRows($pdo)) === 3, 'Uma falha de login grava ip, cpfip e cpf.');
+$limiter->clear($cpfDigitos, $titularIp);
+rlAssert(count(rlRows($pdo)) === 0, 'clear deve remover os três escopos.');
 
 $pdo->exec('DROP TABLE IF EXISTS login_rate_limits');
 echo "PASS login-rate-limiter-scopes\n";
