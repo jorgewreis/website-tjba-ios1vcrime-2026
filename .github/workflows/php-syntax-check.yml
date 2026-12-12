@@ -84,6 +84,10 @@ jobs:
           DB_PASS: fixture-only-unused
         run: |
           php tests/datajud/service-http.test.php
+          php tests/datajud/pacer-extreme.test.php
+          php tests/datajud/multiplos-registros.test.php
+          python3 -B tests/datajud/config-isolation.test.py
+          python3 -B tests/datajud/rei92-internal-access.test.py
           php tests/datajud/sigilo-ambiguo.test.php
           php tests/pauta/rei356-defensor-autoria.test.php
           php tests/datajud/background-class-payload.test.php
@@ -93,16 +97,21 @@ jobs:
           php tests/datajud/tribunal-resolver.test.php
           php tests/datajud/ficha-datajud-differential.test.php
           python3 -B tests/datajud/ficha-http.test.py
+          python3 -B tests/datajud/registros-http.test.py
           php tests/datajud/djen-service.test.php
+          php tests/datajud/djen-data-disponibilizacao.test.php
           php tests/datajud/datajud-sessao.test.php
           php tests/datajud/datajud-sessao-concorrencia.test.php
           python3 -B tests/datajud/djen-ficha-http.test.py
           php tests/datajud/djen-vinculo.test.php
           php tests/datajud/djen-migration-privileges.test.php
           python3 -B tests/datajud/djen-vincular-http.test.py
+          python3 -B tests/datajud/djen-vincular-concurrency.test.py
           php tests/datajud/sync-somente-vazios.test.php
+          php tests/datajud/sync-atomico.test.php
           python3 -B tests/datajud/sync-somente-vazios-http.test.py
           node tests/datajud/ficha-datajud-leitura-ui.test.cjs
+          node tests/datajud/djen-retry-ui.test.cjs
           php tests/processos-partes/responsible-sector-assignment.test.php
           php tests/processos/sigilo-cadastro-sintetico.test.php
           node tests/datajud/ficha-datajud-ui.test.cjs

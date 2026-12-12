@@ -14,13 +14,19 @@ final class ProcessoDataJudSessao
         if (!is_string($atual) || $ator === '' || !hash_equals($ator, $atual)) throw new RuntimeException('Sessão alterada.');
     }
 
-    public static function bloqueado(string $id, string $numero): bool
+    public static function bloqueado(string $id, string $numero, ?string $pendenteProprio = null): bool
     {
         if (session_status() !== PHP_SESSION_ACTIVE) throw new LogicException('Sessão não bloqueada.');
         $estado = $_SESSION[self::CHAVE] ?? [];
         if (!is_array($estado) || !empty($estado['excedido'])
             || !is_array($estado['pendentes'] ?? []) || !is_array($estado['itens'] ?? [])) return true;
-        foreach (($estado['pendentes'] ?? []) as $pendente) {
+        if ($pendenteProprio !== null) {
+            $proprio = $estado['pendentes'][$pendenteProprio] ?? null;
+            if (!is_array($proprio) || ($proprio['id'] ?? null) !== hash('sha256', $id)
+                || ($proprio['numero'] ?? null) !== self::hashNumero($numero)) return true;
+        }
+        foreach (($estado['pendentes'] ?? []) as $token => $pendente) {
+            if ($token === $pendenteProprio) continue;
             if (is_array($pendente) && ($pendente['id'] ?? null) === hash('sha256', $id)
                 && ($pendente['numero'] ?? null) === self::hashNumero($numero)) return true;
         }

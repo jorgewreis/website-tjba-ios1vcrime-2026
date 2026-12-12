@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/CnjValidator.php';
 require_once __DIR__ . '/ProcessoNivelSigilo.php';
+require_once __DIR__ . '/OrigemCnjCatalogo.php';
 require_once __DIR__ . '/../DataJud/DataJudTribunalResolver.php';
 
 final class ProcessoFicha
@@ -51,7 +52,7 @@ final class ProcessoFicha
 
     public static function origem(string $numero): array
     {
-        $vazio = ['segmento' => null, 'tribunal' => null, 'unidade' => null, 'comarca' => null, 'ano' => null];
+        $vazio = ['segmento' => null, 'tribunal' => null, 'unidade' => null, 'comarca' => null, 'ano' => null, 'origem_referencia' => null];
         if (!CnjValidator::isValid($numero)) {
             return $vazio;
         }
@@ -84,9 +85,12 @@ final class ProcessoFicha
         };
         $unidade = substr($digitos, 16, 4);
         // A associação é da origem do número, nunca do órgão julgador após redistribuição.
-        $comarcasVerificadas = ['tjba' => ['0103' => 'Ilhéus']];
+        $origem = OrigemCnjCatalogo::localizar($j, substr($digitos, 14, 2), $unidade);
+        $comarca = ($origem['tipo'] ?? null) === 'comarca' ? $origem['nome'] : null;
+        // Mantém a associação previamente incorporada mesmo se o catálogo estiver ausente.
+        if ($comarca === null && $j === '8' && substr($digitos, 14, 2) === '05' && $unidade === '0103') $comarca = 'Ilhéus';
         return ['segmento'=>$segmentos[$j] ?? null, 'tribunal'=>$tribunal, 'unidade'=>$unidade,
-            'comarca'=>$comarcasVerificadas[$alias ?? ''][$unidade] ?? null, 'ano'=>substr($digitos, 9, 4)];
+            'comarca'=>$comarca, 'ano'=>substr($digitos, 9, 4), 'origem_referencia'=>$origem];
     }
 
     public static function retorno(string $valor): ?string

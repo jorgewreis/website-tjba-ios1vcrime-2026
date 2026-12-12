@@ -11,8 +11,8 @@ final class DataJudTribunalResolver
     private const JUSTICA_ESTADUAL = [
         '01' => 'tjac',
         '02' => 'tjal',
-        '03' => 'tjam',
-        '04' => 'tjap',
+        '03' => 'tjap',
+        '04' => 'tjam',
         '05' => 'tjba',
         '06' => 'tjce',
         '07' => 'tjdft',

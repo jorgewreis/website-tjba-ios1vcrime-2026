@@ -73,6 +73,21 @@ try {
     }
 }
 $db->exec("UPDATE processos SET sigiloso=0 WHERE id='p1'");
+$observouTransicao = false;
+try {
+    $service->sync($numero, $classe, $assuntos, beforeWrite: static function (PDO $connection) use (&$observouTransicao): bool {
+        // Simula alteração após a leitura inicial, imediatamente antes da releitura protegida.
+        $connection->exec("UPDATE processos SET sigiloso=1 WHERE id='p1'");
+        $observouTransicao = true;
+        return true;
+    });
+    throw new LogicException('A transição para sigilo permitiu sincronização.');
+} catch (DataJudLocalSigiloException) {
+    if (!$observouTransicao || $db->inTransaction()
+        || $db->query('SELECT * FROM estado ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) !== $beforeSigilo) {
+        throw new RuntimeException('A transição para sigilo alterou dados ou deixou transação aberta.');
+    }
+}
 $db->beginTransaction();
 try { $service->sync($numero, $classe, null); throw new LogicException('Transação externa foi aceita.'); }
 catch (RuntimeException $e) { if (!$db->inTransaction()) throw $e; }

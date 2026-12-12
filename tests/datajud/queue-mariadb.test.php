@@ -104,6 +104,19 @@ if ($deferred !== ['processados'=>0, 'falhas'=>0] || $queueRow($id)['status'] !=
     throw new RuntimeException('Local rate control consumed an attempt or changed legacy work.');
 }
 $db->exec("UPDATE processo_datajud_sync_queue SET proxima_tentativa_em=DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE processo_id=" . $db->quote($id));
+$extremeCalls = 0;
+$extremeClient = new DataJudService([], static function () use (&$extremeCalls): array {
+    $extremeCalls++;
+    throw new DataJudUpstreamException('retry_unrepresentable');
+});
+$extreme = (new ProcessoDataJudBackgroundWorker($db, $extremeClient))->run(20);
+if ($extreme !== ['processados'=>0, 'falhas'=>1] || $extremeCalls !== 1
+    || $queueRow($id)['status'] !== 'falhou' || $queueRow($id2)['status'] !== 'cadastro_inicial'
+    || (int) $queueRow($id2)['tentativas'] !== 0) {
+    throw new RuntimeException('An unrepresentable cooldown must stop the batch.');
+}
+// Reconstitui a fixture sintética para o cenário seguinte, sem afetar trabalho legado.
+$db->exec("UPDATE processo_datajud_sync_queue SET status='cadastro_inicial', tentativas=0, processando_em=NULL, proxima_tentativa_em=DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE processo_id=" . $db->quote($id));
 $blocked = (new ProcessoDataJudBackgroundWorker($db, $partialClient))->run(20);
 if ($blocked !== ['processados'=>0, 'falhas'=>1] || $callsPartial !== 1
     || $queueRow($id)['status'] !== 'falhou' || (int) $queueRow($id)['tentativas'] !== 1
