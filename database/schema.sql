@@ -10,6 +10,8 @@
 -- já existentes no ambiente e com migrações em database/migrations/.
 -- Em 2026-12-01 o apêndice abaixo copiou CREATE TABLE já existentes nas
 -- migrações. O arquivo continua parcial e não é um dump de produção.
+-- Em 2026-12-11 o apêndice gestao_expedicoes* foi regenerado a partir da cadeia
+-- 407–422 (com FKs, snapshots de nome e colunas anuláveis da 422).
 -- ============================================================================
 -- REGRA DE ID: Todas as chaves primárias de tabela seguem o padrão de 30
 -- caracteres: prefixo de 3 letras + hífen + código de 26 caracteres.
@@ -433,217 +435,263 @@ CREATE TABLE IF NOT EXISTS `oficios_cartorio_fluxos` (
   PRIMARY KEY (`tipo_oficio`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_411_create_gestao_expedicoes_verbos.sql
+-- Apêndice Gestão de Expedições: estado resultante da cadeia 407–422, gerado por
+-- SHOW CREATE TABLE em MySQL 8.4 após aplicar as migrações em banco descartável
+-- (2026-12-11). Pressupõe processos, usuarios e alocacoes_regras já existentes.
+-- Se divergir das migrações, a fonte da verdade são as migrações; regenere este bloco.
+
+-- Fonte: 20261201_411_create_gestao_expedicoes_verbos.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_verbos` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato EGV- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `nome` VARCHAR(80) NOT NULL,
-    `ordem` INT UNSIGNED NOT NULL,
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_verbos_nome` (`nome`),
-    KEY `idx_gestao_expedicoes_verbos_ativo_ordem` (`ativo`, `ordem`)
+  `id` char(30) NOT NULL COMMENT 'Formato EGV- + 26 chars (regra padrão 30 chars)',
+  `nome` varchar(80) NOT NULL,
+  `ordem` int unsigned NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_verbos_nome` (`nome`),
+  KEY `idx_gestao_expedicoes_verbos_ativo_ordem` (`ativo`,`ordem`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_408_create_gestao_expedicoes_categorias_tipos.sql
+-- Fonte: 20261201_408_create_gestao_expedicoes_categorias_tipos.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_categorias` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato ECA- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `nome` VARCHAR(160) NOT NULL,
-    `ordem` INT UNSIGNED NOT NULL DEFAULT 0,
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_categorias_nome` (`nome`),
-    KEY `idx_gestao_expedicoes_categorias_ativo_ordem` (`ativo`, `ordem`)
+  `id` char(30) NOT NULL COMMENT 'Formato ECA- + 26 chars (regra padrão 30 chars)',
+  `nome` varchar(160) NOT NULL,
+  `ordem` int unsigned NOT NULL DEFAULT '0',
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_categorias_nome` (`nome`),
+  KEY `idx_gestao_expedicoes_categorias_ativo_ordem` (`ativo`,`ordem`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Fonte: 20261201_408_create_gestao_expedicoes_categorias_tipos.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_tipos_tarefa` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato ETP- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `nome` VARCHAR(160) NOT NULL,
-    `ordem` INT UNSIGNED NOT NULL DEFAULT 0,
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_tipos_tarefa_nome` (`nome`),
-    KEY `idx_gestao_expedicoes_tipos_tarefa_ativo_ordem` (`ativo`, `ordem`)
+  `id` char(30) NOT NULL COMMENT 'Formato ETP- + 26 chars (regra padrão 30 chars)',
+  `nome` varchar(160) NOT NULL,
+  `ordem` int unsigned NOT NULL DEFAULT '0',
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_tipos_tarefa_nome` (`nome`),
+  KEY `idx_gestao_expedicoes_tipos_tarefa_ativo_ordem` (`ativo`,`ordem`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_409_create_gestao_expedicoes_destinos_meios.sql
+-- Fonte: 20261201_409_create_gestao_expedicoes_destinos_meios.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_destinos` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato EDT- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `nome` VARCHAR(160) NOT NULL,
-    `ordem` INT UNSIGNED NOT NULL,
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_destinos_nome` (`nome`),
-    KEY `idx_gestao_expedicoes_destinos_ativo_ordem` (`ativo`, `ordem`)
+  `id` char(30) NOT NULL COMMENT 'Formato EDT- + 26 chars (regra padrão 30 chars)',
+  `nome` varchar(160) NOT NULL,
+  `ordem` int unsigned NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_destinos_nome` (`nome`),
+  KEY `idx_gestao_expedicoes_destinos_ativo_ordem` (`ativo`,`ordem`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Fonte: 20261201_409_create_gestao_expedicoes_destinos_meios.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_meios` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato EME- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `nome` VARCHAR(160) NOT NULL,
-    `ordem` INT UNSIGNED NOT NULL,
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_meios_nome` (`nome`),
-    KEY `idx_gestao_expedicoes_meios_ativo_ordem` (`ativo`, `ordem`)
+  `id` char(30) NOT NULL COMMENT 'Formato EME- + 26 chars (regra padrão 30 chars)',
+  `nome` varchar(160) NOT NULL,
+  `ordem` int unsigned NOT NULL,
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_meios_nome` (`nome`),
+  KEY `idx_gestao_expedicoes_meios_ativo_ordem` (`ativo`,`ordem`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_407_create_gestao_expedicoes_regra_etapas.sql
--- + enriquecimento database/migrations/20261201_410_create_gestao_expedicoes_regras_tarefas.sql
+-- Fonte: 20261201_410_create_gestao_expedicoes_regras_tarefas.sql + 20261202_422
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_regras_tarefas` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato EGR- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `categoria_id` CHAR(30) NOT NULL,
-    `nome` VARCHAR(160) NOT NULL,
-    `estrutura` ENUM('plana', 'hierarquica') NOT NULL DEFAULT 'plana',
-    `titulo_tarefa_principal` VARCHAR(255) NULL COMMENT 'Título do agrupador; uso em estrutura hierárquica',
-    `estado_inicial_tarefa_principal` ENUM('planejada', 'a_fazer', 'em_andamento', 'pendente', 'concluida') NOT NULL DEFAULT 'a_fazer' COMMENT 'Etapa inicial da tarefa agrupadora ao materializar a regra',
-    `ativo` TINYINT(1) NOT NULL DEFAULT 1,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_regras_tarefas_categoria_nome` (`categoria_id`, `nome`),
-    UNIQUE KEY `uq_gestao_expedicoes_regras_tarefas_id_categoria` (`id`, `categoria_id`),
-    KEY `idx_gestao_expedicoes_regras_tarefas_categoria_ativo` (`categoria_id`, `ativo`),
-    CONSTRAINT `fk_gestao_expedicoes_regras_tarefas_categoria`
-        FOREIGN KEY (`categoria_id`) REFERENCES `gestao_expedicoes_categorias` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT
+  `id` char(30) NOT NULL COMMENT 'Formato EGR- + 26 chars (regra padrão 30 chars)',
+  `categoria_id` char(30) DEFAULT NULL,
+  `nome` varchar(160) NOT NULL,
+  `estrutura` enum('plana','hierarquica') NOT NULL DEFAULT 'plana',
+  `titulo_tarefa_principal` varchar(255) DEFAULT NULL COMMENT 'Título do agrupador; uso em estrutura hierárquica',
+  `estado_inicial_tarefa_principal` enum('planejada','a_fazer','em_andamento','pendente','concluida') NOT NULL DEFAULT 'a_fazer' COMMENT 'Etapa inicial da tarefa pai / expedição ao materializar a regra',
+  `ativo` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_regras_tarefas_categoria_nome` (`categoria_id`,`nome`),
+  UNIQUE KEY `uq_gestao_expedicoes_regras_tarefas_id_categoria` (`id`,`categoria_id`),
+  KEY `idx_gestao_expedicoes_regras_tarefas_categoria_ativo` (`categoria_id`,`ativo`),
+  CONSTRAINT `fk_gestao_expedicoes_regras_tarefas_categoria` FOREIGN KEY (`categoria_id`) REFERENCES `gestao_expedicoes_categorias` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Fonte: 20261201_407_create_gestao_expedicoes_regra_etapas.sql + 410 + 20261202_417/418/420/422
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_regra_etapas` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato EET- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `regra_id` CHAR(30) NOT NULL,
-    `verbo_id` CHAR(30) NOT NULL,
-    `tipo_tarefa_id` CHAR(30) NOT NULL,
-    `destino_id` CHAR(30) NULL,
-    `meio_id` CHAR(30) NULL,
-    `estado_inicial` ENUM('planejada', 'a_fazer', 'em_andamento', 'pendente', 'concluida') NOT NULL DEFAULT 'pendente',
-    `prioridade_minima` ENUM('baixo', 'medio', 'alto', 'urgente', 'critico') NOT NULL DEFAULT 'medio',
-    `area` ENUM('cartorio', 'gabinete') NOT NULL DEFAULT 'cartorio',
-    `ordem` INT UNSIGNED NOT NULL,
-    `prazo_dias` INT UNSIGNED NULL COMMENT 'Dias corridos opcionais; NULL = sem prazo',
-    `alocacao_regra_id` CHAR(30) NULL COMMENT 'FK opcional para alocacoes_regras.id',
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_regra_etapas_regra_ordem` (`regra_id`, `ordem`),
-    UNIQUE KEY `uq_gestao_expedicoes_regra_etapas_id_regra` (`id`, `regra_id`),
-    KEY `idx_gestao_expedicoes_regra_etapas_ordem` (`ordem`),
-    KEY `idx_gestao_expedicoes_regra_etapas_alocacao` (`alocacao_regra_id`),
-    KEY `idx_gestao_expedicoes_regra_etapas_regra_ordem` (`regra_id`, `ordem`),
-    KEY `idx_gestao_expedicoes_regra_etapas_verbo` (`verbo_id`),
-    KEY `idx_gestao_expedicoes_regra_etapas_tipo` (`tipo_tarefa_id`),
-    KEY `idx_gestao_expedicoes_regra_etapas_destino` (`destino_id`),
-    KEY `idx_gestao_expedicoes_regra_etapas_meio` (`meio_id`),
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_alocacao`
-        FOREIGN KEY (`alocacao_regra_id`) REFERENCES `alocacoes_regras` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_regra`
-        FOREIGN KEY (`regra_id`) REFERENCES `gestao_expedicoes_regras_tarefas` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_verbo`
-        FOREIGN KEY (`verbo_id`) REFERENCES `gestao_expedicoes_verbos` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_tipo`
-        FOREIGN KEY (`tipo_tarefa_id`) REFERENCES `gestao_expedicoes_tipos_tarefa` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_destino`
-        FOREIGN KEY (`destino_id`) REFERENCES `gestao_expedicoes_destinos` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT,
-    CONSTRAINT `fk_gestao_expedicoes_regra_etapas_meio`
-        FOREIGN KEY (`meio_id`) REFERENCES `gestao_expedicoes_meios` (`id`)
-        ON DELETE RESTRICT
-        ON UPDATE RESTRICT
+  `id` char(30) NOT NULL COMMENT 'Formato EET- + 26 chars (regra padrão 30 chars)',
+  `regra_id` char(30) NOT NULL COMMENT 'FK para gestao_expedicoes_regras_tarefas.id',
+  `verbo_id` char(30) NOT NULL,
+  `tipo_tarefa_id` char(30) NOT NULL,
+  `destino_id` char(30) DEFAULT NULL,
+  `meio_id` char(30) DEFAULT NULL,
+  `estado_inicial` enum('planejada','a_fazer','em_andamento','pendente','concluida') NOT NULL DEFAULT 'pendente',
+  `prioridade_minima` enum('baixo','medio','alto','urgente','critico') NOT NULL DEFAULT 'medio',
+  `area` enum('cartorio','gabinete') NOT NULL DEFAULT 'cartorio' COMMENT 'Área responsável copiada para a tarefa materializada',
+  `ordem` int unsigned NOT NULL,
+  `prazo_dias` int unsigned DEFAULT NULL COMMENT 'Dias corridos opcionais; NULL = sem prazo',
+  `alocacao_regra_id` char(30) DEFAULT NULL COMMENT 'FK opcional para alocacoes_regras.id',
+  `responsavel_id` char(30) DEFAULT NULL COMMENT 'Titular vigente da etapa; copiado para a tarefa na materialização',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_regra_etapas_regra_ordem` (`regra_id`,`ordem`),
+  UNIQUE KEY `uq_gestao_expedicoes_regra_etapas_id_regra` (`id`,`regra_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_ordem` (`ordem`),
+  KEY `idx_gestao_expedicoes_regra_etapas_alocacao` (`alocacao_regra_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_regra_ordem` (`regra_id`,`ordem`),
+  KEY `idx_gestao_expedicoes_regra_etapas_verbo` (`verbo_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_tipo` (`tipo_tarefa_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_destino` (`destino_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_meio` (`meio_id`),
+  KEY `idx_gestao_expedicoes_regra_etapas_responsavel` (`responsavel_id`),
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_alocacao` FOREIGN KEY (`alocacao_regra_id`) REFERENCES `alocacoes_regras` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_destino` FOREIGN KEY (`destino_id`) REFERENCES `gestao_expedicoes_destinos` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_meio` FOREIGN KEY (`meio_id`) REFERENCES `gestao_expedicoes_meios` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_regra` FOREIGN KEY (`regra_id`) REFERENCES `gestao_expedicoes_regras_tarefas` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_responsavel` FOREIGN KEY (`responsavel_id`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_tipo` FOREIGN KEY (`tipo_tarefa_id`) REFERENCES `gestao_expedicoes_tipos_tarefa` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra_etapas_verbo` FOREIGN KEY (`verbo_id`) REFERENCES `gestao_expedicoes_verbos` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_413_create_gestao_expedicoes.sql
+-- Fonte: 20261202_421_gestao_expedicoes_tipos_tarefa_categorias.sql
+CREATE TABLE IF NOT EXISTS `gestao_expedicoes_tipos_tarefa_categorias` (
+  `tipo_tarefa_id` char(30) NOT NULL,
+  `categoria_id` char(30) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`tipo_tarefa_id`,`categoria_id`),
+  KEY `idx_ge_tipos_tarefa_categorias_categoria` (`categoria_id`),
+  CONSTRAINT `fk_ge_tipos_tarefa_categorias_categoria` FOREIGN KEY (`categoria_id`) REFERENCES `gestao_expedicoes_categorias` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_ge_tipos_tarefa_categorias_tipo` FOREIGN KEY (`tipo_tarefa_id`) REFERENCES `gestao_expedicoes_tipos_tarefa` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Fonte: 20261201_413_create_gestao_expedicoes.sql + 20261202_417/419/422
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato GEX- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `processo_id` CHAR(30) NOT NULL COMMENT 'FK processos.id (prefixo PRC)',
-    `categoria_id` CHAR(30) NOT NULL,
-    `regra_id` CHAR(30) NOT NULL,
-    `situacao` ENUM('planejada', 'a_fazer', 'em_andamento', 'pendente', 'concluida', 'cancelada') NOT NULL DEFAULT 'em_andamento',
-    `prioridade` ENUM('baixo', 'medio', 'alto', 'urgente', 'critico') NOT NULL DEFAULT 'medio',
-    `criado_por` CHAR(30) NOT NULL COMMENT 'FK usuarios.id_usuario',
-    `iniciada_em` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `concluida_em` DATETIME NULL,
-    `cancelada_em` DATETIME NULL,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_id_regra` (`id`, `regra_id`),
-    KEY `idx_gestao_expedicoes_processo` (`processo_id`),
-    KEY `idx_gestao_expedicoes_categoria_regra` (`categoria_id`, `regra_id`),
-    KEY `idx_gestao_expedicoes_criado_por` (`criado_por`),
-    KEY `idx_gestao_expedicoes_situacao_iniciada` (`situacao`, `iniciada_em`),
-    KEY `idx_gestao_expedicoes_situacao_created` (`situacao`, `created_at`),
-    KEY `idx_gestao_expedicoes_processo_situacao` (`processo_id`, `situacao`)
+  `id` char(30) NOT NULL COMMENT 'Formato GEX- + 26 chars (regra padrão 30 chars)',
+  `processo_id` char(30) NOT NULL COMMENT 'FK processos.id (prefixo PRC)',
+  `categoria_id` char(30) DEFAULT NULL,
+  `categoria_nome_snapshot` varchar(160) DEFAULT NULL,
+  `regra_id` char(30) DEFAULT NULL,
+  `regra_nome_snapshot` varchar(160) DEFAULT NULL,
+  `situacao` enum('planejada','a_fazer','em_andamento','pendente','concluida','cancelada') NOT NULL DEFAULT 'em_andamento',
+  `prioridade` enum('baixo','medio','alto','urgente','critico') NOT NULL DEFAULT 'medio',
+  `criado_por` char(30) NOT NULL COMMENT 'FK usuarios.id_usuario',
+  `iniciada_em` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `concluida_em` datetime DEFAULT NULL,
+  `cancelada_em` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_id_regra` (`id`,`regra_id`),
+  KEY `idx_gestao_expedicoes_processo` (`processo_id`),
+  KEY `idx_gestao_expedicoes_categoria_regra` (`categoria_id`,`regra_id`),
+  KEY `idx_gestao_expedicoes_criado_por` (`criado_por`),
+  KEY `idx_gestao_expedicoes_situacao_iniciada` (`situacao`,`iniciada_em`),
+  KEY `fk_gestao_expedicoes_categoria_regra` (`regra_id`,`categoria_id`),
+  KEY `idx_gestao_expedicoes_situacao_created` (`situacao`,`created_at`),
+  KEY `idx_gestao_expedicoes_processo_situacao` (`processo_id`,`situacao`),
+  CONSTRAINT `fk_gestao_expedicoes_categoria` FOREIGN KEY (`categoria_id`) REFERENCES `gestao_expedicoes_categorias` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_criado_por` FOREIGN KEY (`criado_por`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_processo` FOREIGN KEY (`processo_id`) REFERENCES `processos` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_regra` FOREIGN KEY (`regra_id`) REFERENCES `gestao_expedicoes_regras_tarefas` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_414_create_gestao_expedicoes_tarefas.sql
+-- Fonte: 20261201_414_create_gestao_expedicoes_tarefas.sql + 416 + 20261202_417/418/422
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_tarefas` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato GET- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `expedicao_id` CHAR(30) NOT NULL,
-    `regra_id` CHAR(30) NOT NULL,
-    `etapa_id` CHAR(30) NULL,
-    `tarefa_pai_id` CHAR(30) NULL,
-    `ordem` INT UNSIGNED NOT NULL,
-    `natureza` ENUM('agrupadora', 'executavel') NOT NULL DEFAULT 'executavel',
-    `titulo` VARCHAR(255) NOT NULL,
-    `verbo_id` CHAR(30) NULL,
-    `tipo_tarefa_id` CHAR(30) NULL,
-    `destino_id` CHAR(30) NULL,
-    `destino_outro` VARCHAR(160) NULL,
-    `meio_id` CHAR(30) NULL,
-    `meio_outro` VARCHAR(160) NULL,
-    `area` ENUM('cartorio', 'gabinete') NULL,
-    `prazo_dias` INT UNSIGNED NULL,
-    `vencimento_em` DATETIME NULL,
-    `prioridade_minima` ENUM('baixo', 'medio', 'alto', 'urgente', 'critico') NULL,
-    `prioridade` ENUM('baixo', 'medio', 'alto', 'urgente', 'critico') NULL,
-    `alocacao_regra_id` CHAR(30) NULL,
-    `responsavel_id` CHAR(30) NULL,
-    `status` ENUM('bloqueada', 'planejada', 'a_fazer', 'pendente', 'em_andamento', 'concluida', 'cancelada') NOT NULL DEFAULT 'bloqueada',
-    `iniciada_em` DATETIME NULL,
-    `iniciada_por` CHAR(30) NULL,
-    `concluida_em` DATETIME NULL,
-    `concluida_por` CHAR(30) NULL,
-    `cancelada_em` DATETIME NULL,
-    `cancelada_por` CHAR(30) NULL,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uq_gestao_expedicoes_tarefas_expedicao_ordem` (`expedicao_id`, `ordem`),
-    KEY `idx_gestao_expedicoes_tarefas_expedicao_status_ordem` (`expedicao_id`, `status`, `ordem`),
-    KEY `idx_gestao_expedicoes_tarefas_status_area_prioridade_vencimento` (`status`, `area`, `prioridade`, `vencimento_em`),
-    KEY `idx_gestao_expedicoes_tarefas_titulo` (`titulo`),
-    KEY `idx_gestao_expedicoes_tarefas_pai` (`tarefa_pai_id`),
-    KEY `idx_gestao_expedicoes_tarefas_regra_etapa` (`regra_id`, `etapa_id`),
-    KEY `idx_gestao_expedicoes_tarefas_responsavel` (`responsavel_id`),
-    KEY `idx_gestao_expedicoes_tarefas_alocacao` (`alocacao_regra_id`),
-    KEY `idx_gestao_expedicoes_tarefas_area_vencimento` (`area`, `vencimento_em`)
+  `id` char(30) NOT NULL COMMENT 'Formato GET- + 26 chars (regra padrão 30 chars)',
+  `expedicao_id` char(30) NOT NULL,
+  `regra_id` char(30) DEFAULT NULL COMMENT 'Variante aplicada no cadastro (snapshot)',
+  `regra_nome_snapshot` varchar(160) DEFAULT NULL,
+  `etapa_id` char(30) DEFAULT NULL COMMENT 'NULL em tarefas corretivas sem etapa de regra',
+  `tarefa_pai_id` char(30) DEFAULT NULL COMMENT 'Agrupadora; NULL na raiz ou em sequência plana',
+  `ordem` int unsigned NOT NULL,
+  `natureza` enum('agrupadora','executavel') NOT NULL DEFAULT 'executavel',
+  `titulo` varchar(255) NOT NULL COMMENT 'Título congelado na materialização',
+  `verbo_id` char(30) DEFAULT NULL,
+  `verbo_nome_snapshot` varchar(80) DEFAULT NULL,
+  `tipo_tarefa_id` char(30) DEFAULT NULL,
+  `tipo_tarefa_nome_snapshot` varchar(160) DEFAULT NULL,
+  `destino_id` char(30) DEFAULT NULL,
+  `destino_nome_snapshot` varchar(160) DEFAULT NULL,
+  `destino_outro` varchar(160) DEFAULT NULL COMMENT 'Texto quando UI usa Outro',
+  `meio_id` char(30) DEFAULT NULL,
+  `meio_nome_snapshot` varchar(160) DEFAULT NULL,
+  `meio_outro` varchar(160) DEFAULT NULL COMMENT 'Texto quando UI usa Outro',
+  `area` enum('cartorio','gabinete') DEFAULT NULL COMMENT 'Obrigatória em executáveis',
+  `prazo_dias` int unsigned DEFAULT NULL COMMENT 'Snapshot; NULL = sem prazo',
+  `vencimento_em` datetime DEFAULT NULL,
+  `prioridade_minima` enum('baixo','medio','alto','urgente','critico') DEFAULT NULL,
+  `prioridade` enum('baixo','medio','alto','urgente','critico') DEFAULT NULL,
+  `alocacao_regra_id` char(30) DEFAULT NULL,
+  `responsavel_id` char(30) DEFAULT NULL COMMENT 'FK usuarios.id_usuario',
+  `status` enum('bloqueada','planejada','a_fazer','pendente','em_andamento','concluida','cancelada') NOT NULL DEFAULT 'bloqueada',
+  `iniciada_em` datetime DEFAULT NULL,
+  `iniciada_por` char(30) DEFAULT NULL,
+  `concluida_em` datetime DEFAULT NULL,
+  `concluida_por` char(30) DEFAULT NULL,
+  `cancelada_em` datetime DEFAULT NULL,
+  `cancelada_por` char(30) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_gestao_expedicoes_tarefas_expedicao_ordem` (`expedicao_id`,`ordem`),
+  KEY `idx_gestao_expedicoes_tarefas_expedicao_status_ordem` (`expedicao_id`,`status`,`ordem`),
+  KEY `idx_gestao_expedicoes_tarefas_status_area_prioridade_vencimento` (`status`,`area`,`prioridade`,`vencimento_em`),
+  KEY `idx_gestao_expedicoes_tarefas_titulo` (`titulo`),
+  KEY `idx_gestao_expedicoes_tarefas_pai` (`tarefa_pai_id`),
+  KEY `idx_gestao_expedicoes_tarefas_regra_etapa` (`regra_id`,`etapa_id`),
+  KEY `idx_gestao_expedicoes_tarefas_responsavel` (`responsavel_id`),
+  KEY `idx_gestao_expedicoes_tarefas_alocacao` (`alocacao_regra_id`),
+  KEY `fk_gestao_expedicoes_tarefas_expedicao_regra` (`expedicao_id`,`regra_id`),
+  KEY `fk_gestao_expedicoes_tarefas_etapa_regra` (`etapa_id`,`regra_id`),
+  KEY `fk_gestao_expedicoes_tarefas_iniciada_por` (`iniciada_por`),
+  KEY `fk_gestao_expedicoes_tarefas_concluida_por` (`concluida_por`),
+  KEY `fk_gestao_expedicoes_tarefas_cancelada_por` (`cancelada_por`),
+  KEY `idx_gestao_expedicoes_tarefas_area_vencimento` (`area`,`vencimento_em`),
+  KEY `idx_gestao_expedicoes_tarefas_regra_status_vencimento` (`regra_id`,`natureza`,`status`,`vencimento_em`),
+  KEY `fk_gestao_expedicoes_tarefas_verbo` (`verbo_id`),
+  KEY `fk_gestao_expedicoes_tarefas_tipo` (`tipo_tarefa_id`),
+  KEY `fk_gestao_expedicoes_tarefas_destino` (`destino_id`),
+  KEY `fk_gestao_expedicoes_tarefas_meio` (`meio_id`),
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_alocacao` FOREIGN KEY (`alocacao_regra_id`) REFERENCES `alocacoes_regras` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_cancelada_por` FOREIGN KEY (`cancelada_por`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_concluida_por` FOREIGN KEY (`concluida_por`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_destino` FOREIGN KEY (`destino_id`) REFERENCES `gestao_expedicoes_destinos` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_etapa` FOREIGN KEY (`etapa_id`) REFERENCES `gestao_expedicoes_regra_etapas` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_expedicao` FOREIGN KEY (`expedicao_id`) REFERENCES `gestao_expedicoes` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_iniciada_por` FOREIGN KEY (`iniciada_por`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_meio` FOREIGN KEY (`meio_id`) REFERENCES `gestao_expedicoes_meios` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_pai` FOREIGN KEY (`tarefa_pai_id`) REFERENCES `gestao_expedicoes_tarefas` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_regra` FOREIGN KEY (`regra_id`) REFERENCES `gestao_expedicoes_regras_tarefas` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_responsavel` FOREIGN KEY (`responsavel_id`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_tipo` FOREIGN KEY (`tipo_tarefa_id`) REFERENCES `gestao_expedicoes_tipos_tarefa` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_gestao_expedicoes_tarefas_verbo` FOREIGN KEY (`verbo_id`) REFERENCES `gestao_expedicoes_verbos` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261201_415_create_gestao_expedicoes_historico.sql
+-- Fonte: 20261201_415_create_gestao_expedicoes_historico.sql
 CREATE TABLE IF NOT EXISTS `gestao_expedicoes_historico` (
-    `id` CHAR(30) NOT NULL COMMENT 'Formato GEH- + 26 chars (regra padrão 30 chars)' PRIMARY KEY,
-    `ator_id` CHAR(30) NOT NULL,
-    `entidade_tipo` VARCHAR(40) NOT NULL,
-    `entidade_id` CHAR(30) NOT NULL,
-    `evento` VARCHAR(80) NOT NULL,
-    `estado_anterior` VARCHAR(80) NULL,
-    `estado_novo` VARCHAR(80) NULL,
-    `campos_anteriores` JSON NULL,
-    `campos_novos` JSON NULL,
-    `ocorrido_em` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    KEY `idx_gestao_expedicoes_historico_entidade` (`entidade_tipo`, `entidade_id`, `ocorrido_em`),
-    KEY `idx_gestao_expedicoes_historico_ator` (`ator_id`, `ocorrido_em`),
-    KEY `idx_gestao_expedicoes_historico_evento` (`evento`, `ocorrido_em`),
-    KEY `idx_gestao_expedicoes_historico_ocorrido` (`ocorrido_em`)
+  `id` char(30) NOT NULL COMMENT 'Formato GEH- + 26 chars (regra padrão 30 chars)',
+  `ator_id` char(30) NOT NULL COMMENT 'FK usuarios.id_usuario',
+  `entidade_tipo` varchar(40) NOT NULL COMMENT 'Ex.: expedicao, tarefa, regra, catalogo',
+  `entidade_id` char(30) NOT NULL,
+  `evento` varchar(80) NOT NULL,
+  `estado_anterior` varchar(80) DEFAULT NULL,
+  `estado_novo` varchar(80) DEFAULT NULL,
+  `campos_anteriores` json DEFAULT NULL COMMENT 'Somente campos alterados',
+  `campos_novos` json DEFAULT NULL COMMENT 'Somente campos alterados',
+  `ocorrido_em` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_gestao_expedicoes_historico_entidade` (`entidade_tipo`,`entidade_id`,`ocorrido_em`),
+  KEY `idx_gestao_expedicoes_historico_ator` (`ator_id`,`ocorrido_em`),
+  KEY `idx_gestao_expedicoes_historico_evento` (`evento`,`ocorrido_em`),
+  KEY `idx_gestao_expedicoes_historico_ocorrido` (`ocorrido_em`),
+  CONSTRAINT `fk_gestao_expedicoes_historico_ator` FOREIGN KEY (`ator_id`) REFERENCES `usuarios` (`id_usuario`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
