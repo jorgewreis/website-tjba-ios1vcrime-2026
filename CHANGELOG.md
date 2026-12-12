@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0029
+
+**Data:** 2026-12-11 23:19:23 | **Commit:** `cd121447` | **Tipo:** `patch`
+
+- fix(piloto): corrige achados P1 da auditoria (cadastro público e .env.example)
+
 ## V. 1.91.0028
 
 **Data:** 2026-12-02 17:31:40 | **Commit:** `60a9531a` | **Tipo:** `patch`
@@ -8731,6 +8737,7 @@
 
 
 \n
+
 
 
 
