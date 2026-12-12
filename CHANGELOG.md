@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0031
+
+**Data:** 2026-12-11 23:36:27 | **Commit:** `7db7888a` | **Tipo:** `patch`
+
+- fix(deps): força css-what 8.1.0 e css-select 7.0.0 para corrigir npm audit do deploy
+
 ## V. 1.91.0030
 
 **Data:** 2026-12-11 23:29:51 | **Commit:** `6a3f12af` | **Tipo:** `patch`
@@ -8743,6 +8749,7 @@
 
 
 \n
+
 
 
 
