@@ -19,13 +19,14 @@ final class DataJudResponseMapper
         if ($nivelSigilo === null || $nivelSigilo === '') {
             return false;
         }
-        if (is_string($nivelSigilo) && preg_match('/^\s*0+\s*$/', $nivelSigilo)) {
+        if (is_string($nivelSigilo) && preg_match('/^\s*[+-]?(?:0+(?:\.0*)?|\.0+)\s*$/D', $nivelSigilo)) {
             return false;
         }
-        if (is_numeric($nivelSigilo) && (int) $nivelSigilo === 0) {
+        if ((is_int($nivelSigilo) && $nivelSigilo === 0)
+            || (is_float($nivelSigilo) && $nivelSigilo === 0.0)) {
             return false;
         }
-        if (is_string($nivelSigilo) && preg_match('/sem\s*sigilo/iu', $nivelSigilo)) {
+        if (is_string($nivelSigilo) && preg_match('/^\s*sem\s+sigilo\s*$/iuD', $nivelSigilo)) {
             return false;
         }
 
@@ -43,7 +44,7 @@ final class DataJudResponseMapper
         }
         $nivelSigilo = trim($nivelSigilo);
         return preg_match('/^0+$/', $nivelSigilo) === 1
-            || preg_match('/sem\s*sigilo/iu', $nivelSigilo) === 1;
+            || preg_match('/^sem\s+sigilo$/iuD', $nivelSigilo) === 1;
     }
 
     /**

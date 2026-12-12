@@ -1,5 +1,7 @@
 # Módulo DataJud (front-end)
 
+> **Estado atual:** desde `fea454c7` (REI-108), a validação do CNJ neste módulo consulta apenas a classe local. As descrições de consulta e sincronização automáticas abaixo são históricas e não representam o comportamento atual de `datajud-api.js`. A sincronização acionada na ficha ou em outras ações explícitas tem fluxo próprio.
+
 Scripts **transversais** usados em gabinete, cartório, audiências e outras áreas: formatação/validação CNJ, ciclo de UI da consulta ao DataJud (lock de botões, toasts, abort), **pré-leitura da classe no banco**, preenchimento da classe processual após `cnjValidated` e **sincronização automática** com o cadastro local.
 
 ## Fluxo (ordem real)
