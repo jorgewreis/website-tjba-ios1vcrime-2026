@@ -1,5 +1,11 @@
 # Changelog
 
+## V. 1.91.0030
+
+**Data:** 2026-12-11 23:29:51 | **Commit:** `6a3f12af` | **Tipo:** `patch`
+
+- docs(desligamento): acrescenta dependência do piloto no domínio ios1vcrime.com.br
+
 ## V. 1.91.0029
 
 **Data:** 2026-12-11 23:19:23 | **Commit:** `cd121447` | **Tipo:** `patch`
@@ -8737,6 +8743,7 @@
 
 
 \n
+
 
 
 

@@ -17,7 +17,31 @@ Legenda: `[ ]` pendente · responsável e data entram ao lado de cada item ao ex
 - [ ] Piloto declarado concluído por quem decide (Fokus Law / Vara). Registrar data e quem aprovou.
 - [ ] Todos os módulos usados no legado existem e foram aceitos no `dev.fokuscloud.com.br`.
 - [ ] Período de operação em paralelo definido (sugestão: pelo menos um ciclo completo das rotinas semanais, como a revisão de réus presos por e-mail).
+- [ ] **Dependências do piloto no domínio do legado resolvidas (item 0.1 abaixo).** Sem isso, desligar o `ios1vcrime.com.br` derruba o piloto.
 - [ ] Comunicação aos usuários (servidores, estagiários/estudantes) com a data de corte e o novo endereço.
+
+### 0.1 Dependência do piloto no domínio `ios1vcrime.com.br`
+
+A auditoria do monorepo `jorgewreis/fokus` (`develop`, commit `1a5df849`, 2026-12-11) encontrou usos do domínio do legado no próprio piloto FOKUS-VARA. Valem como **hipótese a confirmar**: foram lidos no código, não observados em execução, e o ambiente do piloto informado é `dev.fokuscloud.com.br`.
+
+| Onde (no monorepo `fokus`) | O que depende do domínio |
+|---|---|
+| `.github/workflows/law-dev-deploy.yml` | publica em `law.ios1vcrime.com.br`; fallback `https://dev.ios1vcrime.com.br` para a origem do site legado |
+| `apps/law-web/app/app-shell.tsx` (perto da linha 301) | trata `https://dev.ios1vcrime.com.br` como origem legada fixa no código |
+| `apps/law-web/app/legado/legacy-frame.tsx` e `NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN` | o piloto embute o site legado em iframe a partir dessa origem |
+| `LAW_WEB_FRAME_ANCESTORS` | lista de origens autorizadas a embutir o piloto, hoje com hosts do legado |
+| `docs/.../vara-modulo-embutido.md` | cita `law.fokuscloud.com.br`, divergindo do workflow (documentação e código discordam) |
+
+Antes do corte:
+
+- [ ] Confirmar com o time qual é o endereço efetivo do piloto (`dev.fokuscloud.com.br`, `law.fokuscloud.com.br` ou `law.ios1vcrime.com.br`) e quais secrets/variáveis `LAW_DEV_*` apontam para o domínio antigo.
+- [ ] Mover o deploy do piloto para domínio próprio (workflow, vhost, certificado TLS e DNS) **antes** de desligar o legado, com período de convivência.
+- [ ] Trocar o domínio fixo no código (`app-shell.tsx`) por configuração e atualizar `NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN` e `LAW_WEB_FRAME_ANCESTORS`.
+- [ ] Definir o destino do iframe legado: remover a integração no corte, ou apontar para uma página de encerramento.
+- [ ] Corrigir a documentação que diverge do workflow (`vara-modulo-embutido.md`).
+- [ ] Revisar cookies e OIDC: `redirect_uri` registrado no Cloud, `Origin` aceito pela API (`CORS_ORIGIN`) e `Secure`/prefixo `__Host-` dependem do host. Trocar de domínio exige reregistrar o cliente OIDC.
+- [ ] Reduzir o TTL do DNS dos dois domínios alguns dias antes e testar o login completo (OIDC, TOTP, sessão) no domínio novo.
+- [ ] Só depois de tudo acima verde, seguir para a seção 1.
 
 ## 1. Congelar o legado
 
@@ -100,4 +124,5 @@ Crons instalados pelo legado (remover do crontab do servidor ao final; conferir 
 - **Dados sem dono:** backups e dumps esquecidos em servidor ou máquina pessoal depois do descarte do banco.
 - **Credencial viva:** chaves de DataJud/MNI/SMTP que continuam válidas depois do desligamento.
 - **Domínio solto:** deixar o domínio expirar sem decisão e ele ser registrado por terceiros.
+- **Piloto preso ao domínio antigo:** desligar o `ios1vcrime.com.br` enquanto o deploy, o iframe ou o OIDC do piloto ainda apontam para ele.
 - **Corte sem validação de restore:** descartar o legado sem ter testado a restauração do dump final.
