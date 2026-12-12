@@ -22,6 +22,9 @@ PHP_FILES = (
     'reset-token-concurrency.test.php', 'sandbox-connectivity.test.php',
     'rei69-http-direct.test.php', 'smtp-capture.test.php', 'trusted-post-origin.test.php',
 )
+# Autocontidos: usam um MySQL descartável próprio (banco rl_test*) e não carregam o
+# sandbox atestado, então não entram na matriz de recusa. Classificação explícita.
+SELF_CONTAINED_PHP_FILES = ('login-rate-limiter-scopes.test.php',)
 PS_FILES = (
     'http-auth-flow.test.ps1', 'run-isolated-mysql-php.ps1',
 )
@@ -87,7 +90,7 @@ if (in_array(false, $cases, true)) { exit(1); }
             self.assertFalse(marker.exists(), 'docker must not be invoked')
 
     def test_all_php_entrypoints_are_in_refusal_matrix(self):
-        discovered = {p.name for p in HERE.glob('*.php')} - {'sandbox-guard.php', 'sandbox-attestation-public.php', 'sandbox-cgroup-policy.inc.php'}
+        discovered = {p.name for p in HERE.glob('*.php')} - {'sandbox-guard.php', 'sandbox-attestation-public.php', 'sandbox-cgroup-policy.inc.php', *SELF_CONTAINED_PHP_FILES}
         self.assertSetEqual(set(PHP_FILES), discovered,
                             'Classifique explicitamente novos entrypoints PHP na matriz de recusa.')
 
