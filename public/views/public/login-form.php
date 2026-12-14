@@ -82,6 +82,20 @@ try {
 
     <form class="form-login" id="loginForm" <?php if (!$_sistemaOnline): ?>aria-disabled="true"<?php endif; ?>>
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+        <?php if ($_visualVidro): ?>
+        <?php /* Unidade escolhida na entrada (14/12/2026). Só apresentação por ora: a escolha não é enviada ao login.
+                 O botão de estudantes aparece depois de escolher uma unidade com o módulo de audiências. */ ?>
+        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
+            <div class="col">
+                <label for="unidade">Unidade</label>
+                <select id="unidade" class="width-500" autocomplete="off">
+                    <option value="" selected>Selecione a unidade</option>
+                    <option value="primeira-vara-crime-ilheus" data-modulos="audiencias">Primeira Vara Crime de Ilhéus</option>
+                </select>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
             <div class="col">
                 <label for="cpf">Login (CPF)</label>
@@ -132,16 +146,14 @@ try {
             </div>
         </div>
 
-        <?php if (!$_visualVidro): ?>
-        <?php /* Na entrada neutra (vidro) o cadastro de estudantes não aparece: pertence ao módulo de audiências,
-                 que nem toda unidade tem, e só pode surgir depois da escolha da unidade (decisão de 10/12/2026). */ ?>
-        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
+        <?php /* Na entrada (vidro) o botão fica escondido até escolher uma unidade com o módulo de audiências
+                 (regra de 14/12/2026, que substitui a de 10/12). Fora da entrada, aparece sempre. */ ?>
+        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md" id="cadastroEstudantes"<?php echo $_visualVidro ? ' hidden' : ''; ?>>
             <div class="col">
                 <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php">Cadastro de estudantes</button>
                 <label>Estudantes de Direito devem se cadastrar para acompanhamento de audiências.</label>
             </div>
         </div>
-        <?php endif; ?>
     </form>
 
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
@@ -188,6 +200,19 @@ try {
                         window.parent.postMessage({ type: 'APP_THEME', theme: themeSelect.value }, '*');
                     }
                 });
+            }
+
+            // Cadastro de estudantes: na entrada, só depois de escolher uma unidade com o módulo de audiências.
+            const unidadeSelect = document.getElementById('unidade');
+            const estudantesBox = document.getElementById('cadastroEstudantes');
+            if (unidadeSelect && estudantesBox) {
+                const sincronizarEstudantes = function () {
+                    const opcao = unidadeSelect.selectedOptions[0];
+                    const modulos = opcao && opcao.value ? (opcao.dataset.modulos || '').split(/[\s,]+/) : [];
+                    estudantesBox.hidden = modulos.indexOf('audiencias') === -1;
+                };
+                unidadeSelect.addEventListener('change', sincronizarEstudantes);
+                sincronizarEstudantes();
             }
 
             await App.CPF.init('#cpf');
