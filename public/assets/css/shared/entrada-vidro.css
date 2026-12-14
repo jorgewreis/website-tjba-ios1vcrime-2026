@@ -235,3 +235,19 @@ body.entrada {
 html.nome-visivel:not(.sistema-lead) .entrada__nome--law, html.nome-visivel.sistema-lead .entrada__nome--lead { opacity: 1; filter: none; }
 @media (max-width: 1000px) { .entrada__nome { display: none; } }
 @media (prefers-reduced-motion: reduce) { .entrada__nome { transition: none; filter: none; } }
+
+/* Aviso do Grupo Fokus (14/12/2026): abaixo do nome "Fokus Law" e do subtítulo, só no lado do Law e a partir de 1000 px. */
+.entrada__aviso { position: fixed; left: 4vw; top: calc(50% + clamp(110px, 8vw, 140px)); z-index: 2; box-sizing: border-box; width: min(500px, 34vw); padding: 20px 22px; border-radius: 18px;
+  color: #fff; background: rgb(27 16 40 / .62); border: 1px solid rgb(183 190 126 / .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 16px 40px rgb(0 0 0 / .4);
+  font-family: var(--entrada-fonte); opacity: 0; transition: opacity .6s ease; }
+.entrada__aviso[hidden] { display: none; }
+html.nome-visivel:not(.sistema-lead) .entrada__aviso { opacity: 1; }
+html.sistema-lead .entrada__aviso { display: none; }
+.entrada__aviso-selo { display: inline-block; margin-bottom: 10px; padding: 3px 10px; border-radius: 999px; background: #b7be7e; color: #2b1544; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.entrada__aviso strong { display: block; margin-bottom: 8px; font-size: 19px; line-height: 1.2; }
+.entrada__aviso p { margin: 0; font-size: 13px; line-height: 1.55; color: rgb(255 255 255 / .88); }
+.entrada__aviso b { color: #e7ebc9; }
+.entrada__aviso-fechar { position: absolute; top: 8px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: rgb(255 255 255 / .7); font-size: 20px; line-height: 1; cursor: pointer; }
+.entrada__aviso-fechar:hover, .entrada__aviso-fechar:focus-visible { background: rgb(255 255 255 / .14); color: #fff; outline: none; }
+@media (max-width: 1000px) { .entrada__aviso { display: none; } }
+@media (prefers-reduced-motion: reduce) { .entrada__aviso { transition: none; } }
