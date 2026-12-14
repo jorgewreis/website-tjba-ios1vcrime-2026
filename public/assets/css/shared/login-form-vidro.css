@@ -88,3 +88,13 @@ body.login-form-page--vidro .row:has(.btn-primary-outline) .col { gap: 4px; }
 body.login-form-page--principal .btn.btn-primary { border-color: transparent; color: var(--form-botao-texto); background: var(--form-botao); }
 body.login-form-page--principal .btn.btn-primary:hover:not(:disabled) { background: var(--form-botao); filter: brightness(1.06); }
 body.login-form-page--vidro .row:has(.btn-primary-outline) .col { justify-items: start; text-align: left; }
+
+/* Select de unidade (14/12/2026), no mesmo desenho dos campos. */
+body.login-form-page--vidro select#unidade {
+    width: 100% !important; max-width: none !important; height: 46px; padding: 0 16px; margin: 0;
+    border: 1px solid rgb(255 255 255 / .16); border-radius: 14px; color: #fff; background: rgb(255 255 255 / .07);
+    font-family: inherit; font-size: 14px; font-weight: 400; outline: none; box-shadow: none; color-scheme: dark;
+}
+body.login-form-page--vidro select#unidade:focus { border-color: var(--form-acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--form-acento) 18%, transparent); }
+body.login-form-page--vidro select#unidade option { color: #1b1028; background: #fff; }
+body.login-form-page--vidro #cadastroEstudantes[hidden] { display: none !important; }
