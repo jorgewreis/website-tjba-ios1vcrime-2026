@@ -87,11 +87,34 @@ $_leadHref = preg_match('#^https://[^/?\#]+$#', $_cloudOrigem) === 1 ? $_cloudOr
     <div class="entrada__nome entrada__nome--law" aria-hidden="true"><b>Fokus Law</b><span>Gestão Jurídica</span></div>
     <div class="entrada__nome entrada__nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Gestão Imobiliária</span></div>
 
+    <?php /* Aviso de 14/12/2026 (variação 4 aprovada por Jorge): o site da Vara agora é parte do Grupo Fokus e do Fokus Law. */ ?>
+    <aside class="entrada__aviso" id="entrada-aviso" role="note" aria-label="Aviso" hidden>
+        <button type="button" class="entrada__aviso-fechar" id="entrada-aviso-fechar" aria-label="Fechar aviso">&times;</button>
+        <span class="entrada__aviso-selo">Novidade</span>
+        <strong>Bem-vindo à nova fase do site</strong>
+        <p>O site da Primeira Vara Crime de Ilhéus agora faz parte do <b>Grupo Fokus</b> e do <b>Fokus Law</b>, o sistema de gestão judicial. Seu acesso continua com o mesmo CPF e senha, e as telas internas seguem funcionando como sempre, migrando aos poucos para o novo modelo.</p>
+    </aside>
+
     <footer class="entrada__rodape">
         <span class="entrada__versao">Fokus Cloud · Versão <?php echo $_h($_siteVersion); ?> · Atualizado em <?php echo $_h($_siteUpdatedAtLabel); ?></span>
     </footer>
 
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script>
+        // Aviso do Grupo Fokus: aparece junto com o nome do sistema e some de vez ao fechar neste navegador.
+        (function () {
+            var chave = 'avisoGrupoFokus-2026-12-14';
+            var aviso = document.getElementById('entrada-aviso');
+            if (!aviso) return;
+            try { if (window.localStorage.getItem(chave) === '1') return; } catch (e) { /* sem armazenamento: mostra sempre */ }
+            aviso.hidden = false;
+            document.getElementById('entrada-aviso-fechar').addEventListener('click', function () {
+                aviso.hidden = true;
+                try { window.localStorage.setItem(chave, '1'); } catch (e) { /* ignora */ }
+            });
+        })();
+    </script>
 
     <script src="/assets/js/shared/toast.js" defer></script>
     <script>
