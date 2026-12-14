@@ -84,13 +84,14 @@ try {
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
         <?php if ($_visualVidro): ?>
         <?php /* Unidade escolhida na entrada (14/12/2026). Só apresentação por ora: a escolha não é enviada ao login.
-                 O botão de estudantes aparece depois de escolher uma unidade com o módulo de audiências. */ ?>
+                 O botão de estudantes aparece depois de escolher uma unidade com o módulo de audiências.
+                 Este é o endereço da Vara (ios1vcrime), então a unidade já vem marcada; no Cloud o select abre sem seleção. */ ?>
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
             <div class="col">
                 <label for="unidade">Unidade</label>
                 <select id="unidade" class="width-500" autocomplete="off">
-                    <option value="" selected>Selecione a unidade</option>
-                    <option value="primeira-vara-crime-ilheus" data-modulos="audiencias">Primeira Vara Crime de Ilhéus</option>
+                    <option value="">Selecione a unidade</option>
+                    <option value="primeira-vara-crime-ilheus" data-modulos="audiencias" selected>Primeira Vara Crime de Ilhéus</option>
                 </select>
             </div>
         </div>
