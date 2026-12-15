@@ -249,7 +249,7 @@ final class Usuario
 
         $tokenHash = Security::hashAccessToken($token);
         $stmt = $this->pdo->prepare("
-            SELECT id_usuario, nome, token_acesso
+            SELECT id_usuario, nome
             FROM usuarios
             WHERE token_acesso = ?
               AND token_expira > NOW()

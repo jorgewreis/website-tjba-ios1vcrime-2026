@@ -6,6 +6,11 @@ if (basename(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '') !== 
     return false;
 }
 session_start();
+// Em produção esta tela é servida por frame.php, que põe a meta csrf-token e o
+// csrf-fetch.js no <head> (REI-753). A fixture usa o mesmo injetor.
+require_once '/repo/app/helpers/CsrfHeadInjector.php';
+$csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
+ob_start(static fn (string $buffer): string => CsrfHeadInjector::inject($buffer, $csrfToken, 1, headers_list()));
 require_once '/repo/app/helpers/Conection.php';
 $pdo = Conection::getInstance()->getConnection();
 $row = $pdo->prepare('SELECT arquivo_relativo, nome_original FROM sala_audiencias_ata WHERE pauta = ?');

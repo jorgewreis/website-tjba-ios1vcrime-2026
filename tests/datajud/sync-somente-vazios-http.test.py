@@ -40,7 +40,7 @@ class ProcessoDataJudSyncService {function __construct($db,...$args){} function 
 }}
 ''')
     put('public/api/datajud/config.php', '<?php return ["api_key"=>"fixture"];')
-    put('public/prepend.php', '<?php $_SESSION=["id_usuario"=>"U1"];')
+    put('public/prepend.php', '<?php $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"U1"];')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
     env={key:os.environ[key] for key in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP') if key in os.environ}

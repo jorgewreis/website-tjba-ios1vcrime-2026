@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='processos-prioridades-http-') as direct
     (root / 'app/helpers/AutoloadHelper.php').write_text('<?php', encoding='utf-8')
     (root / 'app/helpers/Conection.php').write_text('''<?php
 function appIsHttpsRequest(): bool { return false; }
-function bootstrapSession(): void { $_SESSION = ['id_usuario' => 'synthetic-user']; }
+function bootstrapSession(): void { $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION = ['csrf_token'=>'csrf-sintetico', 'id_usuario' => 'synthetic-user']; }
 final class Conection {
   public static function getInstance(): self { return new self(); }
   public function getConnection(): PDO { return new class extends PDO { public function __construct() {} }; }

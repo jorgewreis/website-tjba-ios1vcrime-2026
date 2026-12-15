@@ -55,7 +55,7 @@ try {
     foreach ($endpoints as $endpoint) {
         foreach ($cases as [$auth, $profile, $method, $origin, $expected, $connectionExpected]) {
             $path = $tmp . '/public/api/gabinete-monitoramento-eletronico/' . $endpoint;
-            $code = 'putenv(' . var_export('MOCK_AUTH=' . $auth, true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SESSION=["id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR, "HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
+            $code = 'putenv(' . var_export('MOCK_AUTH=' . $auth, true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR, "HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
             $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             if (!is_resource($proc)) { throw new RuntimeException('Falha ao iniciar subprocesso.'); }
             fclose($pipes[0]);

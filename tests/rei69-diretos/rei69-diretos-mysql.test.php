@@ -230,7 +230,7 @@ $invoke = static function (string $endpoint, string $user, string $profile, arra
 $_SERVER['REQUEST_METHOD'] = (string) getenv('TEST_METHOD');
 $_SERVER['HTTP_HOST'] = 'example.invalid';
 $_SERVER['HTTP_ORIGIN'] = (string) getenv('TEST_ORIGIN');
-$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER')] : [];
+$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER'), 'csrf_token' => 'csrf-sintetico'] : []; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'csrf-sintetico';
 $payload = json_decode((string) getenv('TEST_PAYLOAD'), true);
 $_POST = is_array($payload) ? $payload : [];
 $_GET = is_array($payload) ? $payload : [];
@@ -366,7 +366,7 @@ if (in_array(getenv('TEST_KIND'), ['update','update2','race_update','race_delete
     $_SERVER['REQUEST_METHOD']='POST'; $_SERVER['HTTP_HOST']='example.invalid'; $_SERVER['HTTP_ORIGIN']='http://example.invalid';
     $other=getenv('TEST_KIND')==='update2';
     $race=in_array(getenv('TEST_KIND'), ['race_update','race_delete'],true);
-    $_SESSION=['id_usuario'=>$other ? 'USR-2' : 'USR-1']; $_POST=['id'=>$race ? (string)getenv('TEST_LINK') : ($other ? 'VNC-5' : 'VNC-1'),'tipo_parte'=>$race ? 'defensor_publico' : 'advogado'];
+    $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>$other ? 'USR-2' : 'USR-1']; $_POST=['id'=>$race ? (string)getenv('TEST_LINK') : ($other ? 'VNC-5' : 'VNC-1'),'tipo_parte'=>$race ? 'defensor_publico' : 'advogado'];
     register_shutdown_function(static function (): void { fwrite(STDERR, 'HTTP:' . (http_response_code() ?: 200) . "\n"); });
     require (string)getenv('TEST_ENDPOINT');
 } elseif (in_array(getenv('TEST_KIND'), ['cnj_formatted','cnj_digits'], true)) {

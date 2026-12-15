@@ -10,6 +10,10 @@ $basePath = dirname(__DIR__, 3);
 require_once $basePath . '/app/helpers/Conection.php';
 require_once $basePath . '/app/helpers/BootstrapHelper.php';
 require_once $basePath . '/app/repositories/AssuntosRepository.php';
+require_once $basePath . '/app/helpers/ApiAccessGuard.php';
+
+// REI-760: mesma validação de sessão no banco e de perfil das demais APIs de processos.
+ApiAccessGuard::requireAccess(['consultaprocessos', 'consultaprocessosedit'], false);
 
 $codigoRaw = isset($_GET['codigo']) ? (string) $_GET['codigo'] : '';
 if ($codigoRaw === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -20,13 +24,6 @@ if ($codigoRaw === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 try {
-    $usuarioId = isset($_SESSION['id_usuario']) ? trim((string) $_SESSION['id_usuario']) : '';
-    if ($usuarioId === '') {
-        http_response_code(401);
-        echo json_encode(['error' => 'Sessão expirada. Faça login novamente.'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-
     $codigo = AssuntosRepository::normalizeCodigo($codigoRaw);
     if ($codigo === '') {
         http_response_code(400);

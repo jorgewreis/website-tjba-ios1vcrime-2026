@@ -42,7 +42,7 @@ try {
     }
     foreach ($cases as [$endpoint, $profile, $method, $origin, $expected]) {
         $path = $tmp . '/public/api/instituicoes-publicas/' . $endpoint;
-        $code = 'putenv(' . var_export('MOCK_AUTH=1', true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SESSION=["id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR, "HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
+        $code = 'putenv(' . var_export('MOCK_AUTH=1', true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR, "HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
         $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) { throw new RuntimeException('proc_open failed'); }
         fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]); $status = proc_close($proc);

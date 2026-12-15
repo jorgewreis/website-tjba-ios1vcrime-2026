@@ -65,7 +65,7 @@ final class GabineteReusPresosRevisaoEmailService {
         marker = root / "side-effects.txt"
         harness = root / "run.php"
         harness.write_text("""<?php
-session_start(); $_SESSION['id_usuario'] = 'SYNTHETIC-USER'; http_response_code(200);
+session_start(); $_SESSION['id_usuario'] = 'SYNTHETIC-USER'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; http_response_code(200);
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_SERVER['HTTP_HOST'] = 'example.invalid';
 $_SERVER['HTTP_ORIGIN'] = 'https://example.invalid';

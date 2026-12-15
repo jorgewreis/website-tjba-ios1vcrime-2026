@@ -55,7 +55,7 @@ PHP);
         $record = $tmp . '/dispatch.json';
         if (is_file($record)) { unlink($record); }
         $path = $tmp . '/public/api/gabinete-monitoramento-eletronico/' . $endpoint;
-        $code = 'putenv(' . var_export('DISPATCH_FILE=' . $record, true) . '); $_SESSION=["id_usuario"=>"synthetic-user"]; $_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]="http://example.invalid"; $_POST=' . var_export($payload, true) . '; http_response_code(200); register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
+        $code = 'putenv(' . var_export('DISPATCH_FILE=' . $record, true) . '); $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"synthetic-user"]; $_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]="http://example.invalid"; $_POST=' . var_export($payload, true) . '; http_response_code(200); register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
         $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) { throw new RuntimeException('Falha ao iniciar processo.'); }
         fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
@@ -72,7 +72,7 @@ PHP);
     foreach (['SERVIDOR-GABINETE', 'ESTAGIARIO-GABINETE', 'SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO', 'SERVIDOR-AUDIENCIAS', 'ESTAGIARIO-AUDIENCIAS', 'ADMIN', 'CHEFIA'] as $profile) {
         $record = $tmp . '/dispatch.json';
         $path = $tmp . '/public/api/gabinete-monitoramento-eletronico/reus-partes.php';
-        $code = 'putenv(' . var_export('DISPATCH_FILE=' . $record, true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SESSION=["id_usuario"=>"synthetic-user"]; $_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]="http://example.invalid"; $_POST=["numero_processo"=>"0000001-69.2020.8.05.0001"]; http_response_code(200); register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
+        $code = 'putenv(' . var_export('DISPATCH_FILE=' . $record, true) . '); putenv(' . var_export('MOCK_PROFILE=' . $profile, true) . '); $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"synthetic-user"]; $_SERVER["REQUEST_METHOD"]="POST"; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]="http://example.invalid"; $_POST=["numero_processo"=>"0000001-69.2020.8.05.0001"]; http_response_code(200); register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
         $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) { throw new RuntimeException('Falha ao iniciar processo.'); }
         fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);

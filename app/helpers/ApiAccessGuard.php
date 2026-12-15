@@ -18,7 +18,9 @@ final class ApiAccessGuard
         }
 
         if ($write && !bootstrapRequireTrustedPostRequest()) {
-            self::reject(403, 'Requisição inválida.');
+            // Origem certa e token ausente/divergente: a tela aberta ficou com token antigo.
+            $tokenOnly = function_exists('bootstrapIsSameOriginPostRequest') && bootstrapIsSameOriginPostRequest();
+            self::reject(403, $tokenOnly ? 'A página expirou. Recarregue a página e tente novamente.' : 'Requisição inválida.');
         }
 
         try {

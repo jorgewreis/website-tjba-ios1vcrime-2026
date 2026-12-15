@@ -62,7 +62,7 @@ class DataJudService {
 $_SERVER['REQUEST_METHOD']=getenv('METHOD');
 $_SERVER['HTTP_HOST']='example.invalid';
 $_SERVER['HTTP_ORIGIN']=getenv('ORIGIN');
-$_SESSION=['id_usuario'=>'synthetic'];
+$_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'synthetic'];
 $_POST=['numero'=>'0000001-69.2020.8.05.0001'];
 register_shutdown_function(fn()=>fwrite(STDERR,'|STATUS:'.http_response_code()));
 require __DIR__.'/public/api/datajud/search-processo.php';

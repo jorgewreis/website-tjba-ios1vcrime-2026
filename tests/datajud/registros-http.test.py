@@ -35,7 +35,7 @@ class ApiErrorReporter { static function register($x) {} static function logUnex
 class ApiAccessGuard { static function requireAccess($pages,$write) {
  if ($pages !== ['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
  || ($_SERVER['HTTP_ORIGIN'] ?? '') !== 'https://trusted.example' || ($_SERVER['HTTP_X_FIXTURE_AUTH'] ?? '') !== 'ok') {
- http_response_code(403); exit; } session_start(); $_SESSION['id_usuario']='U1';
+ http_response_code(403); exit; } session_start(); $_SESSION['id_usuario']='U1'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 } }
 class FixtureDb { function beginTransaction() {} function commit() {} function rollBack() {} function inTransaction() { return false; } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return new FixtureDb; } }

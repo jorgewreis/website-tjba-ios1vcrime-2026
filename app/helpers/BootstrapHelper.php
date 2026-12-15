@@ -21,10 +21,44 @@ if (function_exists('bootstrapSession')) {
 }
 
 /**
- * Proteção leve contra CSRF para chamadas AJAX internas.
- * Requer método POST e mesma origem (Origin ou Referer).
+ * Proteção contra CSRF para chamadas de escrita internas (REI-753).
+ * Requer método POST, mesma origem (Origin ou Referer) e, em sessão
+ * autenticada, o token CSRF da sessão.
  */
 function bootstrapRequireTrustedPostRequest(): bool
+{
+    return bootstrapIsSameOriginPostRequest() && bootstrapRequestHasValidCsrfToken();
+}
+
+/**
+ * Token CSRF sincronizado com a sessão, enviado no header X-CSRF-Token
+ * (fetch/XHR, acrescentado por assets/js/shared/csrf-fetch.js) ou no campo
+ * csrf_token (formulário). Sessão autenticada sem token é rejeitada (falha
+ * fechada). Sem usuário na sessão (cadastro público) vale só a origem.
+ */
+function bootstrapRequestHasValidCsrfToken(): bool
+{
+    // Não depende de session_status(): após session_write_close() o $_SESSION
+    // continua preenchido e a sessão segue autenticada para o restante da rota.
+    $session = isset($_SESSION) && is_array($_SESSION) ? $_SESSION : [];
+    $userId = $session['id_usuario'] ?? '';
+    if (!is_string($userId) || trim($userId) === '') {
+        return true;
+    }
+
+    $expected = $session['csrf_token'] ?? '';
+    if (!is_string($expected) || $expected === '') {
+        return false;
+    }
+
+    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
+    return is_string($sent) && $sent !== '' && hash_equals($expected, trim($sent));
+}
+
+/**
+ * Requer método POST e mesma origem exata (Origin ou Referer).
+ */
+function bootstrapIsSameOriginPostRequest(): bool
 {
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
     if ($method !== 'POST') {

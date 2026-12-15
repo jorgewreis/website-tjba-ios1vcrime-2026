@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='djen-vinculo-http-') as tmp:
 class ApiErrorReporter { static function register($x) {} static function logUnexpected($a,$b) {} }
 class ApiAccessGuard { static function requireAccess($pages,$write) {
  if ($pages!==['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD']??'')!=='POST' || ($_SERVER['HTTP_X_AUTH']??'')!=='ok') { http_response_code(403); exit; }
- session_start(); $_SESSION['id_usuario']='U1';
+ session_start(); $_SESSION['id_usuario']='U1'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 } }
 class Conection { private static $i; private PDO $db;
  private function __construct() { $this->db=new PDO('sqlite::memory:'); $this->db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
