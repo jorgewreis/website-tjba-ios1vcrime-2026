@@ -283,7 +283,7 @@ $id = $_SERVER['HTTP_X_SYNTHETIC_USER'] ?? 'synthetic-student';
 if (!in_array($id, ['synthetic-student','synthetic-student-other','synthetic-internal','synthetic-mixed','synthetic-consultant','synthetic-expired','synthetic-inactive','synthetic-invalid-token','anonymous'], true)) exit(1);
 $_SESSION = [];
 if ($id !== 'anonymous') {
- $_SESSION['id_usuario'] = $id;
+ $_SESSION['id_usuario'] = $id; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
  $_SESSION['token'] = str_repeat('a',64);
  $_SESSION['last_activity_at'] = time() - 10;
  $_SESSION['rei161_observacoes'][str_repeat('b',32)] = ['usuario'=>$id,'ids'=>['OBSERVED_OPEN'],'created'=>time()];

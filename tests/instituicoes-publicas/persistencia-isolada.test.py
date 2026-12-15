@@ -91,7 +91,7 @@ final class Conection {
                    TEST_PAYLOAD=json.dumps(payload), TEST_ORIGIN=origin, TEST_METHOD=method,
                    TEST_ENDPOINT=str(temp / 'public/api/instituicoes-publicas' / endpoint))
         code = '''$_SERVER['REQUEST_METHOD']=getenv('TEST_METHOD'); $_SERVER['HTTP_HOST']='example.invalid';
-$_SERVER['HTTP_ORIGIN']=getenv('TEST_ORIGIN'); $_SESSION=['id_usuario'=>'synthetic'];
+$_SERVER['HTTP_ORIGIN']=getenv('TEST_ORIGIN'); $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'synthetic'];
 $_POST=json_decode(getenv('TEST_PAYLOAD'),true);
 register_shutdown_function(function(){fwrite(STDERR, 'HTTP:'.http_response_code());});
 require getenv('TEST_ENDPOINT');'''

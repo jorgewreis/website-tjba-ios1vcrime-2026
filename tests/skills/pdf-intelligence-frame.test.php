@@ -6,7 +6,8 @@ $tmp = sys_get_temp_dir() . '/pdf-intelligence-frame-' . bin2hex(random_bytes(8)
 $copy = [
     'public/frame.php' => file_get_contents($root . '/public/frame.php'),
     'config/config.php' => '<?php function envValue(string $key, mixed $default = null): mixed { return getenv($key) === false ? $default : getenv($key); }',
-    'config/security.php' => '<?php class Security { static function requireAuthentication(): void {} }',
+    'config/security.php' => '<?php class Security { static function requireAuthentication(): void {} static function generateCSRFToken(): string { return "csrf-sintetico"; } }',
+    'app/helpers/CsrfHeadInjector.php' => file_get_contents($root . '/app/helpers/CsrfHeadInjector.php'),
     'app/helpers/bootstrap.php' => '<?php',
     'app/helpers/UserAccessHelper.php' => file_get_contents($root . '/app/helpers/UserAccessHelper.php'),
     'app/helpers/UsuarioPerfisAutorizacao.php' => '<?php class UsuarioPerfisAutorizacao { static function perfisDoUsuario(string $id): array { return $_SESSION["profiles"] ?? []; } }',

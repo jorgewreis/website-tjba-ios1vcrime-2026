@@ -28,7 +28,7 @@ class ApiErrorReporter { static function register($x) {} static function logUnex
 class ApiAccessGuard { static function requireAccess($pages,$write) {
  if ($pages !== ['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
  || ($_SERVER['HTTP_X_FIXTURE_AUTH'] ?? '') !== 'ok') { http_response_code(403); exit; }
- session_start(); $_SESSION['id_usuario']='U1';
+ session_start(); $_SESSION['id_usuario']='U1'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return null; } }
 ''')

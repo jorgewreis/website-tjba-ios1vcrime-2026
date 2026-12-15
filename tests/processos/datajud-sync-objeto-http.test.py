@@ -25,7 +25,7 @@ class ApiAccessGuard { static function requireAccess($pages, $write) {
   if (!in_array($pages, [['consultaprocessos'], ['cartasexpedidasedit']], true) || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
       || ($_SERVER['HTTP_X_TEST_ORIGIN'] ?? '') !== 'ok'
       || ($_SERVER['HTTP_X_TEST_PROFILE'] ?? '') !== 'internal') { http_response_code(403); exit; }
-  $_SESSION = ['id_usuario' => 'synthetic'];
+  $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION = ['csrf_token'=>'csrf-sintetico', 'id_usuario' => 'synthetic'];
 } }''', encoding='utf-8')
     (base / 'app/helpers/CnjValidator.php').write_text('''<?php class CnjValidator {
   static function digits20OrThrow(string $number): string { if ($number !== '12345678901234567890') throw new InvalidArgumentException('CNJ inválido'); return $number; }

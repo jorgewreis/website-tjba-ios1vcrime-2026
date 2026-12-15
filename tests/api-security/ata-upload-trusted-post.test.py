@@ -69,8 +69,10 @@ class SalaAudienciasAtaService {
             server["HTTP_ORIGIN"] = origin
         if referer is not None:
             server["HTTP_REFERER"] = referer
+        if user:
+            server["HTTP_X_CSRF_TOKEN"] = "csrf-sintetico"
         server_json = base64.b64encode(json.dumps(server).encode()).decode()
-        session = {"id_usuario": user, "token": "synthetic-token"} if user else {}
+        session = {"id_usuario": user, "token": "synthetic-token", "csrf_token": "csrf-sintetico"} if user else {}
         session_json = base64.b64encode(json.dumps(session).encode()).decode()
         setup = (
             "register_shutdown_function(function(){$s=http_response_code(); fwrite(STDERR, 'HTTP_STATUS:' . ($s === false ? 200 : $s));});"

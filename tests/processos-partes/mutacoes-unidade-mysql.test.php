@@ -268,7 +268,7 @@ $invoke = static function (string $endpoint, string $user, string $profile, arra
 $_SERVER['REQUEST_METHOD'] = (string) getenv('TEST_METHOD');
 $_SERVER['HTTP_HOST'] = 'example.invalid';
 $_SERVER['HTTP_ORIGIN'] = (string) getenv('TEST_ORIGIN');
-$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER')] : [];
+$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER'), 'csrf_token' => 'csrf-sintetico'] : []; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'csrf-sintetico';
 $payload = json_decode((string) getenv('TEST_PAYLOAD'), true);
 $_POST = is_array($payload) ? $payload : [];
 $_GET = is_array($payload) ? $payload : [];
@@ -309,7 +309,7 @@ $_SERVER['REQUEST_METHOD'] = (string) getenv('TEST_METHOD');
 $_SERVER['HTTP_HOST'] = 'example.invalid';
 $_SERVER['HTTP_ORIGIN'] = (string) getenv('TEST_ORIGIN');
 $_SERVER['REMOTE_ADDR'] = '192.0.2.30';
-$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER')] : [];
+$_SESSION = getenv('TEST_SESSION') === '1' ? ['id_usuario' => (string) getenv('TEST_USER'), 'csrf_token' => 'csrf-sintetico'] : []; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'csrf-sintetico';
 $_POST = json_decode((string) getenv('TEST_PAYLOAD'), true) ?: [];
 register_shutdown_function(static function (): void { $code = http_response_code(); fwrite(STDERR, 'HTTP:' . ($code ?: 200)); });
 require (string) getenv('TEST_ENDPOINT');

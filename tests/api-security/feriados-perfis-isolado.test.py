@@ -73,7 +73,7 @@ INSERT INTO editais VALUES ('synthetic', 'unchanged');''')
 
     def call(endpoint, uid, method='POST', origin='https://example.test'):
         code = '''session_save_path(getenv('REI91_SESSION_DIR')); session_start();
-$_SESSION = getenv('REI91_USER') === 'anonymous' ? [] : ['id_usuario'=>getenv('REI91_USER'), 'token'=>getenv('REI91_TOKEN')];
+$_SESSION = getenv('REI91_USER') === 'anonymous' ? [] : ['id_usuario'=>getenv('REI91_USER'), 'token'=>getenv('REI91_TOKEN'), 'csrf_token'=>'csrf-sintetico']; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 $_SERVER['REQUEST_METHOD']=getenv('REI91_METHOD'); $_SERVER['HTTP_HOST']='example.test';
 $_SERVER['HTTP_ORIGIN']=getenv('REI91_ORIGIN'); $_SERVER['HTTPS']='on';
 $_POST=json_decode(getenv('REI91_PAYLOAD'), true);

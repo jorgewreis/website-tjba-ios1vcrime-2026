@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='rei70-http-boundary-') as temp:
   put(name,(ROOT/name).read_text(encoding='utf8'))
  put('app/helpers/AutoloadHelper.php','<?php')
  put('config/security.php','''<?php
- $_SESSION=['id_usuario'=>'synthetic-user'];
+ $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'synthetic-user'];
  final class Security {public static function isAuthenticated(): bool {return ($_SERVER['HTTP_X_TEST_AUTH']??'yes')==='yes';}}
  ''')
  put('app/helpers/UsuarioPerfisAutorizacao.php','''<?php

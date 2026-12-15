@@ -28,6 +28,11 @@ $faculdades = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<?php if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['id_usuario'])): ?>
+    <?php /* Sessão autenticada aberta no cadastro: a escrita exige o token CSRF (REI-753). */ ?>
+    <meta name="csrf-token" content="<?php echo htmlspecialchars(Security::generateCSRFToken(), ENT_QUOTES, 'UTF-8'); ?>">
+<?php endif; ?>
+    <script src="/assets/js/shared/csrf-fetch.js?v=<?php echo (int) (@filemtime(__DIR__ . '/../../assets/js/shared/csrf-fetch.js') ?: time()); ?>"></script>
     <title>Cadastro de estudantes</title>
 
     <link rel="stylesheet" href="/assets/css/shared/reset.css">

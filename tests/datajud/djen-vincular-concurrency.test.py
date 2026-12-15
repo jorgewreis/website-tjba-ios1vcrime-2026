@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='djen-race-') as tmp:
         shutil.copyfile(ROOT / name, dest)
     put('app/helpers/ApiAccessGuard.php', '''<?php
 class ApiErrorReporter { static function register($x) {} static function logUnexpected($a,$b) {} }
-class ApiAccessGuard { static function requireAccess($a,$b) { session_start(); $_SESSION['id_usuario']='U1'; } }
+class ApiAccessGuard { static function requireAccess($a,$b) { session_start(); $_SESSION['id_usuario']='U1'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; } }
 class DB { private bool $tx=false; function beginTransaction() { $this->tx=true; } function commit() { $this->tx=false; }
 function rollBack() { $this->tx=false; } function inTransaction() { return $this->tx; } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return new DB; } }

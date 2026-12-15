@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='rei76-classe-objeto-') as tmp:
     if ($pages !== $expected || !$methodOk
         || ($_SERVER['HTTP_X_TEST_PROFILE'] ?? '') !== 'internal'
         || ($write && ($_SERVER['HTTP_X_TEST_ORIGIN'] ?? '') !== 'ok')) { http_response_code(403); exit; }
-    $_SESSION = ['id_usuario'=>'synthetic'];
+    $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION = ['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'synthetic'];
   }
 }''', encoding='utf-8')
     (base / 'app/helpers/Conection.php').write_text('''<?php class Conection { static function getInstance(){return new self;} function getConnection(){return new class { private bool $active=false; function beginTransaction(){return $this->active=true;} function inTransaction(){return $this->active;} function commit(){$this->active=false; return true;} function rollBack(){$this->active=false; return true;} };} }''', encoding='utf-8')
