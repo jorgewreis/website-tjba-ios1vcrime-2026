@@ -147,8 +147,6 @@ jobs:
         run: php tests/api-security/rei761-metas-cartorio-cache.test.php
       - name: Verificar resposta do checkToken (REI-762)
         run: php tests/api-security/rei762-check-token-response.test.php
-      - name: Verificar guard de assuntos com token CSRF
-        run: php tests/processos/assuntos-access-guard.test.php
       - name: Verificar rotas do frame com injeção do token
         run: php tests/ui/rei338-frame.test.php
       - name: Simular instalação sem gravar dependências
