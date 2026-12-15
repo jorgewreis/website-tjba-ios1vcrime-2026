@@ -7,6 +7,9 @@ require_once __DIR__ . '/../../../app/helpers/bootstrap.php';
 
 $termosLgpdPdfUrl = '/documents/pdf/termos-lgpd-cadastro-estudantes.pdf';
 
+// Versão transparente, usada dentro de um cartão de vidro da página de entrada (?visual=vidro).
+$_visualVidro = ($_GET['visual'] ?? '') === 'vidro';
+
 $faculdades = [
     'Anhanguera - Polo Ilhéus',
     'Anhanguera - Polo Itabuna',
@@ -48,6 +51,9 @@ $faculdades = [
         })();
     </script>
 
+    <?php if ($_visualVidro): ?>
+    <link rel="stylesheet" href="/assets/css/shared/login-form-vidro.css?v=<?php echo (int) (@filemtime(dirname(__DIR__, 2) . '/assets/css/shared/login-form-vidro.css') ?: time()); ?>">
+    <?php endif; ?>
     <style>
         html, body {
             margin: 0;
@@ -60,7 +66,7 @@ $faculdades = [
         }
     </style>
 </head>
-<body class="login-form-page">
+<body class="login-form-page<?php echo $_visualVidro ? ' login-form-page--vidro login-form-page--principal' : ''; ?>">
 
     <div class="title-page" style="margin-top: 30px;">
         <span class="title">Cadastro de estudantes</span>
@@ -138,7 +144,10 @@ $faculdades = [
         <div class="display-flex row row-full justify-start align-center padding-x-sm">
             <div class="col">
                 <label for="senha">Senha *</label>
-                <input class="width-400" type="password" id="senha" name="senha" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" maxlength="<?php echo PASSWORD_MAX_LENGTH; ?>" placeholder="Mín. <?php echo PASSWORD_MIN_LENGTH; ?> caracteres, 1 maiúscula, 1 minúscula, 1 número e 1 símbolo" autocomplete="new-password">
+                <input class="width-400" type="password" id="senha" name="senha" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" maxlength="<?php echo PASSWORD_MAX_LENGTH; ?>" placeholder="<?php echo $_visualVidro ? 'Crie uma senha' : 'Mín. ' . PASSWORD_MIN_LENGTH . ' caracteres, 1 maiúscula, 1 minúscula, 1 número e 1 símbolo'; ?>" autocomplete="new-password">
+                <?php if ($_visualVidro): ?>
+                <small class="form-dica">Mínimo de <?php echo PASSWORD_MIN_LENGTH; ?> caracteres, com 1 maiúscula, 1 minúscula, 1 número e 1 símbolo.</small>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -156,11 +165,13 @@ $faculdades = [
         </div>
 
         <div class="display-flex row row-full justify-start align-center padding-x-sm padding-y-md">
-            <button type="button" class="btn btn-secondary width-300" data-nav-href="/index.php">Voltar</button>
+            <button type="button" class="btn btn-secondary width-300" data-nav-href="/index.php"<?php echo $_visualVidro ? ' data-cartao="login"' : ''; ?>>Voltar</button>
         </div>
     </form>
 
+    <?php if (!$_visualVidro): ?>
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
+    <?php endif; ?>
     <script src="/assets/js/shared/cpf.js" defer></script>
     <script src="/assets/js/shared/toast-helper.js" defer></script>
     <script src="/assets/js/shared/text-formatter.js"></script>
@@ -259,7 +270,9 @@ $faculdades = [
 
                     if (data.success) {
                         const redirectToLogin = function () {
-                            if (window.parent !== window) {
+                            if (window.entradaIrParaCartao) {
+                                window.entradaIrParaCartao('login');
+                            } else if (window.parent !== window) {
                                 window.parent.location.href = '/index.php';
                             } else {
                                 window.location.href = '/index.php';
@@ -285,6 +298,10 @@ $faculdades = [
             });
         });
     </script>
+
+    <?php if ($_visualVidro): ?>
+    <script src="/assets/js/shared/entrada-vidro-form.js"></script>
+    <?php endif; ?>
 
 </body>
 </html>
