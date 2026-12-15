@@ -137,15 +137,20 @@ jobs:
           php tests/datajud/djen-migration-schema-mariadb.test.php
           php tests/ci/gestao-expedicoes-quarentena-mariadb.test.php
           php tests/usuarios/rei137-cleanup-inscricoes.test.php
-      - name: Verificar endurecimento de APIs (REI-753, REI-760, REI-761, REI-762)
-        run: |
-          php tests/auth/rei753-csrf-token.test.php
-          node tests/auth/rei753-csrf-fetch.test.cjs
-          php tests/api-security/rei760-find-by-codigo-guard.test.php
-          php tests/api-security/rei761-metas-cartorio-cache.test.php
-          php tests/api-security/rei762-check-token-response.test.php
-          php tests/processos/assuntos-access-guard.test.php
-          php tests/ui/rei338-frame.test.php
+      - name: Verificar token CSRF nas escritas (REI-753)
+        run: php tests/api-security/rei753-csrf-token.test.php
+      - name: Verificar envio do token CSRF pelo navegador (REI-753)
+        run: node tests/api-security/rei753-csrf-fetch.test.cjs
+      - name: Verificar guard em find-by-codigo (REI-760)
+        run: php tests/api-security/rei760-find-by-codigo-guard.test.php
+      - name: Verificar sessão e cache de metas do cartório (REI-761)
+        run: php tests/api-security/rei761-metas-cartorio-cache.test.php
+      - name: Verificar resposta do checkToken (REI-762)
+        run: php tests/api-security/rei762-check-token-response.test.php
+      - name: Verificar guard de assuntos com token CSRF
+        run: php tests/processos/assuntos-access-guard.test.php
+      - name: Verificar rotas do frame com injeção do token
+        run: php tests/ui/rei338-frame.test.php
       - name: Simular instalação sem gravar dependências
         run: composer install --dry-run --no-dev --no-interaction --no-progress --no-scripts --no-plugins
       - name: Testar listagem unificada de usuários com perfis mistos

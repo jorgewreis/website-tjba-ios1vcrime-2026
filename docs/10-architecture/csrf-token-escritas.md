@@ -28,4 +28,4 @@ Desde dezembro de 2026, toda escrita interna passa a exigir **mesma origem e tok
 
 Telas abertas antes da publicação não carregaram o script. A primeira escrita nessas telas recebe 403 "A página expirou"; basta recarregar.
 
-Testes: `tests/auth/rei753-csrf-token.test.php` e `tests/auth/rei753-csrf-fetch.test.cjs`.
+Testes: `tests/api-security/rei753-csrf-token.test.php` e `tests/api-security/rei753-csrf-fetch.test.cjs`. Não os coloque em `tests/auth/`: essa pasta é dos pontos de entrada que exigem o sandbox atestado, e `tests/auth/sandbox-guard-rejection.test.py` recusa qualquer `.php` novo que não esteja classificado lá.
