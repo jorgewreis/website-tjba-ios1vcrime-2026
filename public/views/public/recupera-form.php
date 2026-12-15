@@ -7,6 +7,9 @@ require_once __DIR__ . '/../../../app/helpers/bootstrap.php';
 
 $csrfToken = Security::generateCSRFToken();
 
+// Versão transparente, usada dentro de um cartão de vidro da página de entrada (?visual=vidro).
+$_visualVidro = ($_GET['visual'] ?? '') === 'vidro';
+
 $cpfInicial = '';
 if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
     $cpfInicial = trim((string) $_COOKIE['tjba_1vcrime_remember_cpf']);
@@ -40,6 +43,9 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
         })();
     </script>
 
+    <?php if ($_visualVidro): ?>
+    <link rel="stylesheet" href="/assets/css/shared/login-form-vidro.css?v=<?php echo (int) (@filemtime(dirname(__DIR__, 2) . '/assets/css/shared/login-form-vidro.css') ?: time()); ?>">
+    <?php endif; ?>
     <style>
         html, body {
             margin: 0;
@@ -52,7 +58,7 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
         }
     </style>
 </head>
-<body class="login-form-page">
+<body class="login-form-page<?php echo $_visualVidro ? ' login-form-page--vidro login-form-page--principal' : ''; ?>">
 
     <div class="title-page" style="margin-top: 30px;">
         <span class="title">Recuperar senha</span>
@@ -78,7 +84,7 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
         </div>
 
         <div class="display-flex row row-full justify-start align-center padding-x-sm padding-y-md">
-            <button type="button" class="btn btn-secondary width-300" data-nav-href="/index.php">Voltar</button>
+            <button type="button" class="btn btn-secondary width-300" data-nav-href="/index.php"<?php echo $_visualVidro ? ' data-cartao="login"' : ''; ?>>Voltar</button>
         </div>
 
         <div class="display-flex row row-full justify-start align-center padding-x-sm padding-y-md">
@@ -91,7 +97,9 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
         </div>
     </form>
 
+    <?php if (!$_visualVidro): ?>
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
+    <?php endif; ?>
     <script src="/assets/js/shared/cpf.js" defer></script>
     <script src="/assets/js/shared/toast-helper.js" defer></script>
     <script defer>
@@ -168,7 +176,9 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
                         form.reset();
                         if (emailSent) {
                             setTimeout(function () {
-                                if (window.parent !== window) {
+                                if (window.entradaIrParaCartao) {
+                                    window.entradaIrParaCartao('login');
+                                } else if (window.parent !== window) {
                                     window.parent.location.replace('/index.php');
                                 } else {
                                     window.location.replace('/index.php');
@@ -189,6 +199,10 @@ if (isset($_COOKIE['tjba_1vcrime_remember_cpf'])) {
             });
         });
     </script>
+
+    <?php if ($_visualVidro): ?>
+    <script src="/assets/js/shared/entrada-vidro-form.js"></script>
+    <?php endif; ?>
 
 </body>
 </html>

@@ -120,7 +120,7 @@ try {
             </div>
             <div class="col">
                 <label class="link-login">
-                    <button type="button" class="link-like" data-nav-href="/recupera_senha.php">Esqueceu a senha?</button>
+                    <button type="button" class="link-like" data-nav-href="/recupera_senha.php"<?php echo $_visualVidro ? ' data-cartao="recupera"' : ''; ?>>Esqueceu a senha?</button>
                 </label>
             </div>
         </div>
@@ -151,13 +151,15 @@ try {
                  (regra de 14/12/2026, que substitui a de 10/12). Fora da entrada, aparece sempre. */ ?>
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md" id="cadastroEstudantes"<?php echo $_visualVidro ? ' hidden' : ''; ?>>
             <div class="col">
-                <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php">Cadastro de estudantes</button>
+                <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php"<?php echo $_visualVidro ? ' data-cartao="cadastro"' : ''; ?>>Cadastro de estudantes</button>
                 <label>Estudantes de Direito devem se cadastrar para acompanhamento de audiências.</label>
             </div>
         </div>
     </form>
 
+    <?php if (!$_visualVidro): ?>
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
+    <?php endif; ?>
     <script src="/assets/js/shared/cpf.js" defer></script>
     <script src="/assets/js/shared/prefs.js" defer></script>
     <script src="/assets/js/shared/toast-helper.js" defer></script>
@@ -275,26 +277,7 @@ try {
     </script>
 
     <?php if ($_visualVidro): ?>
-    <script>
-        // Informa a altura do formulário à página de entrada, que ajusta o iframe sem barra de rolagem.
-        (function () {
-            if (window.parent === window) return;
-            function avisar() {
-                var form = document.getElementById('loginForm');
-                var altura = form ? form.getBoundingClientRect().bottom + window.scrollY + 4 : document.body.scrollHeight;
-                window.parent.postMessage({ type: 'APP_FORM_HEIGHT', height: altura }, window.location.origin);
-            }
-            window.addEventListener('load', avisar);
-            // A página de fora avisa o sistema escolhido (Law ou Lead) para o formulário trocar de cores.
-            window.addEventListener('message', function (e) {
-                if (e.origin !== window.location.origin || e.source !== window.parent) return;
-                if (!e.data || e.data.type !== 'APP_SISTEMA') return;
-                document.documentElement.classList.toggle('sistema-lead', e.data.sistema === 'lead');
-            });
-            try { if (window.localStorage.getItem('entradaSistema') === 'lead') document.documentElement.classList.add('sistema-lead'); } catch (e) { /* sem armazenamento */ }
-            if (window.ResizeObserver) new ResizeObserver(avisar).observe(document.body);
-        })();
-    </script>
+    <script src="/assets/js/shared/entrada-vidro-form.js"></script>
     <?php endif; ?>
 
     <?php if (!$_sistemaOnline): ?>
