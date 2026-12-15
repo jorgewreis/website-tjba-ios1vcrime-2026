@@ -188,7 +188,8 @@ body.entrada {
 .entrada__separador { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; color: rgb(255 255 255 / .5); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
 .entrada__separador::before, .entrada__separador::after { content: ''; flex: 1; height: 1px; background: rgb(255 255 255 / .14); }
 
-.entrada__formulario { display: block; width: 100%; height: 330px; border: 0; background: transparent; color-scheme: normal; }
+/* O iframe é 16 px mais largo que o cartão e o formulário tem 8 px de folga de cada lado: sem isso o brilho do campo em foco era cortado na borda do iframe. */
+.entrada__formulario { display: block; width: calc(100% + 16px); margin: 0 -8px; height: 330px; border: 0; background: transparent; color-scheme: normal; }
 
 .entrada__rodape { display: flex; flex-direction: column; gap: 2px; padding: 14px 28px 16px; color: rgb(255 255 255 / .74); background: linear-gradient(0deg, rgb(20 8 34 / .72), transparent); font-size: 12px; line-height: 1.5; }
 .entrada__rodape strong { color: var(--entrada-oliva-claro); font-weight: 600; }
