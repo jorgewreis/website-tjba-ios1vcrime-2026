@@ -39,7 +39,7 @@ SQL);
     $connection=$reflect->newInstanceWithoutConstructor();
     $reflect->getProperty('pdo')->setValue($connection,$pdo);
     $reflect->getProperty('instance')->setValue(null,$connection);
-    $_SESSION=$argv[1]==='anonimo'?[]:['id_usuario'=>'U','token'=>$token,'last_activity_at'=>time()];
+    $_SESSION=$argv[1]==='anonimo'?[]:['id_usuario'=>'U','token'=>$token,'last_activity_at'=>time(),'csrf_token'=>'csrf-sintetico']; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
     $_SERVER['REQUEST_METHOD']=$argv[1]==='metodo'?'GET':'POST';
     $_SERVER['HTTP_HOST']='fixture.invalid';
     $_SERVER['HTTP_ORIGIN']=$argv[1]==='origem'?'http://outra.invalid':'http://fixture.invalid';

@@ -102,7 +102,7 @@ async function prefillWithRealDatajud() {
   el['audiencia-data'].value = '2099-01-01';
   el['audiencia-hora'].value = '10:00';
   el['audiencia-sala'].value = 'audin';
-  let releaseDatajud, sent = 0, payload;
+  let sent = 0, payload;
   const syncPayloads = [];
   const reads = [];
   const localTimers = [];
@@ -112,7 +112,6 @@ async function prefillWithRealDatajud() {
   const fetch = (url, options) => {
     if (url.includes('occupied-slots')) return Promise.resolve({ ok: true, json: async () => ({ available: ['10:00'] }) });
     if (url.includes('classe-read')) return new Promise(resolve => { reads.push(resolve); });
-    if (url.includes('search-processo')) return new Promise(resolve => { releaseDatajud = resolve; });
     if (url.includes('assunto-sync')) { syncPayloads.push(JSON.parse(options.body)); return Promise.resolve({ ok: true, status: 200, text: async () => '{}' }); }
     if (url.includes('/create.php')) { sent++; payload = JSON.parse(options.body); return Promise.resolve({ ok: false, json: async () => ({ error: 'simulado' }) }); }
     throw Error('URL inesperada ' + url);
@@ -136,38 +135,62 @@ async function prefillWithRealDatajud() {
   assert.equal(el['audiencia-classe'].value, '', 'resposta local obsoleta não preenche classe');
   reads[1]({ ok: true, json: async () => ({ classe: { codigo: '123', nome: 'Classe local' } }) });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(typeof releaseDatajud, 'function');
   el['btn-audiencia-cadastrar'].fire('click');
-  assert.equal(sent, 1, 'prefill local permite cadastrar enquanto DataJud continua');
+  assert.equal(sent, 1, 'prefill local permite cadastrar');
   assert.equal(payload.classe_codigo, '123');
   assert.equal(payload.classe_descricao, 'Classe local');
-  releaseDatajud({ status: 200, ok: true, headers: { get: () => 'application/json' }, json: async () => ({ data: null }) });
   await new Promise(resolve => setImmediate(resolve));
-  window.dispatchEvent({ type: 'cnjValidated', detail: { inputId: 'audiencia-processo', digits: el['audiencia-processo'].value } });
-  assert.equal(reads.length, 3);
-  const timer = localTimers.findLast(t => t.active);
-  assert.ok(timer, 'leitura local tem timeout');
-  timer.fn();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(timer.active, false, 'timeout é limpo após falha');
-  releaseDatajud({ status: 200, ok: true, headers: { get: () => 'application/json' }, json: async () => ({ data: null }) });
-  await new Promise(resolve => setImmediate(resolve));
-  el['btn-audiencia-cadastrar'].fire('click');
-  assert.equal(sent, 2, 'falha após timeout permite continuar com classe não informada');
-  await new Promise(resolve => setImmediate(resolve));
-  window.dispatchEvent({ type: 'cnjValidated', detail: { inputId: 'audiencia-processo', digits: el['audiencia-processo'].value } });
-  assert.equal(reads.length, 4, 'nova consulta pode ser iniciada após timeout');
-  reads[2]({ ok: true, json: async () => ({ classe: { codigo: '999', nome: 'Tardia' } }) });
-  await new Promise(resolve => setImmediate(resolve));
-  el['btn-audiencia-cadastrar'].fire('click');
-  assert.equal(sent, 2, 'resposta atrasada após timeout não libera nova consulta');
-  reads[3]({ ok: true, json: async () => ({ classe: { codigo: '321', nome: 'Nova' } }) });
-  await new Promise(resolve => setImmediate(resolve));
-  el['btn-audiencia-cadastrar'].fire('click');
-  assert.equal(sent, 3, 'prefill na tentativa posterior libera cadastro');
-  assert.equal(payload.classe_codigo, '321');
-  releaseDatajud({ status: 200, ok: true, headers: { get: () => 'application/json' }, json: async () => ({ data: null }) });
-  await new Promise(resolve => setImmediate(resolve));
-  console.log('PASS janela de classe local e prefill (API DataJud real, rede e DOM simulados)');
+  // Processo ainda não cadastrado ou sigiloso: a leitura local volta sem classe e o cadastro segue com a classe vazia.
+  const semClasse = [
+    ['sem classe no cadastro', { ok: true, json: async () => ({ classe: null }) }],
+    ['classe "não informada"', { ok: true, json: async () => ({ classe: { codigo: 'X', nome: 'Classe não informada' } }) }],
+    ['processo não encontrado (HTTP 404)', { ok: false, json: async () => ({ error: 'não encontrado' }) }],
+    ['resposta com erro', { ok: true, json: async () => ({ error: 'sigiloso' }) }],
+  ];
+  for (const [rotulo, resposta] of semClasse) {
+    el['audiencia-classe'].value = '';
+    el['hidden-classe-codigo'].value = '';
+    el['hidden-classe-descricao'].value = '';
+    const antes = reads.length, enviados = sent;
+    window.dispatchEvent({ type: 'cnjValidated', detail: { inputId: 'audiencia-processo', digits: el['audiencia-processo'].value } });
+    assert.equal(reads.length, antes + 1, rotulo + ': leitura local iniciada');
+    el['btn-audiencia-cadastrar'].fire('click');
+    assert.equal(sent, enviados, rotulo + ': aguarda a leitura terminar');
+    reads[antes](resposta);
+    await new Promise(resolve => setImmediate(resolve));
+    el['btn-audiencia-cadastrar'].fire('click');
+    assert.equal(sent, enviados + 1, rotulo + ': permite cadastrar sem classe');
+    assert.equal(payload.classe_codigo, '', rotulo + ': código vazio');
+    assert.equal(payload.classe_descricao, '', rotulo + ': descrição vazia');
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  // Falha de rede/timeout na leitura local também libera o cadastro.
+  {
+    const antes = reads.length, enviados = sent;
+    window.dispatchEvent({ type: 'cnjValidated', detail: { inputId: 'audiencia-processo', digits: el['audiencia-processo'].value } });
+    const timer = localTimers.findLast(t => t.active);
+    assert.ok(timer, 'leitura local tem timeout');
+    timer.fn();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(timer.active, false, 'timeout é limpo após falha');
+    el['btn-audiencia-cadastrar'].fire('click');
+    assert.equal(sent, enviados + 1, 'timeout permite cadastrar sem classe');
+    // Resposta atrasada de leitura antiga não prevalece sobre nova consulta.
+    await new Promise(resolve => setImmediate(resolve));
+    window.dispatchEvent({ type: 'cnjValidated', detail: { inputId: 'audiencia-processo', digits: el['audiencia-processo'].value } });
+    const idx = reads.length - 1;
+    assert.ok(idx > antes);
+    reads[antes]({ ok: true, json: async () => ({ classe: { codigo: '999', nome: 'Tardia' } }) });
+    await new Promise(resolve => setImmediate(resolve));
+    const e2 = sent;
+    el['btn-audiencia-cadastrar'].fire('click');
+    assert.equal(sent, e2, 'resposta atrasada não libera nova consulta');
+    reads[idx]({ ok: true, json: async () => ({ classe: { codigo: '321', nome: 'Nova' } }) });
+    await new Promise(resolve => setImmediate(resolve));
+    el['btn-audiencia-cadastrar'].fire('click');
+    assert.equal(sent, e2 + 1);
+    assert.equal(payload.classe_codigo, '321');
+  }
+  console.log('PASS leitura de classe local, prefill e cadastro sem classe (rede e DOM simulados)');
 }
 main().then(prefillWithRealDatajud).catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,6 +10,12 @@ require_once __DIR__ . '/../app/access/AccessEvaluator.php';
 require_once __DIR__ . '/../app/access/AccessPolicyVersion.php';
 require_once __DIR__ . '/../app/helpers/UsuarioPerfisAutorizacao.php';
 
+// O Fokus, configurado em FOKUS_MODULE_URL, pode emoldurar estas telas (círculo "Antigo"). O CSP
+// frame-ancestors prevalece sobre X-Frame-Options nos navegadores atuais, mas o antigo sai para não conflitar.
+require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+header_remove('X-Frame-Options');
+header('Content-Security-Policy: ' . FokusModuleBridge::frameAncestorsPolicy());
+
 // Página solicitada (padrão: dashboard).
 $page = $_GET['page'] ?? 'dashboard';
 $page = is_string($page) ? trim($page) : 'dashboard';
@@ -244,5 +250,15 @@ do {
 if ($validationStatus !== null) {
     respondWithError($validationStatus, $validationMessage, $ERRORS);
 }
+
+// REI-753: toda tela interna recebe o token CSRF da sessão e o script que o
+// envia nas escritas, como primeiros itens do <head>, antes de qualquer outro
+// script. Respostas que não são HTML (downloads) passam sem alteração.
+require_once __DIR__ . '/../app/helpers/CsrfHeadInjector.php';
+$__csrfToken = Security::generateCSRFToken();
+$__csrfScriptVersion = (int) (@filemtime(__DIR__ . '/assets/js/shared/csrf-fetch.js') ?: time());
+ob_start(static function (string $buffer) use ($__csrfToken, $__csrfScriptVersion): string {
+    return CsrfHeadInjector::inject($buffer, $__csrfToken, $__csrfScriptVersion, headers_list());
+});
 
 require $resolved;

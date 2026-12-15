@@ -5,6 +5,7 @@ header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
 $root = dirname(__DIR__, 3);
 require_once $root . '/app/helpers/ApiAccessGuard.php';
+require_once $root . '/app/helpers/ProcessoSetorAuthorization.php';
 require_once $root . '/app/helpers/ProcessoFicha.php';
 require_once $root . '/app/helpers/ProcessoDataJudSessao.php';
 require_once $root . '/app/repositories/ProcessosRepository.php';
@@ -35,10 +36,12 @@ $encerrar = static function (?string $estado = null) use (&$pendente, &$numero, 
     $pendente = null;
 };
 try {
-    $repo = new ProcessosRepository(Conection::getInstance()->getConnection());
+    $connection = Conection::getInstance()->getConnection();
+    $repo = new ProcessosRepository($connection);
     $proc = $repo->findById($id);
     if ($proc === null) $send(['estado'=>'indisponivel'], 404);
-    if (!empty($proc['sigiloso'])) $send(['estado'=>'restrito']);
+    if (!ProcessoSetorAuthorization::canAccessProcess($connection, $actor, $id, false)) $send(['estado'=>'indisponivel'], 403);
+    if (!in_array($proc['sigiloso'] ?? null, [0, '0', false], true)) $send(['estado'=>'restrito']);
     $numero = (string) ($proc['numero_processo'] ?? '');
     $config = require $root . '/public/api/datajud/config.php';
     if (empty($config['api_key'])) $send(['estado'=>'erro', 'code'=>'datajud_not_configured'], 503);
@@ -49,8 +52,10 @@ try {
     $pendente = ProcessoDataJudSessao::iniciar($id, $numero);
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     $data = (new DataJudService($config))->consultarFichaPublica($numero);
+    ProcessoDataJudSessao::abrir($actor);
     $atual = $repo->findById($id);
-    if ($atual === null || !empty($atual['sigiloso']) || $numero !== $atual['numero_processo']) {
+    if ($atual === null || !in_array($atual['sigiloso'] ?? null, [0, '0', false], true) || $numero !== ($atual['numero_processo'] ?? null)
+        || !ProcessoSetorAuthorization::canAccessProcess($connection, $actor, $id, false)) {
         $encerrar();
         $send(['estado'=>'indisponivel']);
     }
@@ -71,7 +76,8 @@ try {
     $erro->emitRetryHeader();
     $send(['estado'=>'erro', 'code'=>$code, 'retry_after'=>$erro->retryAfter], $erro->httpStatus());
 } catch (DataJudAmbiguousResponseException $erro) {
-    try { $encerrar(); } catch (Throwable $sessaoErro) { $send(['estado'=>'erro'], 503); }
+    // A ambiguidade não é evidência de que a vinculação automática seja segura.
+    try { $encerrar('restrito'); } catch (Throwable $sessaoErro) { $send(['estado'=>'erro'], 503); }
     $send(['estado'=>'erro', 'code'=>'datajud_ambiguous'], 409);
 } catch (InvalidArgumentException $erro) {
     try { $encerrar(); } catch (Throwable $sessaoErro) { $send(['estado'=>'erro'], 503); }

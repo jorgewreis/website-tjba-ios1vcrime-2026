@@ -27,7 +27,7 @@ if (isset($argv[1])) {
     $reflect->getProperty('pdo')->setValue($connection, $db);
     $reflect->getProperty('instance')->setValue(null, $connection);
     $_SESSION = $argv[1] === 'autenticado'
-        ? ['id_usuario' => 'fixture-user', 'token' => $token, 'last_activity_at' => time()]
+        ? ['id_usuario' => 'fixture-user', 'token' => $token, 'last_activity_at' => time(), 'csrf_token' => 'csrf-sintetico']
         : [];
     register_shutdown_function(static function (): void {
         fwrite(STDERR, 'status=' . (http_response_code() ?: 200));

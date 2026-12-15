@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (base / path).mkdir(parents=True)
     (base / 'public/api/processos/datajud-sync.php').write_bytes((ROOT / 'public/api/processos/datajud-sync.php').read_bytes())
     (base / 'public/api/cartorio-cartas-expedidas/sync-processo-datajud.php').write_bytes((ROOT / 'public/api/cartorio-cartas-expedidas/sync-processo-datajud.php').read_bytes())
-    (base / 'app/helpers/ApiAccessGuard.php').write_text("<?php class ApiAccessGuard { static function requireAccess($p,$w) { $_SESSION=['id_usuario'=>'fixture']; } }")
+    (base / 'app/helpers/ApiAccessGuard.php').write_text("<?php class ApiAccessGuard { static function requireAccess($p,$w) { $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'fixture']; } }")
     (base / 'app/helpers/CnjValidator.php').write_text("<?php class CnjValidator { static function digits20OrThrow($n) { if ($n === 'invalid') throw new InvalidArgumentException('CNJ inválido'); return $n; } }")
     (base / 'app/helpers/Conection.php').write_text("<?php class Conection { static function getInstance(){file_put_contents(__DIR__.'/opened','1'); return new self;} function getConnection(){return null;} }")
     (base / 'app/helpers/BootstrapHelper.php').write_text('<?php')

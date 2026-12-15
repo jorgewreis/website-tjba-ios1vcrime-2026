@@ -39,7 +39,9 @@ $pdo->exec("INSERT INTO partes VALUES ('REI69-A','Pessoa Sintetica A',NULL,'X','
 $pdo->exec("INSERT INTO processos_partes (id,processo_id,parte_id,tipo_parte,polo,created_at,updated_at) VALUES ('REI69-L2','REI69-P2','REI69-A','vitima','ativo',NOW(),NOW()),('REI69-L3','REI69-P3','REI69-A','vitima','ativo',NOW(),NOW()),('REI69-L4','REI69-P4','REI69-A','vitima','ativo',NOW(),NOW())");
 $assert=static function (bool $ok): void { if (!$ok) throw new RuntimeException('Falha de cenário sintético.'); };
 $snapshot=static function () use ($pdo,$names): array { $out=[]; foreach ($names as $name) $out[$name]=['ddl'=>$pdo->query('SHOW CREATE TABLE `'.$name.'`')->fetch(PDO::FETCH_NUM),'rows'=>$pdo->query('SELECT * FROM `'.$name.'` ORDER BY 1,2')->fetchAll(PDO::FETCH_ASSOC)]; return $out; };
-$request=static function (string $path,string $method='GET',array $fields=[],string $cookie='',?string $origin=null): array {
+// REI-753: escritas autenticadas levam o token CSRF da sessão, lido da página como o navegador faz.
+$csrfTokens=[];
+$request=static function (string $path,string $method='GET',array $fields=[],string $cookie='',?string $origin=null) use (&$csrfTokens): array {
     if (!str_starts_with($path,'/') || str_contains($path,"\r") || str_contains($path,"\n")) throw new RuntimeException('Caminho inválido.');
     $socket=fsockopen('app',8080,$errno,$error,5); if (!$socket) throw new RuntimeException('Socket sintético indisponível.');
     stream_set_timeout($socket,15);
@@ -47,6 +49,7 @@ $request=static function (string $path,string $method='GET',array $fields=[],str
     $headers=['Host: app:8080','Accept: application/json, text/html;q=0.9','Connection: close'];
     if ($cookie!=='') $headers[]='Cookie: '.$cookie;
     if ($method==='POST') $headers[]='Origin: '.($origin ?? 'http://app:8080');
+    if ($method==='POST' && isset($csrfTokens[$cookie])) $headers[]='X-CSRF-Token: '.$csrfTokens[$cookie];
     if ($body!=='') { $headers[]='Content-Type: application/x-www-form-urlencoded'; $headers[]='Content-Length: '.strlen($body); }
     fwrite($socket,$method.' '.$path." HTTP/1.1\r\n".implode("\r\n",$headers)."\r\n\r\n".$body);
     $raw=stream_get_contents($socket); $meta=stream_get_meta_data($socket); fclose($socket);
@@ -56,12 +59,18 @@ $request=static function (string $path,string $method='GET',array $fields=[],str
     return ['status'=>(int)$m[1],'headers'=>$lines,'body'=>$body];
 };
 $cookie=static function (array $headers): string { foreach ($headers as $h) if (preg_match('/^Set-Cookie:\s*(PHPSESSID=[^;]+)/i',$h,$m)) return $m[1]; throw new RuntimeException('Cookie ausente.'); };
-$login=static function (string $cpf) use ($request,$cookie,$assert): string {
+$login=static function (string $cpf) use ($request,$cookie,$assert,&$csrfTokens): string {
     $form=$request('/views/public/login-form.php');
     $assert($form['status']===200 && preg_match('/name="csrf_token"\s+value="([^"]+)"/',$form['body'],$m)===1);
     $login=$request('/login.php','POST',['cpf'=>$cpf,'senha'=>'Sintetica!12345','csrf_token'=>html_entity_decode($m[1],ENT_QUOTES,'UTF-8')],$cookie($form['headers']));
     $body=json_decode($login['body'],true); $assert($login['status']===200 && is_array($body) && ($body['success'] ?? false)===true);
-    return $cookie($login['headers']);
+    $session=$cookie($login['headers']);
+    foreach (['/home.php','/frame.php?page=dashboard'] as $page) {
+        $html=$request($page,'GET',[],$session);
+        if (preg_match('/<meta name="csrf-token" content="([^"]+)"/',$html['body'],$t)===1) { $csrfTokens[$session]=html_entity_decode($t[1],ENT_QUOTES,'UTF-8'); break; }
+    }
+    $assert(isset($csrfTokens[$session]));
+    return $session;
 };
 $stage='login'; $sessionA=$login('390.533.447-05'); $sessionB=$login('168.995.350-09'); $consultant=$login('258.369.147-37');
 $stage='anonymous'; $before=$snapshot();

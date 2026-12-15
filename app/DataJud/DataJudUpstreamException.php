@@ -9,6 +9,7 @@ final class DataJudUpstreamException extends RuntimeException
         parent::__construct(match ($reason) {
             'local_throttled' => 'Aguarde ' . ($retryAfter ?? 5) . ' s antes de outra consulta ao DataJud.',
             'pace_unavailable' => 'A consulta foi pausada porque o controle de frequência está indisponível.',
+            'retry_unrepresentable' => 'A consulta foi pausada porque o prazo de espera informado não pode ser aplicado com segurança.',
             'throttled' => 'O DataJud limitou ou rejeitou temporariamente a consulta. Aguarde e tente novamente.',
             'incomplete' => 'O DataJud retornou uma consulta incompleta. Aguarde e tente novamente.',
             'authorization' => 'O DataJud recusou a autenticação da integração.',

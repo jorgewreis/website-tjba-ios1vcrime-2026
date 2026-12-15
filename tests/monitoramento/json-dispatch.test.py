@@ -30,7 +30,7 @@ STUBS = {
     }''',
     'app/helpers/Conection.php': '''<?php
 function appIsHttpsRequest(): bool { return false; }
-function bootstrapSession(): void { $_SESSION = ['id_usuario' => 'SYNTHETIC']; }
+function bootstrapSession(): void { $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION = ['csrf_token'=>'csrf-sintetico', 'id_usuario' => 'SYNTHETIC']; }
 final class Conection {
   public static function getInstance(): self { return new self(); }
   public function getConnection(): PDO { return new class extends PDO { public function __construct() {} }; }

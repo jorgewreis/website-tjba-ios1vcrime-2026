@@ -9,6 +9,7 @@ declare(strict_types=1);
  *
  * Variáveis opcionais (sobrescrevem os padrões calculados aqui):
  *   string $pageTitle  — <title> da página
+ *   string $layoutVisual — 'vidro' usa a moldura da página de entrada (cartão translúcido sobre a foto)
  *
  * O lado esquerdo (frase motivacional + banner de dia não útil) é calculado
  * integralmente aqui para que seja IDÊNTICO em todas as páginas.
@@ -84,6 +85,11 @@ $_siteUpdatedAtLabel = 'indisponível';
 if ($_siteUpdatedAt instanceof DateTimeImmutable) {
     $_siteUpdatedAtLocal = $_siteUpdatedAt->setTimezone($_siteTimezone);
     $_siteUpdatedAtLabel = $_siteUpdatedAtLocal->format('d/m/Y') . ' às ' . $_siteUpdatedAtLocal->format('H:i');
+}
+// Página de entrada no modelo do Fokus (vidro roxo, 10/12/2026): a mesma lógica acima, com outra moldura.
+if (($layoutVisual ?? '') === 'vidro') {
+    include __DIR__ . '/_layout_entrada_vidro.php';
+    return;
 }
 ?>
 <!DOCTYPE html>

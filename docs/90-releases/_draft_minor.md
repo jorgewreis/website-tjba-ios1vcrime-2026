@@ -161,4 +161,6 @@ Este arquivo acumula mudanças incrementais para a próxima release MINOR.
 - **feat(expedicoes): adicionar detalhe e ações de tarefas** `[8b7d3f79]`
 - **fix(expedicoes): proteger ações por escopo** `[69eefe33]`
 - **feat(expedicoes): concluir ações e exclusões seguras** `[60a9531a]`
+- **fix(piloto): corrige achados P1 da auditoria (cadastro, migração 422, schema, .env.example)** `[5a178bb6]`
+- **fix(datajud): só níveis de sigilo explicitamente públicos autorizam sincronização** `[777ac4a6]`
 

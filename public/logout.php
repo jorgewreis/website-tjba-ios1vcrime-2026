@@ -32,6 +32,6 @@ try {
     error_log('Erro no logout: ' . $e->getMessage());
 } finally {
     Security::clearAuthenticatedSession();
-    header('Location: /index.php');
+    header('Location: /index.php?saiu=1');
     exit;
 }

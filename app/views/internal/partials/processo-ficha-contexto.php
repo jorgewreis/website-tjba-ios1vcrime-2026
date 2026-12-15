@@ -21,6 +21,9 @@ $assuntosLocaisAvulsos = array_values(array_filter(array_map(
             <button type="button" class="ficha-button" data-ficha-consultar>Consultar dados e movimentações</button>
         <?php endif; ?>
         <button type="button" class="ficha-button" data-ficha-tentar hidden>Tentar novamente</button>
+        <button type="button" class="ficha-button" data-ficha-consultar-registros hidden>Consultar registros encontrados</button>
+        <p class="ficha-secundario" data-ficha-registros-espera hidden>Uma nova consulta pode exigir espera antes de ser realizada.</p>
+        <p class="ficha-secundario" data-ficha-registro-selecionado></p>
         <ol class="ficha-timeline" data-ficha-recentes></ol>
         <details class="ficha-historico" data-ficha-historico hidden>
             <summary>Ver todas as movimentações</summary>

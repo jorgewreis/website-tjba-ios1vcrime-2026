@@ -113,6 +113,15 @@ function migrateProcessoDjenVinculo(PDO $db, string $expectedVersion): void
             INDEX processo_djen_vinculos_processo_idx (processo_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         assertDjenLinkTableSchema($db, true);
+        // A coluna legada permanece para compatibilidade com versões em execução.
+        // Sem backfill: registros antigos não comprovam a semântica da data.
+        $column = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos'
+              AND COLUMN_NAME='data_disponibilizacao'")->fetchColumn();
+        if ((int) $column === 0) {
+            $db->exec('ALTER TABLE processo_djen_vinculos ADD COLUMN data_disponibilizacao DATE NULL DEFAULT NULL, ALGORITHM=INSTANT');
+        }
+        assertDjenLinkTableSchema($db, true);
     } finally {
         $release = $db->prepare('SELECT RELEASE_LOCK(?)');
         $release->execute([$lockName]);
@@ -129,7 +138,7 @@ function assertDjenLinkTableSchema(PDO $db, bool $required): void
         || !str_starts_with((string) $table['TABLE_COLLATION'], 'utf8mb4_')) {
         throw new RuntimeException('DJEN_LINK_SCHEMA');
     }
-    $columns = $db->query("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, EXTRA, COLUMN_KEY FROM information_schema.COLUMNS
+    $columns = $db->query("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, EXTRA, COLUMN_KEY, COLUMN_DEFAULT FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='processo_djen_vinculos'")->fetchAll(PDO::FETCH_ASSOC);
     $expected = [
         'id' => ['bigint unsigned', 'NO', 'auto_increment', 'PRI'],
@@ -138,8 +147,9 @@ function assertDjenLinkTableSchema(PDO $db, bool $required): void
         'data_publicacao' => ['date', 'NO', '', ''], 'usuario_id' => ['varchar(80)', 'NO', '', ''],
         'created_at' => ['datetime', 'NO', '', ''],
     ];
+    $optional = ['data_disponibilizacao' => ['date', 'YES', '', '']];
     foreach ($columns as $column) {
-        $expectedColumn = $expected[$column['COLUMN_NAME']] ?? null;
+        $expectedColumn = $expected[$column['COLUMN_NAME']] ?? $optional[$column['COLUMN_NAME']] ?? null;
         $columnType = strtolower((string) $column['COLUMN_TYPE']);
         $columnType = preg_replace('/\b(bigint|int|mediumint|smallint|tinyint)\([0-9]+\)/', '$1', $columnType) ?? $columnType;
         if (!$expectedColumn || $columnType !== $expectedColumn[0]
@@ -148,7 +158,12 @@ function assertDjenLinkTableSchema(PDO $db, bool $required): void
             || $column['COLUMN_KEY'] !== $expectedColumn[3]) {
             throw new RuntimeException('DJEN_LINK_SCHEMA');
         }
+        if ($column['COLUMN_NAME'] === 'data_disponibilizacao'
+            && $column['COLUMN_DEFAULT'] !== null && strtoupper((string) $column['COLUMN_DEFAULT']) !== 'NULL') {
+            throw new RuntimeException('DJEN_LINK_SCHEMA');
+        }
         unset($expected[$column['COLUMN_NAME']]);
+        unset($optional[$column['COLUMN_NAME']]);
     }
     if ($expected !== []) throw new RuntimeException('DJEN_LINK_SCHEMA');
     $indexes = $db->query("SELECT INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS COLUMNS_IN_INDEX

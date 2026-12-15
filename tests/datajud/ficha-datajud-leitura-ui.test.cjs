@@ -21,6 +21,7 @@ async function render(http, payload, {broken = false, manualTry = false, localSu
     }};
     const document = {getElementById: () => null, querySelector(key) {
         if (key === '[data-ficha-datajud]') return pane;
+        if (key === '[data-ficha-registros]') return null;
         const field = key.replace(/^\[data-ficha-(.+)\]$/, '$1');
         return {dataset: {fichaAssuntosLocais: subjectsOnField && field === 'assuntos' ? localSubjects : undefined}, hasAttribute: () => field === 'sigilo', set textContent(val) { fields[field] = val; }};
     }};

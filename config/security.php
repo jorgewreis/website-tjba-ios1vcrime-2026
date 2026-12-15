@@ -342,6 +342,9 @@ final class Security
         if ($name !== null && $name !== '') {
             $_SESSION[self::SESSION_USER_NAME] = $name;
         }
+        // Gira o token CSRF no login (REI-753): o token da tela anônima de
+        // login não sobrevive à autenticação.
+        $_SESSION[self::CSRF_SESSION_KEY] = self::generateSecureToken(16);
 
         self::touchSessionActivity(true);
     }

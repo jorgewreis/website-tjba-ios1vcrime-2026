@@ -5,6 +5,7 @@ const files = [
   "public/assets/js/shared/cartorio-alocacao-direcionada-edit.js",
   "public/assets/js/shared/consulta-partes-edit.js",
   "public/assets/js/shared/processos-edit.js",
+  "public/assets/js/shared/csrf-fetch.js",
 ];
 
 export default [

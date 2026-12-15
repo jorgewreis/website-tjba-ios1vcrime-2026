@@ -35,6 +35,7 @@ file_put_contents($root . '/config/security.php', <<<'PHP'
  static function hashPassword($v){if(getenv('CPF_FIRST')==='1') usleep(2000000); return 'hash-'.$v;}
  static function requireAuthentication(){} static function getUserId(){return 'synthetic-admin';}
  static function verifyCSRFToken($v){return true;} static function generateCSRFToken(){return 'synthetic';}
+ static function getClientIp(){return '127.0.0.1';}
 }
 PHP);
 file_put_contents($root . '/app/helpers/Conection.php', <<<'PHP'
@@ -45,6 +46,11 @@ file_put_contents($root . '/app/helpers/Conection.php', <<<'PHP'
 class Conection { static function getInstance(){return new self();} function getConnection(){
  return new PDO(getenv('MYSQL_TEST_DSN'),getenv('MYSQL_TEST_USER'),getenv('MYSQL_TEST_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_STATEMENT_CLASS=>[InstrumentedStatement::class,[]]]); }}
 PHP);
+// O foco aqui é a concorrência por CPF; origem confiável e limite de tentativas do endpoint
+// público são cobertos em student-existing-account.test.py. Dublês permissivos, só no contêiner.
+file_put_contents($root . '/app/helpers/BootstrapHelper.php', '<?php function bootstrapRequireTrustedPostRequest(): bool { return true; }');
+if (!is_dir($root . '/app/services')) { mkdir($root . '/app/services', 0775, true); }
+file_put_contents($root . '/app/services/LoginRateLimiter.php', "<?php class LoginRateLimiter { function __construct(\$p, \$s=''){} function canAttempt(\$c,\$i){return ['allowed'=>true,'message'=>null,'retryAfter'=>0];} function registerFailure(\$c,\$i){return 0;} }");
 file_put_contents($root . '/app/helpers/TextFormatter.php', '<?php class TextFormatter { static function formatProperName($v,$n){return $v;} }');
 file_put_contents($root . '/app/helpers/SexoHelper.php', '<?php class SexoHelper { static function normalize($v){return $v;} static function isValid($v){return true;} }');
 file_put_contents($root . '/app/helpers/DateHelper.php', '<?php class DateHelper { static function normalizeIsoDate($v){return null;} }');

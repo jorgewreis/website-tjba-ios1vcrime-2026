@@ -100,6 +100,14 @@ foreach ($userPerfisDb as $p) {
         break;
     }
 }
+// Fokus como casca (FOKUS_SHELL_ENTRADA=1): o usuário interno segue para o módulo, onde as telas antigas
+// abrem no círculo "Antigo". Quem vem de "abrir=fokusexpedicoes" já está no fluxo do Fokus; "?legado=1" mantém esta home.
+require_once __DIR__ . '/../app/services/FokusModuleBridge.php';
+$fokusShellUrl = FokusModuleBridge::shellEntryUrl($isUsuarioExterno, isset($_GET['legado']));
+if ($fokusShellUrl !== null) {
+    header('Location: ' . $fokusShellUrl . '/', true, 302);
+    exit;
+}
 $defaultHomePage = $isUsuarioExterno ? 'dashboardexterno' : 'dashboard';
 /*
  * Página aberta no iframe ao carregar o shell. Só aceita, por lista fechada, o módulo Fokus,
@@ -223,6 +231,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?php echo htmlspecialchars(Security::generateCSRFToken(), ENT_QUOTES, 'UTF-8'); ?>">
+    <script src="/assets/js/shared/csrf-fetch.js?v=<?php echo (int) (@filemtime(__DIR__ . '/assets/js/shared/csrf-fetch.js') ?: time()); ?>"></script>
     <title>Primeira Vara Crime de Ilhéus - Sistema de Gestão</title>
 
     <link rel="stylesheet" href="/assets/css/shared/reset.css">

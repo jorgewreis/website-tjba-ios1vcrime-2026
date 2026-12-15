@@ -58,6 +58,13 @@ try {
                 return ['limit_status' => $limitStatus, 'result' => null];
             }
 
+            // REI-752: falhas de terceiros no mesmo CPF desaceleram a verificação
+            // (teto de poucos segundos), mas nunca impedem o titular de tentar.
+            $delaySeconds = (int) ($limitStatus['delaySeconds'] ?? 0);
+            if ($delaySeconds > 0) {
+                sleep(min($delaySeconds, 4));
+            }
+
             $result = $usuario->autenticar($cpf, $senha);
             if (($result['success'] ?? false) !== true) {
                 $limitStatus = $rateLimiter->registerFailure($normalizedCpf, $clientIp);
@@ -81,7 +88,7 @@ if (!$rateLimiter->isStorageAvailable()) {
     exit;
 }
 
-/** @var array{allowed:bool,message:?string,retryAfter:int} $limitStatus */
+/** @var array{allowed:bool,message:?string,retryAfter:int,delaySeconds?:int} $limitStatus */
 $limitStatus = $attempt['limit_status'];
 /** @var array<string,mixed>|null $resultado */
 $resultado = $attempt['result'];

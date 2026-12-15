@@ -197,7 +197,8 @@ $partesDocumentosRepoFicha = new PartesDocumentosRepository($connection);
                 <dt>Tribunal</dt><dd><?= $eFicha($origemFicha['tribunal'] ?? 'Não informado') ?></dd>
                 <dt>Grau</dt><dd data-ficha-grau>Não consultado nesta visualização</dd>
                 <dt>Comarca de origem (CNJ)</dt><dd><?= $eFicha($origemFicha['comarca'] !== null
-                    ? $origemFicha['unidade'] . ' - ' . $origemFicha['comarca'] : ($origemFicha['unidade'] ?? 'Não identificada')) ?></dd>
+                    ? $origemFicha['unidade'] . ' - ' . $origemFicha['comarca'] : ($origemFicha['unidade'] ?? 'Não identificada')) ?><?php if (($origemFicha['origem_referencia']['carater'] ?? '') === 'historico' && $origemFicha['comarca'] !== null): ?>
+                    <br><small class="ficha-secundario">Referência histórica: <?= $eFicha($origemFicha['origem_referencia']['fonte']) ?>, versão de <?= $eFicha($origemFicha['origem_referencia']['data_referencia']) ?>. Não indica a vara atual.</small><?php endif; ?></dd>
                 <dt>Vara</dt><dd data-ficha-vara><?= $eFicha($orgaoDataJud['nome'] ?? $varaLocal ?? 'Não informada') ?></dd>
                 <?php if ($orgaoDataJud['municipio_ibge'] !== null): ?>
                     <dt>Último município informado (código IBGE)</dt><dd><?= $eFicha($orgaoDataJud['municipio_ibge']) ?></dd>
@@ -537,6 +538,15 @@ $partesDocumentosRepoFicha = new PartesDocumentosRepository($connection);
             </div>
         <?php endif; ?>
         <?php endif; // acesso de edição ao setor ?>
+            <?php if (!$sigilosoFicha): ?>
+            <section class="ficha-secao ficha-registros" data-ficha-registros hidden aria-labelledby="ficha-registros-titulo">
+                <h2 id="ficha-registros-titulo">Registros encontrados</h2>
+                <p class="ficha-secundario">Compare o grau e o órgão antes de visualizar os movimentos.</p>
+                <p class="ficha-registros-aviso">Foram encontrados registros para o mesmo número. A seleção serve apenas para visualização; nenhuma atualização será feita automaticamente.</p>
+                <fieldset class="ficha-registros-lista" data-ficha-registros-lista><legend>Selecione um registro</legend></fieldset>
+                <button type="button" class="ficha-button" data-ficha-visualizar disabled>Visualizar movimentações</button>
+            </section>
+            <?php endif; ?>
         </div>
         <?php require __DIR__ . '/partials/processo-ficha-contexto.php'; ?>
         </div>

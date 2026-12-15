@@ -69,6 +69,8 @@ jobs:
           php tests/processos/pauta-transaction.test.php
           php tests/pauta/create-classe-ausente.test.php
           php tests/pauta/rei131-rei334-integridade.test.php
+      - name: Verificar guard dos endpoints de assuntos de processos
+        run: php tests/processos/assuntos-access-guard.test.php
       - name: Confirmar texto de WhatsApp das medidas protetivas
         run: php tests/cejusc/whatsapp-message.test.php
       - name: Confirmar tabelas das migrações no schema auxiliar
@@ -84,6 +86,11 @@ jobs:
           DB_PASS: fixture-only-unused
         run: |
           php tests/datajud/service-http.test.php
+          php tests/datajud/pacer-extreme.test.php
+          php tests/datajud/multiplos-registros.test.php
+          python3 -B tests/datajud/config-isolation.test.py
+          python3 -B tests/datajud/rei92-internal-access.test.py
+          php tests/datajud/sigilo-ambiguo.test.php
           php tests/pauta/rei356-defensor-autoria.test.php
           php tests/datajud/background-class-payload.test.php
           php tests/cartas-recebidas/classe-cnj.test.php
@@ -92,20 +99,26 @@ jobs:
           php tests/datajud/tribunal-resolver.test.php
           php tests/datajud/ficha-datajud-differential.test.php
           python3 -B tests/datajud/ficha-http.test.py
+          python3 -B tests/datajud/registros-http.test.py
           php tests/datajud/djen-service.test.php
+          php tests/datajud/djen-data-disponibilizacao.test.php
           php tests/datajud/datajud-sessao.test.php
           php tests/datajud/datajud-sessao-concorrencia.test.php
           python3 -B tests/datajud/djen-ficha-http.test.py
           php tests/datajud/djen-vinculo.test.php
           php tests/datajud/djen-migration-privileges.test.php
           python3 -B tests/datajud/djen-vincular-http.test.py
+          python3 -B tests/datajud/djen-vincular-concurrency.test.py
           php tests/datajud/sync-somente-vazios.test.php
+          php tests/datajud/sync-atomico.test.php
           python3 -B tests/datajud/sync-somente-vazios-http.test.py
           node tests/datajud/ficha-datajud-leitura-ui.test.cjs
+          node tests/datajud/djen-retry-ui.test.cjs
           php tests/processos-partes/responsible-sector-assignment.test.php
           php tests/processos/sigilo-cadastro-sintetico.test.php
           node tests/datajud/ficha-datajud-ui.test.cjs
           node tests/processos-partes/responsible-sector-ui.test.js
+          node tests/pauta/create-recovery.test.js
           php tests/instituicoes-publicas/access-policy.test.php
           php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php
@@ -126,6 +139,18 @@ jobs:
           php tests/datajud/djen-migration-schema-mariadb.test.php
           php tests/ci/gestao-expedicoes-quarentena-mariadb.test.php
           php tests/usuarios/rei137-cleanup-inscricoes.test.php
+      - name: Verificar token CSRF nas escritas (REI-753)
+        run: php tests/api-security/rei753-csrf-token.test.php
+      - name: Verificar envio do token CSRF pelo navegador (REI-753)
+        run: node tests/api-security/rei753-csrf-fetch.test.cjs
+      - name: Verificar guard em find-by-codigo (REI-760)
+        run: php tests/api-security/rei760-find-by-codigo-guard.test.php
+      - name: Verificar sessão e cache de metas do cartório (REI-761)
+        run: php tests/api-security/rei761-metas-cartorio-cache.test.php
+      - name: Verificar resposta do checkToken (REI-762)
+        run: php tests/api-security/rei762-check-token-response.test.php
+      - name: Verificar rotas do frame com injeção do token
+        run: php tests/ui/rei338-frame.test.php
       - name: Simular instalação sem gravar dependências
         run: composer install --dry-run --no-dev --no-interaction --no-progress --no-scripts --no-plugins
       - name: Testar listagem unificada de usuários com perfis mistos

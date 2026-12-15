@@ -14,6 +14,7 @@ final class ProcessoDjenVinculoService
     {
         if (!$this->db->inTransaction()) throw new LogicException('Transação obrigatória.');
         $digits = CnjValidator::digits20OrThrow($numero);
+        // O campo legado processo_djen_vinculos.data_publicacao registra a data de disponibilização DJEN.
         $data = $publicacao['data'] ?? null;
         $date = is_string($data) ? DateTimeImmutable::createFromFormat('!Y-m-d', $data) : false;
         if (!$date || $date->format('Y-m-d') !== $data) throw new InvalidArgumentException('Data inválida.');
@@ -32,13 +33,15 @@ final class ProcessoDjenVinculoService
             if ((int)$check->fetchColumn() !== 6) throw new RuntimeException('Schema indisponível.');
         }
         $this->db->query('SELECT processo_id, campo, valor, data_publicacao, usuario_id FROM processo_djen_vinculos WHERE 1=0');
+        $colunaDisponibilizacao = $this->temColunaDisponibilizacao();
         $sql = 'SELECT numero_processo, sigiloso, classe_id, classe_origem, vara_nome, vara_nome_datajud FROM processos WHERE id = :id';
         if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sql .= ' FOR UPDATE';
         $stmt = $this->db->prepare($sql);
         $stmt->execute([':id'=>$id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
-        if (!$row || !empty($row['sigiloso']) || CnjValidator::onlyDigits((string)$row['numero_processo']) !== $digits) {
+        if (!$row || !in_array($row['sigiloso'] ?? null, [0, '0', false], true)
+            || CnjValidator::onlyDigits((string)$row['numero_processo']) !== $digits) {
             throw new DomainException('Processo indisponível ou alterado.');
         }
         $alterados = [];
@@ -54,7 +57,7 @@ final class ProcessoDjenVinculoService
                 $stmt->execute([':classe'=>$oficial['id'], ':id'=>$id]);
                 if ($stmt->rowCount() === 1) {
                     $classe = (string)$oficial['nome'];
-                    $this->registrar($id, 'classe', (string)$oficial['id'], $data, $usuario);
+                    $this->registrar($id, 'classe', (string)$oficial['id'], $data, $usuario, $colunaDisponibilizacao);
                     $alterados[] = 'classe';
                 }
             }
@@ -69,7 +72,7 @@ final class ProcessoDjenVinculoService
             $stmt->execute([':vara'=>$valor, ':id'=>$id]);
             if ($stmt->rowCount() === 1) {
                 $vara = $valor;
-                $this->registrar($id, 'vara', $valor, $data, $usuario);
+                $this->registrar($id, 'vara', $valor, $data, $usuario, $colunaDisponibilizacao);
                 $alterados[] = 'vara';
             }
         }
@@ -84,9 +87,47 @@ final class ProcessoDjenVinculoService
         return ['estado'=>'vinculado', 'classe'=>$classe, 'vara'=>$vara, 'alterados'=>$alterados];
     }
 
-    private function registrar(string $id, string $campo, string $valor, string $data, string $usuario): void
+    /** Aceita o esquema legado ou o aditivo validado, sem inferir o conteúdo das linhas antigas. */
+    private function temColunaDisponibilizacao(): bool
     {
-        $stmt = $this->db->prepare('INSERT INTO processo_djen_vinculos (processo_id,campo,valor,data_publicacao,usuario_id,created_at) VALUES (:id,:campo,:valor,:data,:usuario,CURRENT_TIMESTAMP)');
-        $stmt->execute([':id'=>$id, ':campo'=>$campo, ':valor'=>$valor, ':data'=>$data, ':usuario'=>$usuario]);
+        $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $check = $this->db->query("SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_KEY
+                FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+                  AND TABLE_NAME='processo_djen_vinculos' AND COLUMN_NAME='data_disponibilizacao'");
+            $coluna = $check->fetch(PDO::FETCH_ASSOC);
+            if ($coluna === false) return false;
+            if (strtolower((string) $coluna['COLUMN_TYPE']) !== 'date' || $coluna['IS_NULLABLE'] !== 'YES'
+                || ($coluna['COLUMN_DEFAULT'] !== null && strtoupper((string) $coluna['COLUMN_DEFAULT']) !== 'NULL')
+                || $coluna['EXTRA'] !== '' || $coluna['COLUMN_KEY'] !== '') {
+                throw new RuntimeException('Schema indisponível.');
+            }
+            return true;
+        }
+        if ($driver === 'sqlite') {
+            foreach ($this->db->query("PRAGMA table_info('processo_djen_vinculos')")->fetchAll(PDO::FETCH_ASSOC) as $coluna) {
+                if ($coluna['name'] !== 'data_disponibilizacao') continue;
+                if (!in_array(strtoupper((string) $coluna['type']), ['DATE', 'TEXT'], true)
+                    || (int) $coluna['notnull'] !== 0
+                    || ($coluna['dflt_value'] !== null && strtoupper((string) $coluna['dflt_value']) !== 'NULL')
+                    || (int) $coluna['pk'] !== 0) {
+                    throw new RuntimeException('Schema indisponível.');
+                }
+                return true;
+            }
+            return false;
+        }
+        throw new RuntimeException('Schema indisponível.');
+    }
+
+    private function registrar(string $id, string $campo, string $valor, string $data, string $usuario, bool $colunaDisponibilizacao): void
+    {
+        // A coluna antiga continua a receber o valor para compatibilidade com versões anteriores.
+        $sql = $colunaDisponibilizacao
+            ? 'INSERT INTO processo_djen_vinculos (processo_id,campo,valor,data_publicacao,data_disponibilizacao,usuario_id,created_at) VALUES (:id,:campo,:valor,:data,:disponibilizacao,:usuario,CURRENT_TIMESTAMP)'
+            : 'INSERT INTO processo_djen_vinculos (processo_id,campo,valor,data_publicacao,usuario_id,created_at) VALUES (:id,:campo,:valor,:data,:usuario,CURRENT_TIMESTAMP)';
+        $params = [':id'=>$id, ':campo'=>$campo, ':valor'=>$valor, ':data'=>$data, ':usuario'=>$usuario];
+        if ($colunaDisponibilizacao) $params[':disponibilizacao'] = $data;
+        $this->db->prepare($sql)->execute($params);
     }
 }

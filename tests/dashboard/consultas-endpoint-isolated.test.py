@@ -51,7 +51,7 @@ if (getenv('SEED') === 'yes') {
         'parte'=>['visualizacao_ficha'=>'consultapartesedit','busca_listagem'=>'consultapartes'],
         'instituicao'=>['visualizacao_ficha'=>'instituicoespublicasedit','busca_listagem'=>'instituicoespublicas']];
     $type=getenv('TYPE'); $origin=getenv('ORIGIN');
-    $_SESSION = ['id_usuario'=>'synthetic-user', 'dashboard_consulta_tokens'=>[str_repeat('a',48)=>['tipo'=>$type,'origem'=>$origin,'rota'=>$routes[$type][$origin],'expira'=>time()+300]]];
+    $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico'; $_SESSION = ['csrf_token'=>'csrf-sintetico', 'id_usuario'=>'synthetic-user', 'dashboard_consulta_tokens'=>[str_repeat('a',48)=>['tipo'=>$type,'origem'=>$origin,'rota'=>$routes[$type][$origin],'expira'=>time()+300]]];
 }
 $_SERVER['REQUEST_METHOD'] = getenv('METHOD'); $_POST = ['nonce'=>getenv('NONCE'), 'csrf_token'=>getenv('CSRF')];
 register_shutdown_function(function () { file_put_contents(getenv('STATUS_LOG'), (string) http_response_code()); });
@@ -83,7 +83,7 @@ require __DIR__ . '/public/api/dashboard/registrar-consulta.php';
             token_script = root / 'search-token.php'
             token_script.write_text('''<?php
 session_save_path(getenv('SESSION_DIR')); session_id('search-token'); session_start();
-$_SESSION['id_usuario'] = 'synthetic-user';
+$_SESSION['id_usuario'] = 'synthetic-user'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 require __DIR__ . '/app/helpers/DashboardConsultaSearchTokenHelper.php';
 if (getenv('ACTION') === 'issue') { echo DashboardConsultaSearchTokenHelper::issue(getenv('TYPE')); exit; }
 $nonce = getenv('NONCE'); $type = getenv('TYPE');

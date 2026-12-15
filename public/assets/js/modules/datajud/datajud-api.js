@@ -222,6 +222,16 @@
 
 
         // Validar o CNJ só preenche dados do banco local; nunca chama ou grava via DataJud.
+        // Sem classe local (processo novo, sigiloso, leitura com falha) a leitura também termina:
+        // quem espera o resultado (ex.: cadastro de audiência) segue com a classe vazia.
+        var resolverSemClasse = function () {
+            if (DC.isStaleOperation(myOpId) || typeof window.dispatchEvent !== 'function') {
+                return;
+            }
+            window.dispatchEvent(new CustomEvent('datajudClasseResolved', {
+                detail: { processoInputId: processoInput.id || '', success: false },
+            }));
+        };
         var localController = new AbortController();
         var localTimer;
         var localRead = Promise.race([
@@ -254,6 +264,8 @@
                 var domFresh = getDom();
 
                 if (!res.ok || !res.body || res.body.error) {
+
+                    resolverSemClasse();
 
                     return;
 
@@ -292,6 +304,8 @@
                         }
 
                         globalObj.__datajudBancoPrefill = null;
+
+                        resolverSemClasse();
 
                         return;
 
@@ -341,6 +355,10 @@
 
                     }
 
+                } else {
+
+                    resolverSemClasse();
+
                 }
 
             })
@@ -349,6 +367,7 @@
 
                 /* leitura BD é opcional; log técnico para diagnóstico sem impactar UX */
                 console.warn('[DataJud][ClasseLocal] Falha na leitura opcional de classe no BD local.');
+                resolverSemClasse();
 
             })
 

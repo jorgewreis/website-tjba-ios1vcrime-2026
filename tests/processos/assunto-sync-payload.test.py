@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='assunto-sync-') as tmp:
     stubs = {
         'app/helpers/ApiAccessGuard.php': '''<?php final class ApiAccessGuard { public static function requireAccess(array $pages, bool $write = false): void {} }''',
         'app/helpers/Conection.php': '''<?php final class Conection { public static function getInstance(): self { return new self; } public function getConnection(): object { return new stdClass; } }''',
-        'app/helpers/BootstrapHelper.php': '''<?php $_SESSION['id_usuario'] = 'synthetic';''',
+        'app/helpers/BootstrapHelper.php': '''<?php $_SESSION['id_usuario'] = 'synthetic'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';''',
         'app/helpers/ProcessoSetorAuthorization.php': '''<?php final class ProcessoSetorAuthorization { public static function canAccessProcess(object $db, string $userId, string $processId, bool $lock=false): bool { return ($_SERVER['HTTP_X_TEST_SECTOR'] ?? 'allowed') !== 'denied'; } public static function canModifyProcess(object $db, string $userId, string $processId, bool $lock=true): bool { return ($_SERVER['HTTP_X_TEST_SECTOR'] ?? 'allowed') !== 'denied'; } }''',
         'app/helpers/CnjValidator.php': '''<?php final class CnjValidator { public static function digits20OrThrow(string $v): string { $d = preg_replace('/\\D/', '', $v); if (!is_string($d) || strlen($d) !== 20) throw new InvalidArgumentException('CNJ inválido'); return $d; } }''',
         'public/api/datajud/config.php': '''<?php return ['api_key' => 'synthetic'];''',

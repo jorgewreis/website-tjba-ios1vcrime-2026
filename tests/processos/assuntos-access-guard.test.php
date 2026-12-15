@@ -22,6 +22,11 @@ try {
     foreach (['app/helpers/ApiAccessGuard.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/UserAccessHelper.php', 'app/access/AccessEvaluator.php', 'app/access/ProfileNormalizer.php', 'app/access/PageAccessRegistry.php', 'app/access/AccessAreas.php', 'app/access/AccessPolicyVersion.php', 'app/helpers/IdGenerator.php', 'app/helpers/ProcessoSetorAuthorization.php', 'app/repositories/ProcessosRepository.php'] as $path) {
         $put($path, file_get_contents($source . '/' . $path));
     }
+    // Dependências reais sem efeito ao carregar (só declaram classes ou leem
+    // configuração local); copiá-las mantém o require dos endpoints fiel ao código.
+    foreach (['app/helpers/ApiErrorReporter.php', 'app/helpers/ProcessResponsibleSectorDefault.php', 'app/helpers/ProcessoDadoProtegidoException.php', 'app/helpers/ProcessoClasseOrigemIndisponivelException.php', 'app/services/ProcessoDataJudSyncQueue.php', 'public/api/datajud/config.php'] as $path) {
+        $put($path, file_get_contents($source . '/' . $path));
+    }
     $put('app/helpers/AutoloadHelper.php', '<?php');
     $put('app/helpers/Conection.php', '<?php function appIsHttpsRequest(): bool { return false; } final class Conection { public static function getInstance(): self { file_put_contents(getenv("TEST_MARKER"), "attempt"); throw new RuntimeException("DB_SENTINEL"); } }');
     $put('config/security.php', '<?php final class Security { public static function isAuthenticated(): bool { return getenv("TEST_AUTH") === "1"; } }');
@@ -60,7 +65,7 @@ try {
         $path = $root . '/public/api/processos/' . $endpoint;
         $marker = $root . '/connection-marker';
         if (is_file($marker)) unlink($marker);
-        $code = 'putenv(' . var_export('TEST_AUTH=' . $auth, true) . '); putenv(' . var_export('TEST_PROFILE=' . $profile, true) . '); putenv(' . var_export('TEST_MARKER=' . $marker, true) . '); $_SESSION=["id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
+        $code = 'putenv(' . var_export('TEST_AUTH=' . $auth, true) . '); putenv(' . var_export('TEST_PROFILE=' . $profile, true) . '); putenv(' . var_export('TEST_MARKER=' . $marker, true) . '); $_SERVER["HTTP_X_CSRF_TOKEN"]="csrf-sintetico"; $_SESSION=["csrf_token"=>"csrf-sintetico", "id_usuario"=>"synthetic"]; $_SERVER["REQUEST_METHOD"]=' . var_export($method, true) . '; $_SERVER["HTTP_HOST"]="example.invalid"; $_SERVER["HTTP_ORIGIN"]=' . var_export($origin, true) . '; register_shutdown_function(function(){fwrite(STDERR,"HTTP:".http_response_code());}); require ' . var_export($path, true) . ';';
         $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) throw new RuntimeException('Falha ao iniciar PHP.');
         fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);

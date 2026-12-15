@@ -25,18 +25,25 @@ with tempfile.TemporaryDirectory(prefix='datajud-ficha-http-') as tmp:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, target)
 
-    for path in ('public/api/processos/datajud-ficha.php', 'app/helpers/ProcessoFicha.php', 'app/helpers/ProcessoDataJudSessao.php',
+    for path in ('public/api/processos/datajud-ficha.php', 'app/helpers/ProcessoFicha.php', 'app/helpers/OrigemCnjCatalogo.php', 'app/helpers/ProcessoDataJudSessao.php',
                  'app/helpers/CnjValidator.php', 'app/helpers/ProcessoNivelSigilo.php',
-                 'app/DataJud/DataJudTribunalResolver.php', 'app/DataJud/DataJudUpstreamException.php'):
+                 'app/DataJud/DataJudTribunalResolver.php', 'app/DataJud/DataJudUpstreamException.php', 'app/DataJud/catalogo-origem-cnj.php'):
         copy(path)
     put('app/helpers/ApiAccessGuard.php', '''<?php
 class ApiErrorReporter { static function register($x) {} static function logUnexpected($a,$b) {} }
 class ApiAccessGuard { static function requireAccess($pages,$write) {
     if ($pages !== ['consultaprocessosedit'] || !$write || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
         || ($_SERVER['HTTP_X_FIXTURE_AUTH'] ?? '') !== 'ok') { http_response_code(403); exit; }
-    session_start(); $_SESSION['id_usuario']='U1';
+    session_start(); $_SESSION['id_usuario']='U1'; $_SESSION['csrf_token']='csrf-sintetico'; $_SERVER['HTTP_X_CSRF_TOKEN']='csrf-sintetico';
 } }
 class Conection { static function getInstance() { return new self; } function getConnection() { return null; } }
+''')
+    put('app/helpers/ProcessoSetorAuthorization.php', '''<?php
+class ProcessoSetorAuthorization { static int $checks=0; static function canAccessProcess($db,$user,$id,$lock=true) {
+    self::$checks++; $case=$_SERVER['HTTP_X_FIXTURE_CASE'] ?? '';
+    return $user==='U1' && $id==='SYNTHETIC' && $lock===false && $case!=='denied'
+        && !($case==='revoked' && self::$checks===2);
+} }
 ''')
     put('app/repositories/ProcessosRepository.php', '''<?php
 class ProcessosRepository {
@@ -47,7 +54,7 @@ class ProcessosRepository {
         $scenario = $_SERVER['HTTP_X_FIXTURE_CASE'] ?? '';
         if ($scenario === 'missing' || ($scenario === 'deleted' && $this->reads === 2)) return null;
         return ['numero_processo' => $scenario === 'changed' && $this->reads === 2 ? 'other' : 'synthetic-number',
-            'sigiloso' => $scenario === 'secret' || ($scenario === 'became-secret' && $this->reads === 2)];
+            'sigiloso' => $scenario === 'unknown' ? null : ($scenario === 'secret' || ($scenario === 'became-secret' && $this->reads === 2))];
     }
 }
 ''')
@@ -102,8 +109,10 @@ class DataJudService {
         assert 'PRIVATE_SENTINEL' not in json.dumps(body)
         assert request(auth='no')[0] == 403
         assert request('missing')[0] == 404
+        assert request('denied') == (403, {'estado':'indisponivel'})
         assert request('secret') == (200, {'estado':'restrito'})
-        for case in ('changed', 'deleted', 'became-secret'):
+        assert request('unknown') == (200, {'estado':'restrito'})
+        for case in ('changed', 'deleted', 'became-secret', 'revoked'):
             assert request(case) == (200, {'estado':'indisponivel'}), case
         assert request('incomplete') == (503, {'estado':'erro', 'code':'datajud_incomplete', 'retry_after':None})
         assert request('ambiguous') == (409, {'estado':'erro', 'code':'datajud_ambiguous'})

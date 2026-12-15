@@ -9,12 +9,22 @@ require_once __DIR__ . '/../../config/security.php';
 require_once __DIR__ . '/../../app/helpers/Conection.php';
 require_once __DIR__ . '/../../app/helpers/TextFormatter.php';
 require_once __DIR__ . '/../../app/helpers/SexoHelper.php';
+require_once __DIR__ . '/../../app/helpers/BootstrapHelper.php';
+require_once __DIR__ . '/../../app/services/LoginRateLimiter.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Método não permitido.']);
+    exit;
+}
+
+// Endpoint público e sem sessão: exige POST originado na própria aplicação (Origin/Referer),
+// como as demais APIs de escrita, para impedir envio cruzado a partir de outros sites.
+if (!bootstrapRequireTrustedPostRequest()) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Requisição inválida.']);
     exit;
 }
 
@@ -95,6 +105,30 @@ if (!$aceiteTermosLgpd) {
 $senha = trim((string) ($payload['senha'] ?? ''));
 if (($policy = Security::validatePasswordPolicy($senha))['valid'] !== true) {
     echo json_encode(['success' => false, 'message' => $policy['message'] ?? 'Senha inválida.']);
+    exit;
+}
+
+// IP: teto alto porque faculdades/turmas saem por um mesmo NAT; CPF continua no limite padrão.
+const CADASTRO_ESTUDANTES_IP_MAX_TENTATIVAS = 60;
+
+// Limite por IP e por CPF (escopo próprio 'cadest', separado do login). Só chega aqui
+// quem passou na validação barata; cada solicitação consome uma tentativa antes do
+// Argon2id e da escrita, o que limita a criação em massa de contas e o custo de CPU.
+try {
+    $limitadorCadastro = new LoginRateLimiter(Conection::getInstance()->getConnection(), 'cadest', CADASTRO_ESTUDANTES_IP_MAX_TENTATIVAS);
+    $ipCadastro = Security::getClientIp();
+    $liberado = $limitadorCadastro->canAttempt($cpfNumerico, $ipCadastro);
+    if ($liberado['allowed'] !== true) {
+        http_response_code(429);
+        header('Retry-After: ' . (int) $liberado['retryAfter']);
+        echo json_encode(['success' => false, 'message' => $liberado['message'] ?? 'Muitas tentativas. Aguarde e tente novamente.']);
+        exit;
+    }
+    $limitadorCadastro->registerFailure($cpfNumerico, $ipCadastro);
+} catch (Throwable $e) {
+    error_log('cadastro_estudantes: falha no controle de tentativas.');
+    http_response_code(503);
+    echo json_encode(['success' => false, 'message' => 'Não foi possível concluir o cadastro. Tente novamente mais tarde.']);
     exit;
 }
 

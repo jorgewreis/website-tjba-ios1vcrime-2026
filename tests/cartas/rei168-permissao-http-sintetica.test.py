@@ -155,7 +155,7 @@ final class CartasExpedidasService {
     trace = root / 'trace.txt'
     trace.write_text('', encoding='ascii')
     seed = root / 'seed.php'
-    seed.write_text("<?php session_id($argv[1]); session_start(); $_SESSION=['id_usuario'=>$argv[2],'token'=>$argv[3],'last_activity_at'=>time()]; session_write_close();", encoding='utf-8')
+    seed.write_text("<?php session_id($argv[1]); session_start(); $_SESSION=['csrf_token'=>'csrf-sintetico', 'id_usuario'=>$argv[2],'token'=>$argv[3],'last_activity_at'=>time()]; session_write_close();", encoding='utf-8')
     allowed_env = ('SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP')
     env = {k: os.environ[k] for k in allowed_env if k in os.environ}
     env['REI168_TRACE'] = str(trace)
@@ -203,7 +203,7 @@ final class CartasExpedidasService {
         else:
             raise RuntimeError('Verificação de PID/socket indisponível')
     def request(endpoint, user=None, method='GET', origin=None):
-        headers = {'Cookie':'PHPSESSID=fixture'+user} if user else {}
+        headers = {'Cookie':'PHPSESSID=fixture'+user, 'X-CSRF-Token':'csrf-sintetico'} if user else {}
         if origin is not None: headers['Origin'] = origin
         data = None
         if method == 'POST':

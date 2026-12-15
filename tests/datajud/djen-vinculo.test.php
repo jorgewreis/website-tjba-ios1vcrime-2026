@@ -35,6 +35,23 @@ try { $service->vincular('P1','8007957-48.2021.8.05.0103','U1',$pub,['classe','v
 catch (DomainException $e) {}
 $db->rollBack();
 $db->exec("INSERT INTO processos (id,numero_processo,sigiloso) VALUES ('P5','$number',0)");
+// Simula a mudança após a leitura inicial do endpoint e antes do lock de escrita.
+$check((int)$db->query("SELECT sigiloso FROM processos WHERE id='P5'")->fetchColumn() === 0, 'sigilo inicial público');
+$db->exec("UPDATE processos SET sigiloso=NULL WHERE id='P5'");
+$vinculosAntes = (int)$db->query('SELECT COUNT(*) FROM processo_djen_vinculos')->fetchColumn();
+foreach (['P5', 'INEXISTENTE'] as $idIndisponivel) {
+    $db->beginTransaction();
+    try {
+        $service->vincular($idIndisponivel,$number,'U1',$pub,['classe','vara']);
+        throw new RuntimeException('sigilo desconhecido ou processo ausente aceito');
+    } catch (DomainException $e) {
+        $db->rollBack();
+    }
+    $check(!$db->inTransaction() && (int)$db->query('SELECT COUNT(*) FROM processo_djen_vinculos')->fetchColumn() === $vinculosAntes, 'recusa sem vínculo e rollback');
+}
+$check($db->query("SELECT classe_id FROM processos WHERE id='P5'")->fetchColumn() === null
+    && $db->query("SELECT vara_nome FROM processos WHERE id='P5'")->fetchColumn() === null, 'recusa não alterou campos');
+$db->exec("UPDATE processos SET sigiloso=0 WHERE id='P5'");
 $db->beginTransaction();
 $pub['codigo_classe']='1268';
 $check($service->vincular('P5',$number,'U1',$pub,['classe','vara'])['alterados'] === ['vara'], 'classe protegida não inferida');

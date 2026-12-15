@@ -35,6 +35,103 @@ final class DataJudService
         return $this->buscar($numero, false, false, true);
     }
 
+    /**
+     * Consulta pública de múltiplos registros, exclusivamente para leitura.
+     * Não escolhe registro nem fornece autorização para sincronização.
+     *
+     * @return array{estado: string, registros: list<array<string, mixed>>}
+     */
+    public function consultarRegistrosPublicos(string $numero): array
+    {
+        $numero = CnjValidator::digits20OrThrow($numero);
+        $alias = DataJudTribunalResolver::resolveAliasFromDigits($numero);
+        if ($alias === null) {
+            throw new InvalidArgumentException('Tribunal do processo não suportado para consulta no DataJud.');
+        }
+
+        $limite = 10;
+        $body = [
+            'query' => ['bool' => ['should' => [
+                ['match' => ['numeroProcesso' => $numero]],
+                ['term' => ['numeroProcesso' => $numero]],
+            ], 'minimum_should_match' => 1]],
+            'size' => $limite,
+            'track_total_hits' => true,
+            '_source' => ['numeroProcesso', 'tribunal', 'nivelSigilo', 'grau', 'classe', 'classeProcessual',
+                'orgaoJulgador', 'dataHoraUltimaAtualizacao', 'movimentos.codigo', 'movimentos.nome',
+                'movimentos.dataHora', 'movimentos.data_hora', 'movimentos.orgaoJulgador'],
+        ];
+        $url = DataJudTribunalResolver::buildSearchUrl($this->getBaseUrl(), $alias);
+        $exec = $this->executeElasticsearchSearch($url, $body);
+        $http = $exec['http_code'] ?? 0;
+        if (($exec['curl_error'] ?? '') !== '') throw new DataJudUpstreamException('transport');
+        if ($http === 401 || $http === 403) throw new DataJudUpstreamException('authorization');
+        if ($http === 429) {
+            if (($exec['retry_after'] ?? null) === false) throw new DataJudUpstreamException('retry_unrepresentable');
+            throw new DataJudUpstreamException('throttled', $exec['retry_after'] ?? 60);
+        }
+        if (!is_int($http) || $http < 200 || $http >= 300) throw new DataJudUpstreamException('unavailable');
+
+        $dados = $exec['decoded'] ?? null;
+        if (!is_array($dados) || !self::hasCompleteSearchMetadata($dados)
+            || !is_array($dados['hits']['total'] ?? null)
+            || ($dados['hits']['total']['relation'] ?? null) !== 'eq'
+            || !is_int($dados['hits']['total']['value'] ?? null)
+            || $dados['hits']['total']['value'] < 0 || $dados['hits']['total']['value'] > $limite
+            || !is_array($dados['hits']['hits'] ?? null) || !array_is_list($dados['hits']['hits'])
+            || count($dados['hits']['hits']) !== $dados['hits']['total']['value']) {
+            throw new DataJudUpstreamException('incomplete');
+        }
+        if ($dados['hits']['hits'] === []) return ['estado' => 'indisponivel', 'registros' => []];
+
+        $vistos = [];
+        $registros = [];
+        foreach ($dados['hits']['hits'] as $hit) {
+            $src = is_array($hit) ? ($hit['_source'] ?? null) : null;
+            $id = is_array($hit) ? ($hit['_id'] ?? null) : null;
+            $tribunal = is_array($src) ? ($src['tribunal'] ?? null) : null;
+            $grau = is_array($src) ? ($src['grau'] ?? null) : null;
+            $orgao = is_array($src) ? ($src['orgaoJulgador']['nome'] ?? null) : null;
+            if (!is_array($src) || !is_string($id) || trim($id) === '' || strlen($id) > 512 || isset($vistos[$id])
+                || !is_string($src['numeroProcesso'] ?? null) || $src['numeroProcesso'] !== $numero
+                || !is_string($tribunal) || strcasecmp(str_replace('-', '', trim($tribunal)), str_replace('-', '', $alias)) !== 0
+                || !is_string($grau) || trim($grau) === '' || !is_string($orgao) || trim($orgao) === ''
+                || !DataJudResponseMapper::isAusenciaSigiloExplicitamenteInformada($src['nivelSigilo'] ?? null)) {
+                throw new DataJudUpstreamException('incomplete');
+            }
+            $vistos[$id] = true;
+            $movimentos = $src['movimentos'] ?? null;
+            if ($movimentos !== null && (!is_array($movimentos) || !array_is_list($movimentos) || count($movimentos) > 500)) {
+                throw new DataJudUpstreamException('incomplete');
+            }
+            $movimentosFiltrados = [];
+            foreach ($movimentos ?? [] as $movimento) {
+                if (!is_array($movimento) || !is_string($movimento['nome'] ?? null) || trim($movimento['nome']) === '') {
+                    throw new DataJudUpstreamException('incomplete');
+                }
+                $codigo = $movimento['codigo'] ?? null;
+                if ($codigo !== null && !is_int($codigo) && !(is_string($codigo) && preg_match('/^[0-9]+$/D', $codigo))) {
+                    throw new DataJudUpstreamException('incomplete');
+                }
+                $data = $movimento['dataHora'] ?? $movimento['data_hora'] ?? null;
+                if ($data !== null && !is_string($data)) throw new DataJudUpstreamException('incomplete');
+                $orgaoMovimento = $movimento['orgaoJulgador']['nomeOrgao'] ?? null;
+                if ($orgaoMovimento !== null && !is_string($orgaoMovimento)) throw new DataJudUpstreamException('incomplete');
+                $movimentosFiltrados[] = ['codigo' => $codigo, 'nome' => trim($movimento['nome']),
+                    'data' => $data, 'orgao' => $orgaoMovimento];
+            }
+            $classe = DataJudResponseMapper::formatarClasse($src);
+            $registros[] = [
+                'identificador' => hash('sha256', $alias . ':' . $id),
+                'tribunal' => trim($tribunal), 'grau' => trim($grau), 'orgao' => trim($orgao),
+                'classe' => is_string($classe['descricao'] ?? null) ? $classe['descricao'] : null,
+                'ultima_atualizacao' => is_string($src['dataHoraUltimaAtualizacao'] ?? null) ? $src['dataHoraUltimaAtualizacao'] : null,
+                'movimentos_disponiveis' => $movimentos !== null, 'movimentos' => $movimentosFiltrados,
+            ];
+        }
+        return ['estado' => 'disponivel', 'registros' => $registros];
+    }
+
     public function searchProcesso(string $numero, bool $forSync = false, bool $includeSyncOrgao = false): array
     {
         return $this->buscar($numero, $forSync, $includeSyncOrgao, false);
@@ -69,6 +166,9 @@ final class DataJudService
             }
 
             if ($httpCode === 429) {
+                if (($exec['retry_after'] ?? null) === false) {
+                    throw new DataJudUpstreamException('retry_unrepresentable');
+                }
                 throw new DataJudUpstreamException('throttled', $exec['retry_after'] ?? 60);
             }
 
@@ -221,7 +321,7 @@ final class DataJudService
     }
 
     /**
-     * @return array{curl_error: string, curl_errno?: int, http_code: int, decoded: mixed, raw: string, retry_after?: int|null}
+     * @return array{curl_error: string, curl_errno?: int, http_code: int, decoded: mixed, raw: string, retry_after?: int|false|null}
      */
     private function executeElasticsearchSearch(string $url, array $body): array
     {

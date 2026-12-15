@@ -43,3 +43,17 @@ $rule = PageAccessRegistry::ruleForPage('fokusexpedicoes');
 if (($rule['kind'] ?? null) !== 'all_internal') fail('regra de acesso da página fokusexpedicoes');
 
 echo "PASS endereço do módulo Fokus e regra de acesso\n";
+
+$_ENV['FOKUS_MODULE_URL'] = '';
+if (FokusModuleBridge::frameAncestorsPolicy() !== "frame-ancestors 'self'") fail('sem módulo, só o próprio site emoldura');
+$_ENV['FOKUS_MODULE_URL'] = 'https://law.ios1vcrime.com.br';
+if (FokusModuleBridge::frameAncestorsPolicy() !== "frame-ancestors 'self' https://law.ios1vcrime.com.br") fail('o Fokus pode emoldurar as telas');
+
+$_ENV['FOKUS_SHELL_ENTRADA'] = '0';
+if (FokusModuleBridge::shellEntryUrl(false, false) !== null) fail('redirecionamento desligado por padrão');
+$_ENV['FOKUS_SHELL_ENTRADA'] = '1';
+if (FokusModuleBridge::shellEntryUrl(false, false) !== 'https://law.ios1vcrime.com.br') fail('usuário interno vai ao Fokus');
+if (FokusModuleBridge::shellEntryUrl(true, false) !== null) fail('usuário externo fica na home antiga');
+if (FokusModuleBridge::shellEntryUrl(false, true) !== null) fail('?legado=1 mantém a home antiga');
+$_ENV['FOKUS_MODULE_URL'] = '';
+if (FokusModuleBridge::shellEntryUrl(false, false) !== null) fail('sem módulo não há para onde ir');

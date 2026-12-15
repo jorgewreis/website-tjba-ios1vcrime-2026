@@ -12,6 +12,10 @@ if (Security::isAuthenticated()) {
 
 $csrfToken = Security::generateCSRFToken();
 
+// Versão transparente, usada dentro do cartão de vidro da página de entrada (index.php).
+$_visualVidro = ($_GET['visual'] ?? '') === 'vidro';
+$_vidroPrincipal = $_visualVidro && ($_GET['cloud'] ?? '') !== '1';
+
 // Verifica se o banco de dados está acessível
 $_sistemaOnline = false;
 try {
@@ -49,6 +53,9 @@ try {
         })();
     </script>
 
+    <?php if ($_visualVidro): ?>
+    <link rel="stylesheet" href="/assets/css/shared/login-form-vidro.css?v=<?php echo (int) (@filemtime(dirname(__DIR__, 2) . '/assets/css/shared/login-form-vidro.css') ?: time()); ?>">
+    <?php endif; ?>
     <style>
         html, body {
             margin: 0;
@@ -61,7 +68,7 @@ try {
         }
     </style>
 </head>
-<body class="login-form-page">
+<body class="login-form-page<?php echo $_visualVidro ? ' login-form-page--vidro' : ''; ?><?php echo $_vidroPrincipal ? ' login-form-page--principal' : ''; ?>">
 
     <div class="title-page" style="margin-top: 30px;">
         <?php if ($_sistemaOnline): ?>
@@ -75,6 +82,21 @@ try {
 
     <form class="form-login" id="loginForm" <?php if (!$_sistemaOnline): ?>aria-disabled="true"<?php endif; ?>>
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+        <?php if ($_visualVidro): ?>
+        <?php /* Unidade escolhida na entrada (14/12/2026). Só apresentação por ora: a escolha não é enviada ao login.
+                 O botão de estudantes aparece depois de escolher uma unidade com o módulo de audiências.
+                 Este é o endereço da Vara (ios1vcrime), então a unidade já vem marcada; no Cloud o select abre sem seleção. */ ?>
+        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
+            <div class="col">
+                <label for="unidade">Unidade</label>
+                <select id="unidade" class="width-500" autocomplete="off">
+                    <option value="">Selecione a unidade</option>
+                    <option value="primeira-vara-crime-ilheus" data-modulos="audiencias" selected>Primeira Vara Crime de Ilhéus</option>
+                </select>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
             <div class="col">
                 <label for="cpf">Login (CPF)</label>
@@ -98,7 +120,7 @@ try {
             </div>
             <div class="col">
                 <label class="link-login">
-                    <button type="button" class="link-like" data-nav-href="/recupera_senha.php">Esqueceu a senha?</button>
+                    <button type="button" class="link-like" data-nav-href="/recupera_senha.php"<?php echo $_visualVidro ? ' data-cartao="recupera"' : ''; ?>>Esqueceu a senha?</button>
                 </label>
             </div>
         </div>
@@ -125,15 +147,19 @@ try {
             </div>
         </div>
 
-        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md">
+        <?php /* Na entrada (vidro) o botão fica escondido até escolher uma unidade com o módulo de audiências
+                 (regra de 14/12/2026, que substitui a de 10/12). Fora da entrada, aparece sempre. */ ?>
+        <div class="display-flex row row-full justify-start align-center padding-x-lg padding-y-md" id="cadastroEstudantes"<?php echo $_visualVidro ? ' hidden' : ''; ?>>
             <div class="col">
-                <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php">Cadastro de estudantes</button>
+                <button type="button" class="btn btn-primary-outline" data-nav-href="/cadastro_estudantes.php"<?php echo $_visualVidro ? ' data-cartao="cadastro"' : ''; ?>>Cadastro de estudantes</button>
                 <label>Estudantes de Direito devem se cadastrar para acompanhamento de audiências.</label>
             </div>
         </div>
     </form>
 
+    <?php if (!$_visualVidro): ?>
     <script src="/assets/js/shared/navigate-buttons-iframe.js" defer></script>
+    <?php endif; ?>
     <script src="/assets/js/shared/cpf.js" defer></script>
     <script src="/assets/js/shared/prefs.js" defer></script>
     <script src="/assets/js/shared/toast-helper.js" defer></script>
@@ -177,6 +203,19 @@ try {
                         window.parent.postMessage({ type: 'APP_THEME', theme: themeSelect.value }, '*');
                     }
                 });
+            }
+
+            // Cadastro de estudantes: na entrada, só depois de escolher uma unidade com o módulo de audiências.
+            const unidadeSelect = document.getElementById('unidade');
+            const estudantesBox = document.getElementById('cadastroEstudantes');
+            if (unidadeSelect && estudantesBox) {
+                const sincronizarEstudantes = function () {
+                    const opcao = unidadeSelect.selectedOptions[0];
+                    const modulos = opcao && opcao.value ? (opcao.dataset.modulos || '').split(/[\s,]+/) : [];
+                    estudantesBox.hidden = modulos.indexOf('audiencias') === -1;
+                };
+                unidadeSelect.addEventListener('change', sincronizarEstudantes);
+                sincronizarEstudantes();
             }
 
             await App.CPF.init('#cpf');
@@ -236,6 +275,10 @@ try {
             });
         });
     </script>
+
+    <?php if ($_visualVidro): ?>
+    <script src="/assets/js/shared/entrada-vidro-form.js"></script>
+    <?php endif; ?>
 
     <?php if (!$_sistemaOnline): ?>
     <script>

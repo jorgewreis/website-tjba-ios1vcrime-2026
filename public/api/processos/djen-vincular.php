@@ -9,10 +9,23 @@ require_once $root . '/app/helpers/ProcessoSetorAuthorization.php';
 require_once $root . '/app/helpers/ProcessoDataJudSessao.php';
 require_once $root . '/app/repositories/ProcessosRepository.php';
 require_once $root . '/app/services/DjenService.php';
+require_once $root . '/app/services/DataJudService.php';
 require_once $root . '/app/services/ProcessoDjenVinculoService.php';
 ApiAccessGuard::requireAccess(['consultaprocessosedit'], true);
 ApiErrorReporter::register('public/api/processos/djen-vincular.php');
-$send = static function (array $data, int $status=200): never {
+$actor = (string)($_SESSION['id_usuario'] ?? '');
+$pendente = null;
+$send = static function (array $data, int $status=200) use (&$pendente, $actor): never {
+    if ($pendente !== null) {
+        try {
+            ProcessoDataJudSessao::abrir($actor);
+            ProcessoDataJudSessao::concluir($pendente);
+            $pendente = null;
+        } catch (Throwable $e) {
+            $data = ['estado'=>'erro', 'code'=>'vinculo_indisponivel'];
+            $status = 503;
+        }
+    }
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
@@ -30,7 +43,6 @@ if (!is_array($campos) || !array_is_list($campos) || count($campos) < 1 || count
     || !(is_string($esperado['orgao'] ?? null) || array_key_exists('orgao', $esperado) && $esperado['orgao'] === null)) {
     $send(['estado'=>'erro','code'=>'solicitacao_invalida'], 400);
 }
-$actor = (string)($_SESSION['id_usuario'] ?? '');
 $db = null;
 try {
     $db = Conection::getInstance()->getConnection();
@@ -42,13 +54,46 @@ try {
         $db->rollBack(); $send(['estado'=>'erro','code'=>'acesso_negado'], 403);
     }
     $proc = $repo->findById($id, true);
-    if (!$proc || !empty($proc['sigiloso'])) { $db->rollBack(); $send(['estado'=>'indisponivel'], 409); }
+    if (!$proc || !in_array($proc['sigiloso'] ?? null, [0, '0', false], true)) { $db->rollBack(); $send(['estado'=>'indisponivel'], 409); }
     $numero = (string)$proc['numero_processo'];
     if (ProcessoDataJudSessao::bloqueado($id, $numero)) {
         $db->rollBack(); $send(['estado'=>'erro','code'=>'processo_restrito'], 409);
     }
+    $pendente = ProcessoDataJudSessao::iniciar($id, $numero);
     $db->commit();
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+
+    // A indisponibilidade técnica da fonte não impede o vínculo. Ausência de
+    // resultado, sigilo, ambiguidade e resposta incompleta não comprovam publicidade.
+    $datajudSeguro = true;
+    $verificacaoDatajud = 'indisponivel';
+    $consultaIniciada = microtime(true);
+    $configPath = $root . '/public/api/datajud/config.php';
+    $config = is_file($configPath) ? require $configPath : [];
+    if (!is_array($config) || (array_key_exists('api_key', $config) && !is_string($config['api_key']))) {
+        throw new UnexpectedValueException('Configuração DataJud inválida.');
+    }
+    if (trim($config['api_key'] ?? '') !== '') {
+        try {
+            $ficha = (new DataJudService($config))->consultarRegistrosPublicos($numero);
+            $datajudSeguro = ($ficha['estado'] ?? null) === 'disponivel'
+                && is_array($ficha['registros'] ?? null) && array_is_list($ficha['registros'])
+                && count($ficha['registros']) === 1;
+            if ($datajudSeguro) $verificacaoDatajud = 'confirmado';
+        } catch (DataJudAmbiguousResponseException $e) {
+            $datajudSeguro = false;
+        } catch (DataJudUpstreamException $e) {
+            $datajudSeguro = in_array($e->reason, ['transport', 'authorization', 'unavailable',
+                'local_throttled', 'pace_unavailable', 'throttled', 'retry_unrepresentable'], true);
+        } catch (InvalidArgumentException $e) {
+            $datajudSeguro = false;
+        }
+    }
+    if (!$datajudSeguro) {
+        ProcessoDataJudSessao::abrir($actor);
+        ProcessoDataJudSessao::registrar($id, $numero, 'restrito', $consultaIniciada);
+        $send(['estado'=>'erro', 'code'=>'processo_restrito'], 409);
+    }
     $result = (new DjenService())->consultar($numero);
     if (($result['estado'] ?? '') !== 'encontrado') $send(['estado'=>'sem_publicacoes']);
     foreach (['data','codigo_classe','orgao'] as $key) {
@@ -60,13 +105,16 @@ try {
     // Mantém o lock da sessão até o commit: uma restrição recém-observada
     // não pode ser perdida entre a rechecagem e a gravação.
     ProcessoDataJudSessao::abrir($actor);
-    if (ProcessoDataJudSessao::bloqueado($id, $numero)) $send(['estado'=>'erro','code'=>'processo_restrito'], 409);
+    if (ProcessoDataJudSessao::bloqueado($id, $numero, $pendente)) $send(['estado'=>'erro','code'=>'processo_restrito'], 409);
     $db->beginTransaction();
     if (!ProcessoSetorAuthorization::canModifyProcess($db, $actor, $id, true)) {
         $db->rollBack(); $send(['estado'=>'erro','code'=>'acesso_negado'], 403);
     }
     $linked = (new ProcessoDjenVinculoService($db))->vincular($id, $numero, $actor, $result['publicacao'], $campos);
+    ProcessoDataJudSessao::concluir($pendente);
+    $pendente = null;
     $db->commit();
+    $linked['datajud_verificacao'] = $verificacaoDatajud;
     $send($linked);
 } catch (DjenUpstreamException $e) {
     if ($db && $db->inTransaction()) $db->rollBack();

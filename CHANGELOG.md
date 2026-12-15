@@ -1,5 +1,41 @@
 # Changelog
 
+## V. 1.91.0034
+
+**Data:** 2026-12-12 09:07:08 | **Commit:** `34c14465` | **Tipo:** `patch`
+
+- fix(auth): bloqueia login por IP e CPF+IP e só desacelera por CPF
+
+## V. 1.91.0033
+
+**Data:** 2026-12-12 09:05:17 | **Commit:** `7bcfb4b5` | **Tipo:** `patch`
+
+- fix(auth): normaliza e limita entradas do limite de login e usa uma só fonte de tempo
+
+## V. 1.91.0032
+
+**Data:** 2026-12-11 23:45:43 | **Commit:** `777ac4a6` | **Tipo:** `patch`
+
+- fix(datajud): só níveis de sigilo explicitamente públicos autorizam sincronização
+
+## V. 1.91.0031
+
+**Data:** 2026-12-11 23:36:27 | **Commit:** `7db7888a` | **Tipo:** `patch`
+
+- fix(deps): força css-what 8.1.0 e css-select 7.0.0 para corrigir npm audit do deploy
+
+## V. 1.91.0030
+
+**Data:** 2026-12-11 23:29:51 | **Commit:** `6a3f12af` | **Tipo:** `patch`
+
+- docs(desligamento): acrescenta dependência do piloto no domínio ios1vcrime.com.br
+
+## V. 1.91.0029
+
+**Data:** 2026-12-11 23:19:23 | **Commit:** `cd121447` | **Tipo:** `patch`
+
+- fix(piloto): corrige achados P1 da auditoria (cadastro público e .env.example)
+
 ## V. 1.91.0028
 
 **Data:** 2026-12-02 17:31:40 | **Commit:** `60a9531a` | **Tipo:** `patch`
@@ -8731,6 +8767,12 @@
 
 
 \n
+
+
+
+
+
+
 
 
 
