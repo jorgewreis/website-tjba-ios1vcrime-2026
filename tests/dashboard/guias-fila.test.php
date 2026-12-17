@@ -55,10 +55,10 @@ foreach ($steps as $i => $type) {
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima','oficios'=>'Bruno Lima'], 'O resumo legado preserva suas regras e chaves de responsáveis.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Ana Souza','oficios'=>'Bruno Lima'], 'O resumo usa a regra de expedição também para o responsável de guias aguardando envio.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'cartas_expedidas_vencidas'=>false,'guias'=>false,'guias_expedicao'=>false,'guias_envio'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
 $result = $service->resumo('u1', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>false,'oficios'=>false], 'A identidade de envio do resumo legado continua ligada à regra própria de envio.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>true,'oficios'=>false], 'A identidade de guias aguardando envio segue a regra de expedição.');
 $strict = new DashboardResumoService($db, true);
 $guideSendD2 = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['guias_envio']['responsaveis'] ?? null;
 verificar($guideSendD2 === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Dashboard 2 deve reutilizar para envio o responsável da regra de expedição.');
@@ -72,7 +72,7 @@ $db->exec("UPDATE alocacoes_regras SET usuario_id='u2' WHERE regra='ALLOCATE-GUI
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u1' WHERE regra='ALLOCATE-GUIAS-EXPEDICAO'");
 $db->exec("DELETE FROM alocacoes_regras WHERE regra='ALLOCATE-CARTORIOOFICIOS'");
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Bruno Lima'], 'Alteração e remoção de regra devem refletir no resumo legado seguinte.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Ana Souza'], 'Alteração e remoção de regra devem refletir no resumo legado seguinte.');
 $result = $service->resumo('usuario', ['GABINETE']);
 verificar(($result['setor']['responsaveis_regras'] ?? null) === [], 'Gabinete não deve receber responsáveis do Cartório.');
 verificar(($result['setor']['responsaveis_proprios'] ?? null) === [], 'Gabinete não deve receber identidade da regra do Cartório.');
@@ -102,6 +102,9 @@ foreach ($steps as $i => $type) {
     $expedicao = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'expedicao_guia'));
     $expectedExpeditionPending = $i >= 3 ? 1 : 2;
     verificar(count($expedicao) === 1 && $expedicao[0]['count'] === $expectedExpeditionPending, 'O card de expedição deve acompanhar o marco operacional das guias.');
+    $envio = array_values(array_filter($result['geral']['filas'], static fn($q) => ($q['key'] ?? '') === 'guias' && ($q['type'] ?? '') === 'envio_guia'));
+    $expectedSendingPending = ($i >= 3 && $i <= 6) ? 1 : 0;
+    verificar(count($envio) === 1 && $envio[0]['count'] === $expectedSendingPending, 'Guias aguardando envio somam assinatura, juntada, PDF e envio (passo '.$i.').');
     verificar($result['geral']['tarefas_abertas'] === 2 && !$result['fila_parcial'], 'Total não reflete as etapas abertas');
 }
 $result = $service->resumo('usuario', ['CARTORIO']);

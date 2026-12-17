@@ -195,6 +195,9 @@ final class DashboardResumoService
                     foreach($rows as $row){
                         $count=(int)$row['total'];$moduleCount+=$count;$date=$row['oldest']??null;
                         if($key==='guias'&&$row['tipo']==='expedicao_guia')$count=$guideStateCounts['expedicao'];
+                        // Aguardando envio = guias com a expedição concluída e o envio ainda não
+                        // concluído: soma as etapas de assinatura, juntada, PDF e envio.
+                        if($key==='guias'&&$row['tipo']==='envio_guia')$count=$guideStateCounts['envio'];
                         $isSending=$key==='cartas_expedidas'&&$row['tipo']==='aguardando_envio';
                         $isReturning=$key==='cartas_recebidas'&&$row['tipo']==='devolucao';
                         if($count>0&&$date&&($isSending||$isReturning)){
@@ -210,6 +213,9 @@ final class DashboardResumoService
                     }
                     if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='expedicao_guia')){
                         $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$guideStateCounts['expedicao'],'route'=>$meta['route']];
+                    }
+                    if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='envio_guia')){
+                        $queues[]=['key'=>'guias','type'=>'envio_guia','label'=>$meta['types']['envio_guia'],'count'=>$guideStateCounts['envio'],'route'=>$meta['route']];
                     }
                     $total += $moduleCount;
                     try { $monthStmt=$this->pdo->query("SELECT DATE_FORMAT(p.created_at,'%m/%Y') mes,COUNT(*) total FROM `{$meta['parent']}` p WHERE p.created_at >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 5 MONTH) GROUP BY DATE_FORMAT(p.created_at,'%m/%Y') ORDER BY MIN(p.created_at)"); foreach($monthStmt->fetchAll(PDO::FETCH_ASSOC) as $monthRow){$idx=array_search((string)$monthRow['mes'],$registrationLabels,true);if($idx!==false)$registrations[$idx]+=(int)$monthRow['total'];} } catch (Throwable $ignored) {}
@@ -446,11 +452,9 @@ final class DashboardResumoService
                 $ruleMappings = [
                     'guias' => 'ALLOCATE-GUIAS',
                     'guias_expedicao' => 'ALLOCATE-GUIAS-EXPEDICAO',
-                    // Preserve o resumo legado; apenas Dashboard 2 usa a regra
-                    // de expedição também para representar a fila de envio.
-                    'guias_envio' => $this->strictDashboard2Metrics
-                        ? 'ALLOCATE-GUIAS-EXPEDICAO'
-                        : 'ALLOCATE-GUIAS-ENVIO',
+                    // Decisão do usuário: o responsável por "Guias aguardando envio"
+                    // é o mesmo da regra de expedição da Guia.
+                    'guias_envio' => 'ALLOCATE-GUIAS-EXPEDICAO',
                     'oficios' => 'ALLOCATE-CARTORIOOFICIOS',
                 ];
                 if ($this->strictDashboard2Metrics) {
