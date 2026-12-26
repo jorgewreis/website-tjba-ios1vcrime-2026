@@ -29,21 +29,9 @@ final class ListExportFilterSummary
                 self::pair($parts, 'Processo', (string) ($get['processo'] ?? ''));
                 break;
 
-            case 'editais':
-                self::pair($parts, 'Status', (string) ($get['status'] ?? ''));
-                self::pair($parts, 'Processo', (string) ($get['processo'] ?? ''));
-                break;
-
             case 'cejusc':
                 self::pair($parts, 'Mês de envio', (string) ($get['mes_envio'] ?? ''));
                 self::pair($parts, 'Busca', (string) ($get['q'] ?? ''));
-                break;
-
-            case 'oficioscartorio':
-            case 'oficiosgabinete':
-                self::pair($parts, 'Status', (string) ($get['status'] ?? ''));
-                self::pair($parts, 'Ofício ou processo (busca)', (string) ($get['oficio'] ?? ''));
-                self::pair($parts, 'Ano', (string) ($get['ano'] ?? ''));
                 break;
 
             case 'monitoramentogabinete':
@@ -67,7 +55,6 @@ final class ListExportFilterSummary
                 break;
 
             case 'cartasexpedidas':
-            case 'cartasrecebidas':
                 self::pair($parts, 'Finalidade', (string) ($get['finalidade'] ?? ''));
                 self::pair(
                     $parts,

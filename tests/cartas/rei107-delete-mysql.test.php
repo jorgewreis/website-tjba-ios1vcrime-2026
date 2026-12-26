@@ -14,8 +14,6 @@ if (getenv('REI107_DISPOSABLE') !== '1'
 }
 
 require_once '/repo/app/services/CartasExpedidasService.php';
-require_once '/repo/app/services/CartasRecebidasService.php';
-require_once '/repo/app/services/EditaisService.php';
 require_once '/repo/app/services/GuiasService.php';
 
 $db = new PDO($dsn, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
@@ -31,14 +29,10 @@ $db->exec('CREATE TABLE rei107_worker_runs (slot CHAR(32) NOT NULL PRIMARY KEY, 
 
 $modules = [
     'expedidas' => [CartasExpedidasService::class, 'cartas_expedidas', 'cartas_expedidas_subtarefas', 'carta_expedida_id', 'cartas_expedidas_alocados'],
-    'recebidas' => [CartasRecebidasService::class, 'cartas_recebidas', 'cartas_recebidas_subtarefas', 'carta_recebida_id', 'cartas_recebidas_alocados'],
-    'editais' => [EditaisService::class, 'editais', 'editais_subtarefas', 'edital_id', 'editais_alocados'],
     'guias' => [GuiasService::class, 'guias', 'guias_subtarefas', 'guia_id', 'guias_alocados'],
 ];
 $races = [
     'expedidas' => [CartasExpedidasRepository::class, CartasExpedidasSubtarefasRepository::class, CartasExpedidasAlocadosRepository::class, CartasExpedidasSubtarefasRepository::TIPO_ENVIO, CartasExpedidasSubtarefasRepository::ORDEM_ENVIO],
-    'recebidas' => [CartasRecebidasRepository::class, CartasRecebidasSubtarefasRepository::class, CartasRecebidasAlocadosRepository::class, CartasRecebidasSubtarefasRepository::TIPO_CUMPRIMENTO, CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO],
-    'editais' => [EditaisRepository::class, EditaisSubtarefasRepository::class, EditaisAlocadosRepository::class, EditaisSubtarefasRepository::TIPO_PUBLICACAO, EditaisSubtarefasRepository::ORDEM_PUBLICACAO],
     'guias' => [GuiasRepository::class, GuiasSubtarefasRepository::class, GuiasAlocadosRepository::class, GuiasSubtarefasRepository::TIPO_ORDEM_1, 1],
 ];
 

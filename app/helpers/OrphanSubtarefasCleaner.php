@@ -12,8 +12,6 @@ final class OrphanSubtarefasCleaner
     {
         $targets = [
             ['sub' => 'cartas_expedidas_subtarefas', 'fk' => 'carta_expedida_id', 'main' => 'cartas_expedidas'],
-            ['sub' => 'cartas_recebidas_subtarefas', 'fk' => 'carta_recebida_id', 'main' => 'cartas_recebidas'],
-            ['sub' => 'editais_subtarefas', 'fk' => 'edital_id', 'main' => 'editais'],
             ['sub' => 'guias_subtarefas', 'fk' => 'guia_id', 'main' => 'guias'],
         ];
 

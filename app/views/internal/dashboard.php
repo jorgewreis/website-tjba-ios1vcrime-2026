@@ -25,32 +25,18 @@ require_once __DIR__ . '/../../access/ProfileNormalizer.php';
             <div class="dash-summary-heading"><strong>Cadastro de Expedição de Cartas</strong><span>Últimos 30 dias</span></div>
             <div class="dash-summary-stats">
               <div><span><i class="legend-dot legend-purple" aria-hidden="true"></i>Expedidas</span><strong id="dash-registered-expedidas">—</strong></div>
-              <div><span><i class="legend-dot legend-mint" aria-hidden="true"></i>Recebidas</span><strong id="dash-registered-recebidas">—</strong></div>
             </div>
             <small class="dash-summary-period">Cadastros por dia · últimos 30 dias</small>
-            <div class="dash-letters-chart"><canvas id="dash-chart-cadastros-semana" aria-label="Cartas expedidas e recebidas cadastradas por dia nos últimos 30 dias"></canvas></div>
-          </article>
-          <article class="dash-card dash-offices-card" aria-label="Cadastro de Expedição de Ofícios no ano corrente e nos últimos 30 dias">
-            <div class="dash-summary-heading"><strong>Cadastro de Expedição de Ofícios</strong><span>Ano corrente</span></div>
-            <div class="dash-summary-stats">
-              <div><span><i class="legend-dot legend-purple" aria-hidden="true"></i>Cartório</span><strong id="dash-offices-year-cartorio">—</strong></div>
-              <div><span><i class="legend-dot legend-mint" aria-hidden="true"></i>Gabinete</span><strong id="dash-offices-year-gabinete">—</strong></div>
-            </div>
-            <small class="dash-summary-period">Cadastros por dia · últimos 30 dias</small>
-            <div class="dash-weekly-chart dash-offices-chart"><canvas id="dash-chart-oficios-semana" aria-label="Quantidade de ofícios cadastrados por dia nos últimos 30 dias, no Cartório e no Gabinete"></canvas></div>
+            <div class="dash-letters-chart"><canvas id="dash-chart-cadastros-semana" aria-label="Cartas expedidas cadastradas por dia nos últimos 30 dias"></canvas></div>
           </article>
         </section>
         <section id="dash-sector-column" class="dashboard-column dashboard-sector" aria-labelledby="dash-sector-title" hidden>
           <header><span class="column-kicker">SETOR</span><h2 id="dash-sector-title">Minha área</h2></header>
           <article id="dash-cartorio-queue" class="dash-card dash-sector-queue" hidden>
             <div class="dash-sector-metric" id="dash-queue-expedidas-row"><span><b>Cartas Expedidas</b><br>aguardando envio<span id="dash-queue-expedidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-expedidas">—</strong></div>
-            <div class="dash-sector-metric" id="dash-queue-recebidas-row"><span><b>Cartas Recebidas</b><br>aguardando devolução<span id="dash-queue-recebidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-recebidas">—</strong></div>
-            <div class="dash-sector-metric" id="dash-queue-oficios-row"><span><b>Ofícios do Cartório</b><br>aguardando envio<span id="dash-queue-oficios-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-oficios">0</strong></div>
-            <div class="dash-sector-metric" id="dash-queue-editais-row" hidden><span><b>Editais</b><br>aguardando publicação<span id="dash-queue-editais-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-editais">—</strong></div>
             <div class="dash-sector-metric" id="dash-queue-guias-expedicao-row" hidden><span><b>Guias</b><br>aguardando expedição<span id="dash-queue-guias-expedicao-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-guias-expedicao">—</strong></div>
             <div class="dash-sector-metric" id="dash-queue-guias-envio-row" hidden><span><b>Guias</b><br>aguardando envio<span id="dash-queue-guias-envio-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-guias-envio">—</strong></div>
             <div class="dash-sector-metric dash-sector-overdue" id="dash-overdue-expedidas-row" hidden><span><b>Cartas Expedidas</b><br>com prazo vencido<span id="dash-overdue-expedidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-overdue-expedidas">—</strong></div>
-            <div class="dash-sector-metric dash-sector-overdue" id="dash-overdue-recebidas-row" hidden><span><b>Cartas Recebidas</b><br>com prazo vencido<span id="dash-overdue-recebidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-overdue-recebidas">—</strong></div>
           </article>
         </section>
         <section class="dashboard-column dashboard-work" aria-labelledby="dash-work-title">
@@ -59,8 +45,6 @@ require_once __DIR__ . '/../../access/ProfileNormalizer.php';
             <div class="dash-summary-heading"><strong>Movimentações</strong><span class="dash-production-period">Últimos 30 dias</span></div>
             <div class="dash-production-grid">
               <div class="dash-production-metric"><span class="dash-production-label"><i class="legend-dot legend-purple" aria-hidden="true"></i>Cartas Expedidas</span><strong class="dash-production-number" id="dash-done-expedidas">—</strong></div>
-              <div class="dash-production-metric"><span class="dash-production-label"><i class="legend-dot legend-mint" aria-hidden="true"></i>Cartas Recebidas</span><strong class="dash-production-number dash-production-green" id="dash-done-recebidas">—</strong></div>
-              <div class="dash-production-metric"><span class="dash-production-label"><i class="legend-dot legend-purple" aria-hidden="true"></i>Ofícios Expedidos</span><strong class="dash-production-number" id="dash-done-oficios">—</strong></div>
               <div class="dash-production-metric"><span class="dash-production-label"><i class="legend-dot legend-mint" aria-hidden="true"></i>Medidas Protetivas Expedidas</span><strong class="dash-production-number dash-production-green" id="dash-done-medidas-protetivas">—</strong></div>
             </div>
           </article>

@@ -33,30 +33,6 @@ final class RegistroMetadataHelper
             'cancel_toast_key' => 'cartorio.cartas_expedidas.cancel.success',
             'cancel_label' => 'Cancelar carta expedida',
         ],
-        'cartas_recebidas' => [
-            'id_keys' => ['IdCarta', 'id'],
-            'status_keys' => ['Status', 'status'],
-            'data_keys' => ['Data', 'created_at'],
-            'updated_keys' => ['DataAtualizacao', 'updated_at'],
-            'criador_keys' => ['CriadoPorNome'],
-            'movement_from_subtarefa' => true,
-            'edit_page' => 'cartasrecebidasedit',
-            'cancel_endpoint' => '/api/cartorio-cartas-recebidas/cancel.php',
-            'cancel_toast_key' => 'cartorio.cartas_recebidas.cancel.success',
-            'cancel_label' => 'Cancelar carta recebida',
-        ],
-        'editais' => [
-            'id_keys' => ['IdEdital', 'id'],
-            'status_keys' => ['Status', 'status'],
-            'data_keys' => ['Data', 'created_at'],
-            'updated_keys' => ['DataAtualizacao', 'updated_at'],
-            'criador_keys' => ['CriadoPorNome'],
-            'movement_from_subtarefa' => true,
-            'edit_page' => 'editaisedit',
-            'cancel_endpoint' => '/api/cartorio-editais/cancel.php',
-            'cancel_toast_key' => 'cartorio.editais.cancel.success',
-            'cancel_label' => 'Cancelar edital',
-        ],
         'guias' => [
             'id_keys' => ['IdGuia', 'id'],
             'status_keys' => ['Status', 'status'],
@@ -130,16 +106,6 @@ final class RegistroMetadataHelper
     public static function fromListRow(array $row, string $modulo, ?array $viewerContext = null, ?PDO $connection = null): array
     {
         $modulo = strtolower(trim($modulo));
-        if ($modulo === 'cartorio_oficios') {
-            require_once __DIR__ . '/OficioRegistroMetadataHelper.php';
-
-            return OficioRegistroMetadataHelper::fromListRow($row, 'cartorio', $viewerContext);
-        }
-        if ($modulo === 'gabinete_oficios') {
-            require_once __DIR__ . '/OficioRegistroMetadataHelper.php';
-
-            return OficioRegistroMetadataHelper::fromListRow($row, 'gabinete', $viewerContext);
-        }
         if ($modulo === 'sala_atas') {
             return self::fromListRowSalaAtas($row);
         }

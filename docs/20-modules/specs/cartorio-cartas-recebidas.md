@@ -1,10 +1,12 @@
 # Especificação: Submódulo Cartas Recebidas (m4)
 
+> **Retirado em 26/12/2026.** Cartas recebidas, editais e ofícios passaram ao Fokus Law. Este documento fica como registro histórico; o código e as telas citados não existem mais neste repositório. Ver [retirada das páginas](../../90-releases/retirada-paginas-fokus-law-20261226.md).
+
 ## 1. Visão geral
 
 Submódulo do Módulo de Cartório (m4) para gestão de **cartas recebidas** (precatórias recebidas de outros tribunais). Fluxo: **Cadastro** → **Cumprimento** → **Devolução** → **Juntada do termo de devolução** → **Baixa**.
 
-Textos canônicos: [`app/helpers/CartasRecebidasUiCopy.php`](../../../app/helpers/CartasRecebidasUiCopy.php).
+Textos canônicos: `app/helpers/CartasRecebidasUiCopy.php`.
 
 ## 2. Entidade principal: Carta Recebida
 

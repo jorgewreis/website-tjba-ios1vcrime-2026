@@ -28,10 +28,7 @@ if (!str_contains((string) $pdo->query('SELECT @@SESSION.sql_mode')->fetchColumn
 
 $modules = [
     ['cartas_expedidas', 'cartas_expedidas_subtarefas', 'carta_expedida_id'],
-    ['cartas_recebidas', 'cartas_recebidas_subtarefas', 'carta_recebida_id'],
     ['guias', 'guias_subtarefas', 'guia_id'],
-    ['editais', 'editais_subtarefas', 'edital_id'],
-    ['oficios_cartorio', 'oficios_cartorio_subtarefas', 'oficio_cartorio_id'],
 ];
 foreach ($modules as [$parent, $child, $fk]) {
     $pdo->exec("CREATE TABLE `$parent` (
@@ -54,11 +51,6 @@ foreach ($modules as [$parent, $child, $fk]) {
         KEY idx_fixture_parent_order (`$fk`, ordem)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
-$pdo->exec("CREATE TABLE oficios_gabinete (
-    id VARCHAR(40) PRIMARY KEY, status VARCHAR(40) NULL,
-    created_at DATETIME NULL, criado_por VARCHAR(40) NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-
 $types = [
     'detalhamento_informacoes', 'calculo_pena_multa', 'expedicao_guia', 'aguardando_assinatura',
     'juntada_automatica', 'gerar_pdf', 'envio_guia', 'juntada_termo_envio',

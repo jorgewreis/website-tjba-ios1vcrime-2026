@@ -11,7 +11,6 @@ $scripts = [
     'deploy-staged-guias-migration.sh',
     'deploy-staged-task-movements-migration.sh',
     'deploy-staged-dashboard2-guias-history.sh',
-    'deploy-staged-dashboard2-editais-queue.sh',
     'deploy-staged-dashboard2-pessoas-authorship.sh',
     'deploy-staged-dashboard2-consultas.sh',
     'deploy-staged-cartorio-allocation-rules.sh',

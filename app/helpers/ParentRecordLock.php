@@ -6,8 +6,6 @@ final class ParentRecordLock
 {
     private const CARTORIO_PARENT_TABLES = [
         'cartas_expedidas',
-        'cartas_recebidas',
-        'editais',
         'guias',
     ];
 

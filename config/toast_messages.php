@@ -86,18 +86,6 @@ return [
             'message' => 'Falha ao alocar.',
             'vars' => [],
         ],
-        'oficios.delete.confirm' => [
-            'type' => 'info',
-            'title' => 'Confirmação',
-            'message' => 'Clique novamente para confirmar a exclusão.',
-            'vars' => [],
-        ],
-        'cartorio.editais.publication_date.required' => [
-            'type' => 'error',
-            'title' => 'Atenção',
-            'message' => 'A data da publicação é obrigatória para concluir esta subtarefa.',
-            'vars' => [],
-        ],
         'cartorio.guias.validation.data_fato.window.error' => [
             'type' => 'error',
             'title' => 'Atenção',
@@ -163,29 +151,6 @@ return [
             'title' => 'Informação',
             'message' => 'Atualizando dados...',
             'vars' => [],
-        ],
-
-        // =========================
-        // OFICIOS
-        // =========================
-
-        'oficios.cancel.success' => [
-            'type' => 'success',
-            'title' => 'Sucesso',
-            'message' => 'Ofício {numero_oficio} cancelado.',
-            'vars' => ['numero_oficio'],
-        ],
-        'oficios.delete.success' => [
-            'type' => 'success',
-            'title' => 'Sucesso',
-            'message' => 'Ofício {numero_oficio} excluído.',
-            'vars' => ['numero_oficio'],
-        ],
-        'oficios.create.success' => [
-            'type' => 'success',
-            'title' => 'Sucesso',
-            'message' => 'Ofício {numero_oficio} cadastrado.',
-            'vars' => ['numero_oficio'],
         ],
 
         // =========================

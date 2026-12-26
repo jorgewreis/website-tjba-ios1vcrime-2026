@@ -16,12 +16,12 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'GET') {
 }
 
 $module = trim((string) ($_GET['modulo'] ?? ''));
-if (!in_array($module, ['expedidas', 'recebidas'], true)) {
+if ($module !== 'expedidas') {
     http_response_code(400);
     echo json_encode(['error' => 'Módulo inválido.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-ApiAccessGuard::requireAccess([$module === 'expedidas' ? 'cartasexpedidas' : 'cartasrecebidas']);
+ApiAccessGuard::requireAccess(['cartasexpedidas']);
 $userId = trim((string) ($_SESSION['id_usuario'] ?? ''));
 $profiles = UsuarioPerfisAutorizacao::perfisDoUsuario($userId);
 $authorizedProfiles = ['ADMIN', 'CHEFIA', 'DIRETORA', 'MAGISTRADA', 'SERVIDOR-CARTORIO', 'ESTAGIARIO-CARTORIO'];

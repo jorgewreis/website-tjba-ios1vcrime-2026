@@ -42,8 +42,6 @@ foreach ([
     'CREATE TABLE guias_subtarefas (id VARCHAR(64) PRIMARY KEY, guia_id VARCHAR(64) NOT NULL, tipo VARCHAR(64) NOT NULL, ordem INT NOT NULL, status VARCHAR(32) NOT NULL, dados_especificos JSON NULL, created_at DATETIME(6) NULL, updated_at DATETIME(6) NULL, KEY (guia_id, ordem)) ENGINE=InnoDB',
     'CREATE TABLE cartas_expedidas (id VARCHAR(64) PRIMARY KEY, status VARCHAR(32), prazo_dias INT NULL, created_at DATETIME NULL, updated_at DATETIME NULL, processo_origem_id VARCHAR(64) NULL) ENGINE=InnoDB',
     'CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY, carta_expedida_id VARCHAR(64), tipo VARCHAR(64), ordem INT NULL, status VARCHAR(32), created_at DATETIME NULL, updated_at DATETIME NULL, KEY (carta_expedida_id)) ENGINE=InnoDB',
-    'CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY, status VARCHAR(32), prazo_dias INT NULL, data_recebimento DATE NULL, created_at DATETIME NULL, updated_at DATETIME NULL, processo_origem_id VARCHAR(64) NULL) ENGINE=InnoDB',
-    'CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY, carta_recebida_id VARCHAR(64), tipo VARCHAR(64), status VARCHAR(32), created_at DATETIME NULL, updated_at DATETIME NULL, KEY (carta_recebida_id)) ENGINE=InnoDB',
     'CREATE TABLE dashboard_conclusoes (id CHAR(36) PRIMARY KEY, usuario_id VARCHAR(64), modulo VARCHAR(64), area VARCHAR(32), referencia_interna VARCHAR(64), concluido_em DATETIME) ENGINE=InnoDB',
     'CREATE TABLE guias_alocados (id VARCHAR(30) PRIMARY KEY, guia_id VARCHAR(64), usuario_id VARCHAR(64), tipo VARCHAR(32), created_at DATETIME, UNIQUE KEY (guia_id, usuario_id)) ENGINE=InnoDB',
 ] as $sql) $db->exec($sql);

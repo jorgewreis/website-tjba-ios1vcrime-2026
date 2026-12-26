@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Active holiday recalculation through real authorization and services on SQLite.
+"""Active holiday changes through real authorization and services on SQLite.
 
 The connection/config adapters are test-only; no .env, network, Docker or real DB.
 PHP CLI supplies a synthetic session and request, not an HTTP login flow.
@@ -17,17 +17,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [
-    'config/security.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/AutoloadHelper.php',
+    'config/security.php', 'app/helpers/ApiErrorReporter.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/AutoloadHelper.php',
     'app/helpers/AdminDiretoraHelper.php', 'app/helpers/DeleteAuthorization.php',
     'app/helpers/UsuarioPerfisAutorizacao.php', 'app/helpers/EffectiveAccessProfiles.php',
     'app/access/ProfileNormalizer.php', 'app/models/Usuario.php',
     'app/services/FeriadosService.php', 'app/repositories/FeriadosRepository.php',
-    'app/services/EditaisService.php', 'app/repositories/EditaisRepository.php',
-    'app/repositories/EditaisSubtarefasRepository.php', 'app/repositories/EditaisAlocadosRepository.php',
-    'app/repositories/ProcessosRepository.php', 'app/helpers/ProcessoDadoProtegidoException.php', 'app/helpers/ProcessoClasseOrigemIndisponivelException.php', 'app/services/ProcessoDataJudSyncQueue.php', 'app/repositories/ClassesRepository.php',
-    'app/helpers/IdGenerator.php', 'app/helpers/TextFormatter.php', 'app/helpers/ParentRecordLock.php',
-    'app/helpers/CnjValidator.php', 'app/helpers/UserInitialsHelper.php', 'app/helpers/CartorioAlocacaoTipo.php',
-    'app/helpers/OrphanSubtarefasCleaner.php', 'app/helpers/CartorioTarefaStatusPrincipalHelper.php',
     'public/api/admin/_auth_admin_diretora_json.php',
     *('public/api/admin/feriados/' + x + '.php' for x in ('create', 'update', 'delete')),
 ]
@@ -47,7 +41,6 @@ with tempfile.TemporaryDirectory(prefix='rei91-') as tmp, ExitStack() as stack:
     (root / 'app/helpers/Conection.php').write_text('''<?php
 final class TestPDO extends PDO {
  public function prepare(string $query, array $options = []): PDOStatement|false {
-  if (str_starts_with(ltrim($query), 'UPDATE `editais`')) $query = preg_replace('/ LIMIT 1$/', '', $query);
   return parent::prepare($query, $options);
  }
 }
@@ -69,7 +62,6 @@ final class Conection {
     db.executescript('''CREATE TABLE usuarios (id_usuario TEXT, token_acesso TEXT, token_expira TEXT, cadastro_ativo INTEGER);
 CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT);
 CREATE TABLE feriados (id TEXT PRIMARY KEY, tipo_feriado TEXT, data_inicio TEXT, data_fim TEXT, regra_data TEXT, descricao TEXT, ativo INTEGER, created_at TEXT, updated_at TEXT);
-CREATE TABLE editais (id TEXT PRIMARY KEY, processo_id TEXT, status TEXT, prazo_dias INTEGER, data_publicacao TEXT, data_inicio_contagem TEXT, data_decurso_prazo TEXT, updated_at TEXT);
 CREATE TABLE processos (id TEXT PRIMARY KEY, numero_processo TEXT, classe_id TEXT);
 CREATE TABLE classes (id TEXT PRIMARY KEY, nome TEXT, codigo TEXT);''')
     for uid, profile in [('admin', 'ADMIN'), ('diretora', 'DIRETORA'), ('chefia', 'CHEFIA'), ('servidor', 'SERVIDOR-AUDIENCIAS')]:
@@ -79,15 +71,12 @@ CREATE TABLE classes (id TEXT PRIMARY KEY, nome TEXT, codigo TEXT);''')
 
     def reset(endpoint):
         db.execute('DELETE FROM feriados')
-        db.execute('DELETE FROM editais')
         if endpoint != 'create':
             db.execute('INSERT INTO feriados (id,tipo_feriado,data_inicio,data_fim,regra_data,descricao,ativo) VALUES (?, ?, ?, ?, ?, ?, ?)', (ID, 'federal', '2026-11-18', '2026-11-18', 'unica', 'original', 1))
-        due = '2026-11-18' if endpoint == 'create' else '2026-11-19'
-        db.execute('INSERT INTO editais VALUES (?, NULL, ?, ?, ?, ?, ?, NULL)', ('synthetic', 'pendente', 1, '2026-11-16', '2026-11-17', due))
         db.commit()
 
     def snapshot():
-        return (db.execute('SELECT * FROM feriados ORDER BY id').fetchall(), db.execute('SELECT * FROM editais ORDER BY id').fetchall())
+        return db.execute('SELECT * FROM feriados ORDER BY id').fetchall()
 
     def call(endpoint, uid, method='POST', origin='https://example.test'):
         code = '''session_save_path(getenv('REI91_SESSION_DIR')); session_start();
@@ -112,21 +101,17 @@ require getenv('REI91_ENDPOINT');'''
     def check_allowed(endpoint, uid):
         reset(endpoint)
         status, response = call(endpoint, uid)
-        rows, editais = snapshot()
+        rows = snapshot()
         if endpoint == 'create':
             assert status == 201 and isinstance(response.get('id'), str), (status, response)
             expected_id = response['id']
         else:
             assert status == 200 and response.get('success') is True, (status, response)
             expected_id = ID
-        assert response.get('editais_decurso_recalculados') == 1, response
         if endpoint == 'delete':
             assert rows == [], rows
-            dates = ('2026-11-17', '2026-11-18')
         else:
             assert len(rows) == 1 and rows[0][0] == expected_id and rows[0][6] == 1 and rows[0][2:4] == ('2026-11-17', '2026-11-17'), rows
-            dates = ('2026-11-18', '2026-11-19')
-        assert len(editais) == 1 and editais[0][5:7] == dates, editais
 
     for endpoint in ('create', 'update', 'delete'):
         for uid, method, origin, status in [('anonymous', 'POST', 'https://example.test', 401),

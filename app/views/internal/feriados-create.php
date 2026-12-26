@@ -155,10 +155,6 @@ $labelsRegra = [
         .then(function(o) {
             if (o.ok && o.j.id) {
                 var msgOk = 'Cadastrado.';
-                var nEd = parseInt(o.j.editais_decurso_recalculados, 10);
-                if (!isNaN(nEd) && nEd > 0) {
-                    msgOk += ' Decurso de prazo recalculado em ' + nEd + ' ' + (nEd === 1 ? 'edital' : 'editais') + '.';
-                }
                 if (typeof showToast === 'function') showToast({ type: 'success', variant: 'full', title: 'Sucesso', message: msgOk });
                 window.location.href = '/frame.php?page=feriadoslist';
             } else {

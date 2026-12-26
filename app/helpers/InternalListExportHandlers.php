@@ -4,13 +4,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/../services/FeriadosService.php';
 require_once __DIR__ . '/../services/UsuariosService.php';
 require_once __DIR__ . '/../services/GuiasService.php';
-require_once __DIR__ . '/../services/EditaisService.php';
-require_once __DIR__ . '/../services/OficiosCartorioService.php';
-require_once __DIR__ . '/../services/OficiosGabineteService.php';
 require_once __DIR__ . '/../services/GabineteMonitoramentoEletronicoService.php';
 require_once __DIR__ . '/../services/GabineteReusPresosService.php';
 require_once __DIR__ . '/../services/CartasExpedidasService.php';
-require_once __DIR__ . '/../services/CartasRecebidasService.php';
 require_once __DIR__ . '/../services/CejuscRegistrosService.php';
 require_once __DIR__ . '/../services/SalaAudienciasPautaService.php';
 require_once __DIR__ . '/../services/SalaAudienciasAtaService.php';
@@ -51,14 +47,10 @@ final class InternalListExportHandlers
             'feriadoslist' => [self::class, 'feriados'],
             'usuarioslist' => [self::class, 'usuarios'],
             'guias' => [self::class, 'guias'],
-            'editais' => [self::class, 'editais'],
-            'oficioscartorio' => [self::class, 'oficiosCartorio'],
-            'oficiosgabinete' => [self::class, 'oficiosGabinete'],
             'monitoramentogabinete' => [self::class, 'monitoramentoGabinete'],
             'reuspresos' => [self::class, 'reusPresos'],
             'reuspresossubstituto' => [self::class, 'reusPresos'],
             'cartasexpedidas' => [self::class, 'cartasExpedidas'],
-            'cartasrecebidas' => [self::class, 'cartasRecebidas'],
             'cejusc' => [self::class, 'cejusc'],
             'salapauta' => [self::class, 'salaPauta'],
             'salapainel' => [self::class, 'salaPauta'],
@@ -113,44 +105,6 @@ final class InternalListExportHandlers
         }
 
         return $c . ' - ' . $u;
-    }
-
-    /**
-     * Alinhado à lista de editais: data final do decurso (d/m/Y) e complemento (dias restantes, vence hoje ou decorrido).
-     *
-     * @param array<string, mixed> $decursoInfo
-     */
-    private static function formatExportEditalDecursoResumo(array $decursoInfo): string
-    {
-        $dataFmt = trim((string) ($decursoInfo['data_limite_formatada'] ?? ''));
-        if ($dataFmt === '') {
-            $dataLimite = trim((string) ($decursoInfo['data_limite_decurso'] ?? ''));
-            if ($dataLimite !== '') {
-                $t = strtotime($dataLimite);
-                $dataFmt = $t !== false ? date('d/m/Y', $t) : $dataLimite;
-            }
-        }
-        if ($dataFmt === '') {
-            return '—';
-        }
-
-        $libera = (bool) ($decursoInfo['libera_conclusao'] ?? false);
-        $dias = (int) ($decursoInfo['dias_restantes'] ?? 0);
-        $prazoCumprido = (bool) ($decursoInfo['prazo_cumprido'] ?? false);
-
-        if ($libera) {
-            return $dataFmt . ' (prazo decorrido)';
-        }
-        if ($prazoCumprido && !$libera) {
-            return $dataFmt . ' (vence hoje)';
-        }
-        if ($dias > 0) {
-            $suf = $dias === 1 ? '1 dia restante' : $dias . ' dias restantes';
-
-            return $dataFmt . ' (' . $suf . ')';
-        }
-
-        return $dataFmt;
     }
 
     private static function labelFormaCumprimentoCartorio(string $v): string
@@ -287,41 +241,6 @@ final class InternalListExportHandlers
         ];
     }
 
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function editais(PDO $pdo, string $userId, array $get): array
-    {
-        $filters = [
-            'status' => trim((string) ($get['status'] ?? '')),
-            'processo' => trim((string) ($get['processo'] ?? '')),
-        ];
-        $service = new EditaisService($pdo);
-        $rows = self::withExportPrincipalStatusTitle(
-            $service->listEditais($filters, self::MAX_ROWS, 0)['rows'] ?? [],
-            ListExportPrincipalStatusTitle::MODULE_EDITAIS
-        );
-        foreach ($rows as $i => $row) {
-            $info = $row['DecursoInfo'] ?? [];
-            $rows[$i]['DecursoExport'] = is_array($info)
-                ? self::formatExportEditalDecursoResumo($info)
-                : '—';
-        }
-
-        return [
-            'title' => 'Lista de editais',
-            'slug' => 'editais',
-            'columns' => [
-                ['key' => 'Processo', 'label' => 'Processo'],
-                ['key' => 'TipoEdital', 'label' => 'Tipo de edital'],
-                ['key' => 'DecursoExport', 'label' => 'Data final do prazo / dias restantes'],
-                ['key' => 'Alocados', 'label' => 'Alocações'],
-                ['key' => 'StatusTituloPrincipal', 'label' => 'Situação da tarefa'],
-            ],
-            'rows' => $rows,
-        ];
-    }
-
     /** @param array<string, mixed> $get */
     private static function cejusc(PDO $pdo, string $userId, array $get): array
     {
@@ -349,110 +268,6 @@ final class InternalListExportHandlers
                 ['key' => 'numero_processo', 'label' => 'Processo'],
                 ['key' => 'nome_parte', 'label' => 'Nome da parte'],
                 ['key' => 'data_envio_cejusc', 'label' => 'Data de envio ao CEJUSC'],
-            ],
-            'rows' => $out,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function resolveAnoOficios(array $anos, array $get): string
-    {
-        $anoFromGet = trim((string) ($get['ano'] ?? ''));
-        if ($anoFromGet !== '' && ctype_digit($anoFromGet) && in_array((int) $anoFromGet, $anos, true)) {
-            return $anoFromGet;
-        }
-        $anoAtual = (int) date('Y');
-        if ($anos !== []) {
-            return in_array($anoAtual, $anos, true) ? (string) $anoAtual : (string) $anos[0];
-        }
-
-        return '';
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function oficiosCartorio(PDO $pdo, string $userId, array $get): array
-    {
-        $service = new OficiosCartorioService($pdo);
-        $anos = $service->listAnosComOficios();
-        $filters = [
-            'status' => trim((string) ($get['status'] ?? '')),
-            'oficio' => trim((string) ($get['oficio'] ?? '')),
-            'ano' => self::resolveAnoOficios($anos, $get),
-        ];
-        $rows = $service->listOficios($filters, self::MAX_ROWS, 0)['rows'] ?? [];
-        $out = [];
-        foreach ($rows as $r) {
-            $out[] = [
-                'OficioNumero' => ((int) ($r['NumeroSeq'] ?? 0)) . '/' . ((int) ($r['Ano'] ?? 0)),
-                'Processo' => (string) ($r['Processo'] ?? ''),
-                'TipoOficio' => (string) ($r['TipoOficio'] ?? ''),
-                'GeradoEm' => self::formatExportDateTime(isset($r['Data']) ? (string) $r['Data'] : null),
-                'FormaCumprimento' => self::labelFormaCumprimentoCartorio((string) ($r['FormaCumprimento'] ?? '')),
-                'MeioEnvio' => self::labelMeioEnvioCartorio((string) ($r['MeioEnvio'] ?? '')),
-                'CriadoPor' => trim((string) ($r['CriadoPorNome'] ?? '')),
-                'Alocados' => $r['Alocados'] ?? [],
-                'StatusTituloPrincipal' => ListExportPrincipalStatusTitle::forRow(
-                    ListExportPrincipalStatusTitle::MODULE_OFICIOS_CARTORIO,
-                    $r
-                ),
-            ];
-        }
-
-        return [
-            'title' => 'Lista de ofícios (cartório)',
-            'slug' => 'oficios-cartorio',
-            'columns' => [
-                ['key' => 'OficioNumero', 'label' => 'Ofício'],
-                ['key' => 'Processo', 'label' => 'Processo'],
-                ['key' => 'TipoOficio', 'label' => 'Tipo de ofício'],
-                ['key' => 'GeradoEm', 'label' => 'Gerado em'],
-                ['key' => 'FormaCumprimento', 'label' => 'Forma de cumprimento'],
-                ['key' => 'MeioEnvio', 'label' => 'Meio de envio'],
-                ['key' => 'CriadoPor', 'label' => 'Registrado por'],
-                ['key' => 'Alocados', 'label' => 'Alocações'],
-                ['key' => 'StatusTituloPrincipal', 'label' => 'Situação da tarefa'],
-            ],
-            'rows' => $out,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function oficiosGabinete(PDO $pdo, string $userId, array $get): array
-    {
-        $service = new OficiosGabineteService($pdo);
-        $anos = $service->listAnosComOficios();
-        $filters = [
-            'status' => trim((string) ($get['status'] ?? '')),
-            'oficio' => trim((string) ($get['oficio'] ?? '')),
-            'ano' => self::resolveAnoOficios($anos, $get),
-        ];
-        $rows = $service->listOficios($filters, self::MAX_ROWS, 0)['rows'] ?? [];
-        $out = [];
-        foreach ($rows as $r) {
-            $out[] = [
-                'OficioNumero' => ((int) ($r['NumeroSeq'] ?? 0)) . '/' . ((int) ($r['Ano'] ?? 0)),
-                'Processo' => (string) ($r['Processo'] ?? ''),
-                'TipoOficio' => (string) ($r['TipoOficio'] ?? ''),
-                'GeradoEm' => self::formatExportDateTime(isset($r['Data']) ? (string) $r['Data'] : null),
-                'CriadoPor' => trim((string) ($r['CriadoPorNome'] ?? '')),
-            ];
-        }
-
-        return [
-            'title' => 'Lista de ofícios (gabinete)',
-            'slug' => 'oficios-gabinete',
-            'columns' => [
-                ['key' => 'OficioNumero', 'label' => 'Ofício'],
-                ['key' => 'Processo', 'label' => 'Processo'],
-                ['key' => 'TipoOficio', 'label' => 'Tipo de ofício'],
-                ['key' => 'GeradoEm', 'label' => 'Gerado em'],
-                ['key' => 'CriadoPor', 'label' => 'Registrado por'],
             ],
             'rows' => $out,
         ];
@@ -559,42 +374,6 @@ final class InternalListExportHandlers
                 ['key' => 'Processo', 'label' => 'Processo'],
                 ['key' => 'Finalidade', 'label' => 'Finalidade'],
                 ['key' => 'ComarcaDestino', 'label' => 'Comarca de destino'],
-                ['key' => 'StatusTituloPrincipal', 'label' => 'Situação da tarefa'],
-            ],
-            'rows' => $rows,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function cartasRecebidas(PDO $pdo, string $userId, array $get): array
-    {
-        $filters = [
-            'finalidade' => trim((string) ($get['finalidade'] ?? '')),
-            'status' => trim((string) ($get['status'] ?? '')),
-            'processo' => trim((string) ($get['processo'] ?? '')),
-        ];
-        $service = new CartasRecebidasService($pdo);
-        $rows = self::withExportPrincipalStatusTitle(
-            $service->listCartas($filters, self::MAX_ROWS, 0)['rows'] ?? [],
-            ListExportPrincipalStatusTitle::MODULE_CARTAS_RECEBIDAS
-        );
-        foreach ($rows as $i => $row) {
-            $rows[$i]['ComarcaOrigem'] = self::formatExportComarcaCidadeUf(
-                (string) ($row['Comarca'] ?? ''),
-                (string) ($row['Estado'] ?? '')
-            );
-        }
-
-        return [
-            'title' => 'Lista de cartas recebidas',
-            'slug' => 'cartas-recebidas',
-            'columns' => [
-                ['key' => 'Processo', 'label' => 'Processo'],
-                ['key' => 'Finalidade', 'label' => 'Finalidade'],
-                ['key' => 'ComarcaOrigem', 'label' => 'Comarca de origem'],
-                ['key' => 'Alocados', 'label' => 'Alocações'],
                 ['key' => 'StatusTituloPrincipal', 'label' => 'Situação da tarefa'],
             ],
             'rows' => $rows,

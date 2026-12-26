@@ -58,8 +58,6 @@ jobs:
         run: |
           php tests/cartas-expedidas/rei346-acoes-piloto.test.php
           php tests/cartas/list-get-read-purity.test.php
-          php tests/cartas/rei130-persistencia-sqlite.test.php
-          php tests/cartas/rei130-sede-isolada.test.php
           php tests/cartas/rei141-ccm-confirmation.test.php
           php tests/processos/assunto-sync-payload.test.php
           php tests/processos/carta-sigilo.test.php
@@ -93,7 +91,6 @@ jobs:
           php tests/datajud/sigilo-ambiguo.test.php
           php tests/pauta/rei356-defensor-autoria.test.php
           php tests/datajud/background-class-payload.test.php
-          php tests/cartas-recebidas/classe-cnj.test.php
           php tests/cartas-expedidas/rei345-backup.test.php
           php tests/datajud/mapper-sync-real.test.php
           php tests/datajud/tribunal-resolver.test.php
@@ -122,7 +119,6 @@ jobs:
           php tests/instituicoes-publicas/access-policy.test.php
           php tests/guias/cadastro-atomicidade-sqlite.test.php
           php tests/guias/conclusao-atomicidade.test.php
-          php tests/editais/rei353-decurso-conclusao.test.php
           python3 -B tests/gabinete-reus-presos/email-summary-authorization.test.py
           php tests/dashboard/guias-fila.test.php
           node tests/dashboard/rei167-guide-counters.test.js
@@ -134,10 +130,10 @@ jobs:
           DATAJUD_TEST_PASSWORD: root
         run: |
           php tests/datajud/queue-mariadb.test.php
-          php tests/cartas/rei545-esquema-mariadb.test.php
           php tests/cartas-expedidas/rei345-migracao-mariadb.test.php
           php tests/datajud/djen-migration-schema-mariadb.test.php
           php tests/ci/gestao-expedicoes-quarentena-mariadb.test.php
+          php tests/ci/paginas-fokus-law-quarentena-mariadb.test.php
           php tests/usuarios/rei137-cleanup-inscricoes.test.php
       - name: Verificar token CSRF nas escritas (REI-753)
         run: php tests/api-security/rei753-csrf-token.test.php

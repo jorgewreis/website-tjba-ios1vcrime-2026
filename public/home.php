@@ -649,11 +649,8 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 section: 'Cartório',
                 items: [
                     { iconImage: '/assets/icons/Email-Action-Send-2--Streamline-Ultimate.png', label: 'Cartas Expedidas', target: 'cartasexpedidas' },
-                    { iconImage: '/assets/icons/Email-Action-Read-Document--Streamline-Ultimate.png', label: 'Cartas Recebidas', target: 'cartasrecebidas' },
-                    { iconImage: '/assets/icons/Newspaper-Fold--Streamline-Ultimate.png', label: 'Editais', target: 'editais' },
                     { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' },
-                    { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' },
-                    { iconImage: '/assets/icons/Business-Contract-Give--Streamline-Ultimate.png', label: 'Ofícios', target: 'oficioscartorio' }
+                    { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' }
                 ]
             },
             {
@@ -666,7 +663,6 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
             {
                 section: 'Gabinete',
                 items: [
-                    { icon: 'fi fi-rs-license', label: 'Ofícios', target: 'oficiosgabinete' },
                     { icon: 'fi fi-rs-lock', label: 'Réus Presos', target: 'reuspresos' },
                     { icon: 'fi fi-rs-lock', label: 'Réus Presos - Substituto', target: 'reuspresossubstituto' },
                     { icon: 'fi fi-rs-sensor-on', label: 'Monitoramento', target: 'monitoramentogabinete'}

@@ -10,7 +10,6 @@ if (getenv('REI170_TEST_ISOLATION') !== 'disposable-rei170-mysql'
 
 require_once __DIR__ . '/../../app/services/CartasReinicioService.php';
 require_once __DIR__ . '/../../app/services/CartasExpedidasService.php';
-require_once __DIR__ . '/../../app/services/CartasRecebidasService.php';
 $db = new PDO((string) getenv('REI170_TEST_DSN'), (string) getenv('REI170_TEST_USER'), (string) getenv('REI170_TEST_PASSWORD'), [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -25,19 +24,16 @@ $db->exec('CREATE TABLE processos (id VARCHAR(64) PRIMARY KEY) ENGINE=InnoDB');
 $db->exec("INSERT INTO processos VALUES ('PROC-1')");
 $db->exec('CREATE TABLE tarefa_movimentacoes (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,entidade_tipo VARCHAR(32) NOT NULL,entidade_id VARCHAR(64) NOT NULL,subtarefa_id VARCHAR(64) NULL,evento VARCHAR(24) NOT NULL,etapa VARCHAR(64) NULL,status_anterior VARCHAR(48) NULL,status_novo VARCHAR(48) NULL,usuario_id VARCHAR(128) NOT NULL,responsavel_usuario_id VARCHAR(128) NULL, responsavel_anterior_usuario_id VARCHAR(128) NULL,processo_id VARCHAR(128) NULL, origem_alocacao VARCHAR(16) NULL, regra_alocacao VARCHAR(120) NULL,ocorrido_em_utc DATETIME(6) NOT NULL,expires_at_utc DATETIME(6) NOT NULL,chave_idempotencia CHAR(64) NOT NULL UNIQUE) ENGINE=InnoDB');
 $db->exec('CREATE TABLE cartas_expedidas (id VARCHAR(64) PRIMARY KEY,processo_origem_id VARCHAR(64),status VARCHAR(64),atualizado_por VARCHAR(64),updated_at DATETIME NULL) ENGINE=InnoDB');
-$db->exec('CREATE TABLE cartas_recebidas (id VARCHAR(64) PRIMARY KEY,processo_origem_id VARCHAR(64),status VARCHAR(64),atualizado_por VARCHAR(64),updated_at DATETIME NULL) ENGINE=InnoDB');
 $db->exec('CREATE TABLE cartas_expedidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_expedida_id VARCHAR(64),tipo VARCHAR(32),ordem INT,status VARCHAR(32),dados_especificos JSON NULL,created_at DATETIME NULL,updated_at DATETIME NULL,KEY carta_ordem(carta_expedida_id,ordem)) ENGINE=InnoDB');
-$db->exec('CREATE TABLE cartas_recebidas_subtarefas (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),tipo VARCHAR(32),ordem INT,status VARCHAR(32),dados_especificos JSON NULL,created_at DATETIME NULL,updated_at DATETIME NULL,KEY carta_ordem(carta_recebida_id,ordem)) ENGINE=InnoDB');
 $db->exec('CREATE TABLE cartas_expedidas_alocados (id VARCHAR(64) PRIMARY KEY,carta_expedida_id VARCHAR(64),usuario_id VARCHAR(64),tipo VARCHAR(16),created_at DATETIME NULL) ENGINE=InnoDB');
-$db->exec('CREATE TABLE cartas_recebidas_alocados (id VARCHAR(64) PRIMARY KEY,carta_recebida_id VARCHAR(64),usuario_id VARCHAR(64),tipo VARCHAR(16),created_at DATETIME NULL) ENGINE=InnoDB');
 $db->exec('CREATE TABLE usuarios (id_usuario VARCHAR(64) PRIMARY KEY,nome VARCHAR(100),sobrenome VARCHAR(100)) ENGINE=InnoDB');
 $db->exec("INSERT INTO usuarios VALUES ('USER-RESTART','Pessoa','Sintética'),('USER-1','Usuário','Teste')");
 $db->exec('CREATE TABLE cartas_reinicio_historico (id CHAR(36) NOT NULL PRIMARY KEY,carta_id VARCHAR(64) NOT NULL,modulo VARCHAR(16) NOT NULL,reiniciada_por VARCHAR(64) NOT NULL,dados_json JSON NOT NULL,reiniciada_em DATETIME NOT NULL,KEY idx_cartas_reinicio_historico_carta(modulo,carta_id,reiniciada_em)) ENGINE=InnoDB');
 
 $seed = static function (PDO $db, string $module, string $id, string $first, string $second, string $status): void {
-    $parent = $module === 'expedidas' ? 'cartas_expedidas' : 'cartas_recebidas';
-    $table = $module === 'expedidas' ? 'cartas_expedidas_subtarefas' : 'cartas_recebidas_subtarefas';
-    $fk = $module === 'expedidas' ? 'carta_expedida_id' : 'carta_recebida_id';
+    $parent = 'cartas_expedidas';
+    $table = 'cartas_expedidas_subtarefas';
+    $fk = 'carta_expedida_id';
     $processField = 'processo_origem_id';
     $st = $db->prepare("INSERT INTO `$parent` (id,`$processField`,status,atualizado_por) VALUES (?,?,?,?)"); $st->execute([$id,'PROC-1',$status,'CREATOR']);
     $st = $db->prepare("INSERT INTO `$table` (id,`$fk`,tipo,ordem,status,dados_especificos) VALUES (?,?,?,?,?,?)");
@@ -45,7 +41,6 @@ $seed = static function (PDO $db, string $module, string $id, string $first, str
     $st->execute(['SECOND-'.$id,$id,$second,2,'em_andamento','{"observacao":"rodada em curso"}']);
 };
 $seed($db,'expedidas','EXP-1','aguardando_envio','aguardando_devolucao','aguardando devolução');
-$seed($db,'recebidas','REC-1','cumprimento','devolucao','aguardando devolução');
 
 // A falha após gravar o histórico deve reverter snapshot, status e dados em conjunto.
 $db->exec("CREATE TRIGGER rei170_force_failure BEFORE UPDATE ON cartas_expedidas FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic failure'");
@@ -63,21 +58,21 @@ if ((int) $db->query("SELECT COUNT(*) FROM cartas_reinicio_historico WHERE carta
 }
 $db->exec('DROP TRIGGER rei170_force_failure');
 
-foreach ([['expedidas','EXP-1'],['recebidas','REC-1']] as [$module,$id]) {
+foreach ([['expedidas','EXP-1']] as [$module,$id]) {
     CartasReinicioService::reiniciar($db,$module,$id,'USER-RESTART');
     $history = CartasReinicioService::historico($db,$module,$id);
     if (count($history) !== 1 || $history[0]['reiniciada_por_nome'] !== 'Pessoa Sintética' || array_key_exists('reiniciada_por', $history[0])) throw new RuntimeException('Autoria legível ou minimização de identificador não persistiu.');
     $snap = $history[0]['dados']['subtasks'] ?? [];
-    $expectedStages = $module === 'expedidas' ? 3 : 4;
+    $expectedStages = 3;
     if (count($snap) !== $expectedStages || ($snap[0]['status'] ?? null) !== 'concluida' || !str_contains((string) $snap[0]['dados_especificos'], 'dados preservados')) throw new RuntimeException('Snapshot não preservou status e dados da rodada anterior.');
-    $parent = $module === 'expedidas' ? 'cartas_expedidas' : 'cartas_recebidas';
-    $table = $module === 'expedidas' ? 'cartas_expedidas_subtarefas' : 'cartas_recebidas_subtarefas';
-    $fk = $module === 'expedidas' ? 'carta_expedida_id' : 'carta_recebida_id';
-    $expectedTypes = $module === 'expedidas' ? ['aguardando_envio','juntada_termo_envio','aguardando_devolucao'] : ['cumprimento','devolucao','juntada_termo_devolucao','baixa'];
+    $parent = 'cartas_expedidas';
+    $table = 'cartas_expedidas_subtarefas';
+    $fk = 'carta_expedida_id';
+    $expectedTypes = ['aguardando_envio','juntada_termo_envio','aguardando_devolucao'];
     $parentStatus = $db->prepare("SELECT status FROM `$parent` WHERE id=?"); $parentStatus->execute([$id]);
-    if ($parentStatus->fetchColumn() !== ($module === 'expedidas' ? 'em_andamento' : 'aguardando cumprimento')) throw new RuntimeException('Carta não retornou ao estado inicial esperado.');
+    if ($parentStatus->fetchColumn() !== ('em_andamento')) throw new RuntimeException('Carta não retornou ao estado inicial esperado.');
     $eventCount = $db->prepare('SELECT COUNT(*) FROM tarefa_movimentacoes WHERE entidade_tipo=? AND entidade_id=? AND usuario_id=? AND processo_id=?');
-    $eventCount->execute([$module === 'expedidas' ? 'carta_expedida' : 'carta_recebida',$id,'USER-RESTART','PROC-1']);
+    $eventCount->execute(['carta_expedida',$id,'USER-RESTART','PROC-1']);
     $actualEventCount = (int) $eventCount->fetchColumn();
     if ($actualEventCount !== 3) throw new RuntimeException('Reinício não registrou etapa inicial, redefinição e mudança do parent com IDs opacos: ' . $module . ' (' . $actualEventCount . ').');
     $current = $db->prepare("SELECT tipo,status,dados_especificos FROM `$table` WHERE `$fk`=? ORDER BY ordem"); $current->execute([$id]); $currentRows = $current->fetchAll();
@@ -111,11 +106,11 @@ if (array_column($newCurrent,'tipo') !== ['cadastro_expedicao','aguardando_assin
 $newHistory = CartasReinicioService::historico($db,'expedidas','EXP-NEW');
 if (count($newHistory)!==1 || count($newHistory[0]['dados']['subtasks']??[])!==5) throw new RuntimeException('Snapshot de carta nova não preservou as cinco etapas.');
 
-foreach ([['expedidas','EXP-DELETE'],['recebidas','REC-DELETE']] as [$module,$id]) {
-    $seed($db,$module,$id,$module === 'expedidas' ? 'aguardando_envio' : 'cumprimento',$module === 'expedidas' ? 'aguardando_devolucao' : 'devolucao',$module === 'expedidas' ? 'aguardando devolução' : 'aguardando devolução');
+foreach ([['expedidas','EXP-DELETE']] as [$module,$id]) {
+    $seed($db,$module,$id,'aguardando_envio','aguardando_devolucao','aguardando devolução');
     CartasReinicioService::reiniciar($db,$module,$id,'USER-RESTART');
-    $parent = $module === 'expedidas' ? 'cartas_expedidas' : 'cartas_recebidas';
-    $service = $module === 'expedidas' ? new CartasExpedidasService($db) : new CartasRecebidasService($db);
+    $parent = 'cartas_expedidas';
+    $service = new CartasExpedidasService($db);
     $trigger = 'rei170_block_delete_' . $module;
     $db->exec("CREATE TRIGGER `$trigger` BEFORE DELETE ON `$parent` FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic delete failure'");
     try { $service->delete($id, 'USER-1'); throw new RuntimeException('Falha sintética de exclusão não foi propagada.'); }
