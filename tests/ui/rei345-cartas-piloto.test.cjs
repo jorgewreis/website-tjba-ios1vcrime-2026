@@ -320,6 +320,9 @@ const render=(route,role,embed=false,id=null,paginada=false,pageNumber=1,status=
       assert.deepEqual(await p.locator('#ce-panel .ce-process-secrecy span').allTextContents(),['Sigilo','Segredo de Justiça']);
       assert.equal(await p.getByRole('link',{name:'Editar',exact:true}).count(),0);
       await p.getByRole('button',{name:'Fechar painel'}).click();
+      // O cadastro novo passou ao Fokus Law e o botão saiu da lista. O formulário fica até a migração manual: o atalho entra só aqui.
+      assert.equal(await p.getByRole('link',{name:'Novo cadastro'}).count(),0);
+      await p.locator('.ce-header').evaluate(el=>el.insertAdjacentHTML('beforeend','<a href="?page=cartasexpedidascreate&amp;piloto=1" data-ce-frame data-title="Nova carta expedida">Novo cadastro</a>'));
       await p.getByRole('link',{name:'Novo cadastro'}).click();
       const create=p.frameLocator('#ce-panel iframe');
       assert.equal(await create.locator('#ce-prioridade-tarefa').inputValue(),'medio');

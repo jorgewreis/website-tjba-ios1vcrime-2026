@@ -85,7 +85,6 @@ $cejuscCssV = @filemtime($assetsRoot . '/css/modules/cartorio/cejusc-v2.css') ?:
                     <option value="" selected disabled>Gerar relatório PDF</option>
                     <?php foreach ($exportMonths as $exportMonth): ?><option value="pdf-<?php echo htmlspecialchars($exportMonth['value'], ENT_QUOTES); ?>" data-export-href="<?php echo htmlspecialchars($exportMonth['href'], ENT_QUOTES); ?>">PDF - <?php echo htmlspecialchars($exportMonth['label'], ENT_QUOTES); ?></option><?php endforeach; ?>
                 </select>
-                <button class="btn btn-primary width-300" type="button" onclick="location.href='/frame.php?page=medidasprotetivascreate'">Nova Medida Protetiva</button>
             </div>
         </div>
         <div class="cejusc-filters">

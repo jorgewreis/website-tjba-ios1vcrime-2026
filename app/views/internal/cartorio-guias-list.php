@@ -231,7 +231,6 @@ if ($totalPages > 0) {
                 include __DIR__ . '/_list_export_buttons.php';
                 ?>
                 </div>
-<button type="button" class="btn btn-primary width-300" id="novo-cadastro-btn">Novo cadastro</button>
             </div>
         </div>
 
