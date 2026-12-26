@@ -45,9 +45,6 @@ $js = '/assets/js/modules/cartorio/cartas-expedidas/piloto.js';
  <section class="ce-queue" aria-label="Fila de cartas expedidas">
   <header class="ce-header">
    <div class="ce-header-copy"><p class="ce-eyebrow">Cartório / Expedição</p><h1>Cartas Expedidas</h1><p class="ce-support">Acompanhe e gerencie as cartas expedidas pela unidade.</p></div>
-   <div class="ce-tools">
-    <a class="ce-button primary" href="?page=cartasexpedidascreate&amp;piloto=1" data-ce-frame data-title="Nova carta expedida">+ Novo cadastro</a>
-   </div>
   </header>
   <form method="get" class="ce-toolbar">
     <input type="hidden" name="page" value="cartasexpedidas">
