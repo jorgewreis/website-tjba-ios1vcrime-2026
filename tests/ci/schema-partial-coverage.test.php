@@ -10,7 +10,6 @@ if (!str_contains($schema, 'ARQUIVO AUXILIAR E PARCIAL')) {
 }
 
 $tables = [
-    'oficios_cartorio_fluxos',
     'processo_djen_vinculos',
     'tarefa_movimentacoes',
     'dashboard2_metric_coverage',

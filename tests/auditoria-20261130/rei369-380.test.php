@@ -19,13 +19,12 @@ if (!$parameter->getType() instanceof ReflectionNamedType || $parameter->getType
 }
 
 require_once $root . '/app/repositories/CartasExpedidasRepository.php';
-require_once $root . '/app/repositories/CartasRecebidasRepository.php';
-foreach ([CartasExpedidasRepository::class, CartasRecebidasRepository::class] as $class) {
+foreach ([CartasExpedidasRepository::class] as $class) {
     if (!in_array('RepositoryRowById', class_uses($class), true)) {
         throw new RuntimeException($class . ' não usa o trait compartilhado.');
     }
 }
-foreach (['public/api/cartorio-guias/desalocar.php', 'public/api/cartorio-oficios/desalocar.php'] as $relative) {
+foreach (['public/api/cartorio-guias/desalocar.php'] as $relative) {
     $source = file_get_contents($root . '/' . $relative);
     if (!is_string($source) || !str_contains($source, 'CartorioAlocacaoHttp::desalocar')) {
         throw new RuntimeException('Desalocação ainda não usa o helper: ' . $relative);

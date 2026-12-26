@@ -76,7 +76,7 @@
         const settings = config || {};
         const storageKey = settings.storageKey || 'cartorio.postReloadToast';
         const cancelEndpointDefault = String(settings.cancelEndpoint || '').trim();
-        const cancelToastKey = String(settings.cancelToastKey || 'oficios.cancel.success').trim();
+        const cancelToastKey = String(settings.cancelToastKey || '').trim();
         const deleteEndpointDefault = String(settings.deleteEndpoint || '').trim();
         const deleteToastKey = String(settings.deleteToastKey || 'registro.delete.success').trim();
         const cancelFallback = settings.cancelFallback || {

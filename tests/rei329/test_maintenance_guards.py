@@ -113,7 +113,6 @@ class MaintenanceGuardTest(unittest.TestCase):
         php, cgi = shutil.which('php'), shutil.which('php-cgi')
         self.assertTrue(php, 'php CLI is required')
         self.assertTrue(cgi, 'php-cgi is required')
-        # Editais scripts are checked statically only; no replay.
         with tempfile.TemporaryDirectory(prefix='rei329-guard-') as tmp:
             root = Path(tmp)
             (root / 'scripts').mkdir()
@@ -121,7 +120,7 @@ class MaintenanceGuardTest(unittest.TestCase):
             helper.mkdir(parents=True)
             marker = root / 'connection-invoked'
             (helper / 'Conection.php').write_text("<?php file_put_contents(dirname(__DIR__, 2) . '/connection-invoked', 'stub'); exit(71);\n", encoding='utf-8')
-            for name in (n for n in SCRIPTS if not n.startswith('migrate-editais-')):
+            for name in SCRIPTS:
                 with self.subTest(name=name):
                     script = root / 'scripts' / name
                     shutil.copyfile(ROOT / 'scripts' / name, script)
@@ -174,11 +173,11 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [php, str(script), '--apply', backup_id, digest, '8.4.5', '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
-                    elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php', 'migrate-dashboard2-editais-fila.php', 'migrate-dashboard2-consultas.php'):
+                    elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php', 'migrate-dashboard2-consultas.php'):
                         refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
                         self.assertEqual(refused.returncode, 2, refused.stderr)
                         self.assertFalse(marker.exists(), 'Dashboard 2 migration reached connector without explicit paths')
-                        migration_name = {'migrate-dashboard2-guias-historico.php': '20261128_dashboard2_guias_expedicao_historico.sql', 'migrate-dashboard2-pessoas-autoria.php': '20261128_dashboard2_pessoas_autoria.sql', 'migrate-dashboard2-editais-fila.php': '20261129_dashboard2_editais_fila.sql', 'migrate-dashboard2-consultas.php': '20261129_dashboard2_consultas.sql'}[name]
+                        migration_name = {'migrate-dashboard2-guias-historico.php': '20261128_dashboard2_guias_expedicao_historico.sql', 'migrate-dashboard2-pessoas-autoria.php': '20261128_dashboard2_pessoas_autoria.sql', 'migrate-dashboard2-consultas.php': '20261129_dashboard2_consultas.sql'}[name]
                         migration = root / 'database' / 'migrations' / migration_name
                         migration.parent.mkdir(parents=True, exist_ok=True)
                         migration.write_text('CREATE TABLE fixture (id INT);', encoding='utf-8')
@@ -212,7 +211,7 @@ class MaintenanceGuardTest(unittest.TestCase):
     def test_loopback_http_through_cgi(self):
         cgi = shutil.which('php-cgi')
         self.assertTrue(cgi, 'php-cgi is required')
-        # Never dispatch editais or the 13 other mutating scripts.
+        # Scripts are copied next to a connection stub; none reaches a database.
         with tempfile.TemporaryDirectory(prefix='rei329-http-') as tmp:
             root = Path(tmp)
             (root / 'scripts').mkdir()
@@ -220,7 +219,7 @@ class MaintenanceGuardTest(unittest.TestCase):
             helper.mkdir(parents=True)
             marker = root / 'connection-invoked'
             (helper / 'Conection.php').write_text("<?php file_put_contents(dirname(__DIR__, 2) . '/connection-invoked', 'stub'); exit(71);\n", encoding='utf-8')
-            names = [n for n in SCRIPTS if not n.startswith('migrate-editais-')]
+            names = list(SCRIPTS)
             for name in names:
                 shutil.copyfile(ROOT / 'scripts' / name, root / 'scripts' / name)
             class Handler(http.server.BaseHTTPRequestHandler):

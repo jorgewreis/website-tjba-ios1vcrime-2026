@@ -2,8 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/CartasExpedidasEstadoFluxo.php';
-require_once __DIR__ . '/../helpers/CartasRecebidasFilaHelper.php';
-require_once __DIR__ . '/../helpers/EditaisUiCopy.php';
 
 /** Aggregates real unit workflow and prospective movement data for Dashboard 2. */
 final class Dashboard2OperationalMetricsService
@@ -206,169 +204,10 @@ final class Dashboard2OperationalMetricsService
             $unmapped[] = 'Cartas expedidas: subtarefas operacionais indisponíveis.';
         }
 
-        if ($this->tableExists('cartas_recebidas') && $this->tableExists('cartas_recebidas_subtarefas')) {
-            try {
-                $rows = $this->pdo->query(
-                    "SELECT p.id,p.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status,s.created_at,s.updated_at "
-                    ."FROM cartas_recebidas p LEFT JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=p.id "
-                    ."WHERE ((p.created_at >= DATE_SUB(CURDATE(), INTERVAL {$windowDays} DAY) AND p.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) OR p.created_at IS NULL) "
-                    ."ORDER BY p.id,s.ordem,s.id"
-                )->fetchAll(PDO::FETCH_ASSOC);
-                $counts = ['cumprimento'=>0,'devolucao'=>0,'finalizadas'=>0];
-                $unknown = 0; $currentId = null; $parentStatus = ''; $stages = [];
-                $classify = static function () use (&$counts,&$unknown,&$parentStatus,&$stages): void {
-                    $status = CartasRecebidasFilaHelper::resolver(['status'=>$parentStatus], $stages);
-                    if (($status['grupo'] ?? '') === 'cancelada') return;
-                    if (($status['consistente'] ?? false) !== true) { $unknown++; return; }
-                    if (($status['grupo'] ?? '') === 'cumprimento') $counts['cumprimento']++;
-                    elseif (($status['grupo'] ?? '') === 'devolucao') $counts['devolucao']++;
-                    elseif (($status['grupo'] ?? '') === 'encerrada') $counts['finalizadas']++;
-                    else $unknown++;
-                };
-                foreach ($rows as $row) {
-                    $id = trim((string)($row['id'] ?? ''));
-                    if ($id === '') { $unknown++; continue; }
-                    if ($currentId !== null && $id !== $currentId) { $classify(); $stages=[]; }
-                    $currentId = $id;
-                    $parentStatus = (string)($row['parent_status'] ?? '');
-                    if (($row['subtask_id'] ?? null) !== null) $stages[] = [
-                        'id'=>$row['subtask_id'],'tipo'=>$row['tipo'],'ordem'=>$row['ordem'],
-                        'status'=>$row['stage_status'],'created_at'=>$row['created_at'],'updated_at'=>$row['updated_at'],
-                    ];
-                }
-                if ($currentId !== null) $classify();
-                $flows[] = [
-                    'chave'=>'cartas_recebidas',
-                    'titulo'=>'Cartas recebidas',
-                    'etapas'=>[
-                        ['key'=>'cumprimento','label'=>'Aguardando cumprimento','count'=>$counts['cumprimento']],
-                        ['key'=>'devolucao','label'=>'Aguardando devolução','count'=>$counts['devolucao']],
-                        ['key'=>'finalizadas','label'=>'Finalizadas','count'=>$counts['finalizadas']],
-                    ],
-                    'cobertura'=>$unknown === 0 ? 'completa' : 'parcial',
-                    'escopo'=>'cadastros_no_periodo_estado_atual',
-                    'periodo_dias'=>$periodDays,
-                    'nota'=>'Etapa atual das cartas recebidas cadastradas no período.'.($unknown > 0 ? ' Há cartas com etapa a conferir.' : ''),
-                    'desconhecidas'=>$unknown,
-                ];
-            } catch (Throwable $e) {
-                error_log('dashboard resumo [fluxo de cartas recebidas]: falha interna.');
-                $unmapped[] = 'Cartas recebidas: fonte de etapas indisponível.';
-            }
-        } else {
-            $unmapped[] = 'Cartas recebidas: subtarefas operacionais indisponíveis.';
-        }
-
-        $genericModules = [
-            [
-                'chave'=>'oficios', 'titulo'=>'Ofícios do Cartório', 'parent'=>'oficios_cartorio',
-                'child'=>'oficios_cartorio_subtarefas', 'foreign'=>'oficio_cartorio_id',
-                'phaseTypes'=>['enviar_oficio'=>'envio','juntar_termo_envio'=>'juntada'],
-                'phaseLabels'=>['envio'=>'Aguardando envio','juntada'=>'Aguardando juntada','finalizadas'=>'Finalizados'],
-                'activeParentStatuses'=>['pendente'],
-            ],
-            [
-                'chave'=>'editais', 'titulo'=>'Editais', 'parent'=>'editais',
-                'child'=>'editais_subtarefas', 'foreign'=>'edital_id',
-                'phaseTypes'=>['certificacao_publicacao'=>'publicacao','certificacao_decurso_prazo'=>'decurso'],
-                'phaseLabels'=>['publicacao'=>'Aguardando publicação','decurso'=>'Aguardando decurso de prazo','finalizadas'=>'Finalizados'],
-                'activeParentStatuses'=>[
-                    CartasExpedidasEstadoFluxo::normalizar(EditaisUiCopy::STATUS_AGUARDANDO_PUBLICACAO),
-                    CartasExpedidasEstadoFluxo::normalizar(EditaisUiCopy::STATUS_AGUARDANDO_DECURSO),
-                    'pendente','em_andamento',
-                ],
-            ],
-        ];
-        foreach ($genericModules as $module) {
-            if (!$this->tableExists($module['parent']) || !$this->tableExists($module['child'])) {
-                $unmapped[] = $module['titulo'].': subtarefas operacionais indisponíveis.';
-                continue;
-            }
-            try {
-                $rows = $this->pdo->query(
-                    "SELECT p.id,p.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status "
-                    ."FROM {$module['parent']} p LEFT JOIN {$module['child']} s ON s.{$module['foreign']}=p.id "
-                    ."WHERE ((p.created_at >= DATE_SUB(CURDATE(), INTERVAL {$windowDays} DAY) AND p.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) OR p.created_at IS NULL) "
-                    ."ORDER BY p.id,s.ordem,s.id"
-                )->fetchAll(PDO::FETCH_ASSOC);
-                $counts = array_fill_keys(array_keys($module['phaseLabels']), 0);
-                $unknown = 0; $currentId = null; $parentStatus = ''; $stages = [];
-                $classify = static function () use (&$counts,&$unknown,&$parentStatus,&$stages,$module): void {
-                    $parent = CartasExpedidasEstadoFluxo::normalizar($parentStatus);
-                    if (in_array($parent,['cancelada','cancelado','excluida','excluido'],true)) return;
-                    if (!in_array($parent,['concluida','finalizada'],true)
-                        && !in_array($parent,$module['activeParentStatuses'],true)) { $unknown++; return; }
-                    if ($stages === []) { $unknown++; return; }
-                    $valid = ['pendente','em_andamento','concluida','pulada','cancelada'];
-                    foreach ($stages as $stage) {
-                        if (!in_array(CartasExpedidasEstadoFluxo::normalizar((string)$stage['stage_status']),$valid,true)) { $unknown++; return; }
-                    }
-                    if (in_array($parent,['concluida','finalizada'],true)) {
-                        foreach ($stages as $stage) {
-                            if (!in_array(CartasExpedidasEstadoFluxo::normalizar((string)$stage['stage_status']),['concluida','pulada'],true)) { $unknown++; return; }
-                        }
-                        $counts['finalizadas']++; return;
-                    }
-                    $orders = [];
-                    foreach ($stages as $candidate) {
-                        $order = (string)($candidate['ordem'] ?? '');
-                        if ($order === '' || isset($orders[$order])) { $unknown++; return; }
-                        $orders[$order] = true;
-                    }
-                    usort($stages,static fn(array $a,array $b): int => ((int)($a['ordem']??PHP_INT_MAX)) <=> ((int)($b['ordem']??PHP_INT_MAX)));
-                    $active = array_values(array_filter($stages,static fn(array $stage): bool => CartasExpedidasEstadoFluxo::normalizar((string)$stage['stage_status']) === 'em_andamento'));
-                    if (count($active)>1) { $unknown++; return; }
-                    if (count($active)===1) {
-                        $stage=$active[0]; $seenActive=false;
-                        foreach ($stages as $candidate) {
-                            $candidateStatus=CartasExpedidasEstadoFluxo::normalizar((string)$candidate['stage_status']);
-                            if ($candidate === $stage) { $seenActive=true; continue; }
-                            if ((!$seenActive && !in_array($candidateStatus,['concluida','pulada'],true))
-                                || ($seenActive && $candidateStatus!=='pendente')) { $unknown++; return; }
-                        }
-                    }
-                    else {
-                        $pending = array_values(array_filter($stages,static fn(array $stage): bool => CartasExpedidasEstadoFluxo::normalizar((string)$stage['stage_status']) === 'pendente'));
-                        if ($pending===[]) { $unknown++; return; }
-                        $stage=$pending[0];
-                        foreach ($stages as $candidate) {
-                            $candidateStatus=CartasExpedidasEstadoFluxo::normalizar((string)$candidate['stage_status']);
-                            if ((int)$candidate['ordem'] < (int)$stage['ordem'] && !in_array($candidateStatus,['concluida','pulada'],true)) { $unknown++; return; }
-                            if ((int)$candidate['ordem'] > (int)$stage['ordem'] && $candidateStatus!=='pendente') { $unknown++; return; }
-                        }
-                    }
-                    $type = trim((string)($stage['tipo']??''));
-                    $phase = $module['phaseTypes'][$type] ?? null;
-                    if ($phase===null || !array_key_exists($phase,$counts)) { $unknown++; return; }
-                    $counts[$phase]++;
-                };
-                foreach ($rows as $row) {
-                    $id=trim((string)($row['id']??''));
-                    if ($id==='' ) { $unknown++; continue; }
-                    if ($currentId!==null && $id!==$currentId) { $classify(); $stages=[]; }
-                    $currentId=$id; $parentStatus=(string)($row['parent_status']??'');
-                    if (($row['subtask_id']??null)!==null) $stages[]=$row;
-                }
-                if ($currentId!==null) $classify();
-                $stagesOutput=[];
-                foreach ($module['phaseLabels'] as $key=>$label) $stagesOutput[]=['key'=>$key,'label'=>$label,'count'=>$counts[$key]];
-                $flows[]=[
-                    'chave'=>$module['chave'],'titulo'=>$module['titulo'],'etapas'=>$stagesOutput,
-                    'cobertura'=>$unknown===0?'completa':'parcial',
-                    'escopo'=>'cadastros_no_periodo_estado_atual','periodo_dias'=>$periodDays,
-                    'nota'=>'Etapa atual dos cadastros no período.'.($unknown>0?' Há registros com etapa a conferir.':''),
-                    'desconhecidas'=>$unknown,
-                ];
-            } catch (Throwable $e) {
-                error_log('dashboard resumo [fluxo '.$module['chave'].']: falha interna.');
-                $unmapped[] = $module['titulo'].': fonte de etapas indisponível.';
-            }
-        }
-
         // CEJUSC stores the referral, but no operational status transition that
         // would identify a current protection-measure stage.
         $unmapped[] = 'Medidas protetivas: o encaminhamento não registra a etapa operacional atual.';
-        $unmapped[] = 'Ofícios do Gabinete e monitoramento eletrônico: sem mapeamento de etapa atual validado.';
+        $unmapped[] = 'Monitoramento eletrônico: sem mapeamento de etapa atual validado.';
 
         return [
             'disponivel'=>$flows!==[],
@@ -458,50 +297,6 @@ final class Dashboard2OperationalMetricsService
             ];
         } catch (Throwable $e) {
             error_log('dashboard resumo [datas comprovadas de expedição]: falha interna.');
-            return $empty;
-        }
-    }
-
-    /** Datas de decurso de editais são datas civis, sem horário de vencimento. */
-    public function editalDeadlineBuckets(bool $authorized): array
-    {
-        $empty = [
-            'disponivel'=>false, 'escopo'=>'editais', 'granularidade'=>'dia_calendario', 'cobertura'=>'indisponivel',
-            'vencidos'=>null, 'vence_hoje'=>null, 'proximos_2_dias'=>null, 'dias_3_a_7'=>null,
-            'proximos_7_dias'=>null, 'total_monitorado'=>null,
-        ];
-        if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
-            || !$this->tableExists('editais') || !$this->tableExists('editais_subtarefas')
-            || !$this->columnExists('editais', 'data_decurso_prazo')) return $empty;
-
-        try {
-            $rows = $this->pdo->query("SELECT p.id,p.data_decurso_prazo,s.status etapa_status
-                FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id
-                WHERE s.tipo='certificacao_decurso_prazo' AND s.status='em_andamento'
-                  AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada')
-                ORDER BY p.id,s.id")->fetchAll(PDO::FETCH_ASSOC);
-            $counts = ['vencidos'=>0,'vence_hoje'=>0,'proximos_2_dias'=>0,'dias_3_a_7'=>0];
-            $seen = [];
-            $today = new DateTimeImmutable('today', $this->timezone);
-            foreach ($rows as $row) {
-                $id = trim((string)($row['id'] ?? ''));
-                $raw = trim((string)($row['data_decurso_prazo'] ?? ''));
-                if ($id === '' || isset($seen[$id]) || !in_array((string)($row['etapa_status'] ?? ''), ['em_andamento'], true)) return $empty;
-                $seen[$id] = true;
-                $due = DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $this->timezone);
-                if ($due === false || $due->format('Y-m-d') !== $raw) return $empty;
-                if ($due < $today) $counts['vencidos']++;
-                elseif ($due == $today) $counts['vence_hoje']++;
-                elseif ($due <= $today->modify('+2 days')) $counts['proximos_2_dias']++;
-                elseif ($due <= $today->modify('+6 days')) $counts['dias_3_a_7']++;
-            }
-            $upcoming = $counts['vence_hoje'] + $counts['proximos_2_dias'] + $counts['dias_3_a_7'];
-            return [
-                'disponivel'=>true, 'escopo'=>'editais', 'granularidade'=>'dia_calendario', 'cobertura'=>'completa',
-                ...$counts, 'proximos_7_dias'=>$upcoming, 'total_monitorado'=>$counts['vencidos'] + $upcoming,
-            ];
-        } catch (Throwable) {
-            error_log('dashboard resumo [datas civis de decurso de editais]: falha interna.');
             return $empty;
         }
     }
@@ -619,7 +414,7 @@ final class Dashboard2OperationalMetricsService
             ['key'=>'16_a_30_dias','label'=>'De 16 a 30 dias'],
             ['key'=>'mais_de_30_dias','label'=>'Mais de 30 dias'],
         ];
-        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_cadastro','cartas_expedidas_envio','oficios_envio','oficios_juntada','guias_expedicao','guias_envio','editais_publicacao'];
+        $pendingKeys = ['cartas_prazos_vencidos','cartas_expedidas_cadastro','cartas_expedidas_envio','guias_expedicao','guias_envio'];
         $unavailableDetails = array_fill_keys($pendingKeys, ['tempo_fila_dias'=>null,'tempo_fila_cobertura'=>'indisponivel']);
         $empty = ['faixas'=>array_map(static fn($item)=>$item+['count'=>null],$labels),'rastreadas'=>null,'total_pendencias'=>null,'sem_data'=>null,'completa'=>false,'detalhes'=>$unavailableDetails,'cobertura'=>'indisponivel'];
         if (!$authorized || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
@@ -628,12 +423,10 @@ final class Dashboard2OperationalMetricsService
         if ($movementCoverage === null) return $empty;
 
         $sources = [
-            ['keys'=>['cartas_prazos_vencidos'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas','cartas_recebidas','cartas_recebidas_subtarefas']],
+            ['keys'=>['cartas_prazos_vencidos'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas']],
             ['keys'=>['cartas_expedidas_cadastro'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas']],
             ['keys'=>['cartas_expedidas_envio'],'tables'=>['cartas_expedidas','cartas_expedidas_subtarefas']],
-            ['keys'=>['oficios_envio','oficios_juntada'],'tables'=>['oficios_cartorio','oficios_cartorio_subtarefas']],
             ['keys'=>['guias_expedicao','guias_envio'],'tables'=>['guias','guias_subtarefas']],
-            ['keys'=>['editais_publicacao'],'tables'=>['editais','editais_subtarefas']],
         ];
         $sourceReady = array_fill_keys($pendingKeys, false);
         $expected = [];
@@ -672,14 +465,11 @@ final class Dashboard2OperationalMetricsService
         $invalidDateByKey = array_fill_keys($pendingKeys, false);
         $keyForTask = static function (array $task): ?string {
             return match ((string)($task['entity_type']??'') . ':' . (string)($task['stage']??'')) {
-                'carta_expedida:aguardando_devolucao', 'carta_recebida:cumprimento' => 'cartas_prazos_vencidos',
+                'carta_expedida:aguardando_devolucao' => 'cartas_prazos_vencidos',
                 'carta_expedida:cadastro_expedicao' => 'cartas_expedidas_cadastro',
                 'carta_expedida:aguardando_envio' => 'cartas_expedidas_envio',
-                'oficio_cartorio:enviar_oficio' => 'oficios_envio',
-                'oficio_cartorio:juntar_termo_envio' => 'oficios_juntada',
                 'guia:expedicao_guia' => 'guias_expedicao',
                 'guia:envio_guia' => 'guias_envio',
-                'edital:certificacao_publicacao' => 'editais_publicacao',
                 default => null,
             };
         };
@@ -746,20 +536,12 @@ final class Dashboard2OperationalMetricsService
             foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id,p.prazo_dias FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_devolucao' AND s.status='em_andamento' WHERE p.prazo_dias>0 AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $tasks[] = ['entity_type'=>'carta_expedida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'aguardando_devolucao','prazo_dias'=>(int)$row['prazo_dias'],'needs_send_date'=>true];
             }
-            foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id,p.prazo_dias,p.data_recebimento FROM cartas_recebidas p JOIN cartas_recebidas_subtarefas s ON s.carta_recebida_id=p.id AND s.tipo='cumprimento' AND s.status='em_andamento' WHERE p.prazo_dias>0 AND p.data_recebimento IS NOT NULL AND LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $received = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$row['data_recebimento'], $this->timezone);
-                if ($received === false || $received->modify('+' . (int)$row['prazo_dias'] . ' days') >= $today) continue;
-                $tasks[] = ['entity_type'=>'carta_recebida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'cumprimento'];
-            }
         }
         if ($expected['cartas_expedidas_envio'] > 0) {
             foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='aguardando_envio' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'carta_expedida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'aguardando_envio'];
         }
         if ($expected['cartas_expedidas_cadastro'] > 0) {
             foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id FROM cartas_expedidas p JOIN cartas_expedidas_subtarefas s ON s.carta_expedida_id=p.id AND s.tipo='cadastro_expedicao' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'carta_expedida','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>'cadastro_expedicao'];
-        }
-        if ($expected['oficios_envio'] > 0 || $expected['oficios_juntada'] > 0) {
-            foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id,s.tipo stage FROM oficios_cartorio p JOIN oficios_cartorio_subtarefas s ON s.oficio_cartorio_id=p.id AND s.status='em_andamento' AND s.tipo IN ('enviar_oficio','juntar_termo_envio') WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'oficio_cartorio','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>(string)$row['stage']];
         }
         if ($expected['guias_expedicao'] > 0 || $expected['guias_envio'] > 0) {
             $query = $this->pdo->query("SELECT g.id entity_id,g.status parent_status,s.id subtask_id,s.tipo,s.ordem,s.status stage_status FROM guias g JOIN guias_subtarefas s ON s.guia_id=g.id WHERE LOWER(REPLACE(TRIM(COALESCE(g.status,'')),'concluída','concluida')) NOT IN ('concluida','finalizada','cancelada') AND ((s.ordem=3 AND s.tipo='expedicao_guia') OR (s.ordem=7 AND s.tipo='envio_guia')) ORDER BY g.id,s.ordem");
@@ -778,9 +560,6 @@ final class Dashboard2OperationalMetricsService
                 }
             }
             if ($expected['guias_expedicao'] !== $found['expedicao'] || $expected['guias_envio'] !== $found['envio']) throw new RuntimeException('Cobertura das filas de guias divergiu.');
-        }
-        if ($expected['editais_publicacao'] > 0) {
-            foreach ($this->pdo->query("SELECT p.id entity_id,s.id subtask_id,s.tipo stage FROM editais p JOIN editais_subtarefas s ON s.edital_id=p.id AND s.tipo='certificacao_publicacao' AND s.status='em_andamento' WHERE LOWER(REPLACE(TRIM(COALESCE(p.status,'')),'concluída','concluida')) NOT IN ('concluida','cancelada','finalizada')")->fetchAll(PDO::FETCH_ASSOC) as $row) $tasks[] = ['entity_type'=>'edital','entity_id'=>(string)$row['entity_id'],'subtask_id'=>(string)$row['subtask_id'],'stage'=>(string)$row['stage']];
         }
 
         $outgoingIds = [];
@@ -832,14 +611,11 @@ final class Dashboard2OperationalMetricsService
         $countByType = [];
         foreach ($resolved as $task) $countByType[$task['entity_type'].':'.$task['stage']] = ($countByType[$task['entity_type'].':'.$task['stage']] ?? 0) + 1;
         $expectedByKey = [
-            'cartas_prazos_vencidos'=>($countByType['carta_expedida:aguardando_devolucao']??0)+($countByType['carta_recebida:cumprimento']??0),
+            'cartas_prazos_vencidos'=>$countByType['carta_expedida:aguardando_devolucao']??0,
             'cartas_expedidas_cadastro'=>$countByType['carta_expedida:cadastro_expedicao']??0,
             'cartas_expedidas_envio'=>$countByType['carta_expedida:aguardando_envio']??0,
-            'oficios_envio'=>$countByType['oficio_cartorio:enviar_oficio']??0,
-            'oficios_juntada'=>$countByType['oficio_cartorio:juntar_termo_envio']??0,
             'guias_expedicao'=>$countByType['guia:expedicao_guia']??0,
             'guias_envio'=>$countByType['guia:envio_guia']??0,
-            'editais_publicacao'=>$countByType['edital:certificacao_publicacao']??0,
         ];
         foreach ($expectedByKey as $key=>$actual) if (isset($expected[$key]) && $expected[$key] !== $actual) throw new RuntimeException('Contagem de pendências divergiu da fonte operacional.');
         return $resolved;

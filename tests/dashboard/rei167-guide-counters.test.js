@@ -28,10 +28,8 @@ for (const id of ['dash-queue-guias-expedicao-row', 'dash-queue-guias-envio-row'
 assert.match(view, /<b>Guias<\/b><br>aguardando expedição/);
 assert.match(view, /<b>Guias<\/b><br>aguardando envio/);
 assert.match(view, /<strong>Cadastro de Expedição de Cartas<\/strong><span>Últimos 30 dias<\/span>/);
-assert.match(view, /<strong>Cadastro de Expedição de Ofícios<\/strong><span>Ano corrente<\/span>/);
 assert.match(summary, /INTERVAL 29 DAY/, 'registration series must query a 30-day window including today');
 assert.match(summary, /\$lettersRegistered\[\$kind\]\s*\+=\s*\$count/, 'letter headline must sum the 30 daily counts');
-assert.match(summary, /MAKEDATE\(YEAR\(CURDATE\(\)\),1\)/, 'office headline must count the current calendar year');
 assert.match(view, /<section[^>]*id="dash-sector-column"[^>]*hidden/,
   'outer sector column starts hidden until an indicator is available');
 
@@ -53,13 +51,12 @@ class Element {
 
 const ids = [...view.matchAll(/id="([^"]+)"/g)].map(match => match[1]);
 const elements = new Map(ids.map(id => [id, new Element(id)]));
-for (const id of ['dash-queue-expedidas-row','dash-queue-recebidas-row','dash-queue-oficios-row','dash-queue-editais-row','dash-overdue-expedidas-row','dash-overdue-recebidas-row','dash-queue-guias-expedicao-row','dash-queue-guias-envio-row']) {
+for (const id of ['dash-queue-expedidas-row','dash-overdue-expedidas-row','dash-queue-guias-expedicao-row','dash-queue-guias-envio-row']) {
   const row = elements.get(id); if (row) { row.className = 'dash-sector-metric'; row.strong = elements.get(id.replace(/-row$/, '').replace('row','')); }
 }
 for (const [rowId, strongId] of [
-  ['dash-queue-expedidas-row','dash-queue-expedidas'], ['dash-queue-recebidas-row','dash-queue-recebidas'],
-  ['dash-queue-oficios-row','dash-queue-oficios'], ['dash-queue-editais-row','dash-queue-editais'],
-  ['dash-overdue-expedidas-row','dash-overdue-expedidas'], ['dash-overdue-recebidas-row','dash-overdue-recebidas'],
+  ['dash-queue-expedidas-row','dash-queue-expedidas'],
+  ['dash-overdue-expedidas-row','dash-overdue-expedidas'],
   ['dash-queue-guias-expedicao-row','dash-queue-guias-expedicao'], ['dash-queue-guias-envio-row','dash-queue-guias-envio']
 ]) if (elements.has(rowId)) elements.get(rowId).strong = elements.get(strongId);
 
@@ -80,9 +77,9 @@ const sandbox = { window, document, Chart, fetch: async () => responseQueue.shif
 vm.runInNewContext(source, sandbox, { filename: 'dashboard-interno.js' });
 const permitted = (filas, sector = {conectado:true,areas:['CARTORIO']}) => ({
   ok: true, json: async () => ({
-    geral: {filas:sector.generalFilas||filas,cartas_cadastradas:{expedidas:12,recebidas:7,ultimos_30_dias:{labels:Array.from({length:30},(_,i)=>`D${i+1}`),expedidas:Array.from({length:30},(_,i)=>i),recebidas:Array.from({length:30},(_,i)=>i+1)}},oficios_cadastrados:{ano:{cartorio:24,gabinete:16},ultimos_30_dias:{labels:Array.from({length:30},(_,i)=>`D${i+1}`),cartorio:Array.from({length:30},(_,i)=>i+2),gabinete:Array.from({length:30},(_,i)=>i+3)}}},
-    setor: {...sector,filas,prazos_vencidos:{expedidas:0,recebidas:0},prazos_vencidos_dias:{}},
-    usuario:{modules:[],oficios_expedidos_30d:0,medidas_protetivas_expedidas_30d:0}, alertas:[]
+    geral: {filas:sector.generalFilas||filas,cartas_cadastradas:{expedidas:12,ultimos_30_dias:{labels:Array.from({length:30},(_,i)=>`D${i+1}`),expedidas:Array.from({length:30},(_,i)=>i)}}},
+    setor: {...sector,filas,prazos_vencidos:{expedidas:0},prazos_vencidos_dias:{}},
+    usuario:{modules:[],medidas_protetivas_expedidas_30d:0}, alertas:[]
   })
 });
 const denied = {ok:false,json:async()=>({error:'Acesso negado'})};
@@ -102,27 +99,18 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
 
 (async () => {
   const runnerPayloads = readRunnerPayloads();
-  await refresh([{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1},{key:'oficios',type:'enviar_oficio',count:1}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza',guias_envio:'Bruno Lima',oficios:'Bruno Lima'}});
+  await refresh([{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza',guias_envio:'Bruno Lima'}});
   assert.equal(value('dash-registered-expedidas'), '12');
-  assert.equal(value('dash-registered-recebidas'), '7');
-  assert.equal(value('dash-offices-year-cartorio'), '24');
-  assert.equal(value('dash-offices-year-gabinete'), '16');
   const lettersChart=chartInstances.find(chart=>chart.element.id==='dash-chart-cadastros-semana');
-  const officesChart=chartInstances.find(chart=>chart.element.id==='dash-chart-oficios-semana');
   assert.equal(lettersChart.config.data.labels.length, 30);
   assert.deepEqual(lettersChart.config.data.labels, Array.from({length:30},(_,i)=>`D${i+1}`));
   assert.deepEqual(lettersChart.config.data.datasets[0].data, Array.from({length:30},(_,i)=>i));
-  assert.deepEqual(lettersChart.config.data.datasets[1].data, Array.from({length:30},(_,i)=>i+1));
-  assert.equal(officesChart.config.data.labels.length, 30);
-  assert.deepEqual(officesChart.config.data.datasets[0].data, Array.from({length:30},(_,i)=>i+2));
-  assert.deepEqual(officesChart.config.data.datasets[1].data, Array.from({length:30},(_,i)=>i+3));
   for (const id of ['dash-queue-guias-expedicao-responsaveis','dash-queue-guias-envio-responsaveis']) {
     assert.equal(value(id), id.includes('expedicao')?'Responsável: Ana':'Responsável: Bruno');
     assert.equal(elements.get(id).children[0].tagName, 'IMG');
     assert.equal(elements.get(id).children[2].tagName, 'B');
     assert.equal(elements.get(id).hidden, false);
   }
-  assert.equal(value('dash-queue-oficios-responsaveis'), 'Responsável: Bruno');
   for (const [count,tier] of [[1,'mint'],[4,'purple'],[10,'warning'],[11,'danger']]) {
     await refresh([{key:'guias',type:'expedicao_guia',count}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza'},responsaveis_proprios:{guias:true,guias_expedicao:true}});
     assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: você');
@@ -132,28 +120,23 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Ana Souza',guias_expedicao:'Ana Souza'},responsaveis_proprios:{guias:false,guias_expedicao:false}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Ana');
   assert.equal(elements.get('dash-queue-guias-expedicao-row').classList.contains('dash-own-mint'), false);
-  for (const id of ['dash-queue-expedidas-responsaveis','dash-queue-recebidas-responsaveis','dash-queue-editais-responsaveis','dash-overdue-expedidas-responsaveis','dash-overdue-recebidas-responsaveis']) assert.equal(elements.get(id).hidden, true);
+  for (const id of ['dash-queue-expedidas-responsaveis','dash-overdue-expedidas-responsaveis']) assert.equal(elements.get(id).hidden, true);
   await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Lia legado',guias_expedicao:'  Érica   da Silva  '}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Érica');
   await refresh([{key:'guias',type:'expedicao_guia',count:2}], {conectado:true,areas:['CARTORIO'],responsaveis_regras:{guias:'Lia legado',guias_expedicao:'Carla Dias'}});
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), 'Responsável: Carla');
-  assert.equal(elements.get('dash-queue-oficios-responsaveis').hidden, true);
   await refresh([{key:'guias',type:'expedicao_guia',count:2}]);
   assert.equal(elements.get('dash-queue-guias-expedicao-responsaveis').hidden, true);
   assert.equal(value('dash-queue-guias-expedicao-responsaveis'), '');
   await refresh([
     {key:'guias',type:'expedicao_guia',count:2},
     {key:'cartas_expedidas',type:'aguardando_envio',count:4},
-    {key:'editais',type:'certificacao_publicacao',count:3},
-    {key:'oficios',type:'enviar_oficio',count:1}
   ]);
   assert.equal(value('dash-queue-guias-expedicao'), '2');
   assert.equal(value('dash-queue-guias-envio'), '0');
   assert.equal(elements.get('dash-queue-guias-expedicao-row').hidden, false);
   assert.equal(elements.get('dash-queue-guias-envio-row').hidden, true);
   assert.equal(value('dash-queue-expedidas'), '4');
-  assert.equal(value('dash-queue-editais'), '3');
-  assert.equal(value('dash-queue-oficios'), '1');
   assert.equal(elements.get('dash-cartorio-queue').hidden, false);
   const cartorioPayload = await permitted([{key:'guias',type:'expedicao_guia',count:2}]).json();
   assert.deepEqual(cartorioPayload.setor.filas, cartorioPayload.geral.filas);
@@ -177,7 +160,7 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   assert.equal(value('dash-queue-guias-expedicao'), '0');
   assert.equal(value('dash-queue-guias-envio'), '0');
   assert.equal(elements.get('dash-cartorio-queue').hidden, true);
-  for (const id of ['dash-queue-expedidas-row','dash-queue-recebidas-row','dash-queue-oficios-row','dash-queue-editais-row','dash-queue-guias-expedicao-row','dash-queue-guias-envio-row','dash-overdue-expedidas-row','dash-overdue-recebidas-row']) assert.equal(elements.get(id).hidden, true, id);
+  for (const id of ['dash-queue-expedidas-row','dash-queue-guias-expedicao-row','dash-queue-guias-envio-row','dash-overdue-expedidas-row']) assert.equal(elements.get(id).hidden, true, id);
 
   await refresh([], {conectado:false,areas:['CARTORIO','GABINETE'],selecionado:'GABINETE',generalFilas:[{key:'guias',type:'expedicao_guia',count:8}]});
   assert.equal(elements.get('dash-cartorio-queue').hidden, true);
@@ -196,7 +179,7 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   await refresh(denied);
   assert.equal(elements.get('dash-cartorio-queue').hidden, true);
   assert.equal(elements.get('dashboard-erro').hidden, false, 'request error stays visible outside hidden sector');
-  for (const [key,type] of [['cartas_expedidas','aguardando_envio'],['cartas_recebidas','devolucao'],['oficios','enviar_oficio'],['editais','certificacao_publicacao']]) {
+  for (const [key,type] of [['cartas_expedidas','aguardando_envio']]) {
     await refresh([{key,type,count:1}]);
     assert.equal(elements.get('dash-sector-column').hidden, false, `${key} keeps sector visible without guides`);
   }
@@ -206,11 +189,10 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   assert.equal(elements.get('dash-sector-column').hidden, false, 'overdue indicator alone keeps sector visible');
   // The overdue card uses the same assignment even when the dispatch queue is empty.
   const assigned = await permitted([]).json();
-  assigned.setor.prazos_vencidos = {expedidas:2,recebidas:1};
-  assigned.setor.prazos_vencidos_dias = {expedidas:9,recebidas:3};
+  assigned.setor.prazos_vencidos = {expedidas:2};
+  assigned.setor.prazos_vencidos_dias = {expedidas:9};
   assigned.setor.responsaveis_regras = {cartas_expedidas_envio:'Lia Teste',cartas_expedidas_vencidas:'Lia Teste',cartas_expedidas_devolucao:'Nina Etapa Seguinte'};
   const overdueExpedidasRow = elements.get('dash-overdue-expedidas-row');
-  const overdueRecebidasRow = elements.get('dash-overdue-recebidas-row');
   const ownColors = row => [...row.classes].filter(cls => cls.startsWith('dash-own-'));
 
   for (const [ownAssignment,label] of [[false,'Lia'],[true,'você']]) {
@@ -219,7 +201,6 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
     assert.equal(value('dash-overdue-expedidas'), '2');
     assert.equal(elements.get('dash-overdue-expedidas-row').dataset.urgencyDays, '9');
     assert.deepEqual(ownColors(overdueExpedidasRow), ownAssignment ? ['dash-own-mint'] : []);
-    assert.deepEqual(ownColors(overdueRecebidasRow), []);
 
     for (const id of ['dash-queue-expedidas-responsaveis','dash-overdue-expedidas-responsaveis']) {
       const target = elements.get(id);
@@ -227,7 +208,6 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
       assert.equal(target.children.at(-1).textContent,label);
     }
     assert.equal(elements.get('dash-queue-expedidas-row').hidden,true);
-    assert.equal(elements.get('dash-overdue-recebidas-responsaveis').hidden,true);
   }
   assigned.setor.prazos_vencidos.expedidas = 12;
   await refresh({ok:true,json:async()=>assigned});
@@ -251,18 +231,17 @@ function value(id) { const el=elements.get(id); return el ? el.textContent + el.
   await refresh([]);
   assert.equal(elements.get('dash-sector-column').hidden, true, 'empty refresh hides outer sector again');
 
-  const respScope = {conectado:true, areas:['CARTORIO'], responsaveis_regras:{guias:'Lia Teste',guias_expedicao:'Lia Expedição',guias_envio:'Pedro Envio',oficios:'Davi Exemplo'}, responsaveis_proprios:{guias:true,guias_expedicao:true,guias_envio:false,oficios:false}};
-  const respRows = [{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1},{key:'oficios',type:'enviar_oficio',count:1}];
+  const respScope = {conectado:true, areas:['CARTORIO'], responsaveis_regras:{guias:'Lia Teste',guias_expedicao:'Lia Expedição',guias_envio:'Pedro Envio'}, responsaveis_proprios:{guias:true,guias_expedicao:true,guias_envio:false}};
+  const respRows = [{key:'guias',type:'expedicao_guia',count:2},{key:'guias',type:'envio_guia',count:1}];
   await refresh(respRows, respScope);
-  for (const key of ['guias-expedicao','guias-envio','oficios']) {
+  for (const key of ['guias-expedicao','guias-envio']) {
     const field = elements.get('dash-queue-'+key+'-responsaveis');
     assert.equal(field.hidden,false);
-    assert.equal(field.children.at(-1).textContent,key==='oficios'?'Davi':(key==='guias-expedicao'?'você':'Pedro'));
+    assert.equal(field.children.at(-1).textContent,key==='guias-expedicao'?'você':'Pedro');
   }
   await refresh(respRows, {...respScope, responsaveis_regras:{guias:'Eva Legado',guias_expedicao:'Eva Atualizada'},responsaveis_proprios:{}});
   assert.equal(elements.get('dash-queue-guias-expedicao-responsaveis').children.at(-1).textContent, 'Eva');
   assert.equal(elements.get('dash-queue-guias-envio-responsaveis').hidden,true, 'Envio must not inherit the expedition or legacy rule.');
-  assert.equal(elements.get('dash-queue-oficios-responsaveis').hidden,true);
   await refresh(respRows,{...respScope,areas:['GABINETE']});
   assert.equal(elements.get('dash-queue-guias-expedicao-responsaveis').hidden,true);
 

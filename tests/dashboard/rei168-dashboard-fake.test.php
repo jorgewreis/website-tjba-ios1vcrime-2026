@@ -32,9 +32,6 @@ final class Connection168 extends PDO
             if ($this->fail) throw new PDOException('synthetic failure');
             return new Statement168($this->states);
         }
-        if (str_contains($query, 'proximos_7_dias') && str_contains($query, 'cartas_recebidas_subtarefas')) {
-            return new Statement168([['vence_hoje'=>0,'proximas_48_horas'=>0,'apos_48_horas_ate_7_dias'=>0,'proximos_7_dias'=>0,'proximo'=>null]]);
-        }
         if (str_contains($query,'JOIN cartas_expedidas_subtarefas')) throw new RuntimeException('Independent old deadline query must not survive');
         return new Statement168();
     }

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = process.env.MOBILE_SOURCE_ROOT || path.resolve(__dirname, '../..');
-const internal = ['cartorio-cartas-expedidas-list', 'cartorio-cartas-recebidas-list', 'cartorio-oficios-list', 'gabinete-oficios-list'];
+const internal = ['cartorio-cartas-expedidas-list'];
 const publicForms = { '/':'login-form', '/recupera_senha.php':'recupera-form',
     '/cadastro_estudantes.php':'cadastro-form', '/redefinir_senha.php':'redefinir-senha-form', '/alterar-senha.php':'alterar-senha-form' };
 function fixtures() {
@@ -43,25 +43,17 @@ function fixtures() {
         }
         for (const f of fs.readdirSync(path.join(root,'app/views/internal'))) if (f.startsWith('_') && f.endsWith('.php')) copy('app/views/internal/'+f);
         for (const f of internal) copy('app/views/internal/'+f+'.php');
-        for (const f of ['cartas-recebidas-v2-row','cartas-expedidas-v2-row']) copy('app/views/internal/partials/'+f+'.php');
+        for (const f of ['cartas-expedidas-v2-row']) copy('app/views/internal/partials/'+f+'.php');
         stub('helpers','ProcessoBlocoListagemHelper','static function appendBlocoData($db,$rows){return $rows;}');
         const metadata='static function viewerContextFromSession(){return [];} static function fromListRow(...$a){return [];}';
         stub('helpers','RegistroMetadataHelper',metadata+' static function linhasHistoricoV2CartasExpedidas(...$a){return [];}');
-        stub('helpers','OficioRegistroMetadataHelper',metadata);
-        stub('helpers','CartorioAlocacaoChipHelper','static function filterForOficiosList($a,$row){return [];} static function ordenarAlocadosPorTipo($a){return $a;}');
         stub('repositories','AlocacoesRegrasRepository','function findByRegra($r){return null;}');
-        stub('repositories','OficiosCartorioSubtarefasRepository','const TIPO_ENVIAR="enviar"; const TIPO_JUNTAR="juntar";');
-        stub('repositories','CartasRecebidasSubtarefasRepository','');
         stub('repositories','CartasExpedidasSubtarefasRepository','static function resolverSubtarefaAtivaPorLista($s){return null;}');
-        stub('helpers','CartasRecebidasUiCopy','const STATUS_AGUARDANDO_CUMPRIMENTO="aguardando_cumprimento"; const STATUS_AGUARDANDO_DEVOLUCAO="aguardando_devolucao"; static function resolverTituloTarefaListagem(...$a){return "Aguardando cumprimento";} static function rotuloBadgeStatusTarefa($s){return $s;} static function classeCssBadgeStatusTarefa($s){return "status-pending";} static function tarefaEstaEmAndamento($s){return true;}');
         stub('helpers','CartasExpedidasUiCopy','static function resolverTituloTarefaListagem(...$a){return "Aguardando envio";} static function classeCssBadgeStatusTarefaListagem(...$a){return "status-pending";}');
         const methods = 'function getStatusCounts($f){return [];} function getFinalidadeCounts($f){return [];} function listAnosComOficios(){return [2026];}';
         const result = (method,row) => `function ${method}(...$a){return ["total"=>123,"rows"=>[${row}]];}`;
         const carta = '["IdCarta"=>"test-letter","Processo"=>"0000000-00.2026.0.00.0000","Comarca"=>"Comarca de teste","Finalidade"=>"Intimação para audiência","Status"=>"aguardando_cumprimento","Prazo"=>30]';
-        const oficio = '["IdOficio"=>"test-oficio","Numero"=>12,"Ano"=>2026,"Processo"=>"0000000-00.2026.0.00.0000","TipoOficio"=>"Comunicação sintética de acompanhamento institucional","Status"=>"finalizada","FormaCumprimento"=>"cartorio"]';
-        stub('services','CartasRecebidasService',methods+result('listCartas',carta));
         stub('services','CartasExpedidasService',methods+result('listCartas',carta.replace('aguardando_cumprimento','finalizada')));
-        for (const cls of ['OficiosCartorioService','OficiosGabineteService']) stub('services',cls,methods+result('listOficios',oficio));
         for (const f of internal) html['/'+f] = render('app/views/internal/'+f+'.php', '$_GET=["ano"=>"2026"]; $_SESSION=[];');
         return html;
     } finally { fs.rmSync(dir,{recursive:true,force:true}); }
@@ -116,18 +108,17 @@ function fixtures() {
                 const m=await measure(page,'#filter-status,#filter-tipo,#filter-ano,#list-export-v2,.pagination-controls button',width<=767);
                 if (process.env.MEASURE_ONLY) console.log(name,width,m.scroll,m.bad.length,Math.max(...m.bad.map(x=>x.right)));
                 else {
-                    if (width === 320 && name.includes('cartas')) {
+                    if (width === 320) {
                         await page.locator('.pagination-controls button[data-nav-href*="page_number=2"]').first().click();
                         await page.waitForURL(/page_number=2/);
                     }
                     await page.locator('#filter-status').focus();
                     assert.equal(await page.locator('#filter-status').evaluate(el=>el===document.activeElement),true);
-                    if (name.includes('cartas')) assert.equal(await page.locator('.carta-expedida-v2-row').count(),1);
-                    if (name.includes('oficios')) assert.equal(await page.locator('[data-oficio-id]').first().isVisible(),true);
+                    assert.equal(await page.locator('.carta-expedida-v2-row').count(),1);
                 }
             }
             await page.close();
         }
-        console.log('Login, quatro formulários públicos e quatro listas: 320/375/390/430/768/1365 px.');
+        console.log('Login, quatro formulários públicos e lista de cartas expedidas: 320/375/390/430/768/1365 px.');
     } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode=1; });

@@ -13,8 +13,6 @@ if (getenv('REI107_DISPOSABLE') !== '1'
 }
 
 require_once '/repo/app/services/CartasExpedidasService.php';
-require_once '/repo/app/services/CartasRecebidasService.php';
-require_once '/repo/app/services/EditaisService.php';
 require_once '/repo/app/services/GuiasService.php';
 
 $operations = [
@@ -24,20 +22,6 @@ $operations = [
         CartasExpedidasAlocadosRepository::class,
         CartasExpedidasSubtarefasRepository::TIPO_ENVIO,
         CartasExpedidasSubtarefasRepository::ORDEM_ENVIO,
-    ],
-    'recebidas' => [
-        CartasRecebidasService::class,
-        CartasRecebidasSubtarefasRepository::class,
-        CartasRecebidasAlocadosRepository::class,
-        CartasRecebidasSubtarefasRepository::TIPO_CUMPRIMENTO,
-        CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO,
-    ],
-    'editais' => [
-        EditaisService::class,
-        EditaisSubtarefasRepository::class,
-        EditaisAlocadosRepository::class,
-        EditaisSubtarefasRepository::TIPO_PUBLICACAO,
-        EditaisSubtarefasRepository::ORDEM_PUBLICACAO,
     ],
     'guias' => [
         GuiasService::class,

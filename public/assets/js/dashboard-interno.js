@@ -110,29 +110,16 @@
       destroyCharts();
 
       const registered=data.geral?.cartas_cadastradas||{};
-      const lettersPeriod=registered.ultimos_30_dias||{labels:[],expedidas:[],recebidas:[]};
+      const lettersPeriod=registered.ultimos_30_dias||{labels:[],expedidas:[]};
       set('dash-registered-expedidas',count(registered.expedidas));
-      set('dash-registered-recebidas',count(registered.recebidas));
       periodBars('dash-chart-cadastros-semana',lettersPeriod.labels||[],[
-        {label:'Expedidas',data:lettersPeriod.expedidas||[],backgroundColor:colors.purple,borderRadius:3,maxBarThickness:7},
-        {label:'Recebidas',data:lettersPeriod.recebidas||[],backgroundColor:colors.mint,borderRadius:3,maxBarThickness:7}
-      ]);
-
-      const offices=data.geral?.oficios_cadastrados||{};
-      const officesYear=offices.ano||{};
-      const officesPeriod=offices.ultimos_30_dias||{labels:[],cartorio:[],gabinete:[]};
-      set('dash-offices-year-cartorio',count(officesYear.cartorio));
-      set('dash-offices-year-gabinete',count(officesYear.gabinete));
-      periodBars('dash-chart-oficios-semana',officesPeriod.labels||[],[
-        {label:'Cartório',data:officesPeriod.cartorio||[],backgroundColor:colors.purple,borderRadius:3,maxBarThickness:7},
-        {label:'Gabinete',data:officesPeriod.gabinete||[],backgroundColor:colors.mint,borderRadius:3,maxBarThickness:7}
+        {label:'Expedidas',data:lettersPeriod.expedidas||[],backgroundColor:colors.purple,borderRadius:3,maxBarThickness:7}
       ]);
 
       const cartorioEnabled=Boolean(data.setor?.conectado)&&(data.setor?.areas||[]).includes('CARTORIO');
       const sectorQueues=data.setor?.filas||[];
       const responsible=cartorioEnabled?(data.setor?.responsaveis_regras||{}):{};
       const own=cartorioEnabled?(data.setor?.responsaveis_proprios||{}):{};
-      ['dash-queue-recebidas-responsaveis','dash-queue-editais-responsaveis','dash-overdue-recebidas-responsaveis'].forEach(id=>setResponsible(id,''));
       const envioResponsavel=responsible.cartas_expedidas_envio;
       const envioProprio=own.cartas_expedidas_envio===true;
       setResponsible('dash-queue-expedidas-responsaveis',envioResponsavel,envioProprio);
@@ -144,7 +131,6 @@
         ||(!responsible.cartas_expedidas_vencidas&&envioProprio)
       ));
       setResponsible('dash-overdue-expedidas-responsaveis',overdueOwner,overdueOwnerIsOwn);
-      setResponsible('dash-queue-oficios-responsaveis',responsible.oficios,own.oficios===true);
       const guiasExpedicaoResponsavel=responsible.guias_expedicao;
       const guiasExpedicaoPropria=own.guias_expedicao===true;
       const guiasEnvioResponsavel=responsible.guias_envio;
@@ -152,41 +138,28 @@
       setResponsible('dash-queue-guias-expedicao-responsaveis',guiasExpedicaoResponsavel,guiasExpedicaoPropria);
       setResponsible('dash-queue-guias-envio-responsaveis',guiasEnvioResponsavel,guiasEnvioPropria);
       const queueExpedidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_envio'):null;
-      const queueRecebidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_recebidas','devolucao'):null;
-      const queueOficios=data.setor?.conectado?activeQueueCount(sectorQueues,'oficios','enviar_oficio'):null;
-      const queueEditais=data.setor?.conectado?activeQueueCount(sectorQueues,'editais','certificacao_publicacao'):null;
       const queueGuiasExpedicao=cartorioEnabled?activeQueueCount(sectorQueues,'guias','expedicao_guia'):null;
       const queueGuiasEnvio=cartorioEnabled?activeQueueCount(sectorQueues,'guias','envio_guia'):null;
       set('dash-queue-expedidas',count(queueExpedidas));
-      set('dash-queue-recebidas',count(queueRecebidas));
-      set('dash-queue-oficios',count(queueOficios));
-      set('dash-queue-editais',count(queueEditais));
       set('dash-queue-guias-expedicao',count(queueGuiasExpedicao));
       set('dash-queue-guias-envio',count(queueGuiasEnvio));
       const hasExpedidasMetric=showPositiveMetric('dash-queue-expedidas-row',queueExpedidas);
-      const hasRecebidasMetric=showPositiveMetric('dash-queue-recebidas-row',queueRecebidas);
-      const hasOficiosMetric=showPositiveMetric('dash-queue-oficios-row',cartorioEnabled?queueOficios:null);
-      const hasEditaisMetric=showPositiveMetric('dash-queue-editais-row',queueEditais);
       const guideExpedicaoRow=$('dash-queue-guias-expedicao-row');
       const guideEnvioRow=$('dash-queue-guias-envio-row');
       const hasGuideExpedicao=cartorioEnabled&&(queueGuiasExpedicao===null||showPositiveMetric(null,queueGuiasExpedicao));
       const hasGuideEnvio=cartorioEnabled&&(queueGuiasEnvio===null||showPositiveMetric(null,queueGuiasEnvio));
       if(guideExpedicaoRow)guideExpedicaoRow.hidden=!hasGuideExpedicao;
       if(guideEnvioRow)guideEnvioRow.hidden=!hasGuideEnvio;
-      let hasAnyMetric=hasGuideExpedicao||hasGuideEnvio||hasExpedidasMetric||hasRecebidasMetric||hasOficiosMetric||hasEditaisMetric;
+      let hasAnyMetric=hasGuideExpedicao||hasGuideEnvio||hasExpedidasMetric;
       applyCountBadge($('dash-queue-expedidas'),queueExpedidas);
-      applyCountBadge($('dash-queue-recebidas'),queueRecebidas);
-      applyCountBadge($('dash-queue-oficios'),queueOficios);
-      applyCountBadge($('dash-queue-editais'),queueEditais);
       applyCountBadge($('dash-queue-guias-expedicao'),queueGuiasExpedicao);
       applyCountBadge($('dash-queue-guias-envio'),queueGuiasEnvio);
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
-      highlightResponsible('dash-queue-oficios-row','dash-queue-oficios',own.oficios===true&&!!responsible.oficios);
       highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',guiasExpedicaoPropria&&!!guiasExpedicaoResponsavel);
       highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',guiasEnvioPropria&&!!guiasEnvioResponsavel);
       const overdue=data.setor?.prazos_vencidos||{};
       const overdueDays=data.setor?.prazos_vencidos_dias||{};
-      [['expedidas','dash-overdue-expedidas-row','dash-overdue-expedidas'],['recebidas','dash-overdue-recebidas-row','dash-overdue-recebidas']].forEach(([key,rowId,valueId])=>{
+      [['expedidas','dash-overdue-expedidas-row','dash-overdue-expedidas']].forEach(([key,rowId,valueId])=>{
         const value=overdue[key];
         const row=$(rowId),days=overdueDays[key];
         if(row){if(days===null||days===undefined)delete row.dataset.urgencyDays;else row.dataset.urgencyDays=String(days);}
@@ -201,8 +174,6 @@
 
       const modules=data.usuario?.modules||[];
       set('dash-done-expedidas',count(moduleTotal(modules,'cartas_expedidas')));
-      set('dash-done-recebidas',count(moduleTotal(modules,'cartas_recebidas')));
-      set('dash-done-oficios',count(data.usuario?.oficios_expedidos_30d));
       set('dash-done-medidas-protetivas',count(data.usuario?.medidas_protetivas_expedidas_30d));
 
       renderAlerts(data.alertas);

@@ -2,11 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/CartasExpedidasUiCopy.php';
-require_once __DIR__ . '/CartasRecebidasUiCopy.php';
-require_once __DIR__ . '/EditaisUiCopy.php';
-require_once __DIR__ . '/../repositories/EditaisSubtarefasRepository.php';
 require_once __DIR__ . '/../repositories/CartasExpedidasSubtarefasRepository.php';
-require_once __DIR__ . '/../repositories/CartasRecebidasSubtarefasRepository.php';
 
 if (!function_exists('cartorioTimelineGetConfig')) {
     function cartorioTimelineGetConfig(string $module): array
@@ -16,8 +12,6 @@ if (!function_exists('cartorioTimelineGetConfig')) {
         if ($configs === null) {
             $configs = [
                 'cartas_expedidas' => CartasExpedidasUiCopy::timelineModuleConfig(),
-                'cartas_recebidas' => CartasRecebidasUiCopy::timelineModuleConfig(),
-                'editais' => EditaisUiCopy::timelineModuleConfig(),
                 'guias' => [
                     'cadastro_label' => 'Guia cadastrada',
                     'subtasks' => [
@@ -103,14 +97,6 @@ if (!function_exists('cartorioTimelineGetConfig')) {
         $subtarefasPorOrdem = [];
         foreach ($subtarefas as $subtarefa) {
             $ordem = (int) ($subtarefa['ordem'] ?? 0);
-            if ($module === 'editais') {
-                $tipo = trim((string) ($subtarefa['tipo'] ?? ''));
-                if ($tipo === EditaisSubtarefasRepository::TIPO_PUBLICACAO || $ordem === 3) {
-                    $ordem = EditaisSubtarefasRepository::ORDEM_PUBLICACAO;
-                } elseif ($tipo === EditaisSubtarefasRepository::TIPO_DECURSO || $ordem === 4) {
-                    $ordem = EditaisSubtarefasRepository::ORDEM_DECURSO;
-                }
-            }
             if ($ordem > 0 || ($module === 'cartas_expedidas' && $ordem === CartasExpedidasSubtarefasRepository::ORDEM_CADASTRO)) {
                 $subtarefasPorOrdem[$ordem] = $subtarefa;
             }
@@ -212,18 +198,6 @@ if (!function_exists('cartorioTimelineGetConfig')) {
         if ($taskStatus === 'pendente') {
             return ['label' => 'Pendente', 'class' => 'status-pending'];
         }
-        if ($taskStatus === CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO) {
-            return ['label' => 'Aguardando cumprimento', 'class' => 'status-pending'];
-        }
-        if ($taskStatus === CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO) {
-            return ['label' => 'Aguardando devolução', 'class' => 'status-current'];
-        }
-        if ($taskStatus === EditaisUiCopy::STATUS_AGUARDANDO_PUBLICACAO) {
-            return ['label' => 'Aguardando publicação', 'class' => 'status-current'];
-        }
-        if ($taskStatus === EditaisUiCopy::STATUS_AGUARDANDO_DECURSO) {
-            return ['label' => 'Aguardando decurso', 'class' => 'status-current'];
-        }
 
         return ['label' => 'Em andamento', 'class' => 'status-current'];
     }
@@ -259,27 +233,7 @@ if (!function_exists('cartorioTimelineGetConfig')) {
             return is_array($first) ? (string) ($first['task_title'] ?? $statusLabel) : $statusLabel;
         }
         if ($taskStatus === 'concluída' || $taskStatus === 'concluida') {
-            return CartasRecebidasUiCopy::TODAS_ETAPAS_CONCLUIDAS;
-        }
-        if ($taskStatus === CartasRecebidasUiCopy::STATUS_AGUARDANDO_DEVOLUCAO) {
-            $def = $definitions[CartasRecebidasSubtarefasRepository::ORDEM_DEVOLUCAO] ?? null;
-
-            return is_array($def) ? (string) ($def['task_title'] ?? $statusLabel) : $statusLabel;
-        }
-        if ($taskStatus === CartasRecebidasUiCopy::STATUS_AGUARDANDO_CUMPRIMENTO) {
-            $def = $definitions[CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO] ?? null;
-
-            return is_array($def) ? (string) ($def['task_title'] ?? $statusLabel) : $statusLabel;
-        }
-        if ($taskStatus === EditaisUiCopy::STATUS_AGUARDANDO_PUBLICACAO) {
-            $def = $definitions[EditaisSubtarefasRepository::ORDEM_PUBLICACAO] ?? null;
-
-            return is_array($def) ? (string) ($def['task_title'] ?? $statusLabel) : $statusLabel;
-        }
-        if ($taskStatus === EditaisUiCopy::STATUS_AGUARDANDO_DECURSO) {
-            $def = $definitions[EditaisSubtarefasRepository::ORDEM_DECURSO] ?? null;
-
-            return is_array($def) ? (string) ($def['task_title'] ?? $statusLabel) : $statusLabel;
+            return CartasExpedidasUiCopy::TODAS_ETAPAS_CONCLUIDAS;
         }
 
         return $statusLabel;
@@ -293,11 +247,6 @@ if (!function_exists('cartorioTimelineGetConfig')) {
 
         if ($module === 'cartas_expedidas') {
             $dateLabel = $createdAt !== '' ? ('Carta expedida cadastrada em ' . $createdAt) : 'Carta expedida cadastrada';
-        } elseif ($module === 'cartas_recebidas') {
-            $ruleServidor = trim((string) ($options['ruleServidor'] ?? ''));
-            $dateLabel = $createdAt !== '' ? ('Documento cadastrado por ' . ($ruleServidor !== '' ? $ruleServidor : '—') . ' em ' . $createdAt) : 'Documento cadastrado';
-        } elseif ($module === 'editais') {
-            $dateLabel = $createdAt !== '' ? ('Edital cadastrado em ' . $createdAt) : 'Edital cadastrado';
         } elseif ($module === 'guias') {
             $dateLabel = $createdAt !== '' ? ('Guia cadastrada em ' . $createdAt) : 'Guia cadastrada';
         }
@@ -345,28 +294,6 @@ if (!function_exists('cartorioTimelineGetConfig')) {
             $resultado = cartorioTimelineResultadoDevolucao((string) ($dados['resultado_devolucao'] ?? $dados['status_devolucao'] ?? ''));
             $frase = $resultado !== '' ? 'Carta devolvida ' . $resultado : 'Carta devolvida';
             return cartorioTimelineContent($frase, 'Juntada de carta devolvida realizada por ' . $user . ' em ' . $movementDate);
-        }
-
-        if ($module === 'cartas_recebidas') {
-            if ($ordem === CartasRecebidasSubtarefasRepository::ORDEM_CUMPRIMENTO) {
-                return cartorioTimelineContent('Cumprimento registrado', 'Informacao registrada por ' . $user . ' em ' . $movementDate);
-            }
-
-            return cartorioTimelineContent('Carta devolvida ao juizo deprecante', 'Devolucao registrada por ' . $user . ' em ' . $movementDate);
-        }
-
-        if ($module === 'editais') {
-            require_once __DIR__ . '/../repositories/EditaisSubtarefasRepository.php';
-            if ($ordem === EditaisSubtarefasRepository::ORDEM_PUBLICACAO || $ordem === 3) {
-                $dataPublicacao = cartorioTimelineFormatSimpleDate((string) ($dados['data_publicacao'] ?? ''));
-                if ($dataPublicacao === '') {
-                    $dataPublicacao = '—';
-                }
-
-                return cartorioTimelineContent('Publicacao do edital realizada em ' . $dataPublicacao, 'Certificacao realizada por ' . $user . ' em ' . $movementDate);
-            }
-
-            return cartorioTimelineContent('Decurso do prazo do edital certificado', 'Certificacao realizada por ' . $user . ' em ' . $movementDate);
         }
 
         if ($module === 'guias') {

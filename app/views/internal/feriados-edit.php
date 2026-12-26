@@ -193,10 +193,6 @@ $ativoCur = !empty($row['ativo']);
             .then(function(o) {
                 if (o.ok) {
                     var msgOk = 'Salvo.';
-                    var nEd = parseInt(o.j.editais_decurso_recalculados, 10);
-                    if (!isNaN(nEd) && nEd > 0) {
-                        msgOk += ' Decurso de prazo recalculado em ' + nEd + ' ' + (nEd === 1 ? 'edital' : 'editais') + '.';
-                    }
                     if (typeof showToast === 'function') showToast({ type: 'success', variant: 'full', title: 'Sucesso', message: msgOk });
                     window.location.href = '/frame.php?page=feriadoslist';
                 } else {
@@ -217,10 +213,6 @@ $ativoCur = !empty($row['ativo']);
                 .then(function(o) {
                     if (o.ok) {
                         var msgEx = 'Excluído.';
-                        var nEd2 = parseInt(o.j.editais_decurso_recalculados, 10);
-                        if (!isNaN(nEd2) && nEd2 > 0) {
-                            msgEx += ' Decurso de prazo recalculado em ' + nEd2 + ' ' + (nEd2 === 1 ? 'edital' : 'editais') + '.';
-                        }
                         if (typeof showToast === 'function') showToast({ type: 'success', variant: 'full', title: 'Sucesso', message: msgEx });
                         window.location.href = '/frame.php?page=feriadoslist';
                     } else {

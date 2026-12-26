@@ -21,12 +21,8 @@ $__autoSubmitFiltersPath = dirname(__DIR__, 3) . '/public/assets/js/shared/auto-
 $__autoSubmitFiltersV = @filemtime($__autoSubmitFiltersPath) ?: time();
 $__cartorioTaskListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-task-list.js';
 $__cartorioTaskListV = @filemtime($__cartorioTaskListPath) ?: time();
-$__oficiosEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/oficios-edit.js';
-$__oficiosEditV = @filemtime($__oficiosEditPath) ?: time();
 $__registroMetadataListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/registro-metadata-list.js';
 $__registroMetadataListV = @filemtime($__registroMetadataListPath) ?: time();
-$__oficiosListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/oficios-list.js';
-$__oficiosListV = @filemtime($__oficiosListPath) ?: time();
 $__gmeListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/gme-list.js';
 $__gmeListV = @filemtime($__gmeListPath) ?: time();
 $__gmeEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/gme-edit.js';
@@ -37,8 +33,6 @@ $__cartorioSimpleEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cart
 $__cartorioSimpleEditV = @filemtime($__cartorioSimpleEditPath) ?: time();
 $__cartorioGuiasEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-edit.js';
 $__cartorioGuiasEditV = @filemtime($__cartorioGuiasEditPath) ?: time();
-$__cartorioEditaisListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-editais-list.js';
-$__cartorioEditaisListV = @filemtime($__cartorioEditaisListPath) ?: time();
 $__cartorioGuiasListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-list.js';
 $__cartorioGuiasListV = @filemtime($__cartorioGuiasListPath) ?: time();
 $__cartorioCreateHelpersPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-create-helpers.js';
@@ -49,10 +43,6 @@ $__cartorioAlocacaoDirEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared
 $__cartorioAlocacaoDirEditV = @filemtime($__cartorioAlocacaoDirEditPath) ?: time();
 $__cartorioCartasExpedidasCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-cartas-expedidas-create.js';
 $__cartorioCartasExpedidasCreateV = @filemtime($__cartorioCartasExpedidasCreatePath) ?: time();
-$__cartorioCartasRecebidasCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-cartas-recebidas-create.js';
-$__cartorioCartasRecebidasCreateV = @filemtime($__cartorioCartasRecebidasCreatePath) ?: time();
-$__cartorioEditaisCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-editais-create.js';
-$__cartorioEditaisCreateV = @filemtime($__cartorioEditaisCreatePath) ?: time();
 $__cartorioGuiasCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-create.js';
 $__cartorioGuiasCreateV = @filemtime($__cartorioGuiasCreatePath) ?: time();
 $__cartorioCreateBootstrapPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-create-bootstrap.js';
@@ -91,8 +81,6 @@ $__textFormatterPath = dirname(__DIR__, 3) . '/public/assets/js/shared/text-form
 $__textFormatterV = @filemtime($__textFormatterPath) ?: time();
 $__properNameHelperPath = dirname(__DIR__, 3) . '/public/assets/js/shared/proper-name-helper.js';
 $__properNameHelperV = @filemtime($__properNameHelperPath) ?: time();
-$__cartasRecebidasEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-cartas-recebidas-edit.js';
-$__cartasRecebidasEditV = @filemtime($__cartasRecebidasEditPath) ?: time();
 
 $__currentUserPerfis = (isset($userPerfils) && is_array($userPerfils)) ? $userPerfils : [];
 $__isEstagiarioProfile = false;
@@ -134,15 +122,12 @@ window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
 <script src="/assets/js/shared/list-search.js?v=<?php echo (int) $__listSearchV; ?>"></script>
 <script src="/assets/js/shared/auto-submit-filters.js?v=<?php echo (int) $__autoSubmitFiltersV; ?>" defer></script>
 <script src="/assets/js/shared/cartorio-task-list.js?v=<?php echo (int) $__cartorioTaskListV; ?>"></script>
-<script src="/assets/js/shared/oficios-edit.js?v=<?php echo (int) $__oficiosEditV; ?>"></script>
 <script src="/assets/js/shared/registro-metadata-list.js?v=<?php echo (int) $__registroMetadataListV; ?>"></script>
-<script src="/assets/js/shared/oficios-list.js?v=<?php echo (int) $__oficiosListV; ?>"></script>
 <script src="/assets/js/shared/gme-list.js?v=<?php echo (int) $__gmeListV; ?>"></script>
 <script src="/assets/js/shared/gme-edit.js?v=<?php echo (int) $__gmeEditV; ?>"></script>
 <script src="/assets/js/shared/gme-create.js?v=<?php echo (int) $__gmeCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-simple-edit.js?v=<?php echo (int) $__cartorioSimpleEditV; ?>"></script>
 <script src="/assets/js/shared/cartorio-guias-edit.js?v=<?php echo (int) $__cartorioGuiasEditV; ?>"></script>
-<script src="/assets/js/shared/cartorio-editais-list.js?v=<?php echo (int) $__cartorioEditaisListV; ?>"></script>
 <script src="/assets/js/shared/cartorio-guias-list.js?v=<?php echo (int) $__cartorioGuiasListV; ?>"></script>
 <script src="/assets/js/shared/cartorio-create-helpers.js?v=<?php echo (int) $__cartorioCreateHelpersV; ?>"></script>
 <script src="/assets/js/shared/cartorio-alocacao-direcionada-create.js?v=<?php echo (int) $__cartorioAlocacaoDirCreateV; ?>"></script>
@@ -150,8 +135,6 @@ window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
 <script src="/assets/js/shared/cartorio-create-bootstrap.js?v=<?php echo (int) $__cartorioCreateBootstrapV; ?>"></script>
 <script src="/assets/js/shared/cartorio-city-lookup.js?v=<?php echo (int) $__cartorioCityLookupV; ?>"></script>
 <script src="/assets/js/shared/cartorio-cartas-expedidas-create.js?v=<?php echo (int) $__cartorioCartasExpedidasCreateV; ?>"></script>
-<script src="/assets/js/shared/cartorio-cartas-recebidas-create.js?v=<?php echo (int) $__cartorioCartasRecebidasCreateV; ?>"></script>
-<script src="/assets/js/shared/cartorio-editais-create.js?v=<?php echo (int) $__cartorioEditaisCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-guias-create.js?v=<?php echo (int) $__cartorioGuiasCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-guias-create-ui.js?v=<?php echo (int) $__cartorioGuiasCreateUiV; ?>"></script>
 <script src="/assets/js/shared/record-edit-common.js?v=<?php echo (int) $__recordEditCommonV; ?>"></script>
@@ -169,7 +152,6 @@ window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
 <script src="/assets/js/shared/alterar-dados-pessoais.js?v=<?php echo (int) $__alterarDadosV; ?>"></script>
 <script src="/assets/js/shared/text-formatter.js?v=<?php echo (int) $__textFormatterV; ?>"></script>
 <script src="/assets/js/shared/proper-name-helper.js?v=<?php echo (int) $__properNameHelperV; ?>"></script>
-<script src="/assets/js/shared/cartorio-cartas-recebidas-edit.js?v=<?php echo (int) $__cartasRecebidasEditV; ?>"></script>
 <script>window.__IS_ESTAGIARIO_PROFILE = <?php echo $__isEstagiarioProfile ? 'true' : 'false'; ?>;</script>
 <script>window.__ALLOW_DELETE_ON_EDIT_PAGE = <?php echo $__canDeleteOnThisEditPage ? 'true' : 'false'; ?>;</script>
 <?php if ($__isEstagiarioProfile && $__isEditPage && !$__canDeleteOnThisEditPage): ?>

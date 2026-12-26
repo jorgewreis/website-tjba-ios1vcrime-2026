@@ -3,7 +3,7 @@
 
 The connection/config adapters are test-only; no .env, network, Docker or real DB.
 PHP CLI supplies a synthetic session and request, not an HTTP login flow.
-Fixtures are inactive; active holidays and edital recalculation are not covered.
+Fixtures are inactive; active holidays are not covered.
 """
 import hashlib
 from contextlib import ExitStack
@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [
-    'config/security.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/AutoloadHelper.php',
+    'config/security.php', 'app/helpers/ApiErrorReporter.php', 'app/helpers/BootstrapHelper.php', 'app/helpers/AutoloadHelper.php',
     'app/helpers/AdminDiretoraHelper.php', 'app/helpers/DeleteAuthorization.php',
     'app/helpers/UsuarioPerfisAutorizacao.php', 'app/helpers/EffectiveAccessProfiles.php',
     'app/access/ProfileNormalizer.php', 'app/models/Usuario.php',
@@ -56,8 +56,7 @@ final class Conection {
     db.executescript('''CREATE TABLE usuarios (id_usuario TEXT, token_acesso TEXT, token_expira TEXT, cadastro_ativo INTEGER);
 CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT);
 CREATE TABLE feriados (id TEXT PRIMARY KEY, tipo_feriado TEXT, data_inicio TEXT, data_fim TEXT, regra_data TEXT, descricao TEXT, ativo INTEGER, created_at TEXT, updated_at TEXT);
-CREATE TABLE editais (id TEXT PRIMARY KEY, sentinel TEXT);
-INSERT INTO editais VALUES ('synthetic', 'unchanged');''')
+''')
     for uid, profile in [('admin', 'ADMIN'), ('diretora', 'DIRETORA'), ('chefia', 'CHEFIA'), ('servidor', 'SERVIDOR-AUDIENCIAS')]:
         db.execute('INSERT INTO usuarios VALUES (?, ?, ?, 1)', (uid, hashlib.sha256(TOKEN.encode()).hexdigest(), '2999-01-01 00:00:00'))
         db.execute('INSERT INTO usuario_perfil VALUES (?, ?)', (uid, profile))
@@ -69,7 +68,7 @@ INSERT INTO editais VALUES ('synthetic', 'unchanged');''')
         db.commit()
 
     def snapshot():
-        return (db.execute('SELECT * FROM feriados ORDER BY id').fetchall(), db.execute('SELECT * FROM editais ORDER BY id').fetchall())
+        return db.execute('SELECT * FROM feriados ORDER BY id').fetchall()
 
     def call(endpoint, uid, method='POST', origin='https://example.test'):
         code = '''session_save_path(getenv('REI91_SESSION_DIR')); session_start();
@@ -94,19 +93,17 @@ require getenv('REI91_ENDPOINT');'''
     def check_allowed(endpoint, uid):
         reset()
         status, response = call(endpoint, uid)
-        rows, editais = snapshot()
-        assert editais == [('synthetic', 'unchanged')], (endpoint, response)
+        rows = snapshot()
         if endpoint == 'create':
             assert status == 201 and isinstance(response.get('id'), str), (status, response)
-            assert response.get('editais_decurso_recalculados') == 0, response
             new = [row for row in rows if row[0] == response['id']]
             assert len(rows) == 2 and len(new) == 1 and new[0][1:7] == ('federal', '2030-01-01', '2030-01-01', 'unica', 'alterado', 0), rows
             assert any(row[0] == ID and row[5] == 'original' for row in rows), rows
         elif endpoint == 'update':
-            assert status == 200 and response.get('success') is True and response.get('editais_decurso_recalculados') == 0, (status, response)
+            assert status == 200 and response.get('success') is True, (status, response)
             assert len(rows) == 1 and rows[0][0] == ID and rows[0][5] == 'alterado' and rows[0][6] == 0, rows
         else:
-            assert status == 200 and response.get('success') is True and response.get('editais_decurso_recalculados') == 0, (status, response)
+            assert status == 200 and response.get('success') is True, (status, response)
             assert rows == [], rows
 
     for endpoint in ('create', 'update', 'delete'):

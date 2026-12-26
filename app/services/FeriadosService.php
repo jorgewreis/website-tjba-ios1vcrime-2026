@@ -46,7 +46,7 @@ final class FeriadosService
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{id: string, editais_decurso_recalculados: int}
+     * @return array{id: string}
      */
     public function create(array $payload): array
     {
@@ -54,19 +54,13 @@ final class FeriadosService
         $id = $this->generateId();
         return $this->withCalendarTransaction(function () use ($id, $normalized): array {
             $this->repository->insert($id, $normalized);
-            $intervalos = $normalized['ativo'] === 1
-                ? [[$normalized['data_inicio'], $normalized['data_fim']]]
-                : [];
-            return [
-                'id' => $id,
-                'editais_decurso_recalculados' => $this->recalcularEditaisDecursoPorVariosIntervalosFeriado($intervalos),
-            ];
+            return ['id' => $id];
         });
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{editais_decurso_recalculados: int}
+     * @return array{}
      */
     public function update(string $id, array $payload): array
     {
@@ -80,20 +74,12 @@ final class FeriadosService
                 throw new InvalidArgumentException('Feriado não encontrado.');
             }
             $this->repository->update($id, $normalized);
-
-            $intervalos = [];
-            if (!empty($anterior['ativo'])) {
-                $intervalos[] = [trim((string) $anterior['data_inicio']), trim((string) $anterior['data_fim'])];
-            }
-            if ($normalized['ativo'] === 1) {
-                $intervalos[] = [$normalized['data_inicio'], $normalized['data_fim']];
-            }
-            return ['editais_decurso_recalculados' => $this->recalcularEditaisDecursoPorVariosIntervalosFeriado($intervalos)];
+            return [];
         });
     }
 
     /**
-     * @return array{editais_decurso_recalculados: int}
+     * @return array{}
      */
     public function delete(string $id): array
     {
@@ -105,11 +91,7 @@ final class FeriadosService
             if ($anterior === null || $this->repository->deleteById($id) < 1) {
                 throw new InvalidArgumentException('Feriado não encontrado ou já excluído.');
             }
-            $intervalos = [];
-            if (!empty($anterior['ativo'])) {
-                $intervalos[] = [trim((string) $anterior['data_inicio']), trim((string) $anterior['data_fim'])];
-            }
-            return ['editais_decurso_recalculados' => $this->recalcularEditaisDecursoPorVariosIntervalosFeriado($intervalos)];
+            return [];
         });
     }
 
@@ -248,18 +230,5 @@ final class FeriadosService
         $dt = DateTimeImmutable::createFromFormat('Y-m-d', $date);
 
         return $dt instanceof DateTimeImmutable && $dt->format('Y-m-d') === $date;
-    }
-
-    /**
-     * @param list<array{0:string,1:string}> $intervalos Pares [início, fim] Y-m-d
-     */
-    private function recalcularEditaisDecursoPorVariosIntervalosFeriado(array $intervalos): int
-    {
-        if ($intervalos === []) {
-            return 0;
-        }
-        require_once __DIR__ . '/EditaisService.php';
-
-        return (new EditaisService($this->connection))->recalcularDecursosPorIntervalosFeriado($intervalos);
     }
 }

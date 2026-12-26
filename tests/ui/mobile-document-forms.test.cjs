@@ -6,8 +6,8 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = path.resolve(__dirname,'../..');
-const create = ['cartorio-cartas-expedidas-create','cartorio-cartas-recebidas-create'];
-const edit = ['cartorio-cartas-expedidas-edit','cartorio-cartas-recebidas-edit','cartorio-oficios-edit','gabinete-oficios-edit'];
+const create = ['cartorio-cartas-expedidas-create'];
+const edit = ['cartorio-cartas-expedidas-edit'];
 const views = [...create,...edit];
 function render() {
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vara-doc-layout-'));
@@ -26,22 +26,8 @@ function render() {
         stub('repositories','TribunaisRepository');
         stub('repositories','ProcessosRepository','function findById($id){return ["numero_processo"=>"0000000-00.2026.0.00.0000","classe_id"=>"C"];}');
         stub('repositories','ClassesRepository','function findById($id){return ["nome"=>"Classe sintética com nome extenso","codigo"=>"100"];}');
-        for(const name of ['CartasExpedidas','CartasRecebidas']) {
-            const tipos = name === 'CartasRecebidas'
-                ? fs.readFileSync(path.join(root,'app/services/CartasRecebidasService.php'),'utf8').match(/public const TIPOS_CARTA = \[.*?\];/s)[0]
-                : '';
-            stub('services',name+'Service',tipos+' function find($id){return ["processo_origem_id"=>"P","finalidade"=>"Intimação para Audiência","cidade_destino"=>"Comarca Sintética","uf_destino"=>"BA","prazo_dias"=>30,"status"=>"em_andamento"]; }');
-            stub('repositories',name+'SubtarefasRepository','function findByCartaId($id){return [];}');
-        }
-        for(const name of ['OficiosCartorio','OficiosGabinete']) {
-            const tipos = name === 'CartasRecebidas'
-                ? fs.readFileSync(path.join(root,'app/services/CartasRecebidasService.php'),'utf8').match(/public const TIPOS_CARTA = \[.*?\];/s)[0]
-                : '';
-            stub('services',name+'Service',tipos+' function find($id){return ["id"=>"O","numero_sequencial"=>12,"ano"=>2026,"numero_processo"=>"0000000-00.2026.0.00.0000","classe_nome"=>"Classe sintética","tipo_oficio"=>"Comunicação de teste","status"=>"pendente","forma_cumprimento"=>"cartorio"]; }');
-            stub('repositories',name+'Repository','function getMaxSequencialForYear($ano){return 12;}');
-        }
-        stub('repositories','OficiosCartorioSubtarefasRepository','const TIPO_ENVIAR="enviar"; const TIPO_JUNTAR="juntar"; function findByOficioId($id){return [["tipo"=>"enviar","status"=>"pendente"]];}');
-        stub('repositories','OficiosCartorioAlocadosRepository','function findByOficioId($id){return [];}');
+        stub('services','CartasExpedidasService','function find($id){return ["processo_origem_id"=>"P","finalidade"=>"Intimação para Audiência","cidade_destino"=>"Comarca Sintética","uf_destino"=>"BA","prazo_dias"=>30,"status"=>"em_andamento"]; }');
+        stub('repositories','CartasExpedidasSubtarefasRepository','function findByCartaId($id){return [];}');
         put('app/helpers/CartorioTimelineHelper.php',`<?php function cartorioTimelineBuildViewData(...$a){return [
             'showProgress'=>true,'progressValue'=>1,'progressMax'=>4,'currentTaskTitle'=>'Aguardando conferência de documento da carta pela unidade responsável',
             'segments'=>array_fill(0,4,['class'=>'pendente','title'=>'Etapa sintética']),
@@ -88,25 +74,12 @@ function render() {
                     assert.ok(x.l>=m.left-1&&x.r<=m.right+1,f+' out of card '+JSON.stringify(x));
                     if(x.control) assert.ok(x.h>=43.9,f+' target too small '+x.id);
                 }
-                if(f.endsWith('recebidas-create')) {
-                    assert.deepEqual(await page.locator('#filter-tipo-carta option').evaluateAll(opts=>opts.map(opt=>opt.value)),['','precatoria','ordem','rogatoria']);
-                    assert.equal(await page.locator('#filter-classe').count(),0);
-                }
-                if(width===320&&f.endsWith('recebidas-edit')) {
-                    const retry=page.locator('#comarca-lookup-retry');
-                    assert.equal(await retry.isVisible(),false);
-                    await page.locator('#filter-cidade').fill('Cidade sintética');
-                    assert.equal(await page.locator('#filter-cidade').inputValue(),'Cidade sintética');
-                    await retry.evaluate(el=>el.hidden=false);
-                    const box=await retry.boundingBox();
-                    assert.ok(box&&box.height>=44&&box.x+box.width<=320);
-                }
-                const back=page.locator(f==='gabinete-oficios-edit'?'#gab-voltar-btn':'#voltar-btn');
+                const back=page.locator('#voltar-btn');
                 await back.focus();
                 assert.ok(await back.evaluate(el=>document.activeElement===el),f+' back focus');
             }
             await page.close();
         }
-        console.log('Six document forms fit 320/375/390/430/768/1365 px.');
+        console.log('Two document forms fit 320/375/390/430/768/1365 px.');
     } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const views='cartorio-cartas-expedidas-create cartorio-cartas-recebidas-create cartorio-cejusc-create cartorio-editais-create cartorio-guias-create gabinete-monitoramento-eletronico-create gabinete-oficios-list cartorio-oficios-list sala-audiencias-pauta-create'.split(' ');
+const views='cartorio-cartas-expedidas-create cartorio-cejusc-create cartorio-guias-create gabinete-monitoramento-eletronico-create sala-audiencias-pauta-create'.split(' ');
 for(const v of views) {
     const html=read('app/views/internal/'+v+'.php');
     assert.doesNotMatch(html,/<(?:label|select)\b[^>]*(?:for|id)="(?:audiencia-classe|filter-classe)"|id="processo-ap-info"/,v);

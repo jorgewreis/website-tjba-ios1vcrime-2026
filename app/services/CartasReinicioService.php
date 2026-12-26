@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/../repositories/CartasExpedidasSubtarefasRepository.php';
-require_once __DIR__.'/../repositories/CartasRecebidasSubtarefasRepository.php';
 require_once __DIR__.'/../helpers/TaskMovementEventRecorder.php';
 require_once __DIR__.'/../helpers/CartasExpedidasConclusionTransaction.php';
 
@@ -10,7 +9,6 @@ final class CartasReinicioService
 {
     private const DEFINITIONS = [
         'expedidas' => ['parent' => 'cartas_expedidas', 'table' => 'cartas_expedidas_subtarefas', 'fk' => 'carta_expedida_id', 'stages' => ['aguardando_envio','juntada_termo_envio','aguardando_devolucao'], 'initial_rule'=>'ALLOCATE-CARTAS-EXPEDIDAS-ENVIO', 'status' => 'em_andamento', 'process_field' => 'processo_origem_id', 'alocados' => 'cartas_expedidas_alocados', 'alocado_fk' => 'carta_expedida_id', 'entity' => 'carta_expedida'],
-        'recebidas' => ['parent' => 'cartas_recebidas', 'table' => 'cartas_recebidas_subtarefas', 'fk' => 'carta_recebida_id', 'stages' => ['cumprimento','devolucao','juntada_termo_devolucao','baixa'], 'initial_rule'=>'ALLOCATE-CARTASRECEBIDAS', 'status' => 'aguardando cumprimento', 'process_field' => 'processo_origem_id', 'alocados' => 'cartas_recebidas_alocados', 'alocado_fk' => 'carta_recebida_id', 'entity' => 'carta_recebida'],
     ];
 
     public static function reiniciar(PDO $pdo, string $module, string $cartaId, string $userId): void
@@ -35,7 +33,7 @@ final class CartasReinicioService
                 throw new InvalidArgumentException('A carta já está na etapa inicial.');
             }
 
-            $repo = $module === 'expedidas' ? new CartasExpedidasSubtarefasRepository($pdo) : new CartasRecebidasSubtarefasRepository($pdo);
+            $repo = new CartasExpedidasSubtarefasRepository($pdo);
             if ($module === 'expedidas') {
                 $legacyReturn = $pdo->prepare("SELECT id FROM cartas_expedidas_subtarefas WHERE carta_expedida_id=? AND tipo='aguardando_devolucao' AND ordem=2 LIMIT 1" . $lock);
                 $legacyReturn->execute([$cartaId]);
@@ -167,10 +165,7 @@ final class CartasReinicioService
     {
         require_once __DIR__ . '/CartorioAlocacaoRegrasService.php';
         require_once __DIR__ . '/../repositories/CartasExpedidasAlocadosRepository.php';
-        require_once __DIR__ . '/../repositories/CartasRecebidasAlocadosRepository.php';
-        $repository = $meta['entity'] === 'carta_expedida'
-            ? new CartasExpedidasAlocadosRepository($pdo)
-            : new CartasRecebidasAlocadosRepository($pdo);
+        $repository = new CartasExpedidasAlocadosRepository($pdo);
         if ($meta['entity'] === 'carta_expedida') $repository->deleteRuleAlocadosByParentId($cartaId);
         $assignedUserId = null;
         (new CartorioAlocacaoRegrasService($pdo))->assignToTask($meta['initial_rule'], static function (string $userId) use ($repository, $cartaId, &$assignedUserId): void {

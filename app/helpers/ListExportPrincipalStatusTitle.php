@@ -2,10 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../repositories/GuiasSubtarefasRepository.php';
-require_once __DIR__ . '/../repositories/CartasRecebidasSubtarefasRepository.php';
 require_once __DIR__ . '/../repositories/CartasExpedidasSubtarefasRepository.php';
 require_once __DIR__ . '/CartasExpedidasUiCopy.php';
-require_once __DIR__ . '/../repositories/OficiosCartorioSubtarefasRepository.php';
 require_once __DIR__ . '/../repositories/GabineteMonitoramentoEletronicoSubtarefasRepository.php';
 
 /**
@@ -15,11 +13,8 @@ require_once __DIR__ . '/../repositories/GabineteMonitoramentoEletronicoSubtaref
 final class ListExportPrincipalStatusTitle
 {
     public const MODULE_GUIAS = 'guias';
-    public const MODULE_EDITAIS = 'editais';
-    public const MODULE_OFICIOS_CARTORIO = 'oficios_cartorio';
     public const MODULE_MONITORAMENTO_GABINETE = 'monitoramento_gabinete';
     public const MODULE_CARTAS_EXPEDIDAS = 'cartas_expedidas';
-    public const MODULE_CARTAS_RECEBIDAS = 'cartas_recebidas';
 
     /**
      * @param array<string, mixed> $row
@@ -28,11 +23,8 @@ final class ListExportPrincipalStatusTitle
     {
         return match ($module) {
             self::MODULE_GUIAS => self::guias($row),
-            self::MODULE_EDITAIS => self::editais($row),
-            self::MODULE_OFICIOS_CARTORIO => self::oficiosCartorio($row),
             self::MODULE_MONITORAMENTO_GABINETE => self::monitoramentoGabinete($row),
             self::MODULE_CARTAS_EXPEDIDAS => self::cartasExpedidas($row),
-            self::MODULE_CARTAS_RECEBIDAS => self::cartasRecebidas($row),
             default => '',
         };
     }
@@ -114,58 +106,6 @@ final class ListExportPrincipalStatusTitle
     /**
      * @param array<string, mixed> $row
      */
-    private static function editais(array $row): string
-    {
-        require_once __DIR__ . '/EditaisUiCopy.php';
-
-        return EditaisUiCopy::resolverTituloTarefaListagem(
-            (string) ($row['Status'] ?? ''),
-            self::subtarefasAll($row)
-        );
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private static function oficiosCartorio(array $row): string
-    {
-        $statusTarefa = (string) ($row['Status'] ?? '');
-        $formaC = (string) ($row['FormaCumprimento'] ?? '');
-        $tarefaConcluida = in_array($statusTarefa, ['finalizada'], true);
-        $tarefaCancelada = ($statusTarefa === 'cancelada');
-        if ($tarefaCancelada) {
-            return 'Cancelada';
-        }
-        if ($tarefaConcluida) {
-            return 'Finalizada';
-        }
-
-        $subtarefaLabels = [
-            OficiosCartorioSubtarefasRepository::TIPO_ENVIAR => 'Enviar ofício',
-            OficiosCartorioSubtarefasRepository::TIPO_JUNTAR => 'Juntar termo de envio',
-        ];
-        $allSt = self::subtarefasAll($row);
-        $current = '';
-        foreach ($allSt as $s) {
-            if (!is_array($s)) {
-                continue;
-            }
-            if (trim((string) ($s['status'] ?? '')) === 'em_andamento') {
-                $tipoS = (string) ($s['tipo'] ?? '');
-                $current = $subtarefaLabels[$tipoS] ?? $tipoS;
-                break;
-            }
-        }
-        if ($current === '' && $statusTarefa === 'pendente' && $formaC === 'cartorio') {
-            $current = $subtarefaLabels[OficiosCartorioSubtarefasRepository::TIPO_ENVIAR] ?? '';
-        }
-
-        return $current;
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
     private static function monitoramentoGabinete(array $row): string
     {
         $statusTarefa = (string) ($row['Status'] ?? '');
@@ -213,19 +153,6 @@ final class ListExportPrincipalStatusTitle
     private static function cartasExpedidas(array $row): string
     {
         return CartasExpedidasUiCopy::resolverTituloTarefaListagem(
-            (string) ($row['Status'] ?? ''),
-            self::subtarefasAll($row)
-        );
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private static function cartasRecebidas(array $row): string
-    {
-        require_once __DIR__ . '/CartasRecebidasUiCopy.php';
-
-        return CartasRecebidasUiCopy::resolverTituloTarefaListagem(
             (string) ($row['Status'] ?? ''),
             self::subtarefasAll($row)
         );

@@ -347,14 +347,6 @@ jobs:
           DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
         run: bash .github/scripts/deploy-staged-dashboard2-guias-history.sh
 
-      - name: Preparar registro de entrada na fila de editais antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
-        env:
-          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
-          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
-          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
-        run: bash .github/scripts/deploy-staged-dashboard2-editais-queue.sh
-
       - name: Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
@@ -539,6 +531,72 @@ jobs:
               public/assets/js/modules/gestao-expedicoes/detail.js \
               public/assets/js/modules/gestao-expedicoes/page.js \
               scripts/migrate-gestao-expedicoes.php
+
+            # Editais, Cartas Recebidas e Ofícios passaram ao Fokus Law. O rsync não apaga
+            # o que saiu do repositório: sem isto, os endereços antigos continuariam respondendo.
+            rm -rf -- public/api/cartorio-cartas-recebidas \
+              public/api/cartorio-editais \
+              public/api/cartorio-oficios \
+              public/api/gabinete-oficios \
+              public/assets/js/modules/cartorio/cartas-recebidas
+            rm -f -- app/helpers/CartasRecebidasFilaHelper.php \
+              app/helpers/CartasRecebidasUiCopy.php \
+              app/helpers/EditaisUiCopy.php \
+              app/helpers/OficiosListSearchHelper.php \
+              app/repositories/CartasRecebidasAlocadosRepository.php \
+              app/repositories/CartasRecebidasRepository.php \
+              app/repositories/CartasRecebidasSubtarefasRepository.php \
+              app/repositories/EditaisAlocadosRepository.php \
+              app/repositories/EditaisRepository.php \
+              app/repositories/EditaisSubtarefasRepository.php \
+              app/repositories/OficiosCartorioAlocadosRepository.php \
+              app/repositories/OficiosCartorioRepository.php \
+              app/repositories/OficiosCartorioSubtarefasRepository.php \
+              app/repositories/OficiosGabineteRepository.php \
+              app/services/CartasRecebidasService.php \
+              app/services/EditaisService.php \
+              app/services/OficiosCartorioService.php \
+              app/services/OficiosGabineteService.php \
+              app/views/internal/_oficio_registro_metadata.php \
+              app/views/internal/cartorio-cartas-recebidas-create.php \
+              app/views/internal/cartorio-cartas-recebidas-edit.php \
+              app/views/internal/cartorio-cartas-recebidas-list.php \
+              app/views/internal/cartorio-editais-create.php \
+              app/views/internal/cartorio-editais-edit.php \
+              app/views/internal/cartorio-editais-list.php \
+              app/views/internal/cartorio-oficios-edit.php \
+              app/views/internal/cartorio-oficios-list.php \
+              app/views/internal/cartorio-oficios-rules.php \
+              app/views/internal/gabinete-oficios-edit.php \
+              app/views/internal/gabinete-oficios-list.php \
+              app/views/internal/partials/cartas-recebidas-piloto-row.php \
+              app/views/internal/partials/cartas-recebidas-v2-row.php \
+              app/views/internal/partials/editais-v2-process.php \
+              database/migrations/20261129_dashboard2_editais_fila.sql \
+              database/migrations/20261130_create_oficios_cartorio_fluxos.sql \
+              public/assets/css/modules/cartorio/cartas-recebidas-piloto.css \
+              public/assets/css/modules/cartorio/editais-rows.css \
+              public/assets/css/modules/cartorio/editais-v2.css \
+              public/assets/img/cartorio/cartas-recebidas-header.jpg \
+              public/assets/js/shared/cartorio-cartas-recebidas-create.js \
+              public/assets/js/shared/cartorio-cartas-recebidas-edit.js \
+              public/assets/js/shared/cartorio-editais-create.js \
+              public/assets/js/shared/cartorio-editais-list.js \
+              public/assets/js/shared/oficios-edit.js \
+              public/assets/js/shared/oficios-list.js \
+              public/templates/cartorio-oficios-edit.html \
+              public/templates/cartorio-oficios-list.html \
+              public/templates/gabinete-oficios-edit.html \
+              public/templates/gabinete-oficios-list.html \
+              scripts/migrate-cartas-recebidas-2-subtarefas.php \
+              scripts/migrate-cartas-recebidas-quatro-etapas.php \
+              scripts/migrate-dashboard2-editais-fila.php \
+              scripts/migrate-editais-2-subtarefas.php \
+              scripts/migrate-editais-data-publicacao.php \
+              scripts/migrate-editais-decurso-feriados.php \
+              scripts/migrate-editais-tables.php \
+              scripts/migrate-editais-tipo-prazo.php \
+              scripts/migrate-oficios-cartorio-fluxos.php
 
             # REI-351: o rsync não apaga o que saiu do repositório. Retire os
             # arquivos do Dashboard 2 e da tela paralela de Ofícios.

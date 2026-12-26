@@ -67,7 +67,7 @@ foreach ($cases as [$scenario, $candidates, $expectedDate, $expectedLabel, $expe
         'wrong oldest queue selection: ' . $scenario
     );
 
-    $alerts = $letterAlerts->invoke($service, $selectedDate, $selectedLabel, null, null, null, null, null);
+    $alerts = $letterAlerts->invoke($service, $selectedDate, $selectedLabel, null, null, null);
     $expectedDays = max(
         0,
         (int)(new DateTimeImmutable($expectedDate))->setTime(0, 0)->diff(new DateTimeImmutable('today'))->format('%r%a')
@@ -84,7 +84,7 @@ foreach ($cases as [$scenario, $candidates, $expectedDate, $expectedLabel, $expe
 
 [$emptyDate, $emptyLabel] = rei169SelectOldest($selectOldest, []);
 rei169Check($emptyDate === null && $emptyLabel === null, 'no candidates must leave the selection empty');
-$empty = $letterAlerts->invoke($service, $emptyDate, $emptyLabel, null, null, null, null, null);
+$empty = $letterAlerts->invoke($service, $emptyDate, $emptyLabel, null, null, null);
 rei169Check($empty === [], 'no queue must produce no alert');
 
 echo "REI-169: timestamp-based oldest queue selection, alert labels, and empty queue passed.\n";

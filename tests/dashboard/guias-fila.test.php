@@ -24,7 +24,7 @@ $db->sqliteCreateCollation('utf8mb4_unicode_ci', static fn($a, $b) => strcmp($a,
 $db->exec('CREATE TABLE usuarios (id_usuario TEXT PRIMARY KEY, nome TEXT, sobrenome TEXT)');
 $db->exec('CREATE TABLE alocacoes_regras (regra TEXT PRIMARY KEY, usuario_id TEXT)');
 $db->exec("INSERT INTO usuarios VALUES ('u1','Ana','Souza'),('u2','Bruno','Lima')");
-$db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-GUIAS','u1'),('ALLOCATE-GUIAS-EXPEDICAO','u1'),('ALLOCATE-GUIAS-ENVIO','u2'),('ALLOCATE-CARTORIOOFICIOS','u2')");
+$db->exec("INSERT INTO alocacoes_regras VALUES ('ALLOCATE-GUIAS','u1'),('ALLOCATE-GUIAS-EXPEDICAO','u1'),('ALLOCATE-GUIAS-ENVIO','u2')");
 $db->exec('ALTER TABLE usuarios ADD COLUMN cadastro_ativo INTEGER DEFAULT 1');
 $db->exec('CREATE TABLE usuario_perfil (usuario TEXT, perfil TEXT)');
 $db->exec("INSERT INTO usuario_perfil VALUES ('u1','SERVIDOR')");
@@ -34,10 +34,7 @@ foreach (['id','descricao','usuario_atualiza_id','created_at','updated_at'] as $
 }
 $modules = [
     ['cartas_expedidas','cartas_expedidas_subtarefas','carta_expedida_id'],
-    ['cartas_recebidas','cartas_recebidas_subtarefas','carta_recebida_id'],
     ['guias','guias_subtarefas','guia_id'],
-    ['editais','editais_subtarefas','edital_id'],
-    ['oficios_cartorio','oficios_cartorio_subtarefas','oficio_cartorio_id'],
 ];
 foreach ($modules as [$parent, $child, $fk]) {
     $extra = $parent === 'cartas_expedidas' ? ', prazo_dias INTEGER' : '';
@@ -55,10 +52,10 @@ foreach ($steps as $i => $type) {
 $insert->execute(['x','cancelada','detalhamento_informacoes',1,'em_andamento','2026-01-01']);
 $service = new DashboardResumoService($db);
 $result = $service->resumo('usuario', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Ana Souza','oficios'=>'Bruno Lima'], 'O resumo usa a regra de expedição também para o responsável de guias aguardando envio.');
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'cartas_expedidas_vencidas'=>false,'guias'=>false,'guias_expedicao'=>false,'guias_envio'=>false,'oficios'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
+verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Ana Souza','guias_expedicao'=>'Ana Souza','guias_envio'=>'Ana Souza'], 'O resumo usa a regra de expedição também para o responsável de guias aguardando envio.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>false,'cartas_expedidas_vencidas'=>false,'guias'=>false,'guias_expedicao'=>false,'guias_envio'=>false], 'Pessoa diferente não deve ser identificada como usuário ativo.');
 $result = $service->resumo('u1', ['CARTORIO']);
-verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>true,'oficios'=>false], 'A identidade de guias aguardando envio segue a regra de expedição.');
+verificar(($result['setor']['responsaveis_proprios'] ?? null) === ['cartas_expedidas_envio'=>true,'cartas_expedidas_vencidas'=>true,'guias'=>true,'guias_expedicao'=>true,'guias_envio'=>true], 'A identidade de guias aguardando envio segue a regra de expedição.');
 $strict = new DashboardResumoService($db, true);
 $guideSendD2 = $strict->resumo('u1', ['CARTORIO'])['pendencias_cartorio']['detalhes']['guias_envio']['responsaveis'] ?? null;
 verificar($guideSendD2 === [['nome'=>'Ana Souza','proprio'=>true,'vinculo'=>'regra_alocacao']], 'Dashboard 2 deve reutilizar para envio o responsável da regra de expedição.');
@@ -70,7 +67,6 @@ $hidden = $strict->resumo('u1', ['GABINETE'])['pendencias_cartorio']['detalhes']
 verificar($hidden === [], 'Não expor responsáveis do cartório a outro setor.');
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u2' WHERE regra='ALLOCATE-GUIAS'");
 $db->exec("UPDATE alocacoes_regras SET usuario_id='u1' WHERE regra='ALLOCATE-GUIAS-EXPEDICAO'");
-$db->exec("DELETE FROM alocacoes_regras WHERE regra='ALLOCATE-CARTORIOOFICIOS'");
 $result = $service->resumo('usuario', ['CARTORIO']);
 verificar(($result['setor']['responsaveis_regras'] ?? null) === ['cartas_expedidas_envio'=>'Ana Souza','cartas_expedidas_vencidas'=>'Ana Souza','guias'=>'Bruno Lima','guias_expedicao'=>'Ana Souza','guias_envio'=>'Ana Souza'], 'Alteração e remoção de regra devem refletir no resumo legado seguinte.');
 $result = $service->resumo('usuario', ['GABINETE']);
