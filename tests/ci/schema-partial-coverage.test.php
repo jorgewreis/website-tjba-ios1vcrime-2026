@@ -17,10 +17,8 @@ $tables = [
     'alocacoes_regras',
     'cartorio_alocacoes_regras_historico',
     'cejusc_registros_alocados',
-    'guias_expedicao_historico',
     'cartas_reinicio_historico',
     'cejusc_registros',
-    'guia_criacao_idempotencia',
     'processo_datajud_sync_queue',
 ];
 foreach ($tables as $table) {

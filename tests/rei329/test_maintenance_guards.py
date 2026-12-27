@@ -1,7 +1,7 @@
 from pathlib import Path
 import gzip, hashlib, http.server, os, re, shutil, subprocess, tempfile, threading, unittest, urllib.error, urllib.request
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = tuple(p.name for p in sorted((ROOT / 'scripts').glob('migrate-*.php'))) + ('drop-enderecos-partes-instituicoes-tables.php', 'drop-medidas-protetivas-tables.php')
+SCRIPTS = tuple(p.name for p in sorted((ROOT / 'scripts').glob('migrate-*.php'))) + ('drop-enderecos-partes-instituicoes-tables.php', 'drop-medidas-protetivas-tables.php', 'drop-paginas-fokus-law-tables.php')
 GUARD = "declare(strict_types=1);\n\nif (PHP_SAPI !== 'cli') {\n    http_response_code(403);\n    exit;\n}"
 OTHER_SCRIPTS = (
     'gen-seed-sql.php',
@@ -12,8 +12,6 @@ OTHER_GUARD = re.compile(r"\A<\?php\s*(?:declare\(strict_types=1\);\s*)?if \(PHP
 class MaintenanceGuardTest(unittest.TestCase):
     def test_dashboard2_staged_migration_names_match_runtime_guard(self):
         expected = {
-            '.github/scripts/deploy-staged-dashboard2-guias-history.sh':
-                '20261128_dashboard2_guias_expedicao_historico.sql',
             '.github/scripts/deploy-staged-dashboard2-pessoas-authorship.sh':
                 '20261128_dashboard2_pessoas_autoria.sql',
         }
@@ -66,8 +64,6 @@ class MaintenanceGuardTest(unittest.TestCase):
             'Garantir diretório destino (PROD)',
             'Migrar setor responsável de processos (PROD, antes do sync)',
             'Aplicar migration de cartas antes da publicação (PROD)',
-            'Aplicar migration de idempotência de guias antes da publicação (PROD)',
-            'Preparar schema do histórico de expedição de guias antes da publicação (PROD)',
             'Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)',
             'Preparar histórico de consultas para o Dashboard 2 (PROD)',
             'Sync files to server (PROD)',
@@ -173,11 +169,11 @@ class MaintenanceGuardTest(unittest.TestCase):
                                 [php, str(script), '--apply', backup_id, digest, '8.4.5', '--restore-confirmed'],
                                 cwd=root, env=guarded_env, capture_output=True, timeout=10
                             )
-                    elif name in ('migrate-dashboard2-guias-historico.php', 'migrate-dashboard2-pessoas-autoria.php', 'migrate-dashboard2-consultas.php'):
+                    elif name in ('migrate-dashboard2-pessoas-autoria.php', 'migrate-dashboard2-consultas.php'):
                         refused = subprocess.run([php, str(script)], cwd=root, env=env, capture_output=True, timeout=10)
                         self.assertEqual(refused.returncode, 2, refused.stderr)
                         self.assertFalse(marker.exists(), 'Dashboard 2 migration reached connector without explicit paths')
-                        migration_name = {'migrate-dashboard2-guias-historico.php': '20261128_dashboard2_guias_expedicao_historico.sql', 'migrate-dashboard2-pessoas-autoria.php': '20261128_dashboard2_pessoas_autoria.sql', 'migrate-dashboard2-consultas.php': '20261129_dashboard2_consultas.sql'}[name]
+                        migration_name = {'migrate-dashboard2-pessoas-autoria.php': '20261128_dashboard2_pessoas_autoria.sql', 'migrate-dashboard2-consultas.php': '20261129_dashboard2_consultas.sql'}[name]
                         migration = root / 'database' / 'migrations' / migration_name
                         migration.parent.mkdir(parents=True, exist_ok=True)
                         migration.write_text('CREATE TABLE fixture (id INT);', encoding='utf-8')
@@ -191,6 +187,11 @@ class MaintenanceGuardTest(unittest.TestCase):
                         self.assertEqual(marker.read_text(), 'stub')
                         marker.unlink()
                         continue
+                    elif name == 'drop-paginas-fokus-law-tables.php':
+                        refused = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
+                        self.assertEqual(refused.returncode, 2, refused.stderr)
+                        self.assertFalse(marker.exists(), 'eliminação chegou ao banco sem a cópia informada')
+                        result = subprocess.run([php, str(script), '--apagar', 'vara-20261127T000000Z-123456789abc', '0' * 64], env=env, capture_output=True, timeout=10)
                     else:
                         result = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
                     # Windows PHP normalizes exit codes above 31 to 1. The marker

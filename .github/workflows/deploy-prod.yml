@@ -37,6 +37,10 @@ on:
       validar_restore_inventario:
         description: "Inventário tabelas:views:gatilhos:rotinas:eventos retornado por BACKUP OK"
         type: string
+      eliminar_tabelas_fokus_law:
+        description: "APAGAR em definitivo as tabelas de editais, cartas recebidas, ofícios e guias (após restauração validada, sem deploy)"
+        type: boolean
+        default: false
       migrar_prioridade_cartas:
         description: "Executar migração de prioridade (somente após confirmar recuperação e janela)"
         type: boolean
@@ -219,6 +223,23 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: bash .github/scripts/verify-private-vara-backup-restore.sh
 
+      - name: Eliminar tabelas das páginas migradas ao Fokus Law (PROD, opt-in)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.eliminar_tabelas_fokus_law && inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore && !inputs.somente_backup_vara }}
+        env:
+          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
+          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
+          PROD_PATH: ${{ secrets.PROD_PATH }}
+          BACKUP_ID: ${{ inputs.validar_restore_id }}
+          BACKUP_SHA256: ${{ inputs.validar_restore_sha256 }}
+        run: |
+          set -euo pipefail
+          # Só chega aqui se a restauração desta mesma cópia passou no passo anterior.
+          [[ "$BACKUP_ID" =~ ^vara-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ && "$BACKUP_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf -v remote_command 'set -e; umask 077; temp_script=$(mktemp /tmp/drop-fokus-law.XXXXXX); trap %q EXIT; cat > "$temp_script"; VARA_PROJECT_ROOT=%q php "$temp_script" --apagar %q %q' \
+            'rm -f -- "$temp_script"' "$PROD_PATH" "$BACKUP_ID" "$BACKUP_SHA256"
+          ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "$remote_command" < scripts/drop-paginas-fokus-law-tables.php
+
       - name: Migrar vínculo DJEN (PROD, opt-in)
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.migrar_vinculo_djen && inputs.somente_validar_restore_vara && inputs.continuar_deploy_apos_restore && inputs.validar_migracao_djen_restaurada && !inputs.somente_backup_vara }}
         env:
@@ -321,14 +342,6 @@ jobs:
           DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
         run: bash .github/scripts/deploy-staged-cartas-migration.sh
 
-      - name: Aplicar migration de idempotência de guias antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
-        env:
-          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
-          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
-          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
-        run: bash .github/scripts/deploy-staged-guias-migration.sh
-
       - name: Criar trilha de movimentações antes da publicação (PROD)
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
         env:
@@ -338,14 +351,6 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: bash .github/scripts/deploy-staged-task-movements-migration.sh
-
-      - name: Preparar schema do histórico de expedição de guias antes da publicação (PROD)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
-        env:
-          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
-          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
-          DEPLOY_TARGET_PATH: ${{ secrets.PROD_PATH }}
-        run: bash .github/scripts/deploy-staged-dashboard2-guias-history.sh
 
       - name: Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (PROD)
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.somente_backup_vara || (inputs.somente_validar_restore_vara && !inputs.continuar_deploy_apos_restore))) }}
@@ -616,7 +621,13 @@ jobs:
               public/api/cartorio-guias/update.php \
               public/assets/js/shared/cartorio-guias-create.js \
               public/assets/js/shared/cartorio-guias-edit.js \
-              public/assets/js/shared/cartorio-guias-list.js
+              public/assets/js/shared/cartorio-guias-list.js \
+              app/helpers/GuiasIdempotenciaMigration.php \
+              database/migrations/20261120_rei250_guia_idempotencia.sql \
+              database/migrations/20261128_dashboard2_guias_expedicao_historico.sql \
+              scripts/migrate-guias-8-subtarefas.php \
+              scripts/migrate-guias-idempotencia.php \
+              scripts/migrate-dashboard2-guias-historico.php
 
             # REI-351: o rsync não apaga o que saiu do repositório. Retire os
             # arquivos do Dashboard 2 e da tela paralela de Ofícios.

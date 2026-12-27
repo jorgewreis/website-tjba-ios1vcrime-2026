@@ -15,7 +15,6 @@ final class DashboardResumoService
     private bool $agendaDetailsAuthorized;
     private const MODULES = [
         'cartas_expedidas' => ['label'=>'Cartas expedidas','table' => 'cartas_expedidas_subtarefas', 'parent' => 'cartas_expedidas', 'fk' => 'carta_expedida_id', 'route' => 'cartasexpedidas', 'types'=>['cadastro_expedicao'=>'Cadastro/Expedição','aguardando_assinatura'=>'Aguardando assinatura','aguardando_envio'=>'Envio','juntada_termo_envio'=>'Juntada de termo de envio','aguardando_devolucao'=>'Juntada/devolução de carta']],
-        'guias' => ['label'=>'Guias','table' => 'guias_subtarefas', 'parent' => 'guias', 'fk' => 'guia_id', 'route' => 'guias', 'types'=>['detalhamento_informacoes'=>'Detalhamento de informações','calculo_pena_multa'=>'Cálculo da pena de multa','expedicao_guia'=>'Expedição de guia','aguardando_assinatura'=>'Assinatura de guia','juntada_automatica'=>'Juntada aos autos','gerar_pdf'=>'Geração de PDF','envio_guia'=>'Envio de guia','juntada_termo_envio'=>'Juntada do termo de envio'],'orders'=>['detalhamento_informacoes'=>1,'calculo_pena_multa'=>2,'expedicao_guia'=>3,'aguardando_assinatura'=>4,'juntada_automatica'=>5,'gerar_pdf'=>6,'envio_guia'=>7,'juntada_termo_envio'=>8]],
     ];
 
     public function __construct(PDO $pdo, bool $strictDashboard2Metrics = false, bool $agendaDetailsAuthorized = false)
@@ -105,44 +104,8 @@ final class DashboardResumoService
                 try {
                     if (!$this->tableExists($meta['table']) || !$this->tableExists($meta['parent'])) { $hasQueueErrors=true; $queues[]=['key'=>$key,'label'=>$meta['label'],'count'=>null,'route'=>$meta['route'],'error'=>true]; continue; }
                     $types=array_keys($meta['types']);$marks=implode(',',array_fill(0,count($types),'?'));
-                    $guideStateCounts = null;
-                    if ($key === 'guias') {
-                        // Guide milestones come from the validated step state, not the
-                        // parent status: an open guide can already be dispatched.
-                        $guideStateCounts = $this->strictGuidePendingCounts();
-                        if (!is_int($guideStateCounts['expedicao'] ?? null) || !is_int($guideStateCounts['envio'] ?? null)) {
-                            throw new RuntimeException('Estado operacional das guias indisponível.');
-                        }
-                        // Validate every unresolved step, including future pending steps hidden behind the current one.
-                        $validation = $this->pdo->query("SELECT s.guia_id,s.tipo,s.ordem,s.status FROM `guias_subtarefas` s JOIN `guias` p ON p.id=s.guia_id WHERE LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada') AND (s.status IN ('pendente','em_andamento') OR COALESCE(s.status,'') NOT IN ('pendente','em_andamento','concluida','cancelada','pulada'))");
-                        $seenOrders = [];
-                        foreach ($validation->fetchAll(PDO::FETCH_ASSOC) as $step) {
-                            $status = (string) ($step['status'] ?? '');
-                            if (!in_array($status, ['pendente','em_andamento','concluida','cancelada','pulada'], true)) {
-                                throw new RuntimeException('Guia com status de etapa desconhecido.');
-                            }
-                            $type = (string) ($step['tipo'] ?? '');
-                            $order = $step['ordem'] ?? null;
-                            $expectedOrder = $meta['orders'][$type] ?? null;
-                            if ($status === 'pendente' || $status === 'em_andamento') {
-                                if ($expectedOrder === null) throw new RuntimeException('Guia com etapa ativa desconhecida.');
-                                if ($order === null || (int) $order !== $expectedOrder) throw new RuntimeException('Tipo e ordem de etapa da guia não correspondem.');
-                                $guideOrder = (string) $step['guia_id'] . ':' . (string) $order;
-                                if (isset($seenOrders[$guideOrder])) throw new RuntimeException('Guia com etapas ativas de mesma ordem.');
-                                $seenOrders[$guideOrder] = true;
-                            }
-                        }
-                    }
-                    // GuiasSubtarefasRepository treats the first pending/in-progress step as executable.
-                    $active = $key === 'guias'
-                        ? "((s.status IN ('pendente','em_andamento') AND NOT EXISTS (SELECT 1 FROM `guias_subtarefas` anterior WHERE anterior.guia_id=s.guia_id AND anterior.ordem<s.ordem AND anterior.status IN ('pendente','em_andamento'))) OR COALESCE(s.status,'') NOT IN ('pendente','em_andamento','concluida','cancelada','pulada'))"
-                        : "s.status='em_andamento'";
-                    // The repository does not define a tie-break for equal order; fail closed on ambiguity.
-                    $ambiguity = $key === 'guias' ? ",MAX((SELECT COUNT(*) FROM `guias_subtarefas` empate WHERE empate.guia_id=s.guia_id AND empate.ordem=s.ordem AND empate.status IN ('pendente','em_andamento'))) ambiguas, SUM(CASE WHEN s.ordem IS NULL THEN 1 ELSE 0 END) ordens_invalidas" : '';
-                    $orderAggregates = $key === 'guias' ? ',MIN(s.ordem) menor_ordem,MAX(s.ordem) maior_ordem' : '';
-                    $statusAggregate = $key === 'guias' ? ",SUM(CASE WHEN COALESCE(s.status,'') NOT IN ('pendente','em_andamento','concluida','cancelada','pulada') THEN 1 ELSE 0 END) statuses_invalidos" : '';
-                    // Include every guide type so an active unknown type cannot disappear from the dashboard.
-                    $typeFilter = $key === 'guias' ? '1=1' : "s.tipo IN ({$marks})";
+                    $active = "s.status='em_andamento'";
+                    $typeFilter = "s.tipo IN ({$marks})";
                     if ($key === 'cartas_expedidas') {
                         $snapshot = $this->pdo->query(CartasExpedidasEstadoFluxo::consultaEstados(true));
                         if ($snapshot === false) throw new RuntimeException('Consulta de cartas expedidas indisponível.');
@@ -159,38 +122,17 @@ final class DashboardResumoService
                             ['tipo'=>'aguardando_devolucao','total'=>$expedidasResumo['devolucoes'],'oldest'=>null],
                         ];
                     } else {
-                        $stmt = $this->pdo->prepare("SELECT s.tipo,COUNT(*) total,MIN(s.updated_at) oldest{$orderAggregates}{$ambiguity}{$statusAggregate} FROM `{$meta['table']}` s JOIN `{$meta['parent']}` p ON p.id=s.`{$meta['fk']}` WHERE {$active} AND {$typeFilter} AND LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada') GROUP BY s.tipo");
-                        $stmt->execute($key === 'guias' ? [] : $types);$moduleCount=0;
+                        $stmt = $this->pdo->prepare("SELECT s.tipo,COUNT(*) total,MIN(s.updated_at) oldest FROM `{$meta['table']}` s JOIN `{$meta['parent']}` p ON p.id=s.`{$meta['fk']}` WHERE {$active} AND {$typeFilter} AND LOWER(COALESCE(p.status,'')) NOT IN ('concluída','concluida','cancelada','finalizada') GROUP BY s.tipo");
+                        $stmt->execute($types);$moduleCount=0;
                         $rows=$stmt->fetchAll(PDO::FETCH_ASSOC);
                     }
                     foreach($rows as $row){
-                        if(($row['ambiguas']??0)>1)throw new RuntimeException('Guia com etapas ativas de mesma ordem.');
-                        if(($row['ordens_invalidas']??0)>0)throw new RuntimeException('Guia com etapa ativa sem ordem.');
-                        if($key==='guias'){
-                            $type=(string)($row['tipo']??'');
-                            if(!array_key_exists($type,$meta['types'])) throw new RuntimeException('Guia com etapa ativa desconhecida.');
-                            if((int)($row['statuses_invalidos']??0)>0) throw new RuntimeException('Guia com status de etapa desconhecido.');
-                            $expectedOrder=$meta['orders'][$type]??null;
-                            if($expectedOrder===null || (int)($row['menor_ordem']??0)!==$expectedOrder || (int)($row['maior_ordem']??0)!==$expectedOrder) throw new RuntimeException('Tipo e ordem de etapa da guia não correspondem.');
-                        }
-                    }
-                    foreach($rows as $row){
                         $count=(int)$row['total'];$moduleCount+=$count;$date=$row['oldest']??null;
-                        if($key==='guias'&&$row['tipo']==='expedicao_guia')$count=$guideStateCounts['expedicao'];
-                        // Aguardando envio = guias com a expedição concluída e o envio ainda não
-                        // concluído: soma as etapas de assinatura, juntada, PDF e envio.
-                        if($key==='guias'&&$row['tipo']==='envio_guia')$count=$guideStateCounts['envio'];
                         $isSending=$key==='cartas_expedidas'&&$row['tipo']==='aguardando_envio';
                         if($count>0&&$date&&$isSending){
                             [$oldest,$oldestLabel]=self::selectOldestQueue($oldest,$oldestLabel,(string)$date,'Cartas Expedidas aguardando envio');
                         }
                         $queues[]=['key'=>$key,'type'=>$row['tipo'],'label'=>$meta['types'][$row['tipo']]??$key,'count'=>$count,'route'=>$meta['route']];
-                    }
-                    if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='expedicao_guia')){
-                        $queues[]=['key'=>'guias','type'=>'expedicao_guia','label'=>$meta['types']['expedicao_guia'],'count'=>$guideStateCounts['expedicao'],'route'=>$meta['route']];
-                    }
-                    if($key==='guias'&&!array_filter($queues,static fn(array $queue):bool=>($queue['key']??'')==='guias'&&($queue['type']??'')==='envio_guia')){
-                        $queues[]=['key'=>'guias','type'=>'envio_guia','label'=>$meta['types']['envio_guia'],'count'=>$guideStateCounts['envio'],'route'=>$meta['route']];
                     }
                     $total += $moduleCount;
                     try { $monthStmt=$this->pdo->query("SELECT DATE_FORMAT(p.created_at,'%m/%Y') mes,COUNT(*) total FROM `{$meta['parent']}` p WHERE p.created_at >= DATE_SUB(DATE_FORMAT(CURDATE(),'%Y-%m-01'), INTERVAL 5 MONTH) GROUP BY DATE_FORMAT(p.created_at,'%m/%Y') ORDER BY MIN(p.created_at)"); foreach($monthStmt->fetchAll(PDO::FETCH_ASSOC) as $monthRow){$idx=array_search((string)$monthRow['mes'],$registrationLabels,true);if($idx!==false)$registrations[$idx]+=(int)$monthRow['total'];} } catch (Throwable $ignored) {}
