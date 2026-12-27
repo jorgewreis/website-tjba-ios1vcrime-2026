@@ -8,9 +8,7 @@ $prod = (string) file_get_contents($root . '/.github/workflows/deploy-prod.yml')
 
 $scripts = [
     'deploy-staged-cartas-migration.sh',
-    'deploy-staged-guias-migration.sh',
     'deploy-staged-task-movements-migration.sh',
-    'deploy-staged-dashboard2-guias-history.sh',
     'deploy-staged-dashboard2-pessoas-authorship.sh',
     'deploy-staged-dashboard2-consultas.sh',
     'deploy-staged-cartorio-allocation-rules.sh',

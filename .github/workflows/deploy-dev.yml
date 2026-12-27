@@ -64,15 +64,6 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: bash .github/scripts/deploy-staged-cartas-migration.sh
 
-      - name: Aplicar migration de idempotência de guias antes da publicação (DEV)
-        env:
-          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
-          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
-          DEPLOY_TARGET_PATH: ${{ secrets.DEV_PATH }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: bash .github/scripts/deploy-staged-guias-migration.sh
-
       - name: Criar trilha de movimentações antes da publicação (DEV)
         env:
           DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
@@ -81,15 +72,6 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: bash .github/scripts/deploy-staged-task-movements-migration.sh
-
-      - name: Preparar schema do histórico de expedição de guias antes da publicação (DEV)
-        env:
-          DEPLOY_USER: ${{ env.DEPLOY_USER_EFFECTIVE }}
-          DEPLOY_HOST: ${{ env.DEPLOY_HOST_EFFECTIVE }}
-          DEPLOY_TARGET_PATH: ${{ secrets.DEV_PATH }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: bash .github/scripts/deploy-staged-dashboard2-guias-history.sh
 
       - name: Preparar autoria de novos cadastros de pessoas para o Dashboard 2 (DEV)
         env:

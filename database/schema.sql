@@ -266,18 +266,6 @@ CREATE TABLE IF NOT EXISTS `cejusc_registros` (
     KEY `idx_cejusc_registros_data_envio` (`data_envio_cejusc`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fonte: database/migrations/20261120_rei250_guia_idempotencia.sql
-CREATE TABLE IF NOT EXISTS guia_criacao_idempotencia (
-    ator_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    chave CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    payload_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    hash_versao TINYINT UNSIGNED NOT NULL,
-    guia_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    criado_utc DATETIME(6) NOT NULL,
-    PRIMARY KEY (ator_hash, chave),
-    KEY idx_guia_idempotencia_expira (criado_utc)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- Fonte: database/migrations/20261126_create_processo_datajud_sync_queue.sql
 -- Depende de processos(id), tabela que este arquivo parcial não cria.
 CREATE TABLE IF NOT EXISTS processo_datajud_sync_queue (
@@ -308,19 +296,6 @@ CREATE TABLE IF NOT EXISTS cartas_reinicio_historico (
   reiniciada_em DATETIME NOT NULL,
   PRIMARY KEY (id),
   KEY idx_cartas_reinicio_historico_carta (modulo, carta_id, reiniciada_em)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Fonte: database/migrations/20261128_dashboard2_guias_expedicao_historico.sql
-CREATE TABLE IF NOT EXISTS guias_expedicao_historico (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    guia_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    subtarefa_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    usuario_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    ocorrido_em_utc DATETIME(6) NOT NULL,
-    PRIMARY KEY (id),
-    KEY idx_guias_expedicao_ocorrido (ocorrido_em_utc),
-    KEY idx_guias_expedicao_usuario_ocorrido (usuario_id, ocorrido_em_utc),
-    KEY idx_guias_expedicao_subtarefa (subtarefa_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Fonte: database/migrations/20261129_create_tarefa_movimentacoes.sql
