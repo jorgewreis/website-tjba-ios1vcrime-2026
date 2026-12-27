@@ -187,6 +187,11 @@ class MaintenanceGuardTest(unittest.TestCase):
                         self.assertEqual(marker.read_text(), 'stub')
                         marker.unlink()
                         continue
+                    elif name == 'drop-paginas-fokus-law-tables.php':
+                        refused = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
+                        self.assertEqual(refused.returncode, 2, refused.stderr)
+                        self.assertFalse(marker.exists(), 'eliminação chegou ao banco sem a cópia informada')
+                        result = subprocess.run([php, str(script), '--apagar', 'vara-20261127T000000Z-123456789abc', '0' * 64], env=env, capture_output=True, timeout=10)
                     else:
                         result = subprocess.run([php, str(script)], env=env, capture_output=True, timeout=10)
                     # Windows PHP normalizes exit codes above 31 to 1. The marker

@@ -289,7 +289,8 @@ $pdo->exec("INSERT INTO dashboard_conclusoes VALUES
 $d = (new DashboardResumoService($pdo))->resumo('U',['CARTORIO'],'CARTORIO');
 $fixtureStage = 'dashboard_strict_monthly';
 $monthlyValues = array_map(static fn($value): string => is_int($value) ? (string)$value : 'null', $d['geral']['cadastros_mensais']['values'] ?? []);
-if (($monthlyValues[4] ?? null) !== '1' || ($monthlyValues[5] ?? null) !== '2') {
+// Guias passaram ao Fokus Law: mesmo com registros na tabela, não entram na contagem mensal.
+if ($monthlyValues !== array_fill(0, 6, '0')) {
     fwrite(STDERR, 'REI69_FIXTURE_DETAIL area=dashboard_monthly values=' . implode(',', $monthlyValues) . "\n");
     throw new RuntimeException('Agrupamento mensal incorreto.');
 }
