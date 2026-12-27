@@ -12,7 +12,7 @@
         const dataFato = global.document.getElementById('filter-data-fato');
 
         if (bootstrap) {
-            bootstrap.bindBackButton({ href: settings.backHref || '/frame.php?page=guias' });
+            bootstrap.bindBackButton({ href: settings.backHref });
             bootstrap.bindClasseResetOnShortProcess({
                 onReset: function () {
                     showDenunciadoInput();

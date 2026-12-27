@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../repositories/GuiasSubtarefasRepository.php';
 require_once __DIR__ . '/../repositories/CartasExpedidasSubtarefasRepository.php';
 require_once __DIR__ . '/CartasExpedidasUiCopy.php';
 require_once __DIR__ . '/../repositories/GabineteMonitoramentoEletronicoSubtarefasRepository.php';
@@ -12,7 +11,6 @@ require_once __DIR__ . '/../repositories/GabineteMonitoramentoEletronicoSubtaref
  */
 final class ListExportPrincipalStatusTitle
 {
-    public const MODULE_GUIAS = 'guias';
     public const MODULE_MONITORAMENTO_GABINETE = 'monitoramento_gabinete';
     public const MODULE_CARTAS_EXPEDIDAS = 'cartas_expedidas';
 
@@ -22,7 +20,6 @@ final class ListExportPrincipalStatusTitle
     public static function forRow(string $module, array $row): string
     {
         return match ($module) {
-            self::MODULE_GUIAS => self::guias($row),
             self::MODULE_MONITORAMENTO_GABINETE => self::monitoramentoGabinete($row),
             self::MODULE_CARTAS_EXPEDIDAS => self::cartasExpedidas($row),
             default => '',
@@ -41,66 +38,6 @@ final class ListExportPrincipalStatusTitle
         $sub = $row['Subtarefas'] ?? null;
 
         return is_array($sub) ? $sub : [];
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private static function guias(array $row): string
-    {
-        $subtarefaLabels = [
-            GuiasSubtarefasRepository::TIPO_ORDEM_1 => 'Detalhar data do fato e dias-multa',
-            GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'Calcular pena de multa',
-            GuiasSubtarefasRepository::TIPO_ORDEM_3 => 'Expedir a Guia',
-            GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'Assinar a Guia no BNMP',
-            GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'Juntar a Guia aos autos',
-            GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'Gerar documentos em PDF',
-            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'Enviar a Guia',
-            GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'Juntar o termo de envio',
-        ];
-        $ordemLabels = [
-            1 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_1],
-            2 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_2],
-            3 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_3],
-            4 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_4],
-            5 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_5],
-            6 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_6],
-            7 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_7],
-            8 => $subtarefaLabels[GuiasSubtarefasRepository::TIPO_ORDEM_8],
-        ];
-        $taskTitleByTipo = [
-            GuiasSubtarefasRepository::TIPO_ORDEM_1 => 'Aguardando data do fato e dias-multa (detalhamento)',
-            GuiasSubtarefasRepository::TIPO_ORDEM_2 => 'Aguardando valor da pena de multa',
-            GuiasSubtarefasRepository::TIPO_ORDEM_3 => 'Aguardando expedição da Guia',
-            GuiasSubtarefasRepository::TIPO_ORDEM_4 => 'Aguardando assinatura da Juíza',
-            GuiasSubtarefasRepository::TIPO_ORDEM_5 => 'Aguardando confirmação da juntada dos autos',
-            GuiasSubtarefasRepository::TIPO_ORDEM_6 => 'Aguardando geração dos documentos em PDF',
-            GuiasSubtarefasRepository::TIPO_ORDEM_7 => 'Aguardando envio da Guia',
-            GuiasSubtarefasRepository::TIPO_ORDEM_8 => 'Aguardando juntada do termo de envio',
-        ];
-
-        $st = (string) ($row['Status'] ?? '');
-        $allSt = self::subtarefasAll($row);
-        $current = '';
-        foreach ($allSt as $s) {
-            if (!is_array($s)) {
-                continue;
-            }
-            if (trim((string) ($s['status'] ?? '')) === 'em_andamento') {
-                $tipo = (string) ($s['tipo'] ?? '');
-                $current = $taskTitleByTipo[$tipo] ?? $subtarefaLabels[$tipo] ?? $tipo;
-                break;
-            }
-        }
-        if ($current === '' && $st === 'pendente') {
-            $current = $taskTitleByTipo[GuiasSubtarefasRepository::TIPO_ORDEM_1] ?? $ordemLabels[1];
-        } elseif ($current === '' && in_array($st, ['concluída', 'concluida', 'finalizada'], true)) {
-            $current = 'Todas as etapas concluídas';
-        } elseif ($current === '') {
-            $current = $st === 'cancelada' ? 'Cancelada' : 'Em andamento';
-        }
-
-        return $current;
     }
 
     /**

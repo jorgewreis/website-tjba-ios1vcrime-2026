@@ -24,12 +24,6 @@ foreach ([CartasExpedidasRepository::class] as $class) {
         throw new RuntimeException($class . ' não usa o trait compartilhado.');
     }
 }
-foreach (['public/api/cartorio-guias/desalocar.php'] as $relative) {
-    $source = file_get_contents($root . '/' . $relative);
-    if (!is_string($source) || !str_contains($source, 'CartorioAlocacaoHttp::desalocar')) {
-        throw new RuntimeException('Desalocação ainda não usa o helper: ' . $relative);
-    }
-}
 $policy = file_get_contents($root . '/docs/90-releases/descontinuacao-v1-20261130.md');
 if (!is_string($policy) || !str_contains($policy, 'REI-351') || !str_contains($policy, 'não remove')) {
     throw new RuntimeException('Critério de descontinuação da v1 ausente.');

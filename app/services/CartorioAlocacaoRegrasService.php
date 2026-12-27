@@ -45,6 +45,8 @@ final class CartorioAlocacaoRegrasService
         $rules = [];
         $rulesTableAvailable = $this->rulesTableAvailable();
         foreach (CartorioAlocacaoRegrasCatalogo::all() as $rule) {
+            // As páginas de guias passaram ao Fokus Law; as regras ficam com os dados, fora da tela.
+            if ($rule['module'] === 'guias') continue;
             $row = $rulesTableAvailable ? $this->rulesRepository->findByRegra($rule['code']) : null;
             $userId = trim((string) ($row['usuario_id'] ?? ''));
             $rule['assignedUserId'] = $userId;

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('../helpers/playwright-runtime.cjs').loadPlaywright({baseDir:__dirname});
 const root = path.resolve(__dirname,'../..');
-const views=['consulta-processos-list','cartorio-guias-list'];
+const views=['consulta-processos-list'];
 function render() {
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vara-doc-layout-'));
     function put(file,data) {
@@ -27,11 +27,8 @@ function render() {
         stub('access','AccessEvaluator','static function canAccessPage(...$a){return true;}');
         stub('helpers','ProcessoBlocoListagemHelper','static function appendBlocoData($db,$rows){return $rows;}');
         stub('helpers','CartorioAlocacaoChipHelper','static function ordenarAlocadosPorTipo($a){return $a;}');
-        stub('repositories','GuiasSubtarefasRepository',Array.from({length:8},(_,i)=>'const TIPO_ORDEM_'+(i+1)+'="tipo_'+(i+1)+'";').join(' '));
         const row='["id"=>"P","numero_processo"=>"0000000-00.2026.0.00.0000","bloco_processo_classe_texto"=>"Classe sintética de teste","bloco_processo_assunto_texto"=>"Descrição sintética do assunto","bloco_processo_abrir_href"=>"/fixture-edit"]';
         stub('services','ConsultaProcessosService',`function list(...$a){return ["rows"=>[${row}],"total"=>123];}`);
-        stub('services','GuiasService',`function getStatusCounts($f){return [];} function getTipoCounts($f){return [];}
-            function listGuias(...$a){$row=${row}; $row+=["IdGuia"=>"G","Tipo"=>"Guia de Execução Definitiva","Denunciado"=>"Pessoa sintética com nome composto","Status"=>"pendente","Subtarefas"=>[["id"=>"S","tipo"=>"tipo_1","ordem"=>1,"status"=>"pendente"]]]; $row["SubtarefasAll"]=$row["Subtarefas"]; return ["rows"=>[$row],"total"=>123];}`);
         put('app/helpers/Conection.php',`<?php class Conection {static function getInstance(){return new self;} function getConnection(){
             $db=new PDO("sqlite::memory:"); $db->exec("CREATE TABLE usuarios (id_usuario TEXT, nome TEXT, sobrenome TEXT, cadastro_ativo INT); INSERT INTO usuarios VALUES ('S','Pessoa','Sintética',1)"); return $db;
         }}`);
@@ -75,20 +72,7 @@ function render() {
                     assert.ok(x.l>=m.left-1&&x.r<=m.right+1,f+' out of card '+JSON.stringify(x));
                     if(x.control) assert.ok(x.h>=43.9,f+' target too small '+x.id);
                 }
-                if(f==='cartorio-guias-list') {
-                    await page.locator('#filter-status').focus();
-                    assert.equal(await page.locator('#filter-status').evaluate(el=>document.activeElement===el),true);
-                    if(width===320) {
-                        await page.locator('.button-table').first().click();
-                        const expanded=page.locator('#subtask-G');
-                        assert.equal(await expanded.isVisible(),true);
-                        const field=expanded.locator('.subtask-dias-multa');
-                        await field.fill('23');
-                        assert.equal(await field.inputValue(),'23');
-                        const box=await field.boundingBox();
-                        assert.ok(box&&box.height>=44&&box.x+box.width<=308);
-                    }
-                } else {
+                {
                     assert.equal(await page.locator('[data-processo-id="P"]').count(),1);
                     await page.locator('#filter-parte').focus();
                     assert.equal(await page.locator('#filter-parte').evaluate(el=>document.activeElement===el),true);
@@ -96,6 +80,6 @@ function render() {
             }
             await page.close();
         }
-        console.log('Two process/queue views fit 320/375/390/430/768/1365 px.');
+        console.log('A consulta de processos cabe em 320/375/390/430/768/1365 px.');
     } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -34,8 +34,6 @@ require_once __DIR__ . '/../../access/ProfileNormalizer.php';
           <header><span class="column-kicker">SETOR</span><h2 id="dash-sector-title">Minha área</h2></header>
           <article id="dash-cartorio-queue" class="dash-card dash-sector-queue" hidden>
             <div class="dash-sector-metric" id="dash-queue-expedidas-row"><span><b>Cartas Expedidas</b><br>aguardando envio<span id="dash-queue-expedidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-expedidas">—</strong></div>
-            <div class="dash-sector-metric" id="dash-queue-guias-expedicao-row" hidden><span><b>Guias</b><br>aguardando expedição<span id="dash-queue-guias-expedicao-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-guias-expedicao">—</strong></div>
-            <div class="dash-sector-metric" id="dash-queue-guias-envio-row" hidden><span><b>Guias</b><br>aguardando envio<span id="dash-queue-guias-envio-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-queue-guias-envio">—</strong></div>
             <div class="dash-sector-metric dash-sector-overdue" id="dash-overdue-expedidas-row" hidden><span><b>Cartas Expedidas</b><br>com prazo vencido<span id="dash-overdue-expedidas-responsaveis" class="dash-sector-responsaveis" hidden></span></span><strong id="dash-overdue-expedidas">—</strong></div>
           </article>
         </section>

@@ -598,6 +598,26 @@ jobs:
               scripts/migrate-editais-tipo-prazo.php \
               scripts/migrate-oficios-cartorio-fluxos.php
 
+            # Guias passaram ao Fokus Law (26/12/2026). Fica só a consulta de partes que o CEJUSC usa.
+            rm -f -- app/views/internal/cartorio-guias-create.php \
+              app/views/internal/cartorio-guias-edit.php \
+              app/views/internal/cartorio-guias-list.php \
+              app/views/internal/cartorio-guias-rules.php \
+              public/api/cartorio-guias/alocar.php \
+              public/api/cartorio-guias/cancel.php \
+              public/api/cartorio-guias/cancelar-subtarefa.php \
+              public/api/cartorio-guias/check-duplicate.php \
+              public/api/cartorio-guias/concluir-subtarefa.php \
+              public/api/cartorio-guias/create.php \
+              public/api/cartorio-guias/criar-primeira-subtarefa.php \
+              public/api/cartorio-guias/delete.php \
+              public/api/cartorio-guias/desalocar.php \
+              public/api/cartorio-guias/list.php \
+              public/api/cartorio-guias/update.php \
+              public/assets/js/shared/cartorio-guias-create.js \
+              public/assets/js/shared/cartorio-guias-edit.js \
+              public/assets/js/shared/cartorio-guias-list.js
+
             # REI-351: o rsync não apaga o que saiu do repositório. Retire os
             # arquivos do Dashboard 2 e da tela paralela de Ofícios.
             rm -f -- app/helpers/Dashboard2Payload.php \

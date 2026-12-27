@@ -33,18 +33,6 @@ final class RegistroMetadataHelper
             'cancel_toast_key' => 'cartorio.cartas_expedidas.cancel.success',
             'cancel_label' => 'Cancelar carta expedida',
         ],
-        'guias' => [
-            'id_keys' => ['IdGuia', 'id'],
-            'status_keys' => ['Status', 'status'],
-            'data_keys' => ['Data', 'created_at'],
-            'updated_keys' => ['DataAtualizacao', 'updated_at'],
-            'criador_keys' => ['CriadoPorNome'],
-            'movement_from_subtarefa' => true,
-            'edit_page' => 'guiasedit',
-            'cancel_endpoint' => '/api/cartorio-guias/cancel.php',
-            'cancel_toast_key' => 'cartorio.guias.cancel.success',
-            'cancel_label' => 'Cancelar guia',
-        ],
         'cejusc' => [
             'id_keys' => ['id'],
             'status_keys' => ['status'],

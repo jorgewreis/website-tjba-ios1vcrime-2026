@@ -57,7 +57,7 @@ function makeWindow({ ownToken = TOKEN, topToken = null } = {}) {
     }
 
     const win = {
-        location: { href: 'https://vara.example.invalid/frame.php?page=guiasedit', origin: 'https://vara.example.invalid' },
+        location: { href: 'https://vara.example.invalid/frame.php?page=cejuscedit', origin: 'https://vara.example.invalid' },
         URL, Headers, Request, Object,
         fetch(input, init) { fetchCalls.push({ input, init }); return Promise.resolve({ ok: true }); },
         XMLHttpRequest: FakeXHR,
@@ -81,9 +81,9 @@ function headerOf(call) {
     // fetch: POST de mesma origem (relativo e absoluto) recebe o token.
     {
         const { win, fetchCalls } = makeWindow();
-        await win.fetch('/api/cartorio-guias/update.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        await win.fetch('/api/cartorio-cejusc/update.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         await win.fetch('https://vara.example.invalid/api/x.php', { method: 'delete' });
-        await win.fetch('/api/cartorio-guias/list.php');
+        await win.fetch('/api/cartorio-cejusc/list.php');
         await win.fetch('/api/x.php', { method: 'GET' });
         await win.fetch('https://outro.example.invalid/api/x.php', { method: 'POST' });
         await win.fetch('//outro.example.invalid/api/x.php', { method: 'POST' });

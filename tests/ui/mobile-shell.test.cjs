@@ -80,7 +80,7 @@ function renderHome() {
                 await page.locator('.layout-overlay').click({ position: { x: width - 10, y: 380 } });
                 assert.equal(await open.getAttribute('aria-expanded'), 'false');
                 await open.click();
-                const button = menu.locator('button[data-target=guias]');
+                const button = menu.locator('button[data-target=cartasexpedidas]');
                 await button.waitFor();
                 const target = await button.getAttribute('data-target');
                 await button.click();
