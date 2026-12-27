@@ -100,8 +100,6 @@
     const error=$('dashboard-erro');if(error)error.hidden=true;
     const queueCard=$('dash-cartorio-queue');if(queueCard)queueCard.hidden=true;
     const sectorColumn=$('dash-sector-column');if(sectorColumn)sectorColumn.hidden=true;
-    ['dash-queue-guias-expedicao-row','dash-queue-guias-envio-row'].forEach(id=>{const row=$(id);if(row)row.hidden=true;});
-    set('dash-queue-guias-expedicao','—');set('dash-queue-guias-envio','—');
     const url='/api/dashboard/resumo.php';
     try{
       const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store'});
@@ -131,32 +129,12 @@
         ||(!responsible.cartas_expedidas_vencidas&&envioProprio)
       ));
       setResponsible('dash-overdue-expedidas-responsaveis',overdueOwner,overdueOwnerIsOwn);
-      const guiasExpedicaoResponsavel=responsible.guias_expedicao;
-      const guiasExpedicaoPropria=own.guias_expedicao===true;
-      const guiasEnvioResponsavel=responsible.guias_envio;
-      const guiasEnvioPropria=own.guias_envio===true;
-      setResponsible('dash-queue-guias-expedicao-responsaveis',guiasExpedicaoResponsavel,guiasExpedicaoPropria);
-      setResponsible('dash-queue-guias-envio-responsaveis',guiasEnvioResponsavel,guiasEnvioPropria);
       const queueExpedidas=data.setor?.conectado?activeQueueCount(sectorQueues,'cartas_expedidas','aguardando_envio'):null;
-      const queueGuiasExpedicao=cartorioEnabled?activeQueueCount(sectorQueues,'guias','expedicao_guia'):null;
-      const queueGuiasEnvio=cartorioEnabled?activeQueueCount(sectorQueues,'guias','envio_guia'):null;
       set('dash-queue-expedidas',count(queueExpedidas));
-      set('dash-queue-guias-expedicao',count(queueGuiasExpedicao));
-      set('dash-queue-guias-envio',count(queueGuiasEnvio));
       const hasExpedidasMetric=showPositiveMetric('dash-queue-expedidas-row',queueExpedidas);
-      const guideExpedicaoRow=$('dash-queue-guias-expedicao-row');
-      const guideEnvioRow=$('dash-queue-guias-envio-row');
-      const hasGuideExpedicao=cartorioEnabled&&(queueGuiasExpedicao===null||showPositiveMetric(null,queueGuiasExpedicao));
-      const hasGuideEnvio=cartorioEnabled&&(queueGuiasEnvio===null||showPositiveMetric(null,queueGuiasEnvio));
-      if(guideExpedicaoRow)guideExpedicaoRow.hidden=!hasGuideExpedicao;
-      if(guideEnvioRow)guideEnvioRow.hidden=!hasGuideEnvio;
-      let hasAnyMetric=hasGuideExpedicao||hasGuideEnvio||hasExpedidasMetric;
+      let hasAnyMetric=hasExpedidasMetric;
       applyCountBadge($('dash-queue-expedidas'),queueExpedidas);
-      applyCountBadge($('dash-queue-guias-expedicao'),queueGuiasExpedicao);
-      applyCountBadge($('dash-queue-guias-envio'),queueGuiasEnvio);
       highlightResponsible('dash-queue-expedidas-row','dash-queue-expedidas',envioProprio&&!!envioResponsavel);
-      highlightResponsible('dash-queue-guias-expedicao-row','dash-queue-guias-expedicao',guiasExpedicaoPropria&&!!guiasExpedicaoResponsavel);
-      highlightResponsible('dash-queue-guias-envio-row','dash-queue-guias-envio',guiasEnvioPropria&&!!guiasEnvioResponsavel);
       const overdue=data.setor?.prazos_vencidos||{};
       const overdueDays=data.setor?.prazos_vencidos_dias||{};
       [['expedidas','dash-overdue-expedidas-row','dash-overdue-expedidas']].forEach(([key,rowId,valueId])=>{
@@ -180,8 +158,6 @@
     }catch(error){
       if(queueCard)queueCard.hidden=true;
       if(sectorColumn)sectorColumn.hidden=true;
-      ['dash-queue-guias-expedicao-row','dash-queue-guias-envio-row'].forEach(id=>{const row=$(id);if(row)row.hidden=true;});
-      set('dash-queue-guias-expedicao','—');set('dash-queue-guias-envio','—');
       if($('dashboard-erro')){$('dashboard-erro').textContent=error.message||'Não foi possível carregar os indicadores.';$('dashboard-erro').hidden=false;}
     }
   }

@@ -31,10 +31,6 @@ $__gmeCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/gme-create.js
 $__gmeCreateV = @filemtime($__gmeCreatePath) ?: time();
 $__cartorioSimpleEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-simple-edit.js';
 $__cartorioSimpleEditV = @filemtime($__cartorioSimpleEditPath) ?: time();
-$__cartorioGuiasEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-edit.js';
-$__cartorioGuiasEditV = @filemtime($__cartorioGuiasEditPath) ?: time();
-$__cartorioGuiasListPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-list.js';
-$__cartorioGuiasListV = @filemtime($__cartorioGuiasListPath) ?: time();
 $__cartorioCreateHelpersPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-create-helpers.js';
 $__cartorioCreateHelpersV = @filemtime($__cartorioCreateHelpersPath) ?: time();
 $__cartorioAlocacaoDirCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-alocacao-direcionada-create.js';
@@ -43,8 +39,6 @@ $__cartorioAlocacaoDirEditPath = dirname(__DIR__, 3) . '/public/assets/js/shared
 $__cartorioAlocacaoDirEditV = @filemtime($__cartorioAlocacaoDirEditPath) ?: time();
 $__cartorioCartasExpedidasCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-cartas-expedidas-create.js';
 $__cartorioCartasExpedidasCreateV = @filemtime($__cartorioCartasExpedidasCreatePath) ?: time();
-$__cartorioGuiasCreatePath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-guias-create.js';
-$__cartorioGuiasCreateV = @filemtime($__cartorioGuiasCreatePath) ?: time();
 $__cartorioCreateBootstrapPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-create-bootstrap.js';
 $__cartorioCreateBootstrapV = @filemtime($__cartorioCreateBootstrapPath) ?: time();
 $__cartorioCityLookupPath = dirname(__DIR__, 3) . '/public/assets/js/shared/cartorio-city-lookup.js';
@@ -127,15 +121,12 @@ window.__APP_CONTEXT = Object.assign({}, window.__APP_CONTEXT || {}, {
 <script src="/assets/js/shared/gme-edit.js?v=<?php echo (int) $__gmeEditV; ?>"></script>
 <script src="/assets/js/shared/gme-create.js?v=<?php echo (int) $__gmeCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-simple-edit.js?v=<?php echo (int) $__cartorioSimpleEditV; ?>"></script>
-<script src="/assets/js/shared/cartorio-guias-edit.js?v=<?php echo (int) $__cartorioGuiasEditV; ?>"></script>
-<script src="/assets/js/shared/cartorio-guias-list.js?v=<?php echo (int) $__cartorioGuiasListV; ?>"></script>
 <script src="/assets/js/shared/cartorio-create-helpers.js?v=<?php echo (int) $__cartorioCreateHelpersV; ?>"></script>
 <script src="/assets/js/shared/cartorio-alocacao-direcionada-create.js?v=<?php echo (int) $__cartorioAlocacaoDirCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-alocacao-direcionada-edit.js?v=<?php echo (int) $__cartorioAlocacaoDirEditV; ?>"></script>
 <script src="/assets/js/shared/cartorio-create-bootstrap.js?v=<?php echo (int) $__cartorioCreateBootstrapV; ?>"></script>
 <script src="/assets/js/shared/cartorio-city-lookup.js?v=<?php echo (int) $__cartorioCityLookupV; ?>"></script>
 <script src="/assets/js/shared/cartorio-cartas-expedidas-create.js?v=<?php echo (int) $__cartorioCartasExpedidasCreateV; ?>"></script>
-<script src="/assets/js/shared/cartorio-guias-create.js?v=<?php echo (int) $__cartorioGuiasCreateV; ?>"></script>
 <script src="/assets/js/shared/cartorio-guias-create-ui.js?v=<?php echo (int) $__cartorioGuiasCreateUiV; ?>"></script>
 <script src="/assets/js/shared/record-edit-common.js?v=<?php echo (int) $__recordEditCommonV; ?>"></script>
 <script src="/assets/js/shared/instituicoes-publicas-edit.js?v=<?php echo (int) $__instituicoesPublicasEditV; ?>"></script>

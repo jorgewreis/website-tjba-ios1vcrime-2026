@@ -23,12 +23,6 @@ final class ListExportFilterSummary
                 self::pair($parts, 'Perfil', (string) ($get['perfil'] ?? ''));
                 break;
 
-            case 'guias':
-                self::pair($parts, 'Tipo', (string) ($get['tipo'] ?? ''));
-                self::pair($parts, 'Status', (string) ($get['status'] ?? ''));
-                self::pair($parts, 'Processo', (string) ($get['processo'] ?? ''));
-                break;
-
             case 'cejusc':
                 self::pair($parts, 'Mês de envio', (string) ($get['mes_envio'] ?? ''));
                 self::pair($parts, 'Busca', (string) ($get['q'] ?? ''));

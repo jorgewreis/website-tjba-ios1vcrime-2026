@@ -649,8 +649,7 @@ if (!empty($_SESSION['flash_profile_saved_toast'])) {
                 section: 'Cartório',
                 items: [
                     { iconImage: '/assets/icons/Email-Action-Send-2--Streamline-Ultimate.png', label: 'Cartas Expedidas', target: 'cartasexpedidas' },
-                    { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' },
-                    { iconImage: '/assets/icons/Office-Business-Card--Streamline-Ultimate.png', label: 'Guias', target: 'guias' }
+                    { iconImage: '/assets/icons/Certified-Diploma-2--Streamline-Ultimate.png', label: 'Medidas Protetivas', target: 'medidasprotetivas' }
                 ]
             },
             {

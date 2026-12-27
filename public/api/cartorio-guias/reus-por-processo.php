@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/app/helpers/ApiErrorReporter.php';
 ApiErrorReporter::register('public/api/cartorio-guias/reus-por-processo.php');
 require_once dirname(__DIR__, 3) . '/app/helpers/ApiAccessGuard.php';
-ApiAccessGuard::requireAccess(['guias'], false);
+ApiAccessGuard::requireAccess(['cejusccreate', 'medidasprotetivascreate'], false);
 
 header('Content-Type: application/json; charset=UTF-8');
 

@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../services/FeriadosService.php';
 require_once __DIR__ . '/../services/UsuariosService.php';
-require_once __DIR__ . '/../services/GuiasService.php';
 require_once __DIR__ . '/../services/GabineteMonitoramentoEletronicoService.php';
 require_once __DIR__ . '/../services/GabineteReusPresosService.php';
 require_once __DIR__ . '/../services/CartasExpedidasService.php';
@@ -46,7 +45,6 @@ final class InternalListExportHandlers
         return [
             'feriadoslist' => [self::class, 'feriados'],
             'usuarioslist' => [self::class, 'usuarios'],
-            'guias' => [self::class, 'guias'],
             'monitoramentogabinete' => [self::class, 'monitoramentoGabinete'],
             'reuspresos' => [self::class, 'reusPresos'],
             'reuspresossubstituto' => [self::class, 'reusPresos'],
@@ -208,36 +206,6 @@ final class InternalListExportHandlers
                 ['key' => 'ultimo_acesso', 'label' => 'Último acesso'],
             ],
             'rows' => $out,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     */
-    private static function guias(PDO $pdo, string $userId, array $get): array
-    {
-        $filters = [
-            'tipo' => trim((string) ($get['tipo'] ?? '')),
-            'status' => trim((string) ($get['status'] ?? '')),
-            'processo' => trim((string) ($get['processo'] ?? '')),
-        ];
-        $service = new GuiasService($pdo);
-        $rows = self::withExportPrincipalStatusTitle(
-            $service->listGuias($filters, self::MAX_ROWS, 0)['rows'] ?? [],
-            ListExportPrincipalStatusTitle::MODULE_GUIAS
-        );
-
-        return [
-            'title' => 'Lista de guias',
-            'slug' => 'guias',
-            'columns' => [
-                ['key' => 'Processo', 'label' => 'Processo'],
-                ['key' => 'Tipo', 'label' => 'Tipo'],
-                ['key' => 'Denunciado', 'label' => 'Denunciado'],
-                ['key' => 'Alocados', 'label' => 'Alocações'],
-                ['key' => 'StatusTituloPrincipal', 'label' => 'Situação da tarefa'],
-            ],
-            'rows' => $rows,
         ];
     }
 

@@ -425,14 +425,8 @@ foreach ([0, 1] as $round) {
         || (float) $guides->find('LEG-NULL')['valor_multa'] !== 3000.0) {
         throw new RuntimeException('Leitura de guias legadas ou filtros não preservados.');
     }
-    $export = InternalListExportHandlers::dispatch('guias',$pdo,'synthetic',['processo'=>'fixture-focus']);
-    ob_start();
-    ListExportHelper::streamCsv($export['slug'],$export['title'],'',$export['columns'],$export['rows']);
-    $csv = ob_get_clean();
-    if (count($export['rows']) !== 2 || !str_contains($csv, '"Pessoa; Sintética"')
-        || str_contains($csv, 'Fora do filtro') || str_contains($csv, 'Deprecated')
-        || snapshot69p($peer, $guideTables) !== $beforeGuides) {
-        throw new RuntimeException('CSV, filtros ou invariância dos registros não confirmados.');
+    if (snapshot69p($peer, $guideTables) !== $beforeGuides) {
+        throw new RuntimeException('Invariância dos registros não confirmados.');
     }
 }
 $guides->criarPrimeiraSubtarefa('LEG-NULL', 'synthetic');
