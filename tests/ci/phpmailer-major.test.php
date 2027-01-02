@@ -18,8 +18,8 @@ foreach ($lock['packages'] ?? [] as $package) {
         break;
     }
 }
-if ($locked !== 'v7.4.1') {
-    fwrite(STDERR, "O lock do PHPMailer mudou de v7.4.1 para {$locked}.\n");
+if ($locked !== 'v7.5.3') {
+    fwrite(STDERR, "O lock do PHPMailer mudou de v7.5.3 para {$locked}.\n");
     exit(1);
 }
 
@@ -32,9 +32,9 @@ foreach (['->isSMTP()', '->setFrom(', '->addAddress(', '->send()'] as $call) {
 }
 
 $decision = (string) file_get_contents($root . '/docs/90-releases/phpmailer-6-avaliacao.md');
-if (!str_contains($decision, 'PHPMailer v7.4.1')) {
+if (!str_contains($decision, 'PHPMailer v7.5.3')) {
     fwrite(STDERR, "A decisão de atualizar para o PHPMailer 7 não está registrada.\n");
     exit(1);
 }
 
-echo "PASS PHPMailer corrigido em v7.4.1\n";
+echo "PASS PHPMailer corrigido em v7.5.3\n";
