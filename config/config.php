@@ -129,7 +129,30 @@ function authTestEnvironmentPath(): string
     return $resolvedPath;
 }
 
+/**
+ * Erro inesperado nas páginas: a pessoa vê só uma mensagem genérica. A mensagem padrão do PHP mostra caminhos, consultas e os
+ * argumentos das funções, entre eles o CPF de quem entra. As APIs trocam este tratamento pelo de ApiErrorReporter.
+ */
+function protectPageErrors(): void
+{
+    ini_set('display_errors', '0');
+    set_exception_handler(static function (Throwable $error): void {
+        // Sem a mensagem nem os argumentos: também no registro do servidor eles podem trazer dados pessoais.
+        error_log(sprintf('page_internal_error exception=%s at=%s:%d', get_class($error), basename($error->getFile()), $error->getLine()));
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: text/html; charset=UTF-8');
+            header('Cache-Control: no-store, private');
+        }
+        echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Erro</title></head><body>'
+            . '<p>Não foi possível concluir a operação. Tente novamente em alguns minutos.</p></body></html>';
+    });
+}
+
 $requestedEnvironment = requestedAppEnvironment();
+if (PHP_SAPI !== 'cli' && $requestedEnvironment !== 'testing') {
+    protectPageErrors();
+}
 if ($requestedEnvironment === 'testing') {
     loadProjectEnv(authTestEnvironmentPath());
 } else {
